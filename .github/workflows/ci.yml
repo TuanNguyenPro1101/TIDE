@@ -52,3 +52,45 @@ jobs:
 
       - name: Build web image natively for linux/amd64
         run: docker build --platform linux/amd64 --build-arg VITE_API_BASE_URL=/api -f apps/web/Dockerfile -t tide-web:ci .
+
+      - name: Smoke-test API and web containers
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cleanup() {
+            docker rm -f tide-api-ci tide-web-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d --name tide-api-ci -p 13000:3000 tide-api:ci
+          docker run -d --name tide-web-ci -p 18080:8080 tide-web:ci
+
+          wait_for_http() {
+            local container_name="$1"
+            local url="$2"
+
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error --connect-timeout 2 --max-time 5 --output /dev/null "$url"; then
+                echo "healthy: $url"
+                return 0
+              fi
+
+              if ! docker inspect --format '{{.State.Running}}' "$container_name" 2>/dev/null | grep -q '^true$'; then
+                docker logs "$container_name" || true
+                return 1
+              fi
+
+              sleep 2
+            done
+
+            docker logs "$container_name" || true
+            echo "timed out waiting for $url" >&2
+            return 1
+          }
+
+          wait_for_http tide-api-ci http://127.0.0.1:13000/healthz
+          wait_for_http tide-web-ci http://127.0.0.1:18080/
+
+          docker run --rm tide-api:ci node -e "const fs=require('node:fs'); const packageJson=require('/app/package.json'); const forbidden=['eslint','vitest','typescript']; if (packageJson.devDependencies && Object.keys(packageJson.devDependencies).length) { console.error('devDependencies remain in runtime package.json'); process.exit(1); } const pending=[ '/app/node_modules' ]; while (pending.length) { const current=pending.pop(); for (const entry of fs.readdirSync(current,{withFileTypes:true})) { const path=current+'/'+entry.name; if (forbidden.includes(entry.name) && (entry.isDirectory() || entry.isSymbolicLink())) { console.error('forbidden runtime dependency: '+path); process.exit(1); } if (entry.isDirectory() && entry.name !== '.bin') pending.push(path); } } if (!fs.existsSync('/app/node_modules/reflect-metadata')) process.exit(1); console.log('api runtime dependencies: production only')"
+          docker run --rm tide-web:ci sh -c 'test ! -e /usr/share/nginx/html/node_modules && echo "web runtime dependencies: static image only"'
