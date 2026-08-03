@@ -1,0 +1,20 @@
+.git
+.github
+.codex
+.kiro
+node_modules
+dist
+build
+coverage
+.pnpm-store
+*.log
+.env
+.env.*
+!.env.example
+*.md
+founder docs
+tools/corpus-scan
+Báo cáo mẫu Ban TCKT
+*.xlsx
+*.xls
+*.xlsm

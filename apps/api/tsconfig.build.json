@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@tide/shared": ["packages/shared/dist/index.d.ts"],
+      "@tide/shared/*": ["packages/shared/dist/*"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
