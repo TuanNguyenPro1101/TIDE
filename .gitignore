@@ -1,0 +1,31 @@
+# --- Client data: NEVER commit ---------------------------------------------
+# Real PTSC financial reports. Read-only reference for structure and formulas.
+# Anything extracted must be anonymised and live in fixtures, not here.
+Báo cáo mẫu Ban TCKT/
+*.xlsx
+*.xls
+*.xlsm
+!**/fixtures/**/*.xlsx
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- Node -------------------------------------------------------------------
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+
+# --- Secrets / local config -------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig

@@ -2,7 +2,7 @@
 
 **Sản phẩm:** **TIDE** — Nền tảng thu thập dữ liệu, tính toán nghiệp vụ, lập báo cáo quản trị và phê duyệt (PTSC)
 **Tài liệu nội bộ.** Không gửi khách hàng.
-**Phiên bản:** 0.9 · Trạng thái: engine đã chốt (Univer OSS) chờ spike; hạ tầng đích đã rõ qua tài liệu HDP26, chờ xác minh trực tiếp
+**Phiên bản:** 0.10 · Trạng thái: engine đã chốt (Univer OSS) chờ spike; hạ tầng đích đã rõ qua tài liệu HDP26, chờ xác minh trực tiếp; **cụm dòng tiền đã khảo sát trực tiếp (Mục 3.9)**
 
 ---
 
@@ -134,13 +134,17 @@ Không còn là bake-off nhiều ứng viên, mà là **kiểm chứng một l�
 
 **Bước 1 (5 ngày):**
 
-- [ ] 30–40 case golden-file chạy trên **engine OSS** (không dùng preset Pro)
-- [ ] **`OFFSET` + `ROW` — ƯU TIÊN 1** (42.833 lần). Kiểm chứng idiom `OFFSET($X$n,ROW()-n,0)`; nếu engine không hỗ trợ, xác nhận bộ chuyển đổi idiom khả thi (D26)
-- [ ] **`SUBTOTAL` — ƯU TIÊN 2** (13.349 lần, gồm dạng `SUBTOTAL(9,…)`)
-- [ ] **`IFNA` — ƯU TIÊN 3** (11.136 lần)
-- [ ] `MAXIFS` · `AGGREGATE` (dạng `_xlfn.AGGREGATE`) · `NUMBERVALUE` · `HYPERLINK`
+> **Sửa 08/2026 sau khảo sát Mục 3.9.** Thứ tự ưu tiên dưới đây viết theo tần suất **toàn kho**, mà toàn kho bị chi phối bởi hai cụm ngoài phạm vi. Thứ tự thi hành thật nằm ở `ROADMAP.md` v0.3 (tầng A/B/B2/C). Nhóm ƯU TIÊN 1–3 cũ vẫn **đo và báo cáo** — chúng quyết định khả thi chuyển đổi Giai đoạn 2–3 — nhưng **không còn nằm trên đường bỏ cuộc của Giai đoạn 1**.
+
+- [ ] **Tầng B — cụm dòng tiền thật (100% mới đạt):** `SUM` · `SUBTOTAL(9,…)` lồng nhau · `SUMIF` · `ROUND` · `MAX` · tham chiếu cross-sheet một ô · 4 cột tiền tệ song song
+- [ ] **Tầng B2 — `GETPIVOTDATA` → `AGG()` (100% mới đạt).** 23 lời gọi thật, tái lập qua `AGG()` trên dữ liệu dạng chiều. **Rủi ro Gate 1 lớn nhất** (Mục 3.9.2)
+- [ ] **Đăng ký hàm tuỳ biến (D36)** — engine OSS có cho đăng ký hàm không? Hàm đăng ký có tham gia đúng **đồ thị phụ thuộc** không (ô `SUM()` trên ô chứa `=PRIOR(...)` có recalc khi giá trị kỳ trước đổi)? Kết quả **trình duyệt và Node có giống nhau** không?
+- [ ] **Chi phí nạp nguội kèm N lần giải quyết hàm nền tảng** — mỗi lần là một truy vấn; đây là phần chưa ai đo của ngân sách p95 < 2s
+- [ ] Khoá ô theo cấu hình (`input_mode`, D8) · data validation · comment trên ô (Bước 8 trả hồ sơ)
+- [ ] Đối chiếu **toàn bộ Phụ lục A** (~45 hàm Excel + 9 hàm nền tảng) với hàm engine OSS thực sự hỗ trợ → lập danh sách thiếu. **Đây là cam kết đã bán, không phải tần suất quan sát**
+- [ ] *(Tầng C — đo và báo cáo, không chặn Giai đoạn 1)* `OFFSET` + `ROW` idiom `OFFSET($X$n,ROW()-n,0)` và bộ chuyển đổi D26 · `IFNA` · `MAXIFS` · `AGGREGATE` · `NUMBERVALUE` · `HYPERLINK`
 - [ ] `XNPV` · `IRR` — chỉ cần cho cụm đầu tư tài chính, **không cần Giai đoạn 1**
-- [ ] Đối chiếu danh sách hàm ở Phụ lục A của tài liệu phạm vi với hàm engine OSS thực sự hỗ trợ → lập danh sách thiếu
+- [ ] ~~Công thức mảng, defined name~~ → **đã loại**: cụm dòng tiền có **0 công thức mảng** và **0 defined name dùng trong công thức** (Mục 3.9)
 - [ ] Tham chiếu cross-sheet hoạt động
 - [ ] Recalc trình duyệt 20.000 ô < 300ms
 - [ ] **Nạp nguội + recalc phía server (Node)**: kết quả **trùng khớp** trình duyệt; đo thời gian với 5.000 và 20.000 ô ← quyết định luồng nộp đồng bộ hay bất đồng bộ (O10)
@@ -150,7 +154,9 @@ Không còn là bake-off nhiều ứng viên, mà là **kiểm chứng một l�
 - [ ] Toàn bộ chạy được trên **amd64**
 - [ ] Polyfill `Intl.Segmenter` nếu môi trường đích cần
 
-**Ngưỡng bỏ cuộc định trước:** golden-file dưới **25/30**, hoặc thiếu bất kỳ hàm nào trong nhóm ưu tiên 1–3 mà **không có đường chuyển đổi** → dừng lại, xem lại lựa chọn. **Không vá bằng cách tự viết thêm hàm** — đó là đường trượt về phía tự viết engine.
+**Ngưỡng bỏ cuộc định trước** *(sửa 08/2026 — neo lại vào đúng tập hợp, không hạ ngưỡng)*: tầng **A hoặc B hoặc B2 không đạt 100%** mà không có đường chuyển đổi đã dựng thử → dừng lại, xem lại lựa chọn engine. Tầng C không chặn Giai đoạn 1. **Không vá bằng cách tự viết thêm hàm Excel** — đó là đường trượt về phía tự viết engine; phân biệt với hàm nền tảng ở **D36**.
+
+**Dung sai so sánh:** kết quả engine đối chiếu **giá trị đã cache trong file** (đó là đáp án). Sai số tương đối cho phép `1e-9`; ô tiền tệ so sánh sau khi làm tròn theo `indicator`. Ô cache `#REF!`/`#DIV/0!` **loại khỏi bộ test** — chúng hỏng sẵn ở nguồn, không chứng minh gì về engine. Node ↔ trình duyệt: **trùng khít từng bit**.
 
 ### 3.7 Hai ràng buộc kiến trúc bắt buộc, giữ nguyên dù đã chốt engine
 
@@ -268,6 +274,75 @@ Phân tích **95 file** do TCKT cung cấp (50 xlsx + 19 xls + 4 zip lồng + do
 
 > ⚠️ **Giới hạn phân tích:** 19 file `.xls` được LibreOffice chuyển sang `.xlsx` trước khi quét, quá trình này có thể biến đổi một số công thức. Số liệu hàm lấy từ nhận dạng chuỗi nên còn sai số nhỏ.
 
+---
+
+### 3.9 Khảo sát trực tiếp cụm dòng tiền (08/2026)
+
+Kho 95 file ở Mục 3.8 **không chứa nghiệp vụ thí điểm**. Ban TCKT bổ sung 4 file, trong đó 3 file là cụm dòng tiền thật. Công cụ quét: `tools/corpus-scan/scan.py` (tái lập được, không phụ thuộc thư viện ngoài).
+
+| | Ke hoach dong tien thang | KH cân đối dòng tiền USD | Mẫu Cân đối dòng tiền |
+|---|---|---|---|
+| Sheet | 36 | 17 | 1 |
+| Ô công thức | **1.474** | 208 | 28 |
+| Ô có giá trị | 3.850 | 1.624 | 188 |
+| Tham chiếu cross-sheet | 446 | 35 | 0 |
+| Tham chiếu workbook ngoài | 4 | 0 | 0 |
+| Lỗi đã cache | 122 (**8,3%**) | 67 (**32,2%**) | 1 |
+| Hình thái công thức phân biệt | 76 | 45 | 14 |
+| **Công thức mảng** | **0** | **0** | **0** |
+| **Defined name dùng trong công thức** | **0** | **0** | **0** |
+
+> File thứ 4 (`Dang ky ke hoach tiet kiem.xlsx`) trùng với file đã có ở `03a/7. BC tiet kiem` — thuộc cụm tiết kiệm, không phải cụm dòng tiền. 14/18 công thức hỏng: đây chính là file ngoại lệ "78% hỏng" nêu ở Mục 3.8.
+
+#### 3.9.1 Toàn bộ cụm dòng tiền dùng **6 hàm**
+
+`SUM` 269 · `SUBTOTAL` 218 · `SUMIF` 71 · **`GETPIVOTDATA` 23** · `ROUND` 7 · `MAX` 7
+
+Khớp với dự đoán của tài liệu phạm vi (*"khoảng 8 hàm ở cụm dòng tiền"*). Hình thái áp đảo là **tham chiếu cross-sheet một ô trần** (`'Sheet'!A1`, 368 lần), rồi tới `SUM(@:@)`, `SUBTOTAL(#,@:@)`, `SUMIF(@:@,"- Kỳ hạn # tháng",@:@)`.
+
+**Hệ quả cho spike:** bảng ưu tiên hàm ở `ROADMAP.md` v0.2 lấy tần suất **toàn kho**, mà toàn kho bị chi phối bởi DTTC và KTTH — hai cụm Mục 2.3 tài liệu phạm vi loại vĩnh viễn. Trong cụm dòng tiền: `OFFSET` **0 lần**, `ROW` **0 lần**, `IFNA` **0 lần**, `VLOOKUP` **0 lần**, `IF` **0 lần**. Ngưỡng bỏ cuộc của Giai đoạn 1 vì vậy phải neo vào Phụ lục A + cụm dòng tiền, không neo vào tần suất toàn kho (xem ROADMAP v0.3, Gate 1).
+
+Rủi ro engine cho Giai đoạn 1 **thấp hơn nhiều so với giả định ban đầu**. Nhưng rủi ro đã **dịch chỗ**, không biến mất — sang `GETPIVOTDATA` và nhóm hàm nền tảng (D36).
+
+#### 3.9.2 `GETPIVOTDATA` → `AGG()` — rủi ro Gate 1 lớn nhất
+
+23 lần dùng, **tất cả đang trả `#REF!`**. Đây là cơ chế biểu mẫu đọc **số thực hiện tổng hợp theo dự án và theo khách hàng**:
+
+```
+GETPIVOTDATA("Số tiền", '[2]Dự kiến Chi tại từng Bank'!$A$3,
+             "Ngân hàng", <bank>, "Dự án ", <project>,
+             "Thời gian dự kiến thực hiện", <timing>)
+```
+
+Phụ lục A đã tuyên bố **không hỗ trợ `GETPIVOTDATA`** — quyết định đúng, nhưng nó được viết trước khi nhìn thấy biểu mẫu thí điểm. Hệ quả: cơ chế lấy dữ liệu quan trọng nhất của biểu mẫu phải thay bằng `AGG(danh_mục, trường, điều_kiện)` — một trong 9 hàm nền tảng mà spike hiện **chưa kiểm chứng**. Đây là câu hỏi engine duy nhất còn thực sự quan trọng cho Giai đoạn 1.
+
+#### 3.9.3 Hợp đồng giao diện với file thượng nguồn
+
+`extlinks` cho thấy chỉ **1 trong 3** liên kết ngoài là có tải:
+
+| File | Trạng thái |
+|---|---|
+| `…\Tong hop so du tien theo ngày\2025\20251024.xls` | **LIVE** — 4 công thức phụ thuộc |
+| `…\Ke hoach\Du an SWEPC…T01-2025.xlsx` (liệt kê 2 lần, 2 thư mục) | **MỒ CÔI** — không công thức nào tham chiếu |
+
+Hợp đồng của file LIVE đọc được từ chính công thức, **không cần có file**: pivot `Dự kiến Chi tại từng Bank`, đo lường `Số tiền`, chiều `Ngân hàng` × `Dự án ` (có dấu cách thừa cuối tên) × `Thời gian dự kiến thực hiện`.
+
+> **Đường dẫn `…theo ngày\2025\20251024.xls` = mỗi ngày một file.** → **D15 (grain DAY) là yêu cầu Giai đoạn 1**, không phải hedge "để sau cho FSO/FPSO". Số dư tiền đầu kỳ lấy từ file theo ngày.
+
+Giai đoạn 1 mô hình hoá file này thành **đầu vào tham chiếu có tên**, nạp bằng file theo lịch (phương án 2, Mục 2.4 tài liệu phạm vi; D33/D35). Nếu cột thật khác bản dựng lại thì chỉ đổi ánh xạ nạp — biểu mẫu, `cell_binding` và fact store không đổi.
+
+#### 3.9.4 Bằng chứng nghiệp vụ mới (mạnh hơn Mục 3.8.6)
+
+- **`*0.6` — xác nhận đúng 3 công thức**, đều ở sheet hợp nhất: `=('1.CQ TCT'!F56)*0.6`, `F63`, `F81`. Không ghi chú, không người duyệt. → **D38**
+- **Số liệu sai đang nằm trong biểu mẫu.** Dòng 61 nhãn `Dự án CHW2204` và dòng 62 nhãn `Dự án O&MM LĐV` có công thức **giống hệt nhau từng ký tự**, cùng lọc `"Dự án ","CHW2204"`, cùng hằng số `35.801.564.564`. Dòng 62 là bản copy chưa trỏ lại. Đang bị che vì link hỏng (`#REF!`); khi link thông, O&MM LĐV sẽ âm thầm báo cáo số của CHW2204. *(Cần TCKT xác nhận — về lý thuyết hai dự án có thể dùng chung lịch chi.)*
+- **~234 tỷ đồng hằng số cắm cứng trong công thức**: `35.801.564.564` (2 lần), `65.027.139.095`, `37.480.180.246`, và `59.790.847.896` (ô số trần, không công thức). Không lý do, không người chịu trách nhiệm, không ngày. → luận cứ **D5** có kèm giá trị
+- **Vị trí dòng "Số dư tiền đầu kỳ": B5, B6, B7, B9, B10, B11, B12, B13, B14, B15** trên 8 sheet có dòng này. Gần như mỗi đơn vị một địa chỉ → **luận cứ trung tâm cho D10, đã kiểm chứng trên chính biểu mẫu thí điểm**
+- **Đa tiền tệ: 29/36 sheet có 4 cột tiền tệ song song** (D/E/G/H), cộng sheet riêng `Ty le truot gia VND` ở workbook USD → **D24/D25 xác nhận. Lưu trữ đa tiền tệ thuộc Giai đoạn 1**, không hoãn được; chỉ `FX()`/`RATE()` và kịch bản tỷ giá mới hoãn được
+- **Trục hợp nhất**: 36 sheet gồm đơn vị địa lý (Hà Nội, TDV, CDV, Long Phú, Miền Trung, GS, TNS), **dự án** (SWEPC, CHW2204, LSPET, EPCI#1…) và **phòng ban** (QTNL, KHĐT, ATCL, VP…). Sheet `Cong ty me` kéo 355 tham chiếu cross-sheet để hợp nhất cả ba trục. → **D37**
+
+> ⚠️ **Đính chính cách trình bày Mục 3.8:** cảnh báo "tỷ lệ lỗi chỉ 0,24% nên đừng nói file hỏng tràn lan" đúng cho **toàn kho**, nhưng **sai cho cụm dòng tiền**: 8,3% và 32,2%. Với cụm thí điểm, lập luận về công thức hỏng là vững và bảo vệ được bằng số.
+
+---
 
 ## 4. 🔴 Mô hình dữ liệu — nguyên tắc đã chốt
 
@@ -314,7 +389,7 @@ Người dùng nhập  →  submission_cell_value (nháp, dạng lưới)
 | D12 | **Record store giữ, dataset builder UI cắt.** Cấu trúc loại bản ghi lưu dưới dạng **cấu hình**, do quản trị viên tạo — chưa có UI | Giữ được chỉ số "0 biểu mẫu viết code". Cấu hình ≠ hardcode |
 | D13 | `audit_log` hash-chained + `REVOKE UPDATE, DELETE` khỏi app role | Chứng minh bằng kỹ thuật, không bằng lời hứa |
 | D14 | **Khoá bi quan** theo submission; không làm collaborative editing | Collaborative editing là tính năng Pro của Univer và là hố scope |
-| D15 | `period` hỗ trợ grain **DAY**, cây `DAY→MONTH→QUARTER→YEAR` | Cho vận hành FSO/FPSO sau này |
+| D15 | `period` hỗ trợ grain **DAY**, cây `DAY→MONTH→QUARTER→YEAR` | ~~Cho vận hành FSO/FPSO sau này~~ → **Yêu cầu Giai đoạn 1** (sửa 08/2026): số dư tiền đầu kỳ của biểu mẫu thí điểm lấy từ file tổng hợp số dư **theo ngày** (Mục 3.9.3) |
 | D16 | **Tính toán phía server hoàn toàn stateless**: `load(template_version, values) → calc → trả kết quả → huỷ`. Không cache session workbook sống qua request | Điều kiện để chạy nhiều instance ở Phase 2–3. Giữ session trong RAM = phải sticky session, 500 người nộp cùng lúc = 500 workbook trong RAM, restart mất hết |
 | D17 | **Autosave gom lô**: giữ dirty cells ở client, debounce 3–5s, ghi một lần theo `submission_id`. Có nút lưu tường minh. Không ghi theo từng ô | Phase 3: 300 người × vài thay đổi/giây = hàng nghìn write/giây cho việc không cần realtime. Quyết định 2 giờ bây giờ, refactor toàn bộ luồng nhập liệu nếu để sau |
 | D32 | **Data Platform là nguồn dữ liệu nghiệp vụ DUY NHẤT của TIDE.** Ngoại lệ đã biết và có giới hạn: định danh (Keycloak/OpenLDAP), ký số, thông báo (SMTP). Mọi nguồn dữ liệu nghiệp vụ mới **phải đi qua DP** — kể cả khi WSO2 API Manager có phơi API của hệ thống khác | Trục tích hợp của PTSC là WSO2, nên về kỹ thuật sẽ rất dễ gọi thẳng ERP "vẫn qua WSO2" mà phá nguyên tắc một nguồn lúc nào không biết |
@@ -328,6 +403,9 @@ Người dùng nhập  →  submission_cell_value (nháp, dạng lưới)
 | D24 | **`currency` là chiều hệ thống**, không nhét vào `dim_extra`. Fact lưu `currency_code` + `value_num` theo **nguyên tệ**; quy đổi tính khi đọc, không bao giờ lưu số đã quy đổi | Bằng chứng từ file thật của TCKT: kế hoạch dòng tiền tháng có 4 cột song song VNĐ / USD / GBP-RUB / ngoại tệ khác, nhân đôi cho Thực tế và Kế hoạch; và có workbook USD riêng. Lưu số đã quy đổi thì tỷ giá đổi là không tính lại được lịch sử |
 | D25 | **Tỷ giá là dữ liệu có chiều**: `(from_ccy, to_ccy, period, rate_scenario)`. `rate_scenario` cho phép chạy kế hoạch theo nhiều giả định tỷ giá | File USD của TCKT có hẳn sheet "Tỷ lệ trượt giá VND" — đang làm tay. Kèm hai hàm mới `FX()` và `RATE()` trong Phụ lục A |
 | D18 | **`IFileStore` + export bất đồng bộ qua queue** ngay từ Phase 1 | Volume cục bộ vỡ khi có instance thứ hai (đến ở Phase 2). Export đồng bộ chạy được ở Phase 1 nên dễ bị để nguyên, rồi timeout ở Phase 3 |
+| **D36** | **Phân biệt hai loại hàm tự viết.** ① **Hàm ngữ nghĩa nền tảng** (`PRIOR`, `SAMEPERIOD`, `YTD`, `PLAN`/`ACTUAL`, `VAR`/`VARPCT`, `ROLLUP`, `FX`, `RATE`, `AGG`) — **bắt buộc**, là cam kết Phụ lục A, khai báo trong **một module registry duy nhất**, giá trị **giải quyết tại thời điểm load** từ fact/record store rồi tiêm vào workbook. ② **Hàm vá lỗ hổng engine** (viết lại một hàm Excel mà engine thiếu) — **cấm tuyệt đối**. Thiếu quá ngưỡng thì đổi engine, không vá | Quy tắc cũ ở CONVENTIONS §7 chỉ cấm "tự viết thêm hàm", mâu thuẫn với Phụ lục A. Phiên AI đọc quy tắc đó sẽ hoặc từ chối làm `AGG()`, hoặc lấy tiền lệ "dự án này vẫn viết hàm" để vá một `SUMIFS` thiếu. Cả hai đều sai. **Không bao giờ truy vấn DB bên trong vòng lặp đánh giá công thức** — vi phạm D16 và khiến engine không chạy được ở trình duyệt |
+| **D37** | **Giai đoạn 1 hợp nhất theo trục `entity` duy nhất.** Phần phân rã theo **dự án và phòng ban của bản thân Tổng công ty** (sheet `1.CQ TCT`) **ngoài phạm vi Giai đoạn 1**. Dự án / phòng ban khi cần sẽ là **chiều trong dimension registry (D1)**, **không bao giờ là dòng trong bảng `entity`** | Sheet đơn vị thành viên thuần trục entity, 3 đơn vị thí điểm lấy từ đó → entity-only là đúng thực tế, không phải cắt bớt. Nhưng nhét dự án vào `entity` để nó roll-up được là lối tắt hấp dẫn và nó phá D2: `ownership_pct` và `hierarchy_version` vô nghĩa với một dự án. Điều kiện để không tự khoá đường: fact mang **toạ độ chiều mở** ngay từ commit đầu, để thêm `project` ở Giai đoạn 2 là **thêm dòng `dimension_member`, không phải migrate `fact_value`** |
+| **D38** | **Hệ số kế thừa chưa xác định vào hệ thống dưới dạng thành phần điều chỉnh HIỂN THỊ ĐƯỢC (D5), không bao giờ là hằng số trong công thức hay trong code.** Kèm `source` = kế thừa từ file cũ, lý do = "chưa xác định", chưa có người duyệt | Áp dụng ngay cho `*0.6` (Mục 3.9.4). Về số học chỉ là 3 ô / 1.474 — nhưng nếu đó là tỷ lệ sở hữu thì nó **phụ thuộc kỳ**, và hằng số làm mọi lần trình bày lại số liệu lịch sử sai âm thầm. Chi phí bằng 0 vì cơ chế thành phần D5 dù sao cũng phải có. Đổi lại: ẩn số **hiện lên màn hình ở demo M1**, và Ban TCKT trả lời trong mười giây — thay vì ta phải đoán ngữ nghĩa tài chính |
 
 ### Ranh giới phải giữ
 
@@ -623,7 +701,10 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 | O11 | ~~Hình thái shared storage~~ → **đã rõ: MinIO (S3) là đích chính**, PVC `nfs-client` là phương án phụ | — | Đóng |
 | O12 | Chuẩn PDF mà hệ thống ký số PTSC yêu cầu (PAdES?) | Đầu mối kỹ thuật PTSC | Cao — ảnh hưởng D20 |
 | O18 | ~~Xin thêm file để hoàn thiện danh sách hàm~~ → **đã có 95 file, khảo sát xong** (Mục 3.8) | — | Đóng |
-| O20 | Khảo sát **cây phụ thuộc file ngoài** cho cụm dòng tiền (20.426 link toàn kho) | Ban TCKT | **Cao — chặn báo giá chuyển đổi (D27)** |
+| O20 | Khảo sát **cây phụ thuộc file ngoài** cho cụm dòng tiền (20.426 link toàn kho) | Ban TCKT | **Cao — chặn báo giá chuyển đổi (D27)**. *Giảm nhẹ 08/2026: cụm dòng tiền chỉ có **1 phụ thuộc sống**, hợp đồng đã dựng lại từ công thức (Mục 3.9.3) → không chặn spike nữa; vẫn chặn báo giá* |
+| O23 | **`*0.6` trong 3 công thức hợp nhất là gì?** Tỷ lệ sở hữu → `entity_edge.ownership_pct`; tỷ lệ phân bổ → quy tắc chỉ tiêu; hay thứ khác | Ban TCKT | Trung bình — **không chặn**: D38 cho phép chạy tiếp bằng cách hiển thị ẩn số |
+| O24 | **Dòng 61/62 sheet `1.CQ TCT`**: `Dự án O&MM LĐV` có đang lấy nhầm số của `CHW2204` không? | Ban TCKT | Cao — nếu đúng là lỗi, đây là bằng chứng nghiệp vụ mạnh nhất toàn bộ khảo sát |
+| O25 | Xin **file `20251024.xls`** (tổng hợp số dư tiền theo ngày) để đối chiếu hợp đồng giao diện đã dựng lại | Ban TCKT | Trung bình — đã có phương án chạy tiếp mà không cần file |
 | O21 | WSO2 API Manager có phơi API của hệ thống nào ngoài Data Platform? Nếu có, cần thoả thuận rõ TIDE không gọi | Đội CNTT PTSC | **Cao — bảo vệ D32** |
 | O22 | DP có phơi lại dữ liệu do TIDE ghi ngược không (qua view tổng hợp)? Nếu có, job đồng bộ phải lọc | Đội CNTT PTSC | Cao — D35 |
 | O19 | Danh mục tiền tệ và nguồn tỷ giá chuẩn của PTSC (tỷ giá nào, lấy từ đâu, ai duyệt) | Ban TCKT | Trung bình — D24/D25 |
@@ -648,7 +729,11 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 | Tự triển khai Keycloak ở production | PTSC đã có; chỉ đăng ký client (4b.2/A3) |
 | Dựa vào chính sách backup mặc định của HDP26 cho database của mình | `pg_dump` 7 ngày không đủ cho chứng từ tài chính đã ký số (D22) |
 | Copy ảnh container bằng file tar | Đã có Harbor — push từ CI, cluster pull (4b.2/A2) |
-| Tự viết thêm hàm công thức để vá chỗ engine thiếu | Đường trượt về phía tự viết engine. Nếu thiếu quá ngưỡng thì đổi engine, không vá |
+| Tự viết thêm **hàm Excel** để vá chỗ engine thiếu | Đường trượt về phía tự viết engine. Nếu thiếu quá ngưỡng thì đổi engine, không vá. **Khác với hàm ngữ nghĩa nền tảng — xem D36** |
+| Truy vấn DB bên trong vòng lặp đánh giá công thức | Vi phạm D16 và làm engine không chạy được ở trình duyệt. Hàm nền tảng giải quyết **lúc load** (D36) |
+| Nhét **dự án / phòng ban** vào bảng `entity` để nó roll-up được | Vi phạm D37 — phá `ownership_pct` và `hierarchy_version` của D2 |
+| Đưa hệ số kế thừa chưa xác định vào code hoặc công thức dưới dạng hằng số | Vi phạm D38 — số liệu lịch sử sai âm thầm, không có lưu vết |
+| Neo ngưỡng bỏ cuộc của Giai đoạn 1 vào tần suất hàm **toàn kho** | Toàn kho bị chi phối bởi hai cụm ngoài phạm vi (Mục 3.9.1) |
 | Dùng export/import .xlsx của Univer | Thuộc Pro; và sinh từ fact store còn đúng hơn (D19) |
 | Truy vấn trực tiếp table/view của Data Platform lúc chạy | Vi phạm D33 — DP ngừng hoạt động sẽ làm TIDE dừng đúng kỳ đóng sổ |
 | Gọi thẳng ERP/hệ thống khác, kể cả khi WSO2 có phơi API | Vi phạm D32 |
@@ -662,6 +747,8 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 ---
 
 ## 9. Thứ tự thực hiện
+
+> **`ROADMAP.md` là bản có hiệu lực về trình tự, mốc và cổng.** Mục 9 giữ lại phần *lý do* của trình tự. Khi hai bên lệch nhau, ROADMAP thắng — và đó là dấu hiệu Mục 9 cần cập nhật.
 
 ### Hai tuần đầu — trước khi viết code sản phẩm
 

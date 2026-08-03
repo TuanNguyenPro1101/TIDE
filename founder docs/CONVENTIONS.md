@@ -2,7 +2,7 @@
 
 > Bản rút gọn của `ENGINEERING-DECISIONS.md`. Đọc file này trước khi sinh bất kỳ dòng code nào.
 > Nếu một yêu cầu mâu thuẫn với tài liệu này → **dừng lại và hỏi**, không tự quyết.
-> Phiên bản 0.2 · đồng bộ với ENGINEERING-DECISIONS v0.9
+> Phiên bản 0.3 · đồng bộ với ENGINEERING-DECISIONS v0.10
 
 ---
 
@@ -84,7 +84,9 @@ Người dùng nhập → submission_cell_value (nháp, dạng lưới)
 | D10 | `cell_binding` có `period_offset` và `entity_scope`. **Dữ liệu neo vào chỉ tiêu, không neo vào toạ độ ô** |
 | D11 | `tenant_id` mọi bảng, enforce ở **một lớp truy cập dữ liệu duy nhất**. Chưa dùng RLS |
 | D13 | `audit_log` hash-chained + `REVOKE UPDATE, DELETE` khỏi app role |
-| D15 | `period` hỗ trợ grain **DAY**, cây `DAY→MONTH→QUARTER→YEAR` |
+| D15 | `period` hỗ trợ grain **DAY**, cây `DAY→MONTH→QUARTER→YEAR`. **Grain DAY là yêu cầu Giai đoạn 1** — số dư đầu kỳ lấy từ file số dư theo ngày |
+| D37 | **Giai đoạn 1 hợp nhất theo trục `entity` DUY NHẤT.** Dự án / phòng ban là **chiều trong dimension registry**, **không bao giờ là dòng `entity`**. Phân rã dự án/phòng ban của Tổng công ty (`1.CQ TCT`) ngoài phạm vi GĐ1. Fact phải mang **toạ độ chiều mở** từ commit đầu để thêm chiều = thêm `dimension_member`, không migrate `fact_value` |
+| D38 | **Hệ số kế thừa chưa xác định = thành phần điều chỉnh hiển thị được (D5)**, kèm nguồn và lý do "chưa xác định". **Không bao giờ là hằng số** trong code hay công thức |
 | D24 | `currency` là **chiều hệ thống**. Fact lưu **nguyên tệ**; quy đổi tính khi đọc. **Không bao giờ lưu số đã quy đổi** |
 | D25 | Tỷ giá có chiều: `(from_ccy, to_ccy, period, rate_scenario)` |
 | D32 | **Data Platform là nguồn dữ liệu nghiệp vụ DUY NHẤT.** Ngoại lệ: Keycloak (định danh), ký số, SMTP. Không gọi thẳng ERP hay hệ thống khác — kể cả khi WSO2 có phơi API |
@@ -102,7 +104,8 @@ Người dùng nhập → submission_cell_value (nháp, dạng lưới)
 | D16 | Tính toán phía server **hoàn toàn stateless**: `load → calc → trả kết quả → huỷ`. **Không cache session workbook trong RAM** |
 | D17 | **Autosave gom lô**: dirty cells ở client, debounce 3–5s, ghi một lần theo `submission_id`. **Không ghi DB theo từng ô** |
 | D18 | `IFileStore` + **export bất đồng bộ qua queue**. Không export đồng bộ trong request |
-| D26 | **Không hỗ trợ `OFFSET` đầy đủ.** Viết bộ chuyển đổi idiom `OFFSET($X$n,ROW()-n,0)` khi import |
+| D26 | **Không hỗ trợ `OFFSET` đầy đủ.** Viết bộ chuyển đổi idiom `OFFSET($X$n,ROW()-n,0)` khi import. *(Cụm dòng tiền GĐ1 không dùng `OFFSET` — đây là việc của GĐ2–3)* |
+| D36 | **Hai loại hàm, đừng lẫn.** ① **Hàm ngữ nghĩa nền tảng** (`PRIOR` `SAMEPERIOD` `YTD` `PLAN` `ACTUAL` `VAR` `VARPCT` `ROLLUP` `FX` `RATE` `AGG`) — **bắt buộc**, cam kết Phụ lục A, khai báo trong **một module registry duy nhất**, giá trị giải quyết **lúc load** rồi tiêm vào workbook. ② **Hàm vá lỗ hổng engine** (viết lại hàm Excel engine thiếu) — **cấm**. Thiếu quá ngưỡng thì đổi engine |
 | D28 | **Nộp hồ sơ ĐỒNG BỘ** — kèm 5 lớp phòng hờ, xem Mục 5 |
 | D29 | **i18n từ commit đầu.** Không hardcode chuỗi hiển thị |
 | D31 | Seed/demo data **tái tạo được bằng một lệnh** |
@@ -146,6 +149,8 @@ Quyết định "đồng bộ" nghe đơn giản nhưng cách implement đúng *
 
 ## 6. Ngân sách hiệu năng
 
+**Kích thước workbook thật của Giai đoạn 1** (đo trên biểu mẫu thí điểm): **1.474 ô công thức / 3.850 ô có giá trị / 36 sheet**. Ngưỡng nộp hồ sơ đo ở cỡ này. Ngưỡng 20.000 ô là **headroom Giai đoạn 3**, giữ nguyên nhưng không dùng để quyết định D28.
+
 | Thao tác | Ngưỡng |
 |---|---|
 | Recalc trong trình duyệt (20.000 ô) | < 300ms |
@@ -170,7 +175,11 @@ Quyết định "đồng bộ" nghe đơn giản nhưng cách implement đúng *
 | Cache session workbook trong RAM server | Vi phạm D16, chặn chạy nhiều instance |
 | Ghi DB theo từng ô khi người dùng gõ | Vi phạm D17 |
 | Export đồng bộ trong request | Chạy được ở Phase 1, timeout ở Phase 3 |
-| Tự viết formula parser / tự viết thêm hàm để vá | Đường trượt về phía tự viết engine |
+| Tự viết formula parser / tự viết thêm **hàm Excel** để vá | Đường trượt về phía tự viết engine. **Hàm nền tảng thì bắt buộc phải viết — xem D36** |
+| Truy vấn DB bên trong vòng lặp đánh giá công thức | Vi phạm D16; engine không chạy được ở trình duyệt. Giải quyết lúc load (D36) |
+| Nhét dự án / phòng ban vào bảng `entity` để roll-up | Vi phạm D37 — phá `ownership_pct` và `hierarchy_version` |
+| Hằng số nghiệp vụ không rõ nguồn gốc trong code hoặc công thức | Vi phạm D38 — số lịch sử sai âm thầm, không lưu vết |
+| Dùng `GETPIVOTDATA` hoặc thiết kế dựa vào nó | Không hỗ trợ (Phụ lục A). Biểu mẫu thí điểm dùng 23 lần → thay bằng `AGG()` |
 | Dùng import/export xlsx của Univer | Thuộc Pro; sinh từ fact store còn đúng hơn |
 | Bật tự động cập nhật `@univerjs/*` | Bản trước 1.0, còn breaking change. Pin chặt |
 | Thêm Redis / Kafka / ClickHouse / Elasticsearch | Mỗi service thêm vào là một thứ PTSC phải vận hành |

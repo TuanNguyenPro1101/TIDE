@@ -1,8 +1,10 @@
 # ROADMAP — TIDE, Phase 1
 
-**Version 0.2** · Companion to `CONVENTIONS.md` and `ENGINEERING-DECISIONS.md` (v0.9)
+**Version 0.3** · Companion to `CONVENTIONS.md` (v0.3) and `ENGINEERING-DECISIONS.md` (v0.10)
 
 Timeline is expressed in **weeks relative to project start (T+0)**, matching the milestones agreed with the client. Two pre-development weeks come first and are not part of the client timeline.
+
+> **What changed in v0.3.** Ban TCKT supplied the cash-flow workbooks that were missing from the original 95-file corpus. Direct survey of them (`ENGINEERING-DECISIONS.md` §3.9) moved the engine risk: the pilot cluster uses **six functions**, none of which are `OFFSET`/`ROW`/`IFNA`, and its most important data-pulling mechanism is `GETPIVOTDATA` — a function we have committed **not** to support. Gate 1 is re-stratified accordingly, a gate is added at the end of M1, and M1/M2 are rebalanced.
 
 ---
 
@@ -11,8 +13,9 @@ Timeline is expressed in **weeks relative to project start (T+0)**, matching the
 1. **De-risk before you build.** Nothing that depends on the formula engine gets written until the engine is verified.
 2. **Prove the delivery path with an empty app.** If `build → registry → helm install → reachable` works in week 1 with nothing in it, it will work in week 12 with everything in it.
 3. **Gates are binary.** Each gate has a pre-committed pass condition. Do not renegotiate a threshold after seeing the result.
-4. **The 12-step scenario is the definition of done.** Anything not in it is out of Phase 1. See `PTSC-Kich-ban-minh-hoa-Uoc-tinh-dong-tien.md`.
-5. **Core data layer is reviewed line by line.** Everything else is reviewed at the interface level.
+4. **A threshold binds to a defined population.** Re-aiming a gate at the right population is legitimate; lowering the bar is not. Every gate below names what it measures over.
+5. **The 12-step scenario is the definition of done.** Anything not in it is out of Phase 1. See `PTSC-Kich-ban-minh-hoa-Uoc-tinh-dong-tien.md`.
+6. **Core data layer is reviewed line by line.** Everything else is reviewed at the interface level.
 
 ---
 
@@ -22,24 +25,24 @@ Timeline is expressed in **weeks relative to project start (T+0)**, matching the
 
 ### Workstream A — Golden-file test corpus
 
-Extract from the 95 real TCKT files a reusable suite of **30–40 formula cases**, weighted by actual usage. Prior analysis: ~171,795 formulas, ~38 distinct functions, 77,734 cross-sheet references, 20,426 external-workbook links.
+Build the corpus in four strata. They are not equally important and they do not gate equally. Tooling: `tools/corpus-scan/` (reproducible, no dependencies).
 
-Coverage priority:
-
-| Priority | Functions | Real usage |
+| Stratum | Contents | Source |
 |---|---|---|
-| 1 | `OFFSET` + `ROW` — recurring idiom `OFFSET($X$n,ROW()-n,0)` meaning "column X, same row" | ~42,833 |
-| 2 | `SUBTOTAL`, incl. `SUBTOTAL(9,…)` | ~13,349 |
-| 3 | `IFNA` | ~11,136 |
-| 4 | `IF`, `VLOOKUP`, `SUM`, `AND`, `IFERROR` | high-frequency core |
-| 5 | `SUMIF`/`SUMIFS`, `INDEX`/`MATCH`, `COUNTA`, `ROUND`, `LEFT` | 1,100–3,600 each |
-| 6 | `MAXIFS`, `AGGREGATE` (`_xlfn.AGGREGATE`), `NUMBERVALUE`, `HYPERLINK` | low but present |
+| **A — commitment** | One case per function in scope-document Appendix A: ~45 Excel functions **and all 9 platform functions** (`PRIOR`, `SAMEPERIOD`, `YTD`, `PLAN`/`ACTUAL`, `VAR`/`VARPCT`, `ROLLUP`, `FX`, `RATE`, `AGG`) | Hand-written. Mechanical and cheap. This is what we sold |
+| **B — pilot** | The real cash-flow cluster: `SUM` (269), `SUBTOTAL` (218, incl. nested `SUBTOTAL(9,…)`), `SUMIF` (71), `ROUND` (7), `MAX` (7); bare cross-sheet single-cell refs (368); 4 parallel currency columns | `Ke hoach dong tien thang.xlsx`, `1. Ke hoach can doi dong tien USD 2025.xlsx`, `Mẫu Cân đối dòng tiền.xlsx` |
+| **B2 — `AGG`** | The 23 real `GETPIVOTDATA` calls, reproduced through `AGG()` against dimensional data | Same files. **The highest Gate 1 risk** |
+| **C — repo-wide** | `OFFSET`+`ROW` idiom and the D26 translator, `IFNA`, `MAXIFS`, `AGGREGATE`, `NUMBERVALUE`, `HYPERLINK`, at real frequency | The 95-file corpus |
 
-Plus: ≥5 cases with cross-sheet references, ≥3 cases from the cash-flow cluster.
+**Stratum C is measured and reported, not gated.** Its volume comes from DTTC and KTTH, which §2.3 of the scope document places out of scope at every phase. It decides Phase 2–3 conversion viability and it feeds D27 quoting — it does not decide whether Phase 1 starts.
+
+Two categories are **already eliminated** by the survey and need no spike time: the pilot cluster has **0 array formulas** and **0 defined names referenced in formulas**.
 
 For each case capture the formula string, input cells and values, the **cached result stored in the file** (that's the expected answer), and provenance. Emit as a JSON fixture plus a suite that runs against `ICalcEngine` — engine-agnostic from day one.
 
-Fixtures contain formulas, coordinates and numbers only. No client business content, no identifiable entity names or figures.
+**Comparison tolerance, fixed now so nobody invents it later:** relative `1e-9` against the cached value; currency cells compared after rounding per `indicator`; Node ↔ browser **bit-identical**. Cells cached as `#REF!` or `#DIV/0!` are **excluded** — they are broken at source and prove nothing about the engine. (The pilot file is 8.3% broken, the USD file 32.2%.)
+
+Fixtures contain formulas, coordinates and numbers only. No client business content, no identifiable entity, project or customer names, no real figures. Anonymise on extraction — the `CHW2204` case ships as `PROJ_A` with scaled numbers.
 
 ### Workstream B — Univer OSS spike
 
@@ -47,23 +50,22 @@ Reference: **Univer v0.25.0**, Apache-2.0, Node ≥ 18.17 headless. **OSS packag
 
 Implement `UniverCalcEngine implements ICalcEngine`, run the suite, answer with evidence:
 
-- Golden-file pass rate
-- `OFFSET`+`ROW`: supported? If not, is the fixed idiom mechanically translatable? Prototype the translator (D26)
-- `SUBTOTAL(9,…)` semantics with nested subtotals
-- `IFNA`, `MAXIFS`, `AGGREGATE`, `NUMBERVALUE`, `HYPERLINK`
-- Cross-sheet references
-- Full list of functions from the corpus that are missing
-- Browser recalc, 20,000 formula cells — target < 300ms
-- **Cold-load + full recalc on Node (no cached session), 5,000 and 20,000 cells** — this decides whether D28 synchronous submit holds
-- Node vs browser results: bit-identical?
-- Cell-change event interception for the binding layer
-- Vietnamese locale: separators, number formats; `Intl.Segmenter` polyfill needed?
+**The questions that decide Phase 1:**
+
+- **Custom function registration (D36).** Does the OSS build allow registering functions at all? Do registered functions participate correctly in the **dependency graph** — does a `SUM()` over a cell containing `=PRIOR(…)` recalculate when the prior value changes? Are browser and Node results identical?
+- **`AGG` semantics.** Can the 23 `GETPIVOTDATA` calls be reproduced through `AGG()` over dimensional data, including the `Ngân hàng × Dự án × Thời gian` filter shape?
+- **Resolution model.** Platform functions must resolve from the fact/record store **at load**, never inside the evaluation loop — that would violate D16 and make browser evaluation impossible. Prove the injection path.
+- **Cold load with N platform-function resolutions.** Each is a query. This is the unmeasured part of the p95 < 2s submit budget.
+- Stratum B pass rate; per-cell locking driven by config (`input_mode`, D8); data validation; cell comments (step 8 return-with-comment)
+- Cross-sheet references; Vietnamese locale separators and number formats; `Intl.Segmenter` polyfill needed?
+- **Cold-load + full recalc on Node (no cached session)** at **~1,500 formula cells / 3,850 valued cells — the real pilot workbook size** — and at 20,000 as a Phase 3 headroom reading
+- Browser recalc, 20,000 formula cells — target < 300ms (unchanged Phase 3 budget)
 - Runs on linux/amd64
 - **Exact OSS/Pro boundary, determined by reading source** — not marketing pages
 
 Gap-fill spikes:
 - **SheetJS**: generate `.xlsx` from sample dimensional data, open in real Excel, Vietnamese number formats survive (D19)
-- **LibreOffice headless**: `xlsx → pdf` in a container with **no network**, layout correct, report final image size (D20)
+- **LibreOffice headless**: `xlsx → pdf` in a container with **no network**, layout correct, report final image size (D20). Report the CVE surface too — Harbor scans images, and a rejected converter image must not be able to block the app image (see O15)
 
 ### Workstream C — Delivery skeleton
 
@@ -82,17 +84,20 @@ An empty app that proves delivery works end to end.
 
 | Condition | Pass |
 |---|---|
-| Golden-file pass rate | ≥ 28/30 |
-| Priority 1–3 functions | supported, or a viable translation path prototyped |
+| **Stratum A** — Appendix A commitment | **100%** supported, or a written and prototyped translation path |
+| **Stratum B** — pilot cash-flow cluster | **100%** |
+| **Stratum B2** — `GETPIVOTDATA` → `AGG()` | **100%** |
+| **Custom function registration (D36)** | Works, participates in the dependency graph, browser ≡ Node |
+| Stratum C — repo-wide heavy hitters | **Measured and reported.** Does not gate Phase 1 |
 | Node/browser result parity | bit-identical |
-| Delivery test end to end | passes with empty app |
+| Delivery test end to end | passes with empty app **on a representative cluster**. The PTSC path — GitLab → Harbor → their cluster → their Keycloak realm — is **not** proven by this gate and stays open until the T+4 target below |
 
 **Abort thresholds** (pre-committed, not renegotiable):
-- Pass rate < 25/30 → stop, report, reconsider the engine
-- Any priority 1–3 function missing with no translation path → stop, report
-- **Never** patch a gap by writing custom formula functions
+- Stratum A, B or B2 short of 100% with no prototyped translation path → stop, report, reconsider the engine
+- Custom function registration unavailable or not dependency-graph-aware → stop, report. Appendix A is undeliverable without it
+- **Never** patch a gap by writing custom Excel functions. Platform semantic functions are required and are a different thing — D36
 
-If cold-load + recalc exceeds 2–3s, D28 (synchronous submit) must be revisited **before** any UI work begins.
+If cold-load + recalc **at pilot workbook size** exceeds 2–3s, D28 (synchronous submit) must be revisited **before** any UI work begins. The 20,000-cell reading is a Phase 2–3 planning input and does not trigger the revisit on its own.
 
 ---
 
@@ -101,10 +106,12 @@ If cold-load + recalc exceeds 2–3s, D28 (synchronous submit) must be revisited
 **Gate 1 must have passed.**
 
 1. **Draw the full 5-layer ERD** — the model has changed several times during design and only stabilises once engine constraints are known
-2. **Design review with me before implementation.** This is the single most expensive thing to get wrong: a mistake here doesn't surface until there's real data from 18 units, and then it's a migration
+2. **Design review with me before implementation.** This is the single most expensive thing to get wrong: a mistake here doesn't surface until there's real data from 18 units, and then it's a migration. Two specific items to settle at this review:
+   - **Open dimensional coordinate on `fact_value`** (D37). Phase 1 consolidates on `entity` only, but adding `project` in Phase 2 must be inserting `dimension_member` rows, not migrating the fact table. Decide the shape deliberately — open coordinate vs. fixed FK columns with `dim_extra` bolted on — rather than by accident
+   - **`period` grain DAY is Phase 1** (D15, revised). The opening cash balance comes from a per-day upstream file
 3. Update `ENGINEERING-DECISIONS.md` and `CONVENTIONS.md` with everything learned in pre-week 1
 4. Define the API contract (schema + types generated from a single source)
-5. **Seed/demo data script** — one command, reproducible (D31)
+5. **Seed/demo data script** — one command, reproducible (D31). Includes the D38 unverified-coefficient row so the `*0.6` shows up on screen at the first demo
 
 ### 🚧 GATE 2
 
@@ -120,14 +127,24 @@ If cold-load + recalc exceeds 2–3s, D28 (synchronous submit) must be revisited
 
 | Workstream | Content |
 |---|---|
-| Data layer | Dimensions, hierarchy versioning, fact store, record store, audit log. ⚠️ **Line-by-line review** |
+| Data layer | Dimensions, hierarchy versioning, fact store, record store **schema**, audit log. ⚠️ **Line-by-line review** |
 | Template + binding | Form definition, `cell_binding` with `period_offset` and `entity_scope` (D10), `input_mode` per cell (D8) |
-| Engine integration | `ICalcEngine` wired to the grid; server-side recalc through the job code path (D28 hedge #2) |
+| Engine integration | `ICalcEngine` wired to the grid; platform function registry (D36); server-side recalc through the job code path (D28 hedge #2) |
 | Data entry | Grid UI, batched autosave (D17), validation rules |
-| Auth | Keycloak client, roles, entity-scoped permissions |
+| Currency | **Storage model only**: native currency on the fact, never a converted value (D24). 29 of 36 pilot sheets are multi-currency, so this cannot wait |
+| Opening balances | Controlled load of the first period's opening figures — facts that did not come from a submission, with provenance, an approver and an audit entry |
+| Auth | Keycloak client, roles, entity-scoped permissions. **Assume local Keycloak**; the shared PTSC realm is an M2/M3 integration task (O14 cannot resolve before T+3) |
 | i18n | All strings externalised |
 
-**Done when:** a form designed in the UI can be filled in, formulas recalculate instantly in the browser, and the server recalculates to the same numbers on save.
+**Done when:** the vertical slice below passes.
+
+### 🚧 GATE 2.5 — end of M1
+
+One template, one unit, one period, binary:
+
+> Data entered → submitted → **server recalc matches the browser** → approved → `fact_value` rows written at the right dimensional coordinates → and a **second period reads the first period's approved closing balance as its opening balance** through `cell_binding` with `period_offset`.
+
+That loop exercises L1/L2/L3/L4, D5, D10, R5 and R6, and it is step 3 of the acceptance scenario. Without it, M1 can be declared done with the fact store present but unused, and the binding model's first contact with roll-up happens at T+8 with no time to react.
 
 ---
 
@@ -138,14 +155,24 @@ If cold-load + recalc exceeds 2–3s, D28 (synchronous submit) must be revisited
 | Workstream | Content |
 |---|---|
 | Issuance | Publish a template for a period to target units, with deadline and SLA |
-| Workflow | Multi-level approval, return-with-comment, submission versioning, delegation |
+| Workflow | Multi-level approval, return-with-comment, submission versioning |
 | SLA | `working_calendar` (D30), reminders, overdue alerts, progress dashboard |
 | Submit | Synchronous flow with all 5 hedges (D28) |
-| Consolidation | Roll-up over the org tree, freeze consolidated figures on approval (D6), source snapshot pinning (D7) |
-| Record store | Contract/receivable list read-only from source + forecast attributes; derivation rules into indicators |
-| Currency | Multi-currency facts, FX scenarios (D24, D25) |
+| Consolidation | Roll-up over the org tree **on the entity axis only** (D37), freeze consolidated figures on approval (D6), source snapshot pinning (D7) |
+| Record store | Contract/receivable list read-only from source + forecast attributes; `AGG()` derivation rules into indicators |
+| Reference ingest | The one live upstream dependency as a named reference input — pivot `Dự kiến Chi tại từng Bank`, measure `Số tiền`, dimensions `Ngân hàng × Dự án × Thời gian dự kiến thực hiện`. File-based load (scope §2.4 option 2) |
+
+**Cut from M2, deliberately:**
+- **Delegation (uỷ quyền)** — appears nowhere in the 12 steps. §4.4 of the scope document puts it in a later phase
+- **FX scenarios, `FX()` and `RATE()`** — deferred to M3 or Phase 2, blocked on O19. The *storage* model ships in M1; what defers is the modelling layer the client currently does by hand on a separate sheet. **This touches an Appendix A commitment — confirm with the client, do not absorb silently**
 
 **Done when:** steps 1–11 of the 12-step scenario run end to end on staging with sample data.
+
+### 🚧 Acceptance rehearsal — end of M2
+
+Ban TCKT's designated core user builds form B1 **in the product, with us watching**, and we log every occasion we had to touch code to make it work.
+
+That log is the leading indicator for two of the four M5 pass conditions ("zero forms required custom code", "the owning department designed a form unaided") and for the failure condition "a form takes longer on the platform than in Excel". Rehearsing at T+8 gives six weeks to react; discovering it at T+22 gives none.
 
 ---
 
@@ -161,8 +188,9 @@ If cold-load + recalc exceeds 2–3s, D28 (synchronous submit) must be revisited
 | Import | Round-trip: edited xlsx mapped back through `cell_binding` |
 | Write-back | Push approved figures to the Data Platform — **blocked on O4** (likely via WSO2 API Manager). One-way only: never read back what TIDE wrote (D35) |
 | Reference sync | Scheduled job loading DP data into TIDE's own read-only reference tables (D33). Never query DP inside a request |
-| Production deploy | Onto PTSC's cluster; PITR backup for our database negotiated (D22, O16) |
-| Performance | Measure against the budget on production-like infrastructure, **not on the dev machine** |
+| Backup | **Implement WAL archiving + PITR** (pgBackRest) for our database, per the policy negotiated in week 1 (D22, O16) |
+| Production deploy | Onto PTSC's cluster |
+| Performance | Measure against the budget on **a named production-like environment** — the PTSC dev/test cluster if O17 grants one, otherwise the x86 VPS. Not Railway, and **not on the dev machine** |
 
 ### 🚧 GATE 3 — before live pilot
 
@@ -201,22 +229,46 @@ Two consecutive real reporting periods, 3 units. **Development slows deliberatel
 
 ## Blocking dependencies on the client
 
-These don't block pre-weeks 1–2, but they block specific milestones. Track them; escalate early.
+### Escalated to week 1 — long lead times through processes we don't control
+
+These were previously logged as M3 blockers. At a state-owned enterprise the lead time is measured in weeks, and two of them can impose requirements retroactively on architecture.
+
+| ID | Question | Why now |
+|---|---|---|
+| **O3b** | Information-security classification level (1–5) | A legal classification regime. At level 3+ there is a mandatory dossier, possibly penetration testing, and requirements that land on architecture (SIEM logging, crypto, account policy) |
+| **O13** | Namespace in the existing cluster, or separate infrastructure? | Decides the whole deployment and operating model |
+| **O15** | Harbor push rights and image approval process | Harbor scans images. The ~1GB LibreOffice image is a plausible rejection — we need to know before it is baked into the app image |
+| **O16** | PITR backup policy for our database | A negotiation, not a task. Start it now, implement in M3 |
+| **O17** | Separate dev/test environments on the cluster? | Decides where the Gate 3 performance numbers get measured |
+
+**Target: empty app running on PTSC infrastructure by ~T+4**, decoupled from product readiness. It proves nothing except that the pipe works, which is the point.
+
+### People-side prerequisites — these are what actually kill pilots
+
+From scope document §5. Tracked here because the original dependency table was purely technical.
+
+| # | Condition | Due | Consequence if late |
+|---|---|---|---|
+| 1 | **Ban chủ quản nghiệp vụ** — single business owner | T+0 | Scope becomes uncontrollable |
+| 11 | **Data steward** — sole approver of new indicators | T+2 | Indicator catalogue sprawls, consolidation degrades — the exact failure we are replacing |
+| 12 | **3–5 core business users** with allocated time | T+2 | No one to run the M2 acceptance rehearsal |
+| 2 | 3 pilot units and a contact at each | T+1 | |
+| 3 | **Cash-flow Excel files** | T+1 | ✅ received 08/2026 — this unblocked corpus stratum B |
+
+### Remaining technical dependencies
 
 | ID | Question | Blocks |
 |---|---|---|
-| O3b | Information-security classification level (1–5) | Production deploy, M3 |
 | O4 | Data Platform interface — read and write-back, likely via WSO2 | M3 write-back |
 | O12 | PDF standard required by PTSC's signing system (PAdES?) | M3 signature |
-| O13 | Namespace in the existing cluster, or separate infrastructure? | M3 deploy |
-| O14 | Keycloak client and role mapping in the existing realm | M1 auth |
-| O15 | Harbor push rights and image approval process | Delivery path |
-| O16 | PITR backup policy for our database | Gate 3 |
-| O17 | Separate dev/test environments on the cluster? | M1 |
-| O19 | Standard currency list and FX rate source | M2 currency |
+| O14 | Keycloak client and role mapping in the existing realm | M2/M3 auth integration (M1 runs on local Keycloak) |
+| O19 | Standard currency list and FX rate source | FX scenarios, deferred out of M2 |
 | O21 | Does WSO2 expose APIs of systems other than the Data Platform? If so, agree explicitly that TIDE won't call them | Protects D32 |
 | O22 | Does DP re-expose data that TIDE wrote back (via aggregate views)? If so, the sync job must filter it | D35 |
-| O20 | File dependency tree for the cash-flow cluster | Conversion quoting |
+| O20 | File dependency tree for the cash-flow cluster | Conversion quoting. **No longer blocks the spike** — the cluster has one live dependency and its contract was reconstructed from the formulas |
+| O23 | What is the `*0.6` in the three consolidation formulas? | Nothing — D38 lets us proceed by making it visible |
+| O24 | Is `Dự án O&MM LĐV` (row 62) taking `CHW2204`'s figure? | Nothing technical. Potentially the strongest business evidence in the survey |
+| O25 | The `20251024.xls` daily cash-balance file, to check the reconstructed contract | Nothing — we can proceed without it |
 
 **Fallbacks if a dependency is late:** file-based ingest instead of live integration; local Keycloak instead of the shared realm; deferred write-back demonstrated as an export. None of these should stop the pilot — but each one weakens the demonstration, so flag the trade-off rather than absorbing it silently.
 
@@ -224,6 +276,6 @@ These don't block pre-weeks 1–2, but they block specific milestones. Track the
 
 ## What is explicitly not in Phase 1
 
-Charts · pivot UI · dataset builder UI · collaborative editing · native mobile app · direct ERP integration · statutory financial statements · elimination entries · BI dashboards · a fourth pilot unit · a second business process.
+Charts · pivot UI · dataset builder UI · collaborative editing · native mobile app · direct ERP integration · statutory financial statements · elimination entries · BI dashboards · a fourth pilot unit · a second business process · workflow delegation · FX scenarios and the `FX()`/`RATE()` functions · **the parent company's internal project and department decomposition (`1.CQ TCT`)** · `GETPIVOTDATA` in any form.
 
 If any of these appear in a request, they go to the change register — see `PTSC-Dinh-vi-Pham-vi-GD1.md` §6.
