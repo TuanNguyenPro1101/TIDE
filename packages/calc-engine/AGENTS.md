@@ -31,6 +31,11 @@ to make sense, it belongs in the API instead.
 - **Platform functions resolve before evaluation, never during** (D36). The
   engine receives a finished `PlatformDataset`. It must never query anything:
   the same workbook evaluates in the browser, which has no database.
+- **Platform-function arguments are literals, never cell references** (D40).
+  `PRIOR("CASH_OPENING",1)` is valid; `PRIOR(A1,1)` is not — the resolver has
+  to know what to fetch before evaluation starts. The template validator
+  rejects it at design time with a message naming the cell, in Vietnamese. The
+  quality of that message is part of the decision, not a detail.
 - **Never implement a missing Excel function.** Throw `UnsupportedFunctionError`
   and let it reach the Gate 1 report. Patching one function is how a project
   ends up maintaining a formula engine.
