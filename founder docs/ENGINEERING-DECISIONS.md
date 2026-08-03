@@ -1,0 +1,700 @@
+# ENGINEERING DECISIONS
+
+**Sản phẩm:** **TIDE** — Nền tảng thu thập dữ liệu, tính toán nghiệp vụ, lập báo cáo quản trị và phê duyệt (PTSC)
+**Tài liệu nội bộ.** Không gửi khách hàng.
+**Phiên bản:** 0.9 · Trạng thái: engine đã chốt (Univer OSS) chờ spike; hạ tầng đích đã rõ qua tài liệu HDP26, chờ xác minh trực tiếp
+
+---
+
+## 0. Cách dùng tài liệu này
+
+Đây là tài liệu **quyết định**, không phải tài liệu thiết kế. Mỗi mục ghi: quyết định là gì, vì sao, và điều kiện nào khiến phải xem lại.
+
+Tài liệu này phải nằm trong ngữ cảnh của **mọi phiên làm việc với AI coding tool** (Codex, Claude Code, Kiro, Grok). Mục đích chính là chống **trôi dạt kiến trúc** — hiện tượng mỗi phiên AI chọn một pattern khác nhau, sau vài tháng codebase có nhiều cách làm cùng một việc.
+
+Ký hiệu mức độ khó đảo ngược:
+🔴 viết lại · 🟠 1–2 tuần · 🟡 vài ngày · 🟢 không đáng bàn
+
+---
+
+## 1. Ràng buộc nền tảng (không thương lượng)
+
+| # | Ràng buộc | Nguồn |
+|---|---|---|
+| R1 | **Production chạy on-premise** trong hạ tầng PTSC | Yêu cầu khách hàng |
+| R2 | **Server đích là x86_64**, máy dev là ARM64 (M4) | Thực tế hạ tầng |
+| R3 | Giao ảnh container qua **Harbor registry nội bộ**; ảnh phải tự chứa. *(Trước đây giả định air-gapped hoàn toàn — tài liệu HDP26 cho thấy môi trường có egress ít nhất lúc cài đặt; cần xác nhận chính sách thực tế → O9)* | Tài liệu HDP26 |
+| R7 | **Nền tảng đích là Kubernetes ≥ v1.31.14**, không phải VM trần | Tài liệu HDP26 |
+| R8 | Hạ tầng dùng chung của PTSC: nginx ingress · StorageClass `nfs-client` · Harbor · GitLab · Keycloak+OpenLDAP · PostgreSQL 17.10 HA · MinIO · WSO2 ESB · Grafana/Prometheus · SIEM | Tài liệu HDP26 |
+| R4 | Chỉ dùng license **MIT / Apache-2.0 / BSD / ISC / MPL-2.0** hoặc thương mại trả phí | Bảo vệ đường product |
+| R5 | Số liệu đưa vào phê duyệt **phải do server tính**, không tin client | Yêu cầu kiểm toán |
+| R6 | Dữ liệu đã duyệt **bất biến**; sửa = tạo phiên bản mới | Yêu cầu kiểm toán |
+
+> **R4 — lưu ý:** quyết định "có thể bàn giao source code cho PTSC" **không** mở khoá cho GPL. GPLv3 cấp cho PTSC quyền phân phối lại; bàn giao source theo hợp đồng thì không. Hai việc khác nhau.
+
+---
+
+## 2. 🔴 Runtime: TypeScript toàn bộ
+
+**Quyết định:** Một runtime Node.js/TypeScript cho toàn bộ backend và frontend.
+
+**Lý do:** formula engine (Univer / HyperFormula) là JavaScript, mà R5 bắt buộc phải tính lại phía server → server buộc phải có Node. Thêm Python thành hai runtime, đặt **ranh giới ngôn ngữ đi xuyên qua lõi sản phẩm**, và buộc PTSC vận hành hai stack trong DC của họ.
+
+**Đánh đổi đã chấp nhận:** Brian quen FastAPI hơn. Với công cụ AI hiện tại, đây là rào cản nhỏ hơn nhiều so với chi phí vận hành hai runtime.
+
+**Stack cụ thể:**
+
+| Lớp | Lựa chọn | Ghi chú |
+|---|---|---|
+| Backend | NestJS | Cấu trúc rõ ràng → AI sinh code nhất quán hơn |
+| Frontend | Vite + React (SPA) | **Không dùng Next.js** — SSR vô ích cho ứng dụng bảng tính nặng client, thêm phức tạp khi triển khai on-prem |
+| DB | PostgreSQL thuần | Không dùng tính năng độc quyền của nhà cung cấp managed |
+| Queue | `pg-boss` | Dựa trên Postgres → không cần Redis, bớt một service phải giải trình với PTSC |
+| Auth | Keycloak | **PTSC đã có Keycloak 26.5.2 + OpenLDAP** — chỉ đăng ký client trong realm sẵn có, không tự triển khai ở prod. Dev vẫn chạy Keycloak container để giữ parity |
+| Migration | SQL tường minh | Phải đọc được, review được, rollback được — có dữ liệu khách hàng thật |
+| Log | JSON ra stdout/file | Không có Datadog trong DC PTSC |
+
+**Xem lại khi:** spike cho thấy engine bắt buộc phải chạy trong runtime khác.
+
+---
+
+## 3. 🔴 Formula engine: **Univer OSS** (đã chốt)
+
+**Quyết định:** dùng **Univer bản open-source (Apache-2.0)**, không dùng Univer Pro, không dùng thư viện thương mại. Các khoảng trống bù bằng OSS khác.
+
+**Phiên bản tham chiếu:** v0.25.0 (30/05/2026) · Apache-2.0 · TypeScript 99.9% · Node.js ≥18.17 cho headless
+
+**Lý do:** ràng buộc "chỉ dùng open source" của Brian, cộng với phát hiện then chốt: **runtime headless trên Node.js thuộc bản OSS** → R5 (tính lại phía server) đáp ứng được mà không cần Pro. "Pro server components" là máy chủ cộng tác, không phải runtime headless.
+
+### 3.1 Ranh giới OSS / Pro (theo repo chính thức)
+
+| Open source | Univer Pro |
+|---|---|
+| Core SDK, plugin system, rendering engine, **formula engine**, Facade API, các gói Sheets/Docs/Slides, themes, i18n, nhiều plugin first-party | Cộng tác thời gian thực, **import/export**, **in ấn**, charts, pivot tables, sparklines, **năng lực công thức nâng cao**, lịch sử chỉnh sửa, thành phần máy chủ Pro, quản lý license |
+
+Sheets OSS: workbook, worksheet, range, selection, công thức, định dạng số, filter, sort, data validation, conditional formatting, hyperlink, comment, find & replace, notes, tables, tích hợp drawing, plugin UI mở rộng.
+
+Runtime OSS: ứng dụng trình duyệt, **headless Node.js**, Web Worker/RPC, đa instance, tự động hoá hướng máy chủ.
+
+### 3.2 Đối chiếu với yêu cầu dự án
+
+| Yêu cầu | OSS | Ghi chú |
+|---|---|---|
+| Lưới kiểu Excel, canvas, workbook lớn | ✅ | |
+| Multi-sheet, freeze, sort, filter, copy/paste, fill down | ✅ | |
+| Formula engine trong trình duyệt | ✅ | Số hàm cụ thể phải kiểm chứng |
+| **Recalc phía server (Node headless)** | ✅ | Đáp ứng R5 |
+| Data validation, conditional formatting | ✅ | |
+| Định dạng số, locale VN | ✅ | Cần polyfill `Intl.Segmenter` tuỳ môi trường |
+| Comment trên ô | ✅ | Dùng cho ý kiến khi trả hồ sơ |
+| Import/export .xlsx | ❌ Pro | → D19 |
+| In / xuất PDF | ❌ Pro | → D20 |
+| Pivot table | ❌ Pro | → D21 |
+| Charts | ❌ Pro | Không cần Phase 1 (thuộc Power BI) |
+| Cộng tác thời gian thực | ❌ Pro | Đã loại theo D14 |
+| Lịch sử chỉnh sửa | ❌ Pro | Đã có audit trail + phiên bản hồ sơ riêng |
+| "Advanced formula capabilities" | ❌ Pro | **Ẩn số lớn nhất còn lại** — spike phải đo |
+
+### 3.3 Cách bù các khoảng trống
+
+| # | Khoảng trống | Giải pháp OSS | License | Công sức |
+|---|---|---|---|---|
+| **D19** | Import/export .xlsx | **SheetJS** — sinh file từ `fact_store + template + cell_binding`, không đi qua workbook JSON | Apache-2.0 | ~2–2,5 tuần |
+| **D20** | In / PDF | **LibreOffice headless** — `fact_store → SheetJS → .xlsx → soffice --headless --convert-to pdf → ký số`. Chạy như binary riêng, không link vào code | MPL-2.0 | ~3–4 ngày |
+| **D21** | Pivot table | **Tổng hợp từ fact store** — dữ liệu đã ở dạng chiều nên "pivot" chỉ là `GROUP BY` rồi render lưới thường | — | ~1 tuần, **Phase 2** |
+| — | Charts | ECharts (Apache-2.0) hoặc Chart.js (MIT), vẽ cạnh lưới không nhúng trong ô | | Phase 2+ |
+
+**Về D19 — kiến trúc tự trả công.** Vì workbook JSON không phải nguồn sự thật (nguyên tắc Mục 4), không cần Univer để xuất file. Cách này còn *đúng hơn* export của Univer: file xuất ra là bản trình bày của dữ liệu chuẩn, không phải bản chụp trạng thái trình duyệt. Round-trip cũng chính xác hơn vì ánh xạ đi qua `cell_binding` chứ không qua toạ độ ô.
+
+**Về D20 — đánh đổi phải chấp nhận.** Ảnh container phồng lên đáng kể (LibreOffice ~700MB–1GB). Chấp nhận được với on-prem, nhưng ảnh hưởng thời gian copy ảnh sang DC PTSC.
+
+> ⚠️ **Phải hỏi PTSC:** hệ thống ký số yêu cầu chuẩn PDF nào (PAdES?) và có ràng buộc gì về cách sinh file. Nếu có chuẩn đặc thù, luồng D20 phải điều chỉnh. → O12
+
+### 3.4 Chi phí của ràng buộc "chỉ OSS"
+
+**~3–4 tuần công việc bổ sung** so với dùng Pro, tập trung ở xlsx và PDF.
+
+Đổi lại: không phụ thuộc vendor, **không có vách Pro ở Phase 3**, không rủi ro giá license ở quy mô 5.000 user, và phần xlsx tự làm cho kết quả tốt hơn.
+
+### 3.5 Ba rủi ro còn lại
+
+| Rủi ro | Mức | Giảm thiểu |
+|---|---|---|
+| **"Advanced formula capabilities" của Pro có thể chính là hiệu năng và số lượng hàm** — engine OSS có thể chậm hoặc thiếu hàm ở workbook lớn | 🔴 Cao | Spike phải đo. Ngân sách 20.000 ô / 300ms là ngưỡng quyết định |
+| **v0.25.0 là bản trước 1.0** — API còn breaking change | 🟠 TB | **Pin version chặt**, vendor dependency, ngân sách nâng cấp mỗi quý. Không bật tự động cập nhật |
+| **Ranh giới OSS/Pro có thể dịch chuyển** ở phiên bản tương lai | 🟠 TB | Apache-2.0 bảo vệ vĩnh viễn các phiên bản đã phát hành. Xấu nhất là fork và tự bảo trì — repo TypeScript 99.9% nên khả thi |
+
+> **Apache-2.0 nghĩa là không bao giờ bị khoá.** Nếu DreamNum đổi hướng, quyền với code đã phát hành vẫn còn vĩnh viễn. Đây là khác biệt căn bản so với HyperFormula GPLv3 hoặc SpreadJS thương mại — và là lý do chính khiến lựa chọn này an toàn dù engine chưa được kiểm chứng.
+
+### 3.6 Spike kiểm chứng
+
+Không còn là bake-off nhiều ứng viên, mà là **kiểm chứng một lựa chọn**. Tiêu chí không đổi.
+
+**Bước 0 (2 ngày):** xây bộ test golden-file — 30–40 công thức từ file Excel thật của PTSC, tính sẵn kết quả đúng trong Excel, viết chạy được qua interface `ICalcEngine`.
+
+**Bước 1 (5 ngày):**
+
+- [ ] 30–40 case golden-file chạy trên **engine OSS** (không dùng preset Pro)
+- [ ] **`OFFSET` + `ROW` — ƯU TIÊN 1** (42.833 lần). Kiểm chứng idiom `OFFSET($X$n,ROW()-n,0)`; nếu engine không hỗ trợ, xác nhận bộ chuyển đổi idiom khả thi (D26)
+- [ ] **`SUBTOTAL` — ƯU TIÊN 2** (13.349 lần, gồm dạng `SUBTOTAL(9,…)`)
+- [ ] **`IFNA` — ƯU TIÊN 3** (11.136 lần)
+- [ ] `MAXIFS` · `AGGREGATE` (dạng `_xlfn.AGGREGATE`) · `NUMBERVALUE` · `HYPERLINK`
+- [ ] `XNPV` · `IRR` — chỉ cần cho cụm đầu tư tài chính, **không cần Giai đoạn 1**
+- [ ] Đối chiếu danh sách hàm ở Phụ lục A của tài liệu phạm vi với hàm engine OSS thực sự hỗ trợ → lập danh sách thiếu
+- [ ] Tham chiếu cross-sheet hoạt động
+- [ ] Recalc trình duyệt 20.000 ô < 300ms
+- [ ] **Nạp nguội + recalc phía server (Node)**: kết quả **trùng khớp** trình duyệt; đo thời gian với 5.000 và 20.000 ô ← quyết định luồng nộp đồng bộ hay bất đồng bộ (O10)
+- [ ] Bắt được sự kiện thay đổi ô để ghi vào lớp binding
+- [ ] SheetJS xuất .xlsx từ dữ liệu mẫu, mở được bằng Excel thật, giữ định dạng số VN
+- [ ] LibreOffice headless trong container, chạy air-gapped, ra PDF đúng bố cục
+- [ ] Toàn bộ chạy được trên **amd64**
+- [ ] Polyfill `Intl.Segmenter` nếu môi trường đích cần
+
+**Ngưỡng bỏ cuộc định trước:** golden-file dưới **25/30**, hoặc thiếu bất kỳ hàm nào trong nhóm ưu tiên 1–3 mà **không có đường chuyển đổi** → dừng lại, xem lại lựa chọn. **Không vá bằng cách tự viết thêm hàm** — đó là đường trượt về phía tự viết engine.
+
+### 3.7 Hai ràng buộc kiến trúc bắt buộc, giữ nguyên dù đã chốt engine
+
+**(a) Bọc sau interface.** Không `import { Univer }` rải rác trong codebase.
+
+```ts
+interface ICalcEngine {
+  loadWorkbook(def: WorkbookDef, values: CellValueMap): Session;
+  setCellValue(s: Session, addr: CellAddr, v: CellValue): CellDelta[];
+  recalcAll(s: Session): CellValueMap;
+  getFormula(s: Session, addr: CellAddr): string | null;
+}
+```
+
+Vẫn cần dù đã chốt Univer: engine có thể không đạt ngưỡng ở Phase 2–3, ranh giới OSS/Pro có thể dịch chuyển, hoặc PTSC có thể nêu vấn đề về xuất xứ (DreamNum là công ty Trung Quốc). Đổi engine tốn ~2 tuần thay vì viết lại sản phẩm.
+
+**(b) Workbook JSON KHÔNG BAO GIỜ là nguồn sự thật của dữ liệu.** Nó chỉ là layout. Dữ liệu sống ở fact store. Vi phạm nguyên tắc này = khoá chặt vào thư viện vĩnh viễn, không consolidate được, và mất luôn cách bù D19.
+
+### 3.8 Khảo sát toàn bộ kho báo cáo Ban TCKT (08/2026)
+
+Phân tích **95 file** do TCKT cung cấp (50 xlsx + 19 xls + 4 zip lồng + docx/pdf/msg).
+
+| | |
+|---|---|
+| Sheet | **753** |
+| Công thức | **171.795** |
+| Tham chiếu cross-sheet | **77.734** (45% số công thức) |
+| **Link tới workbook bên ngoài** | **20.426** |
+| Lỗi `#REF!` | 411 (0,24%) |
+| **Số hàm phân biệt** | **~38** |
+
+#### 3.8.1 Tần suất hàm và đối chiếu Phụ lục A
+
+| Hàm | Lần dùng | Trong Phụ lục A? |
+|---|---|---|
+| IF | 52.307 | ✅ |
+| VLOOKUP | 52.075 | ✅ |
+| SUM | 39.470 | ✅ |
+| **OFFSET** | **22.375** | ❌ |
+| **ROW** | **20.458** | ❌ |
+| AND | 17.794 | ✅ |
+| IFERROR | 13.567 | ✅ |
+| SUBTOTAL | 13.349 | ✅ *(bổ sung 08/2026)* |
+| **IFNA** | **11.136** | ❌ |
+| COUNTA · SUMIF · LEFT · MATCH · INDEX · ROUND · SUMIFS · COUNTIF | 1.100–3.600 | phần lớn ✅ |
+| **HYPERLINK** | 707 | ❌ |
+| **NUMBERVALUE** | 458 | ❌ |
+| **MAXIFS** | 190 | ❌ |
+| **XNPV** | 120 | ❌ |
+| **AGGREGATE** (`_xlfn.AGGREGATE`) | 33 | ❌ |
+| **IRR** | 7 | ❌ |
+
+> *Đính chính: `MVOT`, `BS`, `AR` trong lần quét đầu **không phải hàm** — đó là tên sheet kết thúc bằng `(2)` (ví dụ `'BS MVOT (2)'!`) bị biểu thức nhận dạng bắt nhầm. Đã loại.*
+
+#### 3.8.2 D26 — Xử lý `OFFSET` + `ROW`
+
+**42.833 lần dùng**, nằm trong biểu mẫu ERP bắt buộc của PVN, theo một idiom cố định:
+
+```
+=IFERROR(IF(AND(D8="",OFFSET($G$7,ROW()-7,0)=""),"",
+   VLOOKUP(D8,'Danh sách các ngân hàng'!$B$4:$C$298,2,0)),"9000000000")
+```
+
+`OFFSET($G$7,ROW()-7,0)` chỉ có nghĩa là *"ô cột G, cùng dòng"* — cách viết vòng của `$G8`.
+
+| | |
+|---|---|
+| **Vấn đề** | OFFSET là hàm volatile, tạo tham chiếu động lúc chạy. Nhiều engine ngoài Excel hỗ trợ kém. **Xung đột với D10** (ô neo vào chỉ tiêu) vì ô được đọc không cố định |
+| **Giảm nhẹ** | Đây là **idiom lặp lại**, không phải tham chiếu động tuỳ ý → dịch máy móc sang tham chiếu tương đối được |
+| **D26 — Quyết định** | **Không hỗ trợ `OFFSET` đầy đủ. Viết bộ chuyển đổi idiom khi import.** Hỗ trợ OFFSET đầy đủ sẽ kéo theo cả lớp tham chiếu động mà kiến trúc không muốn có |
+| **Điều kiện xem lại** | Nếu spike phát hiện idiom khác ngoài dạng `OFFSET($X$n,ROW()-n,0)` với tần suất đáng kể |
+
+#### 3.8.3 D27 — Rủi ro cây phụ thuộc file ngoài
+
+**20.426 link tới workbook bên ngoài, riêng một file có 10.004.** Mạng lưới báo cáo vươn xa ra ngoài phạm vi file đã nhận.
+
+→ **Quả mìn về phạm vi:** chuyển đổi một báo cáo có thể kéo theo 3–5 file thượng nguồn chưa nhìn thấy. Câu "chuyển đổi cụm dòng tiền" có thể âm thầm bao hàm cả các file nguồn ngoài cụm.
+
+**D27 — Quyết định:** trước khi báo giá bất kỳ gói chuyển đổi nào, phải khảo sát **cây phụ thuộc file**, không chỉ đếm số biểu mẫu. Kết quả khảo sát là đầu vào bắt buộc của báo giá.
+
+#### 3.8.4 Phân bố độ phức tạp — phần khó nhất đã nằm ngoài phạm vi
+
+| Số công thức/file | Số file |
+|---|---|
+| 0 (biểu mẫu nhập thuần) | 20 |
+| 1–99 | 28 |
+| 100–999 | 17 |
+| 1.000–9.999 | 25 |
+| **≥10.000** | **5** |
+
+**48/95 file dưới 100 công thức** — chủ yếu biểu mẫu nhập liệu, ứng viên chuyển đổi tốt.
+
+5 file khổng lồ (10.000–23.358 công thức) đều là **pack hợp nhất BCTC gửi PVN và báo cáo định giá LDLK** — đã nằm trong bảng phân định "không thuộc phạm vi" (tài liệu phạm vi, Mục 2.3). Ranh giới đã vẽ loại đúng phần khó nhất.
+
+#### 3.8.5 Phân bố theo phòng — bằng chứng cho ranh giới
+
+| Phòng | File | Sheet | Công thức | Cross-sheet | `#REF!` | Link ngoài |
+|---|---|---|---|---|---|---|
+| **DTTC** (đầu tư tài chính) | 41 | 253 | 94.208 | 40.005 | 247 | **20.410** |
+| **KTTH** (kế toán tổng hợp) | 34 | 435 | 71.759 | 37.653 | 149 | 16 |
+| **KTTT** (kế toán thanh toán) | 15 | 40 | 5.570 | **0** | **0** | **0** |
+| **TXV** (thu xếp vốn) | 5 | 25 | **258** | 76 | 15 | 0 |
+
+- **KTTT: 0 cross-sheet, 0 `#REF!`, 0 link ngoài** → 15 báo cáo hồ sơ thanh toán là **kết xuất phẳng từ một hệ thống**, không phải mô hình tính toán. Bằng chứng cứng cho dòng phân định ở Mục 2.3 của tài liệu phạm vi.
+- **TXV chỉ 258 công thức / 5 file** → cụm thu xếp vốn, liền kề wedge dòng tiền, là **cụm đơn giản nhất toàn kho**. Wedge đã chọn nằm ở vùng rủi ro thấp nhất.
+
+#### 3.8.6 Bốn phát hiện dùng cho thuyết phục nghiệp vụ
+
+- Hệ số `*0.6` cắm cứng trong 3 công thức hợp nhất dòng tiền, không ghi chú, không người duyệt → xác nhận **D5**
+- **Không tồn tại biểu mẫu chung**: dòng "Số dư tiền đầu kỳ" ở B5/B6/B9 tuỳ đơn vị, 8/14 sheet không có dòng này; số dòng 34–224, số cột 8–44 → **luận cứ trung tâm cho D10**
+- 411 công thức `#REF!`, phần lớn được `IFERROR`/`IFNA` bọc → **hiển thị ô trống thay vì báo lỗi**, không ai biết chúng tồn tại
+- 4 cột tiền tệ song song trong kế hoạch dòng tiền + sheet "Tỷ lệ trượt giá VND" riêng → xác nhận **D24/D25**
+
+> ⚠️ **Cảnh báo khi trình bày:** 411 lỗi trên 171.795 công thức = **0,24%**; các file lớn ở mức 0,2–0,6%. File "78% hỏng" (đăng ký tiết kiệm) là **ngoại lệ**. Nếu trình bày theo hướng "file của TCKT hỏng tràn lan", TCKT phản bác được bằng chính tỷ lệ. Cách nói an toàn: *"có 411 công thức đang ở trạng thái lỗi tham chiếu, phần lớn bị bọc nên hiển thị ô trống thay vì báo lỗi — nghĩa là không ai biết chúng tồn tại."*
+
+> ⚠️ **Giới hạn phân tích:** 19 file `.xls` được LibreOffice chuyển sang `.xlsx` trước khi quét, quá trình này có thể biến đổi một số công thức. Số liệu hàm lấy từ nhận dạng chuỗi nên còn sai số nhỏ.
+
+
+## 4. 🔴 Mô hình dữ liệu — nguyên tắc đã chốt
+
+*(ERD chi tiết viết sau spike — xem Mục 9.)*
+
+### 5 lớp
+
+```
+L1. MASTER DATA / DIMENSIONS   — đơn vị, kỳ, chỉ tiêu, kịch bản, chiều nghiệp vụ
+L2. FACT STORE                 — sự thật đã duyệt, dạng chiều, append-only
+L2b. RECORD STORE              — bản ghi nghiệp vụ + thuộc tính dự báo
+L3. TEMPLATE + BINDING         — biểu mẫu, ô, công thức, ánh xạ ô → toạ độ chiều
+L4. SUBMISSION / WORKFLOW      — dữ liệu đang nhập, luồng duyệt, SLA
+L5. AUDIT                      — log bất biến, hash-chained
+```
+
+### Luồng dữ liệu
+
+```
+Người dùng nhập  →  submission_cell_value (nháp, dạng lưới)
+                      ↓ (khi PHÊ DUYỆT)
+                    fact_value (dạng chiều, bất biến)
+                      ↓
+                    roll-up / variance / write-back sang Data Platform
+```
+
+**Nháp và sự thật là hai không gian khác nhau.** Dữ liệu đang nhập dở không được làm bẩn fact store.
+
+### Các quyết định đã chốt
+
+| # | Quyết định | Lý do |
+|---|---|---|
+| D1 | **Dimension registry** (`dimension` + `dimension_member`) cho chiều nghiệp vụ; `entity`/`period`/`indicator`/`scenario` giữ bảng riêng vì có logic đặc thù | Scope trải ra procurement/vận hành/EPCI, số chiều không đoán trước được |
+| D2 | **Hierarchy có version** — `hierarchy_version` + `entity_edge`, kèm `ownership_pct` để sẵn | Cơ cấu tổ chức đổi theo thời gian; báo cáo kỳ cũ phải dùng cây của kỳ đó |
+| D3 | `indicator.agg_method` (SUM / AVG / LAST / WEIGHTED / NONE) | Doanh thu cộng dồn, nhân sự lấy cuối kỳ, tỷ suất phải tính lại — thiếu trường này mọi rollup theo thời gian sai âm thầm |
+| D4 | **Fact append-only**, `valid_from` / `valid_to`, partition theo năm tài chính | Yêu cầu kiểm toán R6. ~26 triệu dòng/năm — Postgres thuần đủ, **không cần OLAP engine** |
+| D5 | **Giá trị ô là TỔNG của nhiều thành phần**, không phải một số đơn lẻ: `DERIVED` + `INPUT` + `ADJUSTMENT` + `ROLLUP` | Không bao giờ ghi đè; điều chỉnh phải kèm lý do và người chịu trách nhiệm |
+| D6 | **Đóng băng số hợp nhất khi duyệt** — snapshot thành fact `source_type=ROLLUP` | Báo cáo đã ký không được tự đổi số khi đơn vị con nộp lại |
+| D7 | **Ghim phiên bản dữ liệu nguồn** (`derivation_snapshot`) tại thời điểm nộp | Bản ghi sửa sau đó không làm đổi báo cáo đã duyệt |
+| D8 | `input_mode` cho từng ô/chỉ tiêu: `INPUT_ONLY` / `DERIVED_ONLY` / `DERIVED_PLUS_ADJUSTMENT` / `CALCULATED` | Cơ chế cấu hình được, không hard-code |
+| D9 | Chỉ tiêu thuộc cây (`parent_id`) → hệ thống tính, template chỉ được `READ` | Giải quyết mâu thuẫn "cây chỉ tiêu vs công thức template": một nguồn sự thật cho mỗi con số |
+| D10 | `cell_binding` có `period_offset` và `entity_scope` | Một template dùng cho mọi kỳ và mọi đơn vị; số kỳ trước tự điền |
+| D11 | Multi-tenant: `tenant_id` mọi bảng, enforce ở **một lớp truy cập dữ liệu duy nhất**; **chưa dùng RLS** | Phase 1 một tenant; thêm RLS sau mà không sửa schema |
+| D12 | **Record store giữ, dataset builder UI cắt.** Cấu trúc loại bản ghi lưu dưới dạng **cấu hình**, do quản trị viên tạo — chưa có UI | Giữ được chỉ số "0 biểu mẫu viết code". Cấu hình ≠ hardcode |
+| D13 | `audit_log` hash-chained + `REVOKE UPDATE, DELETE` khỏi app role | Chứng minh bằng kỹ thuật, không bằng lời hứa |
+| D14 | **Khoá bi quan** theo submission; không làm collaborative editing | Collaborative editing là tính năng Pro của Univer và là hố scope |
+| D15 | `period` hỗ trợ grain **DAY**, cây `DAY→MONTH→QUARTER→YEAR` | Cho vận hành FSO/FPSO sau này |
+| D16 | **Tính toán phía server hoàn toàn stateless**: `load(template_version, values) → calc → trả kết quả → huỷ`. Không cache session workbook sống qua request | Điều kiện để chạy nhiều instance ở Phase 2–3. Giữ session trong RAM = phải sticky session, 500 người nộp cùng lúc = 500 workbook trong RAM, restart mất hết |
+| D17 | **Autosave gom lô**: giữ dirty cells ở client, debounce 3–5s, ghi một lần theo `submission_id`. Có nút lưu tường minh. Không ghi theo từng ô | Phase 3: 300 người × vài thay đổi/giây = hàng nghìn write/giây cho việc không cần realtime. Quyết định 2 giờ bây giờ, refactor toàn bộ luồng nhập liệu nếu để sau |
+| D32 | **Data Platform là nguồn dữ liệu nghiệp vụ DUY NHẤT của TIDE.** Ngoại lệ đã biết và có giới hạn: định danh (Keycloak/OpenLDAP), ký số, thông báo (SMTP). Mọi nguồn dữ liệu nghiệp vụ mới **phải đi qua DP** — kể cả khi WSO2 API Manager có phơi API của hệ thống khác | Trục tích hợp của PTSC là WSO2, nên về kỹ thuật sẽ rất dễ gọi thẳng ERP "vẫn qua WSO2" mà phá nguyên tắc một nguồn lúc nào không biết |
+| D33 | **TIDE đọc từ bảng tham chiếu chỉ đọc của chính nó**, nạp bằng job đồng bộ theo lịch (hoặc từ file ở Giai đoạn 1). **Không truy vấn table/view của DP lúc chạy** | Cao điểm dùng TIDE là 2–3 ngày cuối kỳ — trùng đúng lúc DP chạy nặng nhất (ETL, báo cáo). Và theo D23, kỳ đóng sổ của 18 đơn vị không được dừng vì DP bảo trì hay đổi schema |
+| D34 | **TIDE sở hữu `dimension_member` của chính mình**; mã của DP là **thuộc tính ánh xạ**, không phải khoá ngoại | Nếu dùng thẳng mã DP làm khoá, hôm nào DP đổi mã hoặc gộp đơn vị là toàn bộ fact lịch sử của TIDE mất tham chiếu — đúng loại lỗi D2 đang phòng |
+| D35 | **Không có liên kết sống tới tệp bên ngoài.** File chỉ vào hệ thống qua **sự kiện nhập liệu có kiểm soát**: tải lên, kiểm tra, ánh xạ qua `cell_binding`, có nguồn gốc và người chịu trách nhiệm. Dữ liệu TIDE ghi ra DP **không được đọc ngược trở lại** (job đồng bộ phải lọc bỏ dữ liệu có nguồn gốc TIDE) | Khảo sát 95 file tìm thấy 20.426 liên kết tới workbook bên ngoài — chính cơ chế này tạo ra mạng lưới file mà PTSC muốn thoát khỏi. Cho phép nó tồn tại dưới dạng khác là chuyển vấn đề sang vỏ mới. Vòng lặp TIDE→DP→TIDE làm mất dấu con số gốc |
+| D29 | **i18n từ commit đầu** — không hardcode chuỗi hiển thị trong code; mọi nhãn qua khoá dịch. Giai đoạn 1 chỉ có tiếng Việt | Chi phí gần bằng 0 nếu làm ngay, rất đắt nếu gắn sau. Là "hedge rẻ" giữ đường product mở |
+| D30 | **`working_calendar` là bảng dữ liệu, không phải hằng số trong code**: ngày làm việc, ngày lễ, Tết, giờ hành chính. SLA và deadline tính theo lịch này | Deadline rơi vào 29 Tết mà SLA không giãn thì bị phàn nàn ngay kỳ đầu. Lịch nghỉ Tết đổi hàng năm nên phải cấu hình được, không sửa code |
+| D31 | **Seed/demo data tái tạo được bằng một lệnh**, dựng từ chính cấu trúc biểu mẫu dòng tiền: cây đơn vị, danh mục chỉ tiêu, 2 kỳ dữ liệu mẫu, người dùng các vai trò | Sẽ demo nhiều lần cho Giám đốc CĐS và Ban TCKT trước khi có dữ liệu thật. Không có seed thì mỗi lần demo là một lần chuẩn bị tay và một lần rủi ro |
+| D28 | **Luồng nộp là ĐỒNG BỘ**: người dùng bấm Nộp, chờ máy chủ tính lại và nhận kết quả ngay trong cùng request. Kèm 5 lớp phòng hờ bắt buộc (xem 5c) | Lỗi ràng buộc phải hiện ngay tại màn hình đang nhập — với luồng nhập liệu nặng, bắt người dùng rời màn hình rồi quay lại xem lỗi là trải nghiệm kém hơn hẳn. Quyết định trước khi có số đo spike, nên phòng hờ là bắt buộc |
+| D24 | **`currency` là chiều hệ thống**, không nhét vào `dim_extra`. Fact lưu `currency_code` + `value_num` theo **nguyên tệ**; quy đổi tính khi đọc, không bao giờ lưu số đã quy đổi | Bằng chứng từ file thật của TCKT: kế hoạch dòng tiền tháng có 4 cột song song VNĐ / USD / GBP-RUB / ngoại tệ khác, nhân đôi cho Thực tế và Kế hoạch; và có workbook USD riêng. Lưu số đã quy đổi thì tỷ giá đổi là không tính lại được lịch sử |
+| D25 | **Tỷ giá là dữ liệu có chiều**: `(from_ccy, to_ccy, period, rate_scenario)`. `rate_scenario` cho phép chạy kế hoạch theo nhiều giả định tỷ giá | File USD của TCKT có hẳn sheet "Tỷ lệ trượt giá VND" — đang làm tay. Kèm hai hàm mới `FX()` và `RATE()` trong Phụ lục A |
+| D18 | **`IFileStore` + export bất đồng bộ qua queue** ngay từ Phase 1 | Volume cục bộ vỡ khi có instance thứ hai (đến ở Phase 2). Export đồng bộ chạy được ở Phase 1 nên dễ bị để nguyên, rồi timeout ở Phase 3 |
+
+### Ranh giới phải giữ
+
+Dữ liệu telemetry/SCADA tần suất cao **không** vào hệ thống này. Nền tảng xử lý **dữ liệu do con người nhập và phê duyệt**. Không kẻ ranh giới này sẽ có người đề nghị đưa dữ liệu vận hành realtime vào.
+
+---
+
+## 4b. 🔴 Hạ tầng đích tại PTSC (theo tài liệu HDP26, 07/2026)
+
+### 4b.1 Hiện trạng
+
+| Hạng mục | Thực tế |
+|---|---|
+| Nền tảng | **Kubernetes ≥ v1.31.14** cho service chính; VM chỉ dùng cho MinIO Cluster và PostgreSQL HA |
+| Cụm | 3 k-master (4 vCPU/24GB) · **10 k-worker (8 vCPU/96GB/500GB)** · 2 haproxy |
+| Tổng tài nguyên | 38 VM · 174 cores · 1,6 TB RAM · ~48 TB storage (trên nền 192 cores / 2 TB) |
+| Ingress | **nginx ingress controller**, `ssl-redirect: true` |
+| StorageClass | **`nfs-client`** (có VM NFSServer riêng) |
+| Registry | **Harbor v2.10.0** |
+| CI/CD | **GitLab 18.19.1** + VM Server Build Agent |
+| IAM | **Keycloak 26.5.2 + OpenLDAP**; OPA/OPAL cho policy-based authz |
+| Database | **PostgreSQL 17.10**, HA primary/replica, NVMe ~500GB/node |
+| Object storage | **MinIO** (S3-compatible) |
+| Tích hợp | **WSO2 API Manager 4.7** làm trục ESB |
+| Giám sát | Grafana/Prometheus (kube-prometheus-stack) + SIEM |
+| Hybrid | Kết nối Microsoft Fabric (on-cloud) |
+
+**Sizing:** app Phase 1 chiếm phần rất nhỏ so với cụm này. Hạ tầng **không phải điểm nghẽn** ở bất kỳ giai đoạn nào — có thể cam kết tự tin với PTSC.
+
+### 4b.2 Bốn quyết định đã đảo
+
+| # | Trước | Sau | Vì sao |
+|---|---|---|---|
+| **A1** | Không Kubernetes ở Phase 1; giao `docker compose` | **Deliverable là Helm chart.** Dev thêm k8s cục bộ (k3d/kind trên M4). Docker Compose vẫn giữ cho vòng lặp dev nhanh, nhưng Helm chart phải test từ **M1**, không để tới M3 | K8s là chuẩn hạ tầng PTSC. Giao compose = bơi ngược dòng, mất luôn ingress/monitoring/registry sẵn có |
+| **A2** | Bài kiểm tra air-gapped, copy ảnh tar sang VPS | **Push ảnh lên Harbor từ CI, cluster pull về.** Vẫn giữ nguyên tắc "ảnh tự chứa" | Có Harbor; và tài liệu cài đặt HDP26 tải trực tiếp từ GitHub → môi trường có egress ít nhất lúc cài |
+| **A3** | Tự triển khai Keycloak ở prod | **Đăng ký client trong realm Keycloak sẵn có của PTSC** | Tiết kiệm vài ngày; SSO dùng chung thật với Data Platform. Đổi lại: phụ thuộc đội vận hành HDP26 để được cấp client + mapping role → điều kiện tiên quyết |
+| **A4** | `IFileStore` → volume cục bộ, sau chuyển shared storage chưa rõ hình thái | **MinIO / S3** làm đích chính (PVC `nfs-client` là phương án phụ) | MinIO đã có; tránh vấn đề nhiều instance ghi chung NFS; có replication |
+
+### 4b.3 Ba thứ được cho không
+
+- **Harbor** → giải quyết trọn bài toán giao ảnh container on-prem
+- **Grafana/Prometheus** → endpoint metrics của app cắm vào ngay, không dựng gì
+- **WSO2 API Manager** → nhiều khả năng là cửa cho write-back sang Data Platform (→ O4, cần xác nhận)
+
+### 4b.4 Ba rủi ro mới
+
+| # | Rủi ro | Mức | Xử lý |
+|---|---|---|---|
+| **D22** | **Chính sách sao lưu Postgres của HDP26 không đủ cho dữ liệu tài chính đã ký số** — `pg_dump` hàng ngày 01:00, giữ 7 ngày. Không có PITR → sự cố lúc 16:00 mất 15 giờ dữ liệu; retention 7 ngày không đáp ứng yêu cầu lưu trữ chứng từ; `pg_dump` trên DB tải nặng cuối kỳ ảnh hưởng hiệu năng | 🔴 | Yêu cầu **WAL archiving + PITR** (pgBackRest, BSD) và chính sách retention riêng cho database của mình. Nêu chủ động — thể hiện hiểu khác biệt giữa dữ liệu phân tích và dữ liệu chứng từ |
+| **D23** | **Dùng chung cụm Postgres với Data Platform** → failure domain chung (HDP26 sự cố thì báo cáo tài chính 18 đơn vị cũng dừng), noisy neighbor lúc đóng kỳ, ranh giới trách nhiệm mờ | 🟠 | Tối thiểu: database riêng + tài nguyên tách bạch. Lý tưởng: **cụm Postgres riêng**. Đàm phán sớm — xin hạ tầng sau khi đã chạy production rất khó |
+| — | **Chưa rõ app nằm ở đâu**: namespace trong cụm HDP26, hay hạ tầng riêng? | 🟠 | → O13. Quyết định toàn bộ mô hình triển khai và vận hành |
+
+### 4b.5 Lưu ý về độ tin cậy của tài liệu HDP26
+
+Toàn bộ domain trong tài liệu là `*.imipgroup.vn`, không phải domain PTSC; và có credential ở dạng plaintext trong hướng dẫn cài đặt.
+
+→ Tài liệu nhiều khả năng bê từ môi trường của đơn vị triển khai, **chưa localize cho PTSC**. Mọi con số và cấu hình trong Mục 4b.1 cần **xác minh trực tiếp với đội CNTT PTSC** trước khi đưa vào thiết kế cuối, không tin tuyệt đối.
+
+---
+
+## 4c. 🔴 Bề mặt tích hợp của TIDE
+
+### 4c.1 Danh sách đầy đủ
+
+| Loại | Hệ thống | Ghi chú |
+|---|---|---|
+| **Dữ liệu nghiệp vụ** | **Data Platform — điểm duy nhất** | D32 |
+| Định danh | Keycloak + OpenLDAP | Không đi qua DP |
+| **Ký số** | Hệ thống ký số của PTSC | **Ngoại lệ thật** — DP không ký PDF được |
+| Thông báo | SMTP nội bộ | |
+| Hạ tầng | Harbor · Prometheus/Grafana · SIEM | Vận hành, không phải nghiệp vụ |
+| Nhập liệu bằng file | Người dùng tải xlsx lên | Sự kiện nhập liệu có kiểm soát, không phải tích hợp (D35) |
+
+> **Cách phát biểu chính xác:** *"Data Platform là **nguồn dữ liệu nghiệp vụ** duy nhất của TIDE"* — không phải *"tích hợp duy nhất"*. Ký số là ngoại lệ mà PTSC chắc chắn sẽ hỏi.
+
+### 4c.2 Ba phương án đọc dữ liệu từ DP — và vì sao chọn phương án 3
+
+| | Truy vấn trực tiếp table/view DP | Gọi API qua WSO2 lúc chạy | **Đồng bộ theo lịch vào bảng TIDE** |
+|---|---|---|---|
+| Tốc độ đọc | Nhanh | Chậm nhất | Nhanh nhất |
+| DP ngừng hoạt động | **TIDE dừng** | **TIDE dừng** | TIDE vẫn chạy, dữ liệu hơi cũ |
+| DP đổi schema | **TIDE gãy** | Hợp đồng API bảo vệ | Chỉ job đồng bộ gãy |
+| Ranh giới trách nhiệm | Mờ | Rõ | Rõ nhất |
+| Độ trễ dữ liệu | 0 | 0 | Theo lịch |
+
+→ **D33: phương án 3.** Lý do chính là **thời điểm**, không phải hiệu năng.
+
+### 4c.3 Ba cái bẫy mà nguyên tắc "một nguồn" không tự giải quyết
+
+| Bẫy | Biểu hiện | Quy tắc |
+|---|---|---|
+| **Mã danh mục thuộc về ai** | Dùng mã đơn vị/chỉ tiêu của DP làm khoá ngoại → DP đổi mã hoặc gộp đơn vị là fact lịch sử mất tham chiếu | **D34** |
+| **Vòng lặp dữ liệu** | TIDE ghi kế hoạch sang DP; DP phục vụ lại chính dữ liệu đó qua một view tổng hợp → không ai biết con số gốc ở đâu | **D35** — TIDE là hệ thống ghi nhận gốc của dữ liệu kế hoạch/dự báo; DP là bản sao xuôi chiều |
+| **"Không tham chiếu file ngoài"** | TIDE *có* nhận xlsx (D19 round-trip, nạp file dự phòng GĐ1) — phải phân biệt rõ | **D35** |
+
+**Phân biệt về file:**
+
+| ✅ Được | ❌ Không bao giờ |
+|---|---|
+| Người dùng tải file lên → kiểm tra → ánh xạ qua `cell_binding` → ghi nhận là sự kiện nhập liệu có nguồn gốc, có người chịu trách nhiệm | Công thức trỏ tới tệp trên ổ mạng hoặc OneDrive |
+| Job đồng bộ đọc file trích xuất định kỳ từ hệ thống nguồn | Liên kết sống tới workbook bên ngoài |
+
+### 4c.4 Câu phải hỏi đội CNTT PTSC
+
+Trục tích hợp là WSO2 API Manager. Câu hỏi thực tế **không phải** "TIDE nói chuyện với DP hay ERP", mà: **WSO2 có phơi ra API của các hệ thống khác ngoài DP không?**
+
+Nếu có, sẽ có người đề nghị TIDE gọi thẳng ERP qua WSO2 — và nguyên tắc một nguồn bị phá mà không ai nhận ra, vì về kỹ thuật vẫn "chỉ gọi qua WSO2". → O21
+
+---
+
+## 5. 🟠 Môi trường
+
+| Môi trường | Ở đâu | Vai trò | Khi nào |
+|---|---|---|---|
+| **Dev** | MacBook Air M4 + Docker Desktop, ARM64 native | Vòng lặp code hàng ngày (`docker compose`) | Ngay |
+| **Dev-k8s** | **k3d / kind trên M4** | Test Helm chart, ingress, ConfigMap/Secret — parity với prod | Trước M1 |
+| **CI** | GitHub Actions (x86) | Build **amd64**, chạy test, đóng gói ảnh | Ngay — không phải sau |
+| **Demo** | Railway trước | Trình bày từ xa với PTSC | Trước M1 |
+| **Kiểm chứng x86** | VPS x86 nhỏ, chạy **song song** với Railway | Xác nhận ảnh amd64 chạy được trong môi trường giống prod | Song song, không chặn tiến độ |
+| **Staging / Prod** | **Kubernetes của PTSC**, ảnh từ Harbor | Chạy thật | Trước M3 |
+
+### Nguyên tắc dev/prod parity
+
+`docker compose` **giống hệt prod ngay từ commit đầu**: Postgres container, Keycloak container, app container, volume cho file.
+
+**Không dùng** Supabase Auth / Storage / Realtime / Edge Functions — mọi thứ độc quyền nhà cung cấp đều tạo lớp bug chỉ xuất hiện ở môi trường khách, vào tuần T+13, khi hệ thống đang chạy thật với số liệu tài chính.
+
+### Bốn chỗ M4 nói dối về môi trường thật
+
+| Chỗ lệch | Hệ quả | Biện pháp |
+|---|---|---|
+| **ARM64 vs x86_64** | Ảnh build trên M4 không chạy trên server PTSC; native module có thể sinh binary sai kiến trúc mà không báo lỗi | Ảnh giao hàng **build từ CI (x86 native)**, không dùng QEMU. Kiểm chứng trên VPS x86 |
+| **RAM 16GB, không quạt** | Chạy đồng thời Postgres + Keycloak + app + browser sẽ chật; Air throttle khi build lâu | Biết trước để không kết luận sai về hiệu năng sản phẩm |
+| **M4 nhanh hơn VM server** | Recalc 20.000 ô mượt trên M4, chậm ở PTSC | **Không lấy số đo trên M4 làm chuẩn.** Đo hiệu năng trên môi trường giống prod |
+| **macOS không phân biệt hoa/thường** | `import './Utils'` chạy local, gãy trên Linux | ESLint rule + CI build trên Linux bắt sớm |
+
+### Bài kiểm tra giao hàng — chạy ngay tuần 1, đưa vào CI
+
+```
+1. CI (x86 native) build ảnh linux/amd64
+2. Push ảnh lên registry nội bộ (Harbor ở PTSC; registry riêng khi thử nghiệm)
+3. helm install lên cụm k8s (k3d cục bộ, sau đó cụm thật)
+4. App khởi động · qua ingress đăng nhập được · tạo được biểu mẫu
+5. Không có bước nào tải phụ thuộc từ internet lúc chạy
+```
+
+Ràng buộc kéo theo: ảnh phải **tự chứa** — không `npm install` lúc chạy, không tải font/CDN từ Google, không gọi API bên ngoài khi khởi động. Ngay cả khi môi trường có egress, phụ thuộc lúc chạy vẫn là điểm hỏng không cần thiết.
+
+> Nếu bài kiểm tra này chạy được ở tuần 1 với app rỗng, nó sẽ chạy được ở tuần 12 với app đầy đủ. Để đến tuần 12 mới thử thì mất một tuần gỡ những thứ lẽ ra mất một giờ.
+
+---
+
+## 5b. Khả năng mở rộng theo giai đoạn
+
+### Con số phải thiết kế theo
+
+5.000 người dùng **không phải** 5.000 phiên đồng thời. Nhưng báo cáo có đặc thù **tải dồn cục**: cả hệ thống nộp trong 2–3 ngày trước hạn.
+
+Ước tính đỉnh Phase 3: **300–600 phiên đồng thời**, tập trung vào vài ngày cuối kỳ. Đây mới là con số thiết kế.
+
+### Stack chịu được đến đâu
+
+| Thành phần | Phase 1 (~80) | Phase 2 (~800) | Phase 3 (~5.000) |
+|---|---|---|---|
+| PostgreSQL 1 instance | ✅ | ✅ + **PgBouncer** | ✅ + PgBouncer + read replica |
+| NestJS | ✅ 1 instance | nhiều instance + LB | nhiều instance + LB |
+| Keycloak | ✅ | ✅ | ✅ |
+| pg-boss | ✅ | ✅ | cân nhắc DB riêng cho queue |
+| Formula engine | ✅ | phụ thuộc D16 | phụ thuộc D16 |
+| File đính kèm | volume cục bộ | **phải chuyển shared storage** | shared storage |
+| Docker Compose | ✅ | ⚠️ | PTSC có thể yêu cầu Kubernetes |
+
+**Không ô nào là "viết lại".** Thứ thay đổi qua các giai đoạn là **topology**, không phải stack.
+
+### Topology theo giai đoạn
+
+```
+Phase 1   nginx ingress → app pod ×1–2 (Helm release trong namespace riêng)
+                          ↓
+          PostgreSQL của PTSC (database riêng) · MinIO · Keycloak dùng chung
+
+Phase 2   nginx ingress → app pod ×2–3  (chỉ tăng replicas)
+                          ↓
+          [ PgBouncer ] → Postgres primary + replica
+
+Phase 3   nginx ingress → app pod ×4–6  (HPA)
+                          ↓
+          [ PgBouncer ] → Postgres primary + read replica
+          queue DB riêng (nếu cần)
+```
+
+**Điểm quan trọng:** trên K8s, chuyển từ Phase 1 sang Phase 3 chủ yếu là **tăng `replicas` và thêm HPA** — không đổi topology. Điều kiện vẫn là app 12-factor và stateless (D16, D18).
+
+### Điều kiện để đường đi này không tốn gì
+
+App phải là **12-factor ngay từ commit đầu**:
+- Cấu hình qua biến môi trường, không file config cục bộ
+- **Không state cục bộ** (xem D16, D18)
+- Health endpoint · graceful shutdown
+- Không phụ thuộc đĩa cục bộ cho dữ liệu dùng chung
+
+Làm bây giờ: gần như miễn phí. Làm sau: gỡ state ra khỏi hệ thống đang chạy production của khách hàng.
+
+**Về Kubernetes:** đã là nền tảng đích ngay từ Phase 1 (xem 4b.2/A1). Việc mở rộng quy mô vì thế rẻ hơn nhiều so với thiết kế ban đầu — chỉ là tăng replicas, không phải đổi hình thái triển khai.
+
+### Ngân sách hiệu năng
+
+Đặt số ngay để có cái mà đo, thay vì tranh luận cảm tính về sau. **Đo trên môi trường giống prod, không đo trên M4.**
+
+| Thao tác | Ngưỡng chấp nhận |
+|---|---|
+| Recalc trong trình duyệt (20.000 ô) | < 300ms |
+| Lưu nháp (gom lô) | < 500ms |
+| Nộp hồ sơ (gồm recalc phía server) | < 3s; **p95 < 2s** — vượt ngưỡng này thì xem lại D28 |
+| Hợp nhất 18 đơn vị | < 30s (bất đồng bộ) |
+| Export xlsx | < 2 phút (bất đồng bộ) |
+| Đăng nhập → mở biểu mẫu | < 5s |
+
+### Hai rủi ro thực sự có thể buộc viết lại
+
+| Rủi ro | Xử lý |
+|---|---|
+| **Ranh giới OSS/Pro của Univer ở quy mô lớn** — nếu "tính toán phía server" hoặc "workbook lớn" thuộc bản Pro, Phase 2 buộc phải mua license, và giá theo 5.000 user có thể rất khác giá demo | Spike phải xác định bằng **đọc source + hỏi giá vendor**, không đọc trang marketing. Đây là rủi ro thương mại nghiêm trọng nhất còn lại |
+| **Khách hàng thứ hai (đường product)** — cần multi-tenant thật, RLS, quản trị theo tenant | D11 đã phòng hờ đúng chỗ; đây là mở rộng, không phải viết lại |
+
+---
+
+## 5c. D28 — Luồng nộp đồng bộ và các lớp phòng hờ
+
+**Quyết định:** nộp hồ sơ xử lý **đồng bộ**. Người dùng bấm Nộp → máy chủ nạp nguội workbook, tính lại toàn bộ (D16), kiểm tra ràng buộc → trả kết quả trong cùng request.
+
+Quyết định này được đưa ra **trước khi có số đo spike**, nên năm lớp phòng hờ dưới đây là **bắt buộc**, không tuỳ chọn. Chi phí của chúng gần bằng không nếu làm ngay; rất đắt nếu gắn thêm sau.
+
+| # | Phòng hờ | Nội dung |
+|---|---|---|
+| 1 | **Giữ trạng thái `PROCESSING`** trong mô hình trạng thái hồ sơ | Thực tế trôi qua tức thì và người dùng không thấy. Nhưng nếu phải chuyển sang bất đồng bộ, chỉ đổi cách hiển thị — không đổi mô hình dữ liệu |
+| 2 | **Recalc chạy qua đúng code path của job nền** | Request đồng bộ gọi vào cùng hàm mà queue sẽ gọi. Chuyển sang bất đồng bộ khi đó là **đổi routing, không phải viết lại** |
+| 3 | **Load-shed thay vì fail** | Nếu số recalc đang chạy đồng thời vượt ngưỡng cấu hình, đẩy vào queue và trả về "hồ sơ đang được xử lý". Suy giảm có kiểm soát dưới tải, không sập |
+| 4 | **Timeout cứng + thông báo tử tế** | Request không được treo trình duyệt vô hạn. Quá ngưỡng thì chuyển sang trạng thái `PROCESSING` và báo người dùng |
+| 5 | **Nộp idempotent** | Mỗi lần nộp mang một token; nộp lại do mạng chập không tạo thêm phiên bản hồ sơ trùng |
+
+**Điều kiện xem lại quyết định:**
+
+| Tín hiệu | Hành động |
+|---|---|
+| Spike đo nạp nguội + recalc workbook cỡ thật **> 2–3s** | Chuyển sang bất đồng bộ ngay ở Phase 1 (phòng hờ 1–2 khiến việc này rẻ) |
+| p95 thời gian nộp trên môi trường thật **> 2s** | Xem lại trước khi mở rộng quy mô |
+| Tỷ lệ load-shed kích hoạt trong kỳ cao điểm **> 5%** | Chuyển mặc định sang bất đồng bộ |
+
+→ Bắt buộc **đo p95 thời gian nộp trên production ngay từ Phase 1**, đưa vào ngân sách hiệu năng (Mục 5b).
+
+---
+
+## 6. Chống trôi dạt kiến trúc khi vibe code
+
+Rủi ro không nằm ở chất lượng từng đoạn code AI sinh ra, mà ở việc **mỗi phiên chọn một pattern khác nhau** — sau 3 tháng codebase có nhiều cách làm cùng một việc, và Brian là người duy nhất phải gỡ.
+
+| Biện pháp | Nội dung |
+|---|---|
+| **`ARCHITECTURE.md` + `CONVENTIONS.md`** | Đưa vào ngữ cảnh **mọi** phiên AI, không ngoại lệ. Tài liệu này là một phần của bộ đó |
+| **Contract-first** | Schema DB và kiểu dữ liệu API định nghĩa trước, sinh code từ đó. AI không được tự chế cấu trúc dữ liệu |
+| **Test là hàng rào duy nhất** | Không thể review tay mọi dòng AI sinh ra |
+| **License gate trong CI** | `npx license-checker --production --failOn "GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1"` |
+
+### Bộ test quan trọng nhất của dự án: golden-file cho formula engine
+
+Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Excel** → assert engine cho ra đúng con số.
+
+**Viết bộ test này TRƯỚC khi viết engine wrapper.** Nó vừa là tiêu chí chọn engine, vừa là lưới an toàn khi đổi engine, vừa là bằng chứng đưa cho PTSC khi họ hỏi "công thức có đúng như Excel không".
+
+---
+
+## 7. Các mục còn treo
+
+| # | Mục | Chặn bởi | Ưu tiên |
+|---|---|---|---|
+| O1 | ~~Chốt formula engine~~ → **đã chốt Univer OSS**. Còn lại: kiểm chứng qua spike | File Excel thật từ Ban TCKT | Cao nhất |
+| O2 | ERD chi tiết 5 lớp | O1 | Cao |
+| O3a | ~~Hạ tầng PTSC~~ → **đã có phần lớn** qua tài liệu HDP26 (Mục 4b). Còn: xác minh trực tiếp vì tài liệu chưa localize | Đội CNTT PTSC | Trung bình |
+| O3b | **Cấp độ an toàn HTTT (1–5)** — tài liệu HDP26 214 trang không nhắc tới cấp độ, hồ sơ đề xuất cấp độ, hay yêu cầu kiểm thử xâm nhập | Câu trả lời từ PTSC | **Cao nhất trong nhóm hạ tầng** |
+| O4 | Interface Data Platform (đọc + write-back) — **nhiều khả năng đi qua WSO2 API Manager 4.7**, cần xác nhận | Câu trả lời từ PTSC | Cao |
+| O5 | Trạng thái thực tế của ERP: có quản lý hợp đồng chi tiết tới "giá trị còn lại" không | Câu trả lời từ PTSC | Cao |
+| O6 | Cơ chế tích hợp hệ thống ký số | Đầu mối kỹ thuật PTSC | Trung bình |
+| O7 | ~~Báo giá license thương mại~~ → **không còn cần** (đã chốt OSS thuần) | — | Đóng |
+| O8 | ~~Chiến lược sao lưu~~ → chuyển thành **O16** (PITR riêng cho database của mình) | — | Đóng |
+| O9 | Ngưỡng điều chỉnh tự nâng cấp phê duyệt (D5) | Ban TCKT quy định | Thấp |
+| O13 | **App nằm ở đâu**: namespace trong cụm HDP26, hay hạ tầng riêng? | Đội CNTT PTSC | **Cao** — quyết định mô hình triển khai và vận hành |
+| O14 | Cấp client Keycloak trong realm sẵn có + mapping role từ OpenLDAP | Đội vận hành HDP26 | Cao — chặn A3 |
+| O15 | Quyền push lên Harbor, và quy trình duyệt image (Harbor có quét bảo mật) | Đội CNTT PTSC | Cao — chặn A2 |
+| O16 | Chính sách backup riêng cho database của mình: PITR hay chỉ pg_dump theo chuẩn HDP26? | Đàm phán với PTSC | **Cao** — D22 |
+| O17 | Có môi trường dev/test riêng trên cụm k8s không, hay chỉ có production? | Đội CNTT PTSC | Cao |
+| O10 | ~~Luồng nộp đồng bộ hay bất đồng bộ~~ → **đã chốt ĐỒNG BỘ (D28, Mục 5c)**. Còn lại: xác nhận số đo spike không vượt ngưỡng xem lại | Spike | Trung bình |
+| O11 | ~~Hình thái shared storage~~ → **đã rõ: MinIO (S3) là đích chính**, PVC `nfs-client` là phương án phụ | — | Đóng |
+| O12 | Chuẩn PDF mà hệ thống ký số PTSC yêu cầu (PAdES?) | Đầu mối kỹ thuật PTSC | Cao — ảnh hưởng D20 |
+| O18 | ~~Xin thêm file để hoàn thiện danh sách hàm~~ → **đã có 95 file, khảo sát xong** (Mục 3.8) | — | Đóng |
+| O20 | Khảo sát **cây phụ thuộc file ngoài** cho cụm dòng tiền (20.426 link toàn kho) | Ban TCKT | **Cao — chặn báo giá chuyển đổi (D27)** |
+| O21 | WSO2 API Manager có phơi API của hệ thống nào ngoài Data Platform? Nếu có, cần thoả thuận rõ TIDE không gọi | Đội CNTT PTSC | **Cao — bảo vệ D32** |
+| O22 | DP có phơi lại dữ liệu do TIDE ghi ngược không (qua view tổng hợp)? Nếu có, job đồng bộ phải lọc | Đội CNTT PTSC | Cao — D35 |
+| O19 | Danh mục tiền tệ và nguồn tỷ giá chuẩn của PTSC (tỷ giá nào, lấy từ đâu, ai duyệt) | Ban TCKT | Trung bình — D24/D25 |
+
+---
+
+## 8. Những gì KHÔNG làm
+
+| Không làm | Vì sao |
+|---|---|
+| Tự viết formula parser | Hố thời gian lớn nhất một solo founder có thể tự đào |
+| Next.js / SSR | Vô ích cho app bảng tính nặng client, thêm phức tạp on-prem |
+| Redis, Kafka, ClickHouse, K8s ở Phase 1 | Mỗi service thêm vào là một thứ PTSC phải vận hành và anh phải giải trình |
+| Collaborative editing | Tính năng Pro của Univer, hố scope |
+| Dataset builder UI | Chỉ đáng xây khi số loại bản ghi đủ nhiều để cấu hình tay thành nút thắt |
+| Lưu dữ liệu theo ô (`sheet, row, col, value`) | Không consolidate được, không so kỳ được, đổi biểu mẫu là vỡ dữ liệu lịch sử |
+| Tin số liệu do browser gửi lên | Vi phạm R5, làm audit trail vô nghĩa |
+| Cache session workbook trong RAM server | Vi phạm D16, chặn đường chạy nhiều instance |
+| Ghi DB theo từng ô khi người dùng gõ | Vi phạm D17 |
+| Export đồng bộ trong request | Chạy được ở Phase 1, timeout ở Phase 3 |
+| ~~Kubernetes ở Phase 1~~ | **Đã đảo** — K8s là nền tảng đích ngay từ Phase 1 (4b.2/A1) |
+| Tự triển khai Keycloak ở production | PTSC đã có; chỉ đăng ký client (4b.2/A3) |
+| Dựa vào chính sách backup mặc định của HDP26 cho database của mình | `pg_dump` 7 ngày không đủ cho chứng từ tài chính đã ký số (D22) |
+| Copy ảnh container bằng file tar | Đã có Harbor — push từ CI, cluster pull (4b.2/A2) |
+| Tự viết thêm hàm công thức để vá chỗ engine thiếu | Đường trượt về phía tự viết engine. Nếu thiếu quá ngưỡng thì đổi engine, không vá |
+| Dùng export/import .xlsx của Univer | Thuộc Pro; và sinh từ fact store còn đúng hơn (D19) |
+| Truy vấn trực tiếp table/view của Data Platform lúc chạy | Vi phạm D33 — DP ngừng hoạt động sẽ làm TIDE dừng đúng kỳ đóng sổ |
+| Gọi thẳng ERP/hệ thống khác, kể cả khi WSO2 có phơi API | Vi phạm D32 |
+| Dùng mã danh mục của DP làm khoá ngoại | Vi phạm D34 |
+| Đọc lại dữ liệu do chính TIDE ghi sang DP | Vòng lặp, mất dấu con số gốc (D35) |
+| Liên kết sống tới tệp Excel bên ngoài | Vi phạm D35 — tái tạo đúng mạng lưới file PTSC muốn thoát khỏi |
+| Hỗ trợ `OFFSET` đầy đủ (tham chiếu động tuỳ ý) | Xung đột D10; chuyển đổi idiom khi import thay thế (D26) |
+| Báo giá gói chuyển đổi khi chưa khảo sát cây phụ thuộc file | 20.426 link ngoài — một báo cáo có thể kéo theo nhiều file thượng nguồn (D27) |
+| Bật tự động cập nhật `@univerjs/*` | Bản trước 1.0, còn breaking change. Pin chặt, nâng cấp theo quý |
+
+---
+
+## 9. Thứ tự thực hiện
+
+### Hai tuần đầu — trước khi viết code sản phẩm
+
+| Tuần | Việc | Ghi chú |
+|---|---|---|
+| 1 | **Spike Univer OSS** (Mục 3.6) | Điều kiện tiên quyết. Toàn bộ Mục 3 đang đứng trên giả định chưa kiểm chứng |
+| 1 | **Bộ test golden-file** — trích 30–40 công thức từ 95 file thật của TCKT | Không cần chờ PTSC: dùng giá trị đã cached trong file làm đáp án, xác nhận với TCKT song song |
+| 1 | Song song: **khung repo + Helm chart + CI + bài kiểm tra giao hàng** với app rỗng | Nếu chạy được ở tuần 1 với app rỗng thì sẽ chạy được ở tuần 12 |
+| 1 | **License gate trong CI** | `license-checker --failOn "GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1"` |
+| 2 | **Chốt engine** → **vẽ ERD 5 lớp** → review kỹ trước khi implement | Mô hình dữ liệu đã đổi nhiều lần; chỉ ổn định sau spike |
+| 2 | Viết **`CONVENTIONS.md`** từ kết quả tuần 1 | Bản rút gọn để nạp vào mọi phiên AI |
+
+> **Cảnh báo về thứ tự.** Cám dỗ lớn nhất lúc này là mở AI coding tool lên và dựng khung dự án — sẽ ra một codebase trông rất ổn trong hai ngày. Nhưng bước 5 dưới đây phải review tay từng dòng, và nó phụ thuộc vào spike. **Code trước, spike sau** nghĩa là khi spike ra kết quả xấu, anh có một codebase phải sửa thay vì một quyết định để đổi.
+
+### Sau đó
+
+1. Implement **lớp dữ liệu lõi** — ⚠️ **review tay từng dòng, không vibe code phần này**
+2. Template + binding + engine wrapper (`ICalcEngine`)
+3. Luồng nhập liệu + autosave gom lô (D17) + nộp đồng bộ (D28)
+4. Workflow + SLA + `working_calendar` (D30)
+5. Audit trail + ký số
+6. Export/import xlsx (D19) + PDF (D20) + write-back
+
+### Vibe code ở đâu, giữ tay ở đâu
+
+| Thoải mái vibe code | Giữ tay, review kỹ |
+|---|---|
+| Khung repo, CI, Helm chart | **Lớp dữ liệu lõi** (Mục 4) |
+| Seed/demo data (D31) | **Lớp template + binding** |
+| Giao diện, styling, i18n scaffolding | **Quy tắc tổng hợp và roll-up** |
+| Màn hình quản trị, danh mục | **Logic đóng băng số hợp nhất (D6) và ghim snapshot (D7)** |
+| Báo cáo, export | **Audit trail hash-chain (D13)** |
+
+---
+
+*Cập nhật tài liệu này mỗi khi một quyết định 🔴 hoặc 🟠 thay đổi. Ghi lại cả lý do thay đổi, không chỉ kết quả.*
