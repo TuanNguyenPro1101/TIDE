@@ -20,6 +20,28 @@ and then it is a migration against signed financial records.
 - `fact_value` is **append-only** with `valid_from`/`valid_to`, partitioned by
   fiscal year. **Never `UPDATE`, never `DELETE`** (D4, R6). A correction is a
   new row.
+- **A cell's value is the sum of its components**, not a single number:
+  `DERIVED` + `INPUT` + `ADJUSTMENT` + `ROLLUP` (D5). Never overwrite a
+  component. An adjustment carries a reason and an accountable person — the
+  approver has to be able to see where a difference came from without ringing
+  the unit up.
+- **Consolidated figures freeze on approval** — snapshot as
+  `source_type=ROLLUP` (D6). A signed report must not change its numbers
+  because a subsidiary resubmitted afterwards.
+- **Pin the source data version at submission** (`derivation_snapshot`, D7).
+  Detail records edited later must not silently restate an approved report.
+- An indicator with a `parent_id` is **computed by the system**; a template may
+  only READ it (D9). One source of truth per number — this is what resolves the
+  conflict between an indicator tree and template formulas.
+- `cell_binding` carries `period_offset` and `entity_scope` (D10). Data anchors
+  to an **indicator**, never to a cell coordinate. The pilot workbook puts the
+  opening-balance row at ten different addresses across eight sheets; binding
+  to coordinates would break on the first form change.
+- `working_calendar` is a **table**, not constants in code (D30) — holidays,
+  Tết and office hours change annually and SLA arithmetic depends on them.
+- An unexplained coefficient inherited from a legacy workbook is stored as a
+  **visible adjustment component** with provenance marked unknown, never folded
+  into a number (D38).
 - **`tenant_id` on every table**, enforced in one data-access layer (D11).
   Not RLS yet — but never write a query that could not later be constrained by
   it.
@@ -34,6 +56,13 @@ and then it is a migration against signed financial records.
   roll-up silently wrong, which is worse than a crash.
 - Facts store **native currency** plus the code. **Never store a converted
   value** (D24) — rates change and history must remain recomputable.
+- **An FX rate is dimensional**: `(from_ccy, to_ccy, period, rate_scenario)`
+  (D25). `rate_scenario` is what lets a plan be run under more than one rate
+  assumption; a single rate per period cannot express that.
+- **A Data Platform code is a mapping attribute, never a foreign key** (D34).
+  When they merge two units or renumber a catalogue, every historical fact
+  keyed on their code loses its reference.
+- **Holidays and working hours are rows, never constants** (D30).
 - `period` supports **DAY** grain (D15): the pilot's opening balance comes from
   a per-day source.
 - A fact carries an **open dimensional coordinate**. Adding a dimension in

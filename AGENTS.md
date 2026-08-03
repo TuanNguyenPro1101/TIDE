@@ -1,27 +1,24 @@
 # TIDE — Agent Context
 
-**This file is the single normative source of coding rules.** Every agent file
-(`CLAUDE.md`, `.kiro/steering/project.md`) is a thin import of this one. Never
-duplicate a rule into those files; change it here.
+**The single normative source of coding rules.** `CLAUDE.md` and
+`.kiro/steering/project.md` are one-line imports of this file. Never duplicate
+a rule into them, or into a package file — change it here, or move it to the
+package that owns it.
 
-Precedence when sources conflict:
-`AGENTS.md` > `founder docs/ENGINEERING-DECISIONS.md` > `founder docs/ROADMAP.md` > chat.
-
-If a request contradicts this file — **stop and ask.** Do not decide alone.
-Rule IDs (`D5`, `R6`, …) point to the rationale in `ENGINEERING-DECISIONS.md`.
-Do not load `founder docs/` into context unless you need the *why*; it is long
+Precedence: `AGENTS.md` > `founder docs/ENGINEERING-DECISIONS.md` >
+`founder docs/ROADMAP.md` > chat. **If a request contradicts this file, stop
+and ask.** Rule IDs (`D5`, `R6`, …) index the rationale in
+`ENGINEERING-DECISIONS.md`; read it only when you need the *why*, it is long
 and it is not instructions.
 
-Written in English because five different models read it. The rationale
-documents stay in Vietnamese.
+English, because five different models read it. Rationale docs stay Vietnamese.
 
 ## What this is
 
-TIDE — a data-collection, business-calculation, reporting and approval platform
-for an oil & gas corporation: a parent company, 18 member units, target ~5,000
-users. It replaces a network of interlinked Excel reports with formula-bearing
-spreadsheet forms, multi-level consolidation, approval workflow and an audit
-trail. Phase 1 is monthly cash-flow forecasting with 3 pilot units.
+A data-collection, calculation, reporting and approval platform replacing a
+network of interlinked Excel reports for an oil & gas corporation — a parent
+company, 18 member units, target ~5,000 users. Phase 1 is monthly cash-flow
+forecasting with 3 pilot units.
 
 TIDE is the system of record for **planning and forecast data** — human
 judgement about the future. Actuals belong to the source systems.
@@ -31,190 +28,127 @@ judgement about the future. Actuals belong to the source systems.
 | Layer | Choice |
 |---|---|
 | Runtime | **TypeScript everywhere.** No Python, Go or Java |
-| Backend | NestJS |
-| Frontend | Vite + React (SPA). **No Next.js, no SSR** |
-| DB | PostgreSQL, vanilla. No managed-vendor-only features |
-| DB access | **Kysely** (MIT) — typed SQL builder, no ORM. Never Prisma, never TypeORM, never Sequelize (D39) |
-| Migrations | **Hand-written `.sql` files** in `packages/db/migrations/`, numbered, each with an `-- up` and `-- down` section. Never generated from a schema |
+| Backend | NestJS · **Frontend** Vite + React SPA. No Next.js, no SSR |
+| DB | PostgreSQL, vanilla. **Kysely**, no ORM — never Prisma/TypeORM/Sequelize (D39) |
+| Migrations | Hand-written numbered `.sql` with `-- up`/`-- down`. Never generated |
 | Queue | `pg-boss` (Postgres-backed). **No Redis** |
-| Auth | Keycloak |
-| Files | `IFileStore` → MinIO/S3 |
-| Spreadsheet + formulas | **Univer OSS v0.25.0 (Apache-2.0), pinned.** Never Univer Pro |
-| xlsx | **SheetJS**, generated from the fact store. Never Univer's import/export |
-| PDF | LibreOffice headless (`xlsx → pdf`), invoked as a binary |
+| Auth | Keycloak · **Files** `IFileStore` → MinIO/S3 |
+| Spreadsheet | **Univer OSS v0.25.0 (Apache-2.0), pinned exactly.** Never Univer Pro |
+| xlsx / PDF | **SheetJS** from the fact store · LibreOffice headless |
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |
 | Logs | JSON to stdout. No SaaS agents |
 
-Licence allowlist: **MIT / Apache-2.0 / BSD / ISC / MPL-2.0.** No GPL, AGPL,
-LGPL, SSPL, BUSL. Enforced in CI.
+Licences: **MIT / Apache-2.0 / BSD / ISC / MPL-2.0** only. No GPL, AGPL, LGPL,
+SSPL, BUSL. Enforced in CI.
 
-## Layout
+## Where the detailed rules live
+
+Read the `AGENTS.md` of the package you are touching. It adds to this file and
+never overrides it.
 
 ```
-AGENTS.md                  this file — the only place rules are written
-CLAUDE.md                  one-line import
-.kiro/steering/            one-line import
-apps/api/                  NestJS backend        → own AGENTS.md
-apps/web/                  Vite + React SPA      → own AGENTS.md
-packages/calc-engine/      ICalcEngine + Univer  → own AGENTS.md
-packages/db/               schema + SQL migrations → own AGENTS.md
-packages/shared/           types, zod schemas
-tools/corpus-scan/         Excel corpus analysis (read-only, no product code)
-founder docs/              rationale. Not agent context
+apps/api/            NestJS backend        — server calc, submit, queue
+apps/web/            Vite + React SPA      — i18n, autosave, grid
+packages/calc-engine/ ICalcEngine + Univer — the only place Univer may appear
+packages/db/         schema + migrations   — the full data-model rule set
+packages/shared/     types, zod schemas    — the API contract
+tools/corpus-scan/   Excel corpus analysis — read-only, not product code
+founder docs/        rationale             — not agent context
 ```
-
-A package's own `AGENTS.md` adds detail; it never overrides this file.
 
 ## Commands
 
 ```bash
-pnpm install                # never `npm install` — workspace uses pnpm
-docker compose up           # dev: postgres + keycloak + app
-pnpm -F api test            # backend tests
-pnpm -F web test            # frontend tests
+pnpm install                # pnpm only — never npm or yarn
+docker compose up           # postgres + keycloak + api + web
 pnpm lint                   # eslint + boundary rules
 pnpm typecheck
-pnpm licence-check          # fails on copyleft
+pnpm -F api test            # -F web, -F @tide/calc-engine
+pnpm licence-check
 ```
 
-Never run `npm install` at runtime, never fetch fonts or CDN assets at
-runtime, never call an external API on boot. Container images are fully
-self-contained (R3).
+Production is **on-premise Kubernetes ≥ v1.31.14** (R1), so the Helm chart is
+the delivery artifact, not an afterthought. The target is **x86_64** while dev
+machines are ARM64 (R2) — shipping images build in CI, never on a laptop.
+Images are self-contained (R3): no package install at runtime, no font or CDN
+fetch, no external call on boot.
 
-## Non-negotiable
+## The twelve that never move
 
-| # | Rule |
-|---|---|
-| R1 | Production is on-premise Kubernetes ≥ v1.31.14 |
-| R2 | Target is **x86_64**; dev machines are ARM64. Shipping images build in CI, never on a dev machine |
-| R3 | Images are fully self-contained |
-| R5 | **Figures entering approval must be recalculated by the server.** Never trust numbers the browser sends |
-| R6 | **Approved data is immutable.** A correction is a new version, never an UPDATE |
+Every other rule lives in the package that owns it. These stay here because
+breaking one is **silent, expensive and irreversible** — no test fails, and by
+the time anyone notices there is signed financial data on top of it.
 
-## Data layer
-
-Reviewed line by line. Get these wrong and the damage surfaces months later as
-a migration.
-
-- **`fact_value` is append-only** with `valid_from`/`valid_to`, partitioned by
-  fiscal year. **Never UPDATE** (D4)
-- **A cell value is the SUM of components** — `DERIVED` + `INPUT` +
-  `ADJUSTMENT` + `ROLLUP` — not a single number. Never overwrite; an
-  adjustment carries a reason and an accountable person (D5)
-- **Freeze consolidated figures on approval** — snapshot as
-  `source_type=ROLLUP`. A signed report never silently changes (D6)
-- **Pin the source data version** (`derivation_snapshot`) at submission (D7)
-- Business dimensions go through the **dimension registry** (`dimension` +
-  `dimension_member`). `entity`/`period`/`indicator`/`scenario`/`currency`
-  are their own tables (D1)
-- The org tree is **versioned** (`hierarchy_version` + `entity_edge`). Never a
-  `parent_id` column on `entity` (D2)
-- `indicator.agg_method` (SUM/AVG/LAST/WEIGHTED/NONE) is **mandatory** —
-  missing it makes every time roll-up silently wrong (D3)
-- An indicator with a `parent_id` is **computed by the system**; templates may
-  only READ it. One source of truth per number (D9)
-- `cell_binding` carries `period_offset` and `entity_scope`. **Data anchors to
-  an indicator, never to a cell coordinate** (D10)
-- `tenant_id` on every table, enforced in **one data-access layer**. No RLS yet (D11)
-- `audit_log` is hash-chained; `UPDATE`/`DELETE` are revoked from the app role (D13)
-- `period` supports **DAY** grain — required in Phase 1 (D15)
-- Facts store **native currency**. Conversion happens on read. **Never store a
-  converted value** (D24, D25)
-- **Phase 1 consolidates on the `entity` axis only.** Projects and departments
-  are dimensions when needed — **never rows in `entity`** (D37)
-- An unexplained legacy coefficient enters as a **visible adjustment component
-  with its provenance marked unknown**, never as a constant (D38)
-- `working_calendar` is a **table**, not constants in code (D30)
-
-## Formula engine
-
-- **Never `import ... from '@univerjs/*'` outside `packages/calc-engine/`.**
-  Everything goes through the `ICalcEngine` interface. Enforced by lint
-- **Workbook JSON is never the source of truth.** It is layout. Data lives in
-  the fact store
-- **Two kinds of custom function, do not confuse them (D36):**
-  - **Platform semantic functions** — `PRIOR`, `SAMEPERIOD`, `YTD`, `PLAN`,
-    `ACTUAL`, `VAR`, `VARPCT`, `ROLLUP`, `FX`, `RATE`, `AGG`. **Required.**
-    They live in one registry module. Values resolve **at workbook load** from
-    the fact/record store and are injected. **Never query the database inside
-    the formula evaluation loop** — that breaks stateless server calc and makes
-    browser evaluation impossible
-  - **Engine gap-patching functions** — reimplementing an Excel function the
-    engine lacks. **Forbidden.** If the gap is big enough to matter we change
-    engine, we do not patch
-- Server-side calc is **stateless**: `load → calc → return → discard`. Never
-  cache a workbook session in RAM across requests (D16)
-- `GETPIVOTDATA` is not supported and nothing may depend on it. Its replacement
-  is `AGG()`
+1. **`fact_value` is append-only.** Never `UPDATE`, never `DELETE` (D4, R6). A correction is a new row.
+2. **`tenant_id` on every table**, enforced in one data-access layer (D11).
+3. **Store native currency plus its code. Never store a converted value** (D24) — rates change and history must stay recomputable.
+4. **`indicator.agg_method` is mandatory** (D3). Missing it makes every time roll-up silently wrong.
+5. **Figures entering approval are recalculated by the server** (R5). Never trust what the browser posts.
+6. **Approved data is immutable** (R6). Editing means a new version.
+7. **No `@univerjs/*` import outside `packages/calc-engine/`.** Everything goes through `ICalcEngine`.
+8. **Never write a formula function to patch an engine gap** (D36). Platform semantic functions are required and are a different thing — see the calc-engine rules.
+9. **Projects and departments are dimensions, never rows in `entity`** (D37).
+10. **No hardcoded display strings** (D29) — every visible string through an i18n key, from the first commit.
+11. **Never query the Data Platform at request time** (D33). Read TIDE's own reference tables, filled by a scheduled job.
+12. **Only allowlisted licences** (R4).
 
 ## Never do
 
-- Store data as `(sheet, row, col, value)` — kills consolidation and breaks
-  history the moment a form changes
-- Trust figures posted by the browser (R5)
-- Write to the DB on every keystroke — autosave batches dirty cells client-side
-  with a 3–5s debounce, one write per `submission_id` (D17)
-- Export synchronously inside a request handler — always via the queue (D18)
-- Write a formula parser, or add formula functions to patch engine gaps
-- Enable auto-update on `@univerjs/*` — pre-1.0, pinned hard
+Global bans. Package-specific ones live in that package's file.
+
+- Store data as `(sheet, row, col, value)` — kills consolidation and breaks history the moment a form changes
+- Treat workbook JSON as the source of truth. It is layout; data lives in the fact store
+- Write a formula parser
 - Add Redis, Kafka, ClickHouse or Elasticsearch
 - Use Supabase Auth / Storage / Realtime / Edge Functions
-- Hardcode a display string — everything goes through i18n keys, from the first
-  commit (D29). Phase 1 ships Vietnamese only
-- Hardcode holidays or working hours (D30)
-- Query Data Platform tables or views at request time — read from TIDE's own
-  read-only reference tables, loaded by a scheduled job (D33)
 - Call ERP or any other system directly, even if the API gateway exposes it (D32)
-- Use a Data Platform code as a foreign key — it is a mapping attribute (D34)
 - Create a live link to an external file, or read back data TIDE wrote out (D35)
 - Hardcode the client's name anywhere
 - Commit anything from `Báo cáo mẫu Ban TCKT/` or any `.xls*` file
 
 ## Ask first — do not decide alone
 
-- The core data model, template/binding layer, consolidation, or audit trail
-- Anything contradicting this file, even if the rule looks wrong to you
-- A new dependency, a new top-level package, or any new service to deploy
-- The `submission` state machine, or `audit_log` and its hash chain
-- Anything that changes what was promised in `PTSC-Dinh-vi-Pham-vi-GD1.md`
-- Anything that makes swapping the formula engine harder
+The core data model, template/binding layer, consolidation, audit trail · the
+`submission` state machine · `audit_log` and its hash chain · a new dependency,
+top-level package, or deployed service · anything contradicting this file, even
+if the rule looks wrong · anything changing what was promised in
+`PTSC-Dinh-vi-Pham-vi-GD1.md` · anything making an engine swap harder.
 
 ## Danger zones — human review, line by line
 
-`packages/db/` · `apps/api/src/data/` · `packages/calc-engine/` ·
-consolidation and roll-up rules · freeze-on-approve (D6) · snapshot pinning
-(D7) · audit hash chain (D13).
+`packages/db/` · `apps/api/src/data/` · `packages/calc-engine/` · consolidation
+and roll-up · freeze-on-approve (D6) · snapshot pinning (D7) · audit hash chain
+(D13).
 
-Free to move fast: repo scaffolding, CI, Helm charts, seed data, UI, styling,
-i18n scaffolding, admin screens, reports and export.
+Move fast elsewhere: scaffolding, CI, Helm, seed data, UI, styling, i18n
+scaffolding, admin screens, reports, export.
 
 ## Task contract
 
-Before you start:
-1. Read this file and the `AGENTS.md` of the package you are touching.
-2. Stay inside the scope you were given. Work in your own git worktree —
-   one agent, one branch, one task. See `tools/agent/worktree.sh`.
-3. If the task requires anything from **Ask first**, stop and say so.
+Before starting: read this file and the `AGENTS.md` of the package you touch.
+Stay in scope. Work in your own git worktree — one agent, one branch, one task
+(`tools/agent/worktree.sh`). If the task needs anything from **Ask first**,
+stop and say so.
 
-Before you report done:
-1. `pnpm lint && pnpm typecheck && pnpm -F <pkg> test` all pass.
-2. No new dependency that was not approved.
-3. No file touched outside your scope.
-4. Report: what changed, which rule IDs the change relies on, and anything you
-   could not do. Do not report success for work that is partly done.
+Before reporting done: `pnpm lint && pnpm typecheck && pnpm -F <pkg> test` pass ·
+no unapproved dependency · no file touched outside scope · report what changed,
+which rule IDs it relies on, and **what you could not do**. Never report success
+for work that is partly done.
 
 ## Machine-enforced
 
-Prose does not survive five agents. These are checks, not intentions:
+Prose does not survive five agents. A lint rule costs no tokens and cannot be
+ignored, so a rule belongs in CI wherever it can be expressed there.
 
 | Check | Enforces |
 |---|---|
-| eslint `no-restricted-imports` on `@univerjs/*` outside `packages/calc-engine` | ICalcEngine boundary |
-| dependency allowlist in CI | no Redis/Kafka/ORM/banned licences |
-| `licence-check` | R4 |
-| i18n lint rule — no literal display strings in JSX | D29 |
-| `REVOKE UPDATE, DELETE` on `audit_log` for the app role | D13 |
-| CI builds on Linux/amd64 | R2, and case-sensitive imports |
+| eslint `no-restricted-imports` on `@univerjs/*` outside calc-engine | #7 |
+| `tide/no-hardcoded-display-strings` | #10 |
+| `licence-check` in CI | #12 |
+| container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
+| CI builds natively on linux/amd64 | R2, and case-sensitive imports |
+| *(pending)* dependency allowlist | ORM and banned-service bans |
+| *(pending)* `REVOKE UPDATE, DELETE` on `audit_log` | D13 |
 
-If you find a rule here that cannot be checked mechanically but could be, say
-so — that is a better contribution than the feature you were asked for.
+If a rule here could be checked mechanically but isn't, say so — that is worth
+more than the feature you were asked for.
