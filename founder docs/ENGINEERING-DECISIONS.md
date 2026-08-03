@@ -665,7 +665,7 @@ Rủi ro không nằm ở chất lượng từng đoạn code AI sinh ra, mà �
 
 | Biện pháp | Nội dung |
 |---|---|
-| **`ARCHITECTURE.md` + `CONVENTIONS.md`** | Đưa vào ngữ cảnh **mọi** phiên AI, không ngoại lệ. Tài liệu này là một phần của bộ đó |
+| **`/AGENTS.md`** | **Nguồn quy tắc duy nhất.** `CLAUDE.md` và `.kiro/steering/` chỉ là wrapper một dòng import vào đó. Không bao giờ viết trùng nội dung ra file khác |
 | **Contract-first** | Schema DB và kiểu dữ liệu API định nghĩa trước, sinh code từ đó. AI không được tự chế cấu trúc dữ liệu |
 | **Test là hàng rào duy nhất** | Không thể review tay mọi dòng AI sinh ra |
 | **License gate trong CI** | `npx license-checker --production --failOn "GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1"` |
@@ -759,7 +759,7 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 | 1 | Song song: **khung repo + Helm chart + CI + bài kiểm tra giao hàng** với app rỗng | Nếu chạy được ở tuần 1 với app rỗng thì sẽ chạy được ở tuần 12 |
 | 1 | **License gate trong CI** | `license-checker --failOn "GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1"` |
 | 2 | **Chốt engine** → **vẽ ERD 5 lớp** → review kỹ trước khi implement | Mô hình dữ liệu đã đổi nhiều lần; chỉ ổn định sau spike |
-| 2 | Viết **`CONVENTIONS.md`** từ kết quả tuần 1 | Bản rút gọn để nạp vào mọi phiên AI |
+| 2 | Cập nhật **`/AGENTS.md`** từ kết quả tuần 1 | File duy nhất mọi coding agent nạp vào |
 
 > **Cảnh báo về thứ tự.** Cám dỗ lớn nhất lúc này là mở AI coding tool lên và dựng khung dự án — sẽ ra một codebase trông rất ổn trong hai ngày. Nhưng bước 5 dưới đây phải review tay từng dòng, và nó phụ thuộc vào spike. **Code trước, spike sau** nghĩa là khi spike ra kết quả xấu, anh có một codebase phải sửa thay vì một quyết định để đổi.
 

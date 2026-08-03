@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Isolate one coding agent per working directory.
+#
+# One agent, one worktree, one branch, one task. Two agents in the same
+# directory is how a codebase ends up with two ways of doing the same thing.
+#
+#   worktree.sh new  <task-slug>   create ../TIDE-<slug> on feature/<slug>
+#   worktree.sh list               show active worktrees
+#   worktree.sh done <task-slug>   remove the worktree (branch is kept)
+set -euo pipefail
+
+repo_root=$(git rev-parse --show-toplevel)
+repo_name=$(basename "$repo_root")
+cmd=${1:-}
+slug=${2:-}
+
+usage() {
+	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	exit 1
+}
+
+require_slug() {
+	[[ -n $slug ]] || usage
+	[[ $slug =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || {
+		echo "slug must be kebab-case: $slug" >&2
+		exit 1
+	}
+}
+
+# A worktree checks out a commit — uncommitted files do not exist inside it.
+# An agent spawned into a worktree without AGENTS.md has no rules at all, which
+# is worse than no agent. Refuse to create one until the context is committed.
+require_context_committed() {
+	local missing=()
+	for f in AGENTS.md CLAUDE.md; do
+		git cat-file -e "HEAD:$f" 2>/dev/null || missing+=("$f")
+	done
+	if ((${#missing[@]})); then
+		echo "not committed at HEAD: ${missing[*]}" >&2
+		echo "A worktree would have no agent context. Commit these first." >&2
+		exit 1
+	fi
+	if ! git diff --quiet HEAD -- AGENTS.md; then
+		echo "warning: AGENTS.md has uncommitted edits — the worktree gets the" >&2
+		echo "committed version, not what you are looking at." >&2
+	fi
+}
+
+case $cmd in
+new)
+	require_slug
+	require_context_committed
+	branch="feature/$slug"
+	path="$repo_root/../$repo_name-$slug"
+
+	[[ -e $path ]] && {
+		echo "already exists: $path" >&2
+		exit 1
+	}
+
+	if git show-ref --quiet "refs/heads/$branch"; then
+		git worktree add "$path" "$branch"
+	else
+		git worktree add -b "$branch" "$path"
+	fi
+
+	echo
+	echo "worktree : $path"
+	echo "branch   : $branch"
+	echo
+	echo "Point the agent at that directory. It reads AGENTS.md from there;"
+	echo "the copy is identical because it is the same commit."
+	;;
+list)
+	git worktree list
+	;;
+done)
+	require_slug
+	path="$repo_root/../$repo_name-$slug"
+	[[ -d $path ]] || {
+		echo "no such worktree: $path" >&2
+		exit 1
+	}
+
+	if [[ -n $(git -C "$path" status --porcelain) ]]; then
+		echo "worktree has uncommitted changes — commit or discard them first:" >&2
+		git -C "$path" status --short >&2
+		exit 1
+	fi
+
+	git worktree remove "$path"
+	echo "removed $path (branch feature/$slug kept)"
+	;;
+*)
+	usage
+	;;
+esac

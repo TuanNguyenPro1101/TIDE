@@ -1,6 +1,6 @@
 # ROADMAP — TIDE, Phase 1
 
-**Version 0.3** · Companion to `CONVENTIONS.md` (v0.3) and `ENGINEERING-DECISIONS.md` (v0.10)
+**Version 0.3** · Companion to `/AGENTS.md` (the normative rules) and `ENGINEERING-DECISIONS.md` (v0.10)
 
 Timeline is expressed in **weeks relative to project start (T+0)**, matching the milestones agreed with the client. Two pre-development weeks come first and are not part of the client timeline.
 
@@ -109,14 +109,14 @@ If cold-load + recalc **at pilot workbook size** exceeds 2–3s, D28 (synchronou
 2. **Design review with me before implementation.** This is the single most expensive thing to get wrong: a mistake here doesn't surface until there's real data from 18 units, and then it's a migration. Two specific items to settle at this review:
    - **Open dimensional coordinate on `fact_value`** (D37). Phase 1 consolidates on `entity` only, but adding `project` in Phase 2 must be inserting `dimension_member` rows, not migrating the fact table. Decide the shape deliberately — open coordinate vs. fixed FK columns with `dim_extra` bolted on — rather than by accident
    - **`period` grain DAY is Phase 1** (D15, revised). The opening cash balance comes from a per-day upstream file
-3. Update `ENGINEERING-DECISIONS.md` and `CONVENTIONS.md` with everything learned in pre-week 1
+3. Update `ENGINEERING-DECISIONS.md` and `/AGENTS.md` with everything learned in pre-week 1
 4. Define the API contract (schema + types generated from a single source)
 5. **Seed/demo data script** — one command, reproducible (D31). Includes the D38 unverified-coefficient row so the `*0.6` shows up on screen at the first demo
 
 ### 🚧 GATE 2
 
 - ERD reviewed and approved by me
-- `CONVENTIONS.md` updated and consistent with reality
+- `/AGENTS.md` updated and consistent with reality
 - Seed data reproducible from a clean database
 
 ---
