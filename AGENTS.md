@@ -34,8 +34,8 @@ judgement about the future. Actuals belong to the source systems.
 | Backend | NestJS |
 | Frontend | Vite + React (SPA). **No Next.js, no SSR** |
 | DB | PostgreSQL, vanilla. No managed-vendor-only features |
-| DB access | **No ORM.** Typed query builder or explicit SQL. Never Prisma, never TypeORM, never Sequelize |
-| Migrations | **Explicit SQL files** — readable, reviewable, reversible |
+| DB access | **Kysely** (MIT) — typed SQL builder, no ORM. Never Prisma, never TypeORM, never Sequelize (D39) |
+| Migrations | **Hand-written `.sql` files** in `packages/db/migrations/`, numbered, each with an `-- up` and `-- down` section. Never generated from a schema |
 | Queue | `pg-boss` (Postgres-backed). **No Redis** |
 | Auth | Keycloak |
 | Files | `IFileStore` → MinIO/S3 |
@@ -178,7 +178,6 @@ a migration.
 - The `submission` state machine, or `audit_log` and its hash chain
 - Anything that changes what was promised in `PTSC-Dinh-vi-Pham-vi-GD1.md`
 - Anything that makes swapping the formula engine harder
-- Choosing the SQL migration runner and query builder — **still open**
 
 ## Danger zones — human review, line by line
 
