@@ -1,0 +1,45 @@
+# apps/api
+
+Adds to `/AGENTS.md`. Never overrides it.
+
+NestJS backend. `src/data/` is a **danger zone — reviewed line by line**;
+everything else is reviewed at the interface level.
+
+## Rules
+
+- **Never trust a figure the browser posts** (R5). Anything entering approval
+  is recalculated here, through `ICalcEngine`, and the server's result is what
+  gets stored. This is the whole basis for the data having audit value.
+- **Server calculation is stateless** (D16): load, calculate, return, dispose.
+  No workbook cache, no session affinity, no in-memory state that a second
+  instance would not share.
+- **Submission is synchronous, with all five hedges** (D28). The synchronous
+  request must call the *same function the queue job calls* — writing the logic
+  straight into the controller is the shortest path and the wrong one, because
+  it makes switching to asynchronous a rewrite instead of a routing change.
+- **Autosave is batched** (D17). One write per `submission_id` per flush. Never
+  a write per cell, per keystroke.
+- **Export goes through the queue** (D18). Never synchronously inside a request
+  handler — it works at Phase 1 scale and times out at Phase 3.
+- Configuration comes from **environment variables only**, validated with zod
+  at boot. No local config files, no defaults that differ between environments.
+- Logs are **JSON to stdout**. No file logging, no SaaS agent.
+- Health endpoint and graceful shutdown stay working — the Kubernetes probes
+  depend on them, and a pod that never reports ready is a pod that never serves.
+- **Never query the Data Platform at request time** (D33). Read from TIDE's own
+  reference tables, populated by a scheduled job. The busiest days for TIDE are
+  the busiest days for the Data Platform.
+
+## Module boundaries
+
+- `src/data/` — the only place that talks to the database. Every query enforces
+  `tenant_id` here (D11), so nowhere else has to remember to.
+- Controllers stay thin: validate, delegate, serialise. Business rules live in
+  services, not in HTTP handlers.
+- Import `@tide/calc-engine` for calculation. **Never `@univerjs/*`** — lint
+  will stop you.
+
+## Ask first
+
+The submission state machine. Anything touching `audit_log`. Any new queue job
+type. Any new outbound integration.
