@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feature/skeleton]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.18.0 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Check licences
+        run: pnpm licence-check
+
+  images:
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build API image natively for linux/amd64
+        run: docker build --platform linux/amd64 -f apps/api/Dockerfile -t tide-api:ci .
+
+      - name: Build web image natively for linux/amd64
+        run: docker build --platform linux/amd64 --build-arg VITE_API_BASE_URL=/api -f apps/web/Dockerfile -t tide-web:ci .

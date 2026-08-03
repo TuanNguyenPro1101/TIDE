@@ -1,0 +1,23 @@
+{
+  "name": "tide",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": "22.18.0",
+    "pnpm": "11.18.0"
+  },
+  "scripts": {
+    "lint": "eslint apps packages tools/eslint-tests && node tools/eslint-tests/check-univer-boundary.mjs",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "licence-check": "npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" && for workspace in apps/api apps/web packages/db packages/shared packages/calc-engine; do npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" --start \"$workspace\"; done",
+    "build": "pnpm -r --if-present build"
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "^8.33.1",
+    "eslint": "^9.22.0",
+    "license-checker": "^25.0.1",
+    "typescript": "^5.8.2"
+  }
+}
