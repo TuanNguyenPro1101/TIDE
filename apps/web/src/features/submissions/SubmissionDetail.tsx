@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { legalNextStates, transitionRequiresComment, type SubmissionState } from '@tide/shared';
-import { formatDate, formatMoney, formatNumber } from '../../i18n';
+import { formatDate, formatMoney } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, TextArea } from '../../components/ui';
 import type { DemoSubmission } from './fixture';
+
+const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
 
 const SPINE = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] as const;
 
@@ -53,14 +55,20 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'history'>('overview');
+  const gridFlushRef = useRef<() => void>(() => undefined);
   const currentState = submission.summary.state;
   const nextStates = legalNextStates(currentState);
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
-  const lineItems = [
-    { id: '01', unitKey: 'unitA' as const, amount: 125000000 },
-    { id: '02', unitKey: 'unitB' as const, amount: 250000000 },
-    { id: '03', unitKey: 'unitC' as const, amount: 625000000 },
-  ];
+
+  const registerGridFlush = useCallback((flush: () => void) => {
+    gridFlushRef.current = flush;
+  }, []);
+
+  const saveDraft = () => {
+    gridFlushRef.current();
+    onSaveDraft();
+  };
 
   const beginTransition = (target: SubmissionState) => {
     if (target === 'CANCELLED') {
@@ -121,10 +129,18 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
         </div>
 
         <div className="detail-tabs" role="tablist" aria-label={t('detail.overviewTab')}>
-          <button className="is-active" role="tab" aria-selected="true" type="button">{t('detail.overviewTab')}</button>
-          <button role="tab" aria-selected="false" type="button">{t('detail.contentTab')}</button>
-          <button role="tab" aria-selected="false" type="button">{t('detail.attachmentsTab')}</button>
-          <button role="tab" aria-selected="false" type="button">{t('detail.historyTab')}</button>
+          {(['overview', 'content', 'history'] as const).map((tab) => (
+            <button
+              aria-selected={activeTab === tab}
+              className={activeTab === tab ? 'is-active' : ''}
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              role="tab"
+              type="button"
+            >
+              {t(`detail.${tab === 'overview' ? 'overviewTab' : tab === 'content' ? 'contentTab' : 'historyTab'}`)}
+            </button>
+          ))}
         </div>
 
         {submission.returnedReasonKey && currentState === 'RETURNED' && (
@@ -145,31 +161,88 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
           </section>
         )}
 
-        <div className="detail-content-grid">
-          <section className="content-card" aria-labelledby="summary-heading">
-            <h2 id="summary-heading">{t('detail.summary')}</h2>
-            <dl className="summary-list">
-              <div><dt>{t('detail.totalValue')}</dt><dd className="amount-emphasis numeric">{formatMoney(currentState === 'RETURNED' ? 1600000000 : 1000000000, 'VND')}</dd></div>
-              <div><dt>{t('detail.currency')}</dt><dd>{t('demo.currency')}</dd></div>
-              <div><dt>{t('detail.createdAt')}</dt><dd className="numeric">{formatDate(submission.summary.createdAt)}</dd></div>
-              <div><dt>{t('detail.submittedAt')}</dt><dd className="numeric">{formatDate(submission.summary.submittedAt)}</dd></div>
-            </dl>
-            <div className="note-box"><span>{t('detail.note')}</span><p>{t('demo.note')}</p></div>
-          </section>
+        {activeTab === 'overview' && (
+          <div className="detail-content-grid">
+            <section className="content-card" aria-labelledby="summary-heading">
+              <h2 id="summary-heading">{t('detail.summary')}</h2>
+              <dl className="summary-list">
+                <div><dt>{t('queue.period')}</dt><dd>{t('demo.period')}</dd></div>
+                <div><dt>{t('detail.currency')}</dt><dd>{t('demo.currency')}</dd></div>
+                <div><dt>{t('detail.createdAt')}</dt><dd className="numeric">{formatDate(submission.summary.createdAt)}</dd></div>
+                <div><dt>{t('detail.submittedAt')}</dt><dd className="numeric">{formatDate(submission.summary.submittedAt)}</dd></div>
+              </dl>
+            </section>
 
-          <section className="content-card content-card--table" aria-labelledby="line-items-heading">
-            <div className="content-card__heading"><h2 id="line-items-heading">{t('detail.lineItems')}</h2><span className="numeric">{formatNumber(lineItems.length)}</span></div>
-            <table className="mini-table">
-              <thead><tr><th scope="col">{t('queue.identifier')}</th><th scope="col">{t('detail.note')}</th><th scope="col" className="numeric-cell">{t('detail.amount')}</th></tr></thead>
-              <tbody>
-                {lineItems.map((lineItem) => (
-                  <tr key={lineItem.id}><td className="numeric">{lineItem.id}</td><td>{t(`demo.units.${lineItem.unitKey}`)}</td><td className="numeric-cell">{formatMoney(lineItem.amount, 'VND')}</td></tr>
-                ))}
-              </tbody>
-              <tfoot><tr><th colSpan={2}>{t('detail.total')}</th><th className="numeric-cell">{formatMoney(1000000000, 'VND')}</th></tr></tfoot>
-            </table>
+            <section className="content-card cash-flow-card" aria-labelledby="cash-flow-heading">
+              <div className="content-card__heading">
+                <div>
+                  <h2 id="cash-flow-heading">{t('detail.cashFlowTitle')}</h2>
+                  <p>{t('detail.cashFlowDescription')}</p>
+                </div>
+                <span className="cash-flow-currency">{t('demo.currency')}</span>
+              </div>
+              <div className="server-calculation-notice">{t('detail.serverCalculationNotice')}</div>
+              <table className="cash-flow-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('detail.indicator')}</th>
+                    <th scope="col">{t('detail.component')}</th>
+                    <th className="numeric-cell" scope="col">{t('detail.amountVnd')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {submission.cashFlowIndicators.map((indicator) => (
+                    <tr key={indicator.code}>
+                      <th scope="row">
+                        <code>{indicator.code}</code>
+                        <span>{t(`detail.indicatorLabels.${indicator.code}`)}</span>
+                      </th>
+                      <td>
+                        {indicator.components.length > 0 ? (
+                          <div className="cash-flow-components">
+                            {indicator.components.map((component) => (
+                              <div className="cash-flow-component" key={component.sourceType}>
+                                <span className="cash-flow-component__type">{component.sourceType}</span>
+                                <span>{t(component.labelKey)}</span>
+                                <strong className="numeric">{formatMoney(component.amount, 'VND')}</strong>
+                                {component.reasonKey && (
+                                  <small><span>{t('detail.adjustmentReasonPrefix')}</span>{t(component.reasonKey)}</small>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="muted-value">{t('common.notAvailable')}</span>
+                        )}
+                      </td>
+                      <td className="numeric-cell amount-emphasis">{formatMoney(indicator.amount, 'VND')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'content' && (
+          <Suspense fallback={<div className="content-card grid-loading">{t('detail.gridLoading')}</div>}>
+            <LazyGridWorkspace
+              onRegisterFlush={registerGridFlush}
+              submission={submission}
+            />
+          </Suspense>
+        )}
+
+        {activeTab === 'history' && (
+          <section className="content-card history-card" aria-labelledby="history-heading">
+            <h2 id="history-heading">{t('detail.historyTab')}</h2>
+            <p>{t('detail.historyDescription')}</p>
+            <div className="history-card__current">
+              <span>{t('detail.currentStage')}</span>
+              <strong>{t(`states.${currentState}`)}</strong>
+            </div>
           </section>
-        </div>
+        )}
       </section>
 
       <aside className="action-rail" aria-labelledby="actions-heading">
@@ -204,7 +277,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
               <div className="comment-composer__footer"><span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span><Button onClick={confirmTransition}>{t('common.confirm')}</Button></div>
             </div>
           )}
-          {submission.detail.canEditCells && <Button className="button--full" onClick={onSaveDraft} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
+          {submission.detail.canEditCells && <Button className="button--full" onClick={saveDraft} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
         </section>
 
         <section className="workflow-card" aria-labelledby="workflow-heading">

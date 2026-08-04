@@ -11,10 +11,55 @@ import {
 export type DemoSubmission = {
   summary: SubmissionSummary;
   detail: SubmissionDetail;
+  cashFlowIndicators: readonly CashFlowIndicator[];
   unitKey: 'unitA' | 'unitB' | 'unitC' | 'unitP';
   stageKey: 'draft' | 'submitted' | 'underReview' | 'returned' | 'approved' | 'cancelled';
   returnedReasonKey?: 'demo.returnReason';
 };
+
+export type CashFlowComponent = {
+  sourceType: 'INPUT' | 'ADJUSTMENT';
+  amount: number;
+  labelKey: 'detail.componentInput' | 'detail.componentAdjustment';
+  reasonKey?: 'demo.adjustmentReason';
+};
+
+export type CashFlowIndicator = {
+  code: 'CASH_OPENING' | 'CASH_RECEIPTS' | 'CASH_PAYMENTS' | 'CASH_NET';
+  amount: number;
+  components: readonly CashFlowComponent[];
+};
+
+const CASH_FLOW_INDICATORS: readonly CashFlowIndicator[] = [
+  {
+    code: 'CASH_OPENING',
+    amount: 1_600_000_000,
+    components: [
+      { sourceType: 'INPUT', amount: 1_000_000_000, labelKey: 'detail.componentInput' },
+      {
+        sourceType: 'ADJUSTMENT',
+        amount: 600_000_000,
+        labelKey: 'detail.componentAdjustment',
+        reasonKey: 'demo.adjustmentReason',
+      },
+    ],
+  },
+  {
+    code: 'CASH_RECEIPTS',
+    amount: 425_000_000,
+    components: [{ sourceType: 'INPUT', amount: 425_000_000, labelKey: 'detail.componentInput' }],
+  },
+  {
+    code: 'CASH_PAYMENTS',
+    amount: 220_000_000,
+    components: [{ sourceType: 'INPUT', amount: 220_000_000, labelKey: 'detail.componentInput' }],
+  },
+  {
+    code: 'CASH_NET',
+    amount: 205_000_000,
+    components: [],
+  },
+] as const;
 
 type DemoDefinition = {
   id: string;
@@ -99,7 +144,7 @@ function buildSubmission(definition: (typeof definitions)[number]): DemoSubmissi
     submission: summary,
     cells: [
       {
-        sheetName: 'Worksheet A',
+        sheetName: 'S1',
         cellRef: 'B10',
         rawValue: definition.state === 'RETURNED' ? '1600000000' : '1000000000',
         valueType: 'NUMBER',
@@ -114,6 +159,7 @@ function buildSubmission(definition: (typeof definitions)[number]): DemoSubmissi
   return {
     summary,
     detail,
+    cashFlowIndicators: CASH_FLOW_INDICATORS,
     unitKey: definition.unitKey,
     stageKey: definition.stageKey,
     ...(definition.returnedReasonKey ? { returnedReasonKey: definition.returnedReasonKey } : {}),
