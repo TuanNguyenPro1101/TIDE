@@ -19,12 +19,48 @@ schema — read them before touching anything here.
 - **No ORM** (D39). Kysely only: typed builder, SQL stays visible.
 - Every migration must be reviewed as SQL by a human. If a change is too large
   to read, it is too large to apply.
+- The `-- down` section is executed, not decoration: `pnpm -F @tide/db test`
+  rolls every migration back and re-applies it. Write it as carefully as the
+  `-- up`.
+- Grants live in one migration (`0008`), never beside the table they apply to.
+  Scattered grants are how a permission ends up granted twice and revoked once.
+
+## Running the tests
+
+They need a real PostgreSQL, because constraints, grants and the audit trigger
+only exist once a server has accepted them.
+
+```bash
+docker compose up -d postgres
+pnpm -F @tide/db test          # creates and drops its own `tide_test` database
+```
+
+The suite never writes to the development database. CI runs it against a
+`postgres:17-alpine` service on every push.
 
 ## Rules that outlive any single table
 
-- `fact_value` is **append-only** with `valid_from`/`valid_to`, partitioned by
-  fiscal year. **Never `UPDATE`, never `DELETE`** (D4, R6). A correction is a
-  new row.
+- `fact_value` is **INSERT-only**, partitioned by fiscal year (D4, D45, R6).
+  **Never `UPDATE`, never `DELETE`** — and there is no `valid_to` to close,
+  because closing one would itself be an `UPDATE`. The live row for a
+  coordinate is the newest `valid_from`, derived in the `fact_current` view.
+  `UPDATE` and `DELETE` are revoked from the application role in the migration.
+- A component's identity is **`(coordinate, source_type, component_key)`**.
+  Correcting one means inserting a new row with the same `component_key`;
+  several adjustments coexist because each carries its own. Without this rule
+  "INSERT-only" and "a value is the sum of its components" contradict each
+  other on the first row of data.
+- The fact's open dimensional coordinate is an **interned tuple**:
+  `dim_tuple_id` → `dim_tuple` + `dim_tuple_member`, with a real foreign key to
+  `dimension_member` (D43). Never `JSONB`, never one FK column per dimension.
+  Phase 1 writes the empty tuple (`arity = 0`) on every fact.
+- The **opening cash balance is a fact at `DAY` grain** — `CASH_OPENING`,
+  `agg_method = LAST`, arriving through `ingest_batch` (D44, D35). Not a
+  record collection.
+- `period` **has** `parent_period_id`; `entity` **must not** have `parent_id`
+  (D44, D2). The two trees look alike and are not: an org tree changes over
+  time and is versioned, a day belongs to its month permanently. Do not
+  "harmonise" them.
 - **A cell's value is the sum of its components**, not a single number:
   `DERIVED` + `INPUT` + `ADJUSTMENT` + `ROLLUP` (D5). Never overwrite a
   component. An adjustment carries a reason and an accountable person — the

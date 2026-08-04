@@ -23,11 +23,16 @@ Read it at the start of a session. Update it at the end of one.
 
 ## Where we are — 2026-08-04
 
-**Pre-week 1, engine and delivery both verified.** No product code beyond the
-skeleton. **Gate 2 is in review**: `packages/db/ERD.md` holds the 36-table design
-with status `PROPOSED` and three open questions (coordinate shape · DAY-grain
-facts · the append-only/`valid_to` contradiction). Per ROADMAP nothing that
-depends on the data model gets written until it is approved.
+**Pre-week 1 done; Gate 2 half done.** The ERD is **approved and implemented**
+— `packages/db/ERD.md` plus migrations `0002`–`0008`, 36 tables, verified
+against a real PostgreSQL by `pnpm -F @tide/db test`. The three questions it
+opened are now **D43** (interned `dim_tuple` coordinate), **D44** (DAY-grain
+facts for the opening balance) and **D45** (`fact_value` is INSERT-only, no
+`valid_to`).
+
+**Gate 2 still needs:** the API contract in `packages/shared`, and a seed script
+that rebuilds a demo from a clean database in one command (D31) — including the
+D38 unverified-coefficient row, so the `*0.6` is on screen at the first demo.
 
 | Workstream | State |
 |---|---|

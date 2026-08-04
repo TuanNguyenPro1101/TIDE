@@ -84,7 +84,7 @@ Every other rule lives in the package that owns it. These stay here because
 breaking one is **silent, expensive and irreversible** — no test fails, and by
 the time anyone notices there is signed financial data on top of it.
 
-1. **`fact_value` is append-only.** Never `UPDATE`, never `DELETE` (D4, R6). A correction is a new row.
+1. **`fact_value` is INSERT-only.** Never `UPDATE`, never `DELETE` (D4, D45, R6). A correction is a new row; the live row is the newest at a coordinate and there is no `valid_to` to close.
 2. **`tenant_id` on every table**, enforced in one data-access layer (D11).
 3. **Store native currency plus its code. Never store a converted value** (D24) — rates change and history must stay recomputable.
 4. **`indicator.agg_method` is mandatory** (D3). Missing it makes every time roll-up silently wrong.
@@ -152,8 +152,11 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `licence-check` in CI | #12 |
 | container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
-| *(pending)* dependency allowlist | ORM and banned-service bans |
-| *(pending)* `REVOKE UPDATE, DELETE` on `audit_log` | D13 |
+| `dep-check` — allowlist + a banned-dependency fixture | ORM and banned-service bans |
+| `REVOKE UPDATE, DELETE` on `fact_value`, asserted under `SET ROLE` | #1 — D45 moved it out of prose |
+| `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13 |
+| composite foreign keys carrying `tenant_id` on `fact_value` and `record` | #2 — a cross-tenant fact is rejected by the database |
+| *(pending)* a linter for `-- up`/`-- down` symmetry | migrations now roll back in CI, but nothing checks the pairing statically |
 
 If a rule here could be checked mechanically but isn't, say so — that is worth
 more than the feature you were asked for.

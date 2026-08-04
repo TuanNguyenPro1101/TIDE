@@ -23,6 +23,11 @@ export interface MigrationRunnerOptions {
   migrationDirectory?: string;
 }
 
+export interface RollbackOptions extends MigrationRunnerOptions {
+  /** How many applied migrations to roll back, newest first. Defaults to one. */
+  steps?: number;
+}
+
 const defaultMigrationDirectory = path.resolve(__dirname, '../migrations');
 
 export function splitMigration(source: string, version: string): Migration {
@@ -98,6 +103,62 @@ export async function runMigrations(options: MigrationRunnerOptions): Promise<st
     }
 
     return appliedNow;
+  } finally {
+    await db.destroy();
+  }
+}
+
+/**
+ * Apply the `-- down` sections, newest first.
+ *
+ * This exists because a rollback nobody has ever executed is not a rollback.
+ * Every migration in this repository is required to carry a `-- down`, and
+ * until there was a runner for it that requirement was decoration: the SQL was
+ * written, parsed, stored, and never once run against a database.
+ */
+export async function rollbackMigrations(options: RollbackOptions): Promise<string[]> {
+  const steps = options.steps ?? 1;
+  const pool = new Pool({ connectionString: options.connectionString });
+  const db = new Kysely<Database>({
+    dialect: new PostgresDialect({ pool }),
+  });
+
+  try {
+    const migrations = await loadMigrations(options.migrationDirectory);
+    const byVersion = new Map(migrations.map((migration) => [migration.version, migration]));
+
+    let applied: { version: string }[];
+    try {
+      applied = await db
+        .selectFrom('schema_migrations')
+        .select('version')
+        .orderBy('version', 'desc')
+        .execute();
+    } catch (error: unknown) {
+      if (isUndefinedTable(error)) {
+        return [];
+      }
+      throw error;
+    }
+
+    const rolledBack: string[] = [];
+    for (const { version } of applied.slice(0, steps)) {
+      const migration = byVersion.get(version);
+      if (!migration) {
+        throw new Error(`Migration ${version} is applied but its file is missing; cannot roll back.`);
+      }
+
+      await db.transaction().execute(async (transaction) => {
+        // The delete comes first because 0001's own `-- down` drops
+        // schema_migrations; deleting afterwards would query a table that no
+        // longer exists. Either statement failing rolls back both.
+        await transaction.deleteFrom('schema_migrations').where('version', '=', version).execute();
+        await sql.raw(migration.down).execute(transaction);
+      });
+      rolledBack.push(version);
+    }
+
+    return rolledBack;
   } finally {
     await db.destroy();
   }

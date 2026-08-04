@@ -1,8 +1,14 @@
 # TIDE — the 5-layer ERD
 
-**Status: PROPOSED. Not approved, no migration written.** Gate 2 requires this
-to be reviewed before implementation. Until the status line says `APPROVED`,
-nothing here may be turned into SQL.
+**Status: APPROVED — 2026-08-04, and implemented.** All three open questions
+were answered as proposed and are now decisions **D43**, **D44** and **D45** in
+`founder docs/ENGINEERING-DECISIONS.md`. Changing anything below is an
+**Ask first** item, not a refactor.
+
+The schema lives in `migrations/0002`–`0008`, one file per layer plus a grants
+file. `test/schema.test.ts` verifies it against a real PostgreSQL — including
+that the revocations actually refuse writes, which was confirmed by removing
+them and watching the tests go red.
 
 Visual version for review: published as an artifact (Vietnamese).
 Rules that govern it: `packages/db/AGENTS.md`. Rationale: `founder docs/ENGINEERING-DECISIONS.md` §4.
@@ -11,11 +17,15 @@ Rules that govern it: `packages/db/AGENTS.md`. Rationale: `founder docs/ENGINEER
 
 ---
 
-## Three questions that must be answered before implementation
+## The three questions, and how they were answered
 
-### R-1 — the shape of the open dimensional coordinate (D37)
+All three were approved as proposed on 2026-08-04. The reasoning is kept here
+rather than deleted, because the rejected alternatives are what stop a future
+session re-proposing them.
 
-**Proposed: an interned tuple.** `fact_value.dim_tuple_id` → `dim_tuple`, whose
+### R-1 → D43 — the shape of the open dimensional coordinate (D37)
+
+**Decided: an interned tuple.** `fact_value.dim_tuple_id` → `dim_tuple`, whose
 members are rows in `dim_tuple_member` with a real foreign key to
 `dimension_member`.
 
@@ -39,9 +49,9 @@ Cost, stated plainly: dimension-filtered reads carry one extra join, and
 `dimension_id:member_id` pairs) with a unique index, or two tuples with the same
 content get two ids. In Phase 1 the cost is zero — every fact points at one row.
 
-### R-2 — DAY grain, and where the daily cash balance lives (D15)
+### R-2 → D44 — DAY grain, and where the daily cash balance lives (D15)
 
-**Proposed: facts at DAY grain.** Indicator `CASH_OPENING`, `agg_method = LAST`,
+**Decided: facts at DAY grain.** Indicator `CASH_OPENING`, `agg_method = LAST`,
 loaded through `ingest_batch` (D35), never a live link. The monthly form reads it
 through `cell_binding.period_offset`.
 
@@ -58,7 +68,7 @@ Volume: 365 + 12 + 4 + 1 ≈ **382 rows per year per tenant**. Negligible. This 
 also where `agg_method NOT NULL` (D3) earns its keep — summing a balance across
 days is wrong, `LAST` is right, and without the column the error is silent.
 
-### R-3 — a contradiction in the current rules: `valid_to` requires an UPDATE
+### R-3 → D45 — a contradiction in the rules: `valid_to` required an UPDATE
 
 `packages/db/AGENTS.md` says both *"append-only with `valid_from`/`valid_to`"*
 and *"never `UPDATE`, never `DELETE`"*. Closing the old row's `valid_to` **is**

@@ -10,6 +10,25 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    # packages/db verifies the schema against a real PostgreSQL. Constraints,
+    # grants and the audit trigger only exist once a server has accepted them,
+    # so there is no useful way to check them without one.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tide
+          POSTGRES_USER: tide
+          POSTGRES_PASSWORD: tide_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tide -d tide"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tide:tide_dev_password@127.0.0.1:5432/tide
     steps:
       - name: Check out source
         uses: actions/checkout@v4
