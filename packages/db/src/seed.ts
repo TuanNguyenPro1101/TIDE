@@ -1,0 +1,433 @@
+import { Pool, type PoolClient } from 'pg';
+
+const DEMO_TENANT_ID = '00000000-0000-4000-8000-000000000001';
+
+/** Fixed identifiers make a clean demo database diffable across runs. */
+export const SEED_IDS = {
+  tenant: DEMO_TENANT_ID,
+  parent: '00000000-0000-4000-8000-000000000101',
+  unitA: '00000000-0000-4000-8000-000000000102',
+  unitB: '00000000-0000-4000-8000-000000000103',
+  unitC: '00000000-0000-4000-8000-000000000104',
+  hierarchy: '00000000-0000-4000-8000-000000000201',
+  year: '00000000-0000-4000-8000-000000000301',
+  quarters: [
+    '00000000-0000-4000-8000-000000000311',
+    '00000000-0000-4000-8000-000000000312',
+    '00000000-0000-4000-8000-000000000313',
+    '00000000-0000-4000-8000-000000000314',
+  ],
+  months: [
+    '00000000-0000-4000-8000-000000000321',
+    '00000000-0000-4000-8000-000000000322',
+    '00000000-0000-4000-8000-000000000323',
+    '00000000-0000-4000-8000-000000000324',
+    '00000000-0000-4000-8000-000000000325',
+    '00000000-0000-4000-8000-000000000326',
+    '00000000-0000-4000-8000-000000000327',
+    '00000000-0000-4000-8000-000000000328',
+    '00000000-0000-4000-8000-000000000329',
+    '00000000-0000-4000-8000-000000000330',
+    '00000000-0000-4000-8000-000000000331',
+    '00000000-0000-4000-8000-000000000332',
+  ],
+  januaryDays: [
+    '00000000-0000-4000-8000-000000000401',
+    '00000000-0000-4000-8000-000000000402',
+    '00000000-0000-4000-8000-000000000403',
+    '00000000-0000-4000-8000-000000000404',
+    '00000000-0000-4000-8000-000000000405',
+    '00000000-0000-4000-8000-000000000406',
+    '00000000-0000-4000-8000-000000000407',
+    '00000000-0000-4000-8000-000000000408',
+    '00000000-0000-4000-8000-000000000409',
+    '00000000-0000-4000-8000-000000000410',
+    '00000000-0000-4000-8000-000000000411',
+    '00000000-0000-4000-8000-000000000412',
+    '00000000-0000-4000-8000-000000000413',
+    '00000000-0000-4000-8000-000000000414',
+    '00000000-0000-4000-8000-000000000415',
+    '00000000-0000-4000-8000-000000000416',
+    '00000000-0000-4000-8000-000000000417',
+    '00000000-0000-4000-8000-000000000418',
+    '00000000-0000-4000-8000-000000000419',
+    '00000000-0000-4000-8000-000000000420',
+    '00000000-0000-4000-8000-000000000421',
+    '00000000-0000-4000-8000-000000000422',
+    '00000000-0000-4000-8000-000000000423',
+    '00000000-0000-4000-8000-000000000424',
+    '00000000-0000-4000-8000-000000000425',
+    '00000000-0000-4000-8000-000000000426',
+    '00000000-0000-4000-8000-000000000427',
+    '00000000-0000-4000-8000-000000000428',
+    '00000000-0000-4000-8000-000000000429',
+    '00000000-0000-4000-8000-000000000430',
+    '00000000-0000-4000-8000-000000000431',
+  ],
+  indicators: {
+    cashOpening: '00000000-0000-4000-8000-000000000501',
+    cashReceipts: '00000000-0000-4000-8000-000000000502',
+    cashPayments: '00000000-0000-4000-8000-000000000503',
+    cashNet: '00000000-0000-4000-8000-000000000504',
+  },
+  scenarioPlan: '00000000-0000-4000-8000-000000000601',
+  emptyTuple: '00000000-0000-4000-8000-000000000701',
+  template: '00000000-0000-4000-8000-000000000801',
+  templateVersion: '00000000-0000-4000-8000-000000000802',
+  bindings: [
+    '00000000-0000-4000-8000-000000000811',
+    '00000000-0000-4000-8000-000000000812',
+    '00000000-0000-4000-8000-000000000813',
+  ],
+  submissions: {
+    unitA: '00000000-0000-4000-8000-000000000901',
+    unitB: '00000000-0000-4000-8000-000000000902',
+    unitC: '00000000-0000-4000-8000-000000000903',
+  },
+  snapshot: '00000000-0000-4000-8000-000000000910',
+  facts: [
+    '00000000-0000-4000-8000-000000001001',
+    '00000000-0000-4000-8000-000000001002',
+    '00000000-0000-4000-8000-000000001003',
+    '00000000-0000-4000-8000-000000001004',
+    '00000000-0000-4000-8000-000000001005',
+    '00000000-0000-4000-8000-000000001006',
+  ],
+  events: [
+    '00000000-0000-4000-8000-000000001101',
+    '00000000-0000-4000-8000-000000001102',
+  ],
+  approval: '00000000-0000-4000-8000-000000001201',
+  workflowRoute: '00000000-0000-4000-8000-000000001301',
+} as const;
+
+const SEEDED_AT = '2026-01-31T08:00:00.000Z';
+const PUBLISHED_AT = '2026-01-02T08:00:00.000Z';
+const TET_DATES = new Set(['2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20']);
+const PUBLIC_HOLIDAYS = new Set(['2026-01-01', '2026-04-30', '2026-05-01', '2026-09-02']);
+
+const quarterDefinitions = [
+  { id: SEED_IDS.quarters[0], code: '2026-Q1', start: '2026-01-01', end: '2026-03-31' },
+  { id: SEED_IDS.quarters[1], code: '2026-Q2', start: '2026-04-01', end: '2026-06-30' },
+  { id: SEED_IDS.quarters[2], code: '2026-Q3', start: '2026-07-01', end: '2026-09-30' },
+  { id: SEED_IDS.quarters[3], code: '2026-Q4', start: '2026-10-01', end: '2026-12-31' },
+] as const;
+
+const monthEnds = ['31', '28', '31', '30', '31', '30', '31', '31', '30', '31', '30', '31'] as const;
+
+function isoDate(dayOfYear: number): string {
+  const date = new Date(Date.UTC(2026, 0, dayOfYear));
+  return date.toISOString().slice(0, 10);
+}
+
+function isWeekend(date: string): boolean {
+  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+async function insertPeriods(client: PoolClient): Promise<void> {
+  await client.query(
+    `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+     VALUES ($1, $2, 'YEAR', '2026', DATE '2026-01-01', DATE '2026-12-31', 2026, NULL, FALSE)`,
+    [SEED_IDS.year, SEED_IDS.tenant],
+  );
+
+  for (const [index, quarter] of quarterDefinitions.entries()) {
+    await client.query(
+      `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+       VALUES ($1, $2, 'QUARTER', $3, $4, $5, 2026, $6, FALSE)`,
+      [quarter.id, SEED_IDS.tenant, quarter.code, quarter.start, quarter.end, SEED_IDS.year],
+    );
+
+    const firstMonth = index * 3;
+    for (let monthIndex = firstMonth; monthIndex < firstMonth + 3; monthIndex += 1) {
+      const month = String(monthIndex + 1).padStart(2, '0');
+      await client.query(
+        `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+         VALUES ($1, $2, 'MONTH', $3, $4, $5, 2026, $6, FALSE)`,
+        [
+          SEED_IDS.months[monthIndex],
+          SEED_IDS.tenant,
+          `2026-${month}`,
+          `2026-${month}-01`,
+          `2026-${month}-${monthEnds[monthIndex]}`,
+          quarter.id,
+        ],
+      );
+    }
+  }
+
+  for (let day = 1; day <= 31; day += 1) {
+    const code = `2026-01-${String(day).padStart(2, '0')}`;
+    await client.query(
+      `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+       VALUES ($1, $2, 'DAY', $3, $4, $4, 2026, $5, FALSE)`,
+      [SEED_IDS.januaryDays[day - 1], SEED_IDS.tenant, code, code, SEED_IDS.months[0]],
+    );
+  }
+}
+
+async function insertCalendar(client: PoolClient): Promise<void> {
+  for (let day = 1; day <= 365; day += 1) {
+    const date = isoDate(day);
+    const tet = TET_DATES.has(date);
+    const publicHoliday = PUBLIC_HOLIDAYS.has(date);
+    const weekend = isWeekend(date);
+    const isWorkingDay = !tet && !publicHoliday && !weekend;
+    const dayType = tet ? 'TET' : publicHoliday ? 'PUBLIC_HOLIDAY' : weekend ? 'WEEKEND' : 'WORKING';
+
+    await client.query(
+      `INSERT INTO working_calendar (tenant_id, cal_date, is_working_day, day_type, office_open, office_close)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [SEED_IDS.tenant, date, isWorkingDay, dayType, isWorkingDay ? '08:00' : null, isWorkingDay ? '17:00' : null],
+    );
+  }
+}
+
+async function insertFacts(client: PoolClient): Promise<void> {
+  const common = [
+    SEED_IDS.tenant,
+    SEED_IDS.unitC,
+    SEED_IDS.januaryDays[0],
+    SEED_IDS.scenarioPlan,
+    SEED_IDS.emptyTuple,
+    2026,
+    'seed-demo',
+    SEED_IDS.submissions.unitC,
+    SEED_IDS.snapshot,
+  ];
+
+  const facts = [
+    [SEED_IDS.facts[0], SEED_IDS.indicators.cashOpening, 'INPUT', 'opening-balance', '1000000000', SEEDED_AT, null],
+    [
+      SEED_IDS.facts[1],
+      SEED_IDS.indicators.cashOpening,
+      'ADJUSTMENT',
+      'legacy-coefficient',
+      '600000000',
+      SEEDED_AT,
+      'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
+    ],
+    [SEED_IDS.facts[2], SEED_IDS.indicators.cashReceipts, 'INPUT', 'receipts', '250000000', SEEDED_AT, null],
+    [SEED_IDS.facts[3], SEED_IDS.indicators.cashPayments, 'INPUT', 'payments', '125000000', SEEDED_AT, null],
+    [SEED_IDS.facts[4], SEED_IDS.indicators.cashReceipts, 'INPUT', 'receipts-follow-up', '175000000', PUBLISHED_AT, null],
+    [SEED_IDS.facts[5], SEED_IDS.indicators.cashPayments, 'INPUT', 'payments-follow-up', '95000000', PUBLISHED_AT, null],
+  ] as const;
+
+  for (const [factId, indicatorId, sourceType, componentKey, value, validFrom, reason] of facts) {
+    await client.query(
+      `INSERT INTO fact_value (
+         fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+         created_by, submission_id, snapshot_id, reason
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'VND', $12, $13, $14, $15, $16)`,
+      [
+        factId,
+        common[0],
+        common[1],
+        common[2],
+        indicatorId,
+        common[3],
+        common[4],
+        common[5],
+        sourceType,
+        componentKey,
+        value,
+        validFrom,
+        common[6],
+        common[7],
+        common[8],
+        reason,
+      ],
+    );
+  }
+}
+
+export async function seedDemo(connectionString: string): Promise<void> {
+  const pool = new Pool({ connectionString });
+  const client = await pool.connect();
+
+  try {
+    const { rows: [existing] } = await client.query<{ count: string }>('SELECT count(*) FROM tenant');
+    if (Number(existing!.count) !== 0) {
+      throw new Error('Demo seed requires a clean database with no tenants.');
+    }
+
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO tenant (tenant_id, code, name, created_at)
+       VALUES ($1, 'DEMO', 'Demo Tenant', TIMESTAMPTZ '2026-01-01 08:00:00+00')`,
+      [SEED_IDS.tenant],
+    );
+
+    await client.query(
+      `INSERT INTO currency (tenant_id, code, minor_unit, name) VALUES
+       ($1, 'VND', 0, 'Vietnamese dong'),
+       ($1, 'USD', 2, 'United States dollar')`,
+      [SEED_IDS.tenant],
+    );
+
+    await client.query(
+      `INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from) VALUES
+       ($1, $2, 'PARENT', 'Parent Company', 'PARENT', DATE '2026-01-01'),
+       ($3, $2, 'UNIT_A', 'Unit A', 'MEMBER_UNIT', DATE '2026-01-01'),
+       ($4, $2, 'UNIT_B', 'Unit B', 'MEMBER_UNIT', DATE '2026-01-01'),
+       ($5, $2, 'UNIT_C', 'Unit C', 'MEMBER_UNIT', DATE '2026-01-01')`,
+      [SEED_IDS.parent, SEED_IDS.tenant, SEED_IDS.unitA, SEED_IDS.unitB, SEED_IDS.unitC],
+    );
+
+    await client.query(
+      `INSERT INTO hierarchy_version (hv_id, tenant_id, code, status, valid_from)
+       VALUES ($1, $2, 'DEMO_2026', 'ACTIVE', DATE '2026-01-01')`,
+      [SEED_IDS.hierarchy, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO entity_edge (hv_id, child_entity_id, parent_entity_id, tenant_id, ownership_pct, method) VALUES
+       ($1, $2, $3, $4, 100, 'FULL'),
+       ($1, $5, $3, $4, 100, 'FULL'),
+       ($1, $6, $3, $4, 100, 'FULL')`,
+      [SEED_IDS.hierarchy, SEED_IDS.unitA, SEED_IDS.parent, SEED_IDS.tenant, SEED_IDS.unitB, SEED_IDS.unitC],
+    );
+
+    await insertPeriods(client);
+
+    await client.query(
+      `INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, unit, sign_convention) VALUES
+       ($1, $2, 'CASH_OPENING', 'Opening cash balance', 'LAST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
+       ($3, $2, 'CASH_RECEIPTS', 'Cash receipts', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
+       ($4, $2, 'CASH_PAYMENTS', 'Cash payments', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($5, $2, 'CASH_NET', 'Net cash movement', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
+      [
+        SEED_IDS.indicators.cashOpening,
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.cashReceipts,
+        SEED_IDS.indicators.cashPayments,
+        SEED_IDS.indicators.cashNet,
+      ],
+    );
+    await client.query(
+      `INSERT INTO scenario (scenario_id, tenant_id, code, kind, version_no)
+       VALUES ($1, $2, 'PLAN', 'PLAN', 1)`,
+      [SEED_IDS.scenarioPlan, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO dim_tuple (tuple_id, tenant_id, signature, arity) VALUES ($1, $2, '', 0)`,
+      [SEED_IDS.emptyTuple, SEED_IDS.tenant],
+    );
+    await insertCalendar(client);
+
+    await client.query(
+      `INSERT INTO template (template_id, tenant_id, code, name)
+       VALUES ($1, $2, 'CASHFLOW_DEMO', 'Cash Flow Demo')`,
+      [SEED_IDS.template, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+       VALUES ($1, $2, $3, 1, 'PUBLISHED', 'seed-workbook-cashflow-v1', $4, 'seed-demo')`,
+      [SEED_IDS.templateVersion, SEED_IDS.template, SEED_IDS.tenant, PUBLISHED_AT],
+    );
+    await client.query(
+      `INSERT INTO cell_binding (
+         binding_id, tv_id, tenant_id, sheet_name, cell_ref, direction, indicator_id,
+         dim_tuple_id, period_offset, entity_scope, input_mode
+       ) VALUES
+       ($1, $2, $3, 'Cash Flow', 'B10', 'WRITE', $4, $5, 0, 'SELF', 'DERIVED_PLUS_ADJUSTMENT'),
+       ($6, $2, $3, 'Cash Flow', 'B11', 'READ', $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY'),
+       ($8, $2, $3, 'Cash Flow', 'B12', 'READ', $9, $5, 0, 'PARENT', 'DERIVED_ONLY')`,
+      [
+        SEED_IDS.bindings[0],
+        SEED_IDS.templateVersion,
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.cashOpening,
+        SEED_IDS.emptyTuple,
+        SEED_IDS.bindings[1],
+        SEED_IDS.indicators.cashReceipts,
+        SEED_IDS.bindings[2],
+        SEED_IDS.indicators.cashNet,
+      ],
+    );
+    await client.query(
+      `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+       VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
+      [SEED_IDS.workflowRoute, SEED_IDS.tenant, SEED_IDS.templateVersion],
+    );
+
+    await client.query(
+      `INSERT INTO submission (
+         submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+         due_at, submitted_at, created_at, kind, version_no, is_current
+       ) VALUES
+       ($1, $2, $3, $4, $5, $6, 'DRAFT', TIMESTAMPTZ '2026-02-05 08:00:00+00', NULL, TIMESTAMPTZ '2026-01-05 08:00:00+00', 'UNIT', 1, TRUE),
+       ($7, $2, $3, $8, $5, $6, 'RETURNED', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-20 08:00:00+00', TIMESTAMPTZ '2026-01-06 08:00:00+00', 'UNIT', 1, TRUE),
+       ($9, $2, $3, $10, $5, $6, 'UNDER_REVIEW', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-21 08:00:00+00', TIMESTAMPTZ '2026-01-07 08:00:00+00', 'UNIT', 1, TRUE)`,
+      [
+        SEED_IDS.submissions.unitA,
+        SEED_IDS.tenant,
+        SEED_IDS.templateVersion,
+        SEED_IDS.unitA,
+        SEED_IDS.months[0],
+        SEED_IDS.scenarioPlan,
+        SEED_IDS.submissions.unitB,
+        SEED_IDS.unitB,
+        SEED_IDS.submissions.unitC,
+        SEED_IDS.unitC,
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO submission_event (event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at)
+       VALUES
+       ($1, $2, $3, 'UNDER_REVIEW', 'RETURNED', 'seed-approver', 'Unverified coefficient needs confirmation before resubmission.', TIMESTAMPTZ '2026-01-22 08:00:00+00'),
+       ($4, $5, $3, 'DRAFT', 'SUBMITTED', 'seed-owner', NULL, TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
+      [SEED_IDS.events[0], SEED_IDS.submissions.unitB, SEED_IDS.tenant, SEED_IDS.events[1], SEED_IDS.submissions.unitC],
+    );
+    await client.query(
+      `INSERT INTO submission_cell_value (submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by, updated_at)
+       VALUES
+       ($1, 'Cash Flow', 'B10', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
+       ($3, 'Cash Flow', 'B10', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
+      [SEED_IDS.submissions.unitA, SEED_IDS.tenant, SEED_IDS.submissions.unitB],
+    );
+
+    await client.query(
+      `INSERT INTO derivation_snapshot (
+         snapshot_id, tenant_id, submission_id, tv_id, fact_watermark, eval_context,
+         fx_rate_scenario, calendar_version, created_at
+       ) VALUES ($1, $2, $3, $4, TIMESTAMPTZ '2026-01-31 08:00:00+00', '{"today":"2026-01-31"}'::jsonb, 'PLAN-DEFAULT', '2026-DEMO', TIMESTAMPTZ '2026-01-31 08:00:00+00')`,
+      [SEED_IDS.snapshot, SEED_IDS.tenant, SEED_IDS.submissions.unitC, SEED_IDS.templateVersion],
+    );
+    await client.query(
+      `UPDATE submission SET state = 'APPROVED', snapshot_id = $1 WHERE submission_id = $2`,
+      [SEED_IDS.snapshot, SEED_IDS.submissions.unitC],
+    );
+    await client.query(
+      `INSERT INTO approval (approval_id, submission_id, tenant_id, step_no, actor, decision, comment, signature_ref, at)
+       VALUES ($1, $2, $3, 1, 'seed-approver', 'APPROVED', 'Approved demo submission.', 'seed-signature-unit-c', TIMESTAMPTZ '2026-01-31 08:00:00+00')`,
+      [SEED_IDS.approval, SEED_IDS.submissions.unitC, SEED_IDS.tenant],
+    );
+
+    await insertFacts(client);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+const connectionString = process.env.DATABASE_URL;
+if (require.main === module) {
+  if (!connectionString) {
+    process.stderr.write('{"event":"seed_failed","message":"DATABASE_URL is required to seed."}\n');
+    process.exitCode = 1;
+  } else {
+    void seedDemo(connectionString)
+      .then(() => process.stdout.write('{"event":"seed_complete","tenant":"DEMO"}\n'))
+      .catch((error: unknown) => {
+        process.stderr.write(`${JSON.stringify({ event: 'seed_failed', message: String(error) })}\n`);
+        process.exitCode = 1;
+      });
+  }
+}
