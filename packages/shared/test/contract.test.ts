@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  apiErrorSchema,
+  canTransition,
+  indicatorValueSchema,
+  isSubmissionCellEditable,
+  legalNextStates,
+  moneySchema,
+  nextVersionNo,
+  patchDraftCellsRequestSchema,
+  returnSubmissionRequestSchema,
+  submissionTransitionMap,
+  transitionRequiresComment,
+} from '../src';
+
+const submissionId = '00000000-0000-4000-8000-000000000901';
+
+describe('shared submission contract', () => {
+  it('exposes the six-state machine and the approved transition rules', () => {
+    expect(submissionTransitionMap).toHaveLength(10);
+    expect(canTransition('UNDER_REVIEW', 'RETURNED')).toBe(true);
+    expect(canTransition('RETURNED', 'SUBMITTED')).toBe(true);
+    expect(canTransition('RETURNED', 'DRAFT')).toBe(false);
+    expect(canTransition('APPROVED', 'DRAFT')).toBe(true);
+    expect(canTransition('APPROVED', 'CANCELLED')).toBe(false);
+    expect(transitionRequiresComment('UNDER_REVIEW', 'RETURNED')).toBe(true);
+    expect(transitionRequiresComment('RETURNED', 'SUBMITTED')).toBe(false);
+    expect(legalNextStates('RETURNED')).toEqual(['SUBMITTED', 'CANCELLED']);
+  });
+
+  it('keeps returned work on the same version and revises approved work', () => {
+    expect(nextVersionNo(1, 'UNDER_REVIEW', 'RETURNED')).toBe(1);
+    expect(nextVersionNo(1, 'RETURNED', 'SUBMITTED')).toBe(1);
+    expect(nextVersionNo(1, 'APPROVED', 'DRAFT')).toBe(2);
+    expect(isSubmissionCellEditable('DRAFT')).toBe(true);
+    expect(isSubmissionCellEditable('RETURNED')).toBe(true);
+    expect(isSubmissionCellEditable('SUBMITTED')).toBe(false);
+    expect(isSubmissionCellEditable('UNDER_REVIEW')).toBe(false);
+    expect(isSubmissionCellEditable('APPROVED')).toBe(false);
+  });
+
+  it('requires a batch for draft-cell patching and a reason for return', () => {
+    const patch = patchDraftCellsRequestSchema.safeParse({
+      submissionId,
+      cells: [
+        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER' },
+      ],
+    });
+    expect(patch.success).toBe(true);
+
+    const duplicate = patchDraftCellsRequestSchema.safeParse({
+      submissionId,
+      cells: [
+        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER' },
+        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '13', valueType: 'NUMBER' },
+      ],
+    });
+    expect(duplicate.success).toBe(false);
+    expect(returnSubmissionRequestSchema.safeParse({ submissionId, comment: '' }).success).toBe(false);
+    expect(returnSubmissionRequestSchema.safeParse({ submissionId, comment: 'Needs review.' }).success).toBe(true);
+  });
+
+  it('makes currency explicit and discriminates non-money indicator values', () => {
+    expect(moneySchema.safeParse({ amountMinor: 1000, currencyCode: 'VND' }).success).toBe(true);
+    expect(moneySchema.safeParse({ amountMinor: 10.5, currencyCode: 'VND' }).success).toBe(false);
+    expect(moneySchema.safeParse({ amountMinor: 1000 }).success).toBe(false);
+    expect(indicatorValueSchema.safeParse({ valueType: 'RATIO', value: 0.25 }).success).toBe(true);
+    expect(indicatorValueSchema.safeParse({ valueType: 'MONEY', value: 1000 }).success).toBe(false);
+  });
+
+  it('uses one i18n-backed error shape', () => {
+    expect(apiErrorSchema.parse({
+      error: {
+        code: 'SUBMISSION_RETURN_REQUIRED',
+        messageKey: 'submission.return.commentRequired',
+        params: { submissionId },
+      },
+    }).error.messageKey).toBe('submission.return.commentRequired');
+  });
+});

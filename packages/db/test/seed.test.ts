@@ -1,0 +1,204 @@
+import path from 'node:path';
+
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { seedDemo, SEED_IDS } from '../src/seed';
+import { runMigrations } from '../src/migrate';
+import {
+  dropApplicationRole,
+  resetTestDatabase,
+  testConnectionString,
+  testPool,
+} from './support/database';
+
+const migrationDirectory = path.join(__dirname, '../migrations');
+
+async function migrateAndSeed(): Promise<Pool> {
+  await resetTestDatabase();
+  await dropApplicationRole();
+  await runMigrations({ connectionString: testConnectionString(), migrationDirectory });
+  await seedDemo(testConnectionString());
+  return testPool();
+}
+
+async function captureSeedSnapshot(pool: Pool) {
+  const { rows: ids } = await pool.query<{ table_name: string; object_id: string }>(
+    `SELECT 'tenant' AS table_name, tenant_id::text AS object_id FROM tenant
+     UNION ALL SELECT 'entity', entity_id::text FROM entity
+     UNION ALL SELECT 'period', period_id::text FROM period
+     UNION ALL SELECT 'indicator', indicator_id::text FROM indicator
+     UNION ALL SELECT 'scenario', scenario_id::text FROM scenario
+     UNION ALL SELECT 'dim_tuple', tuple_id::text FROM dim_tuple
+     UNION ALL SELECT 'template', template_id::text FROM template
+     UNION ALL SELECT 'template_version', tv_id::text FROM template_version
+     UNION ALL SELECT 'submission', submission_id::text FROM submission
+     UNION ALL SELECT 'fact_value', fact_id::text FROM fact_value
+     ORDER BY table_name, object_id`,
+  );
+
+  const tables = [
+    'tenant',
+    'currency',
+    'entity',
+    'hierarchy_version',
+    'entity_edge',
+    'period',
+    'indicator',
+    'scenario',
+    'dim_tuple',
+    'working_calendar',
+    'template',
+    'template_version',
+    'cell_binding',
+    'workflow_route',
+    'submission',
+    'submission_event',
+    'submission_cell_value',
+    'derivation_snapshot',
+    'approval',
+    'fact_value',
+  ];
+  const counts: Record<string, number> = {};
+  for (const table of tables) {
+    const { rows: [row] } = await pool.query<{ count: string }>(`SELECT count(*) FROM ${table}`);
+    counts[table] = Number(row!.count);
+  }
+
+  return { ids, counts };
+}
+
+let pool: Pool;
+
+describe('deterministic demo seed', () => {
+  beforeAll(async () => {
+    pool = await migrateAndSeed();
+  }, 60_000);
+
+  afterAll(async () => {
+    await pool?.end();
+  });
+
+  it('seeds the required graph and enforces the Phase 1 invariants', async () => {
+    const { rows: [emptyTuple] } = await pool.query<{ tuple_id: string; arity: number; signature: string }>(
+      `SELECT tuple_id, arity, signature FROM dim_tuple WHERE tenant_id = $1 AND arity = 0 AND signature = ''`,
+      [SEED_IDS.tenant],
+    );
+    expect(emptyTuple?.tuple_id).toBe(SEED_IDS.emptyTuple);
+    expect(emptyTuple?.arity).toBe(0);
+
+    const { rows: [factInvariant] } = await pool.query<{ fact_count: string; wrong_tuple_count: string }>(
+      `SELECT count(*) AS fact_count,
+              count(*) FILTER (WHERE dim_tuple_id <> $1) AS wrong_tuple_count
+         FROM fact_value WHERE tenant_id = $2`,
+      [SEED_IDS.emptyTuple, SEED_IDS.tenant],
+    );
+    expect(Number(factInvariant!.fact_count)).toBeGreaterThan(0);
+    expect(Number(factInvariant!.wrong_tuple_count)).toBe(0);
+
+    // D46's headline: the consolidated figure is its own approvable object,
+    // it records which org tree it used, and it pins the child version that
+    // went into it. A demo without this row cannot show any of that.
+    const { rows: [consolidated] } = await pool.query<{ count: string; with_tree: string }>(
+      `SELECT count(*) AS count, count(*) FILTER (WHERE hv_id IS NOT NULL) AS with_tree
+         FROM submission WHERE tenant_id = $1 AND kind = 'CONSOLIDATED'`,
+      [SEED_IDS.tenant],
+    );
+    expect(Number(consolidated!.count)).toBe(1);
+    expect(Number(consolidated!.with_tree)).toBe(1);
+
+    const { rows: [pinned] } = await pool.query<{ count: string }>(
+      'SELECT count(*) FROM consolidation_input WHERE tenant_id = $1',
+      [SEED_IDS.tenant],
+    );
+    expect(Number(pinned!.count)).toBe(1);
+
+    const { rows: [day] } = await pool.query<{ count: string }>(
+      `SELECT count(*) FROM period WHERE tenant_id = $1 AND grain = 'DAY'`,
+      [SEED_IDS.tenant],
+    );
+    expect(Number(day!.count)).toBe(31);
+
+    const { rows: [opening] } = await pool.query<{ agg_method: string }>(
+      `SELECT agg_method FROM indicator WHERE tenant_id = $1 AND code = 'CASH_OPENING'`,
+      [SEED_IDS.tenant],
+    );
+    expect(opening!.agg_method).toBe('LAST');
+
+    const { rows: [adjustment] } = await pool.query<{ reason: string; value_num: string }>(
+      `SELECT reason, value_num FROM fact_value
+       WHERE tenant_id = $1 AND source_type = 'ADJUSTMENT' AND lower(reason) LIKE '%unverified%'`,
+      [SEED_IDS.tenant],
+    );
+    expect(adjustment?.reason).toMatch(/unverified/i);
+    expect(Number(adjustment?.value_num)).toBe(600000000);
+
+    const { rows: periods } = await pool.query<{ grain: string; count: string }>(
+      `SELECT grain, count(*) FROM period WHERE tenant_id = $1 GROUP BY grain ORDER BY grain`,
+      [SEED_IDS.tenant],
+    );
+    expect(periods).toEqual([
+      { grain: 'DAY', count: '31' },
+      { grain: 'MONTH', count: '12' },
+      { grain: 'QUARTER', count: '4' },
+      { grain: 'YEAR', count: '1' },
+    ]);
+
+    const { rows: [tet] } = await pool.query<{ count: string }>(
+      `SELECT count(*) FROM working_calendar WHERE tenant_id = $1 AND day_type = 'TET'`,
+      [SEED_IDS.tenant],
+    );
+    expect(Number(tet!.count)).toBe(5);
+
+    const { rows: submissions } = await pool.query<{ submission_id: string; state: string }>(
+      `SELECT submission_id, state FROM submission WHERE tenant_id = $1 ORDER BY submission_id`,
+      [SEED_IDS.tenant],
+    );
+    expect(submissions).toEqual([
+      { submission_id: SEED_IDS.submissions.unitA, state: 'DRAFT' },
+      { submission_id: SEED_IDS.submissions.unitB, state: 'RETURNED' },
+      { submission_id: SEED_IDS.submissions.unitC, state: 'APPROVED' },
+      { submission_id: SEED_IDS.submissions.consolidated, state: 'DRAFT' },
+    ]);
+  });
+
+  it('populates tenant_id on every seeded table', async () => {
+    const tables = [
+      'tenant',
+      'currency',
+      'entity',
+      'hierarchy_version',
+      'entity_edge',
+      'period',
+      'indicator',
+      'scenario',
+      'dim_tuple',
+      'working_calendar',
+      'template',
+      'template_version',
+      'cell_binding',
+      'workflow_route',
+      'submission',
+      'submission_event',
+      'submission_cell_value',
+      'derivation_snapshot',
+      'approval',
+      'fact_value',
+    ];
+    for (const table of tables) {
+      const { rows: [row] } = await pool.query<{ total: string; missing: string }>(
+        `SELECT count(*) AS total, count(*) FILTER (WHERE tenant_id IS NULL) AS missing FROM ${table}`,
+      );
+      expect(Number(row!.total), table).toBeGreaterThan(0);
+      expect(Number(row!.missing), table).toBe(0);
+    }
+  });
+
+  it('produces identical identifiers and row counts from a second clean run', async () => {
+    const first = await captureSeedSnapshot(pool);
+    await pool.end();
+    pool = await migrateAndSeed();
+    const second = await captureSeedSnapshot(pool);
+    expect(second).toEqual(first);
+  }, 60_000);
+});

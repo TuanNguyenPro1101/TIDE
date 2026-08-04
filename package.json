@@ -8,7 +8,7 @@
     "pnpm": "11.18.0"
   },
   "scripts": {
-    "lint": "eslint apps packages tools/eslint-tests && node tools/eslint-tests/check-univer-boundary.mjs",
+    "lint": "eslint apps packages tools/eslint-tests && node tools/eslint-tests/check-univer-boundary.mjs && node tools/eslint-tests/check-package-boundary.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "licence-check": "npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" && for workspace in apps/api apps/web packages/db packages/shared packages/calc-engine; do npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" --start \"$workspace\"; done",

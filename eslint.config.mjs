@@ -31,6 +31,15 @@ export default [
               group: ['@univerjs/*'],
               message: 'Univer imports belong only in packages/calc-engine.',
             },
+            {
+              // Reaching into a sibling package's src/ by relative path skips
+              // the package boundary entirely: no declared dependency, and the
+              // import still points at source once the package is built. Use
+              // the workspace name, and keep a package's tests in that package.
+              group: ['../../*/src', '../../*/src/*', '../../../*/src', '../../../*/src/*'],
+              message:
+                "Do not reach into another package by relative path. Import @tide/<pkg>, and keep a package's tests inside it.",
+            },
           ],
         },
       ],
