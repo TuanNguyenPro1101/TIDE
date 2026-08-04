@@ -6,6 +6,40 @@ import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, TextArea } from '../../components/ui';
 import type { DemoSubmission } from './fixture';
 
+const SPINE = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] as const;
+
+/**
+ * The progress track has to agree with the state badge.
+ *
+ * It previously ticked DRAFT, SUBMITTED and UNDER_REVIEW as completed whenever
+ * the submission was RETURNED, and never showed RETURNED at all — so the panel
+ * read "passed review, awaiting approval" while the badge beside it read "sent
+ * back". In an approval tool that is a correctness defect, not a styling one.
+ *
+ * RETURNED and CANCELLED are off-spine states: they are inserted at the point
+ * the submission actually reached, and nothing after them is ticked.
+ */
+export function workflowTrack(current: SubmissionState) {
+  if (current === 'CANCELLED') {
+    return [...SPINE.slice(0, 2), 'CANCELLED' as const].map((state, index, all) => ({
+      state,
+      isCurrent: index === all.length - 1,
+      isPast: index < all.length - 1,
+    }));
+  }
+
+  const states: SubmissionState[] = current === 'RETURNED'
+    ? ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED']
+    : [...SPINE];
+
+  const currentIndex = states.indexOf(current);
+  return states.map((state, index) => ({
+    state,
+    isCurrent: index === currentIndex,
+    isPast: index < currentIndex,
+  }));
+}
+
 type DetailProps = {
   submission: DemoSubmission;
   onBack: () => void;
@@ -176,11 +210,12 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
         <section className="workflow-card" aria-labelledby="workflow-heading">
           <h2 id="workflow-heading">{t('detail.workflow')}</h2>
           <ol className="workflow-list">
-            {(['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] as const).map((state) => {
-              const isCurrent = state === currentState;
-              const isPast = ['APPROVED'].includes(currentState) || (currentState === 'RETURNED' && state !== 'APPROVED');
-              return <li className={isCurrent ? 'is-current' : isPast ? 'is-past' : ''} key={state}><span className="workflow-list__marker">{isPast && !isCurrent ? <Icon name="check" size={14} /> : null}</span><span>{t(`states.${state}`)}</span></li>;
-            })}
+            {workflowTrack(currentState).map(({ state, isCurrent, isPast }) => (
+              <li className={isCurrent ? 'is-current' : isPast ? 'is-past' : ''} key={state}>
+                <span className="workflow-list__marker">{isPast ? <Icon name="check" size={14} /> : null}</span>
+                <span>{t(`states.${state}`)}</span>
+              </li>
+            ))}
           </ol>
         </section>
       </aside>
