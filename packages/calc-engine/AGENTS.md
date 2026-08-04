@@ -36,6 +36,11 @@ to make sense, it belongs in the API instead.
   to know what to fetch before evaluation starts. The template validator
   rejects it at design time with a message naming the cell, in Vietnamese. The
   quality of that message is part of the decision, not a detail.
+- **`TODAY` reads the injected evaluation context, never the system clock**
+  (D41), and **`QUARTER` is a platform function, not an Excel one** — Excel has
+  no `QUARTER`. Both are in the registry for the same reason: a clock read or a
+  hand-written date helper would make the server's figure differ from the one
+  the user approved.
 - **Never implement a missing Excel function.** Throw `UnsupportedFunctionError`
   and let it reach the Gate 1 report. Patching one function is how a project
   ends up maintaining a formula engine.

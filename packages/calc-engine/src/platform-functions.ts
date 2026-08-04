@@ -34,6 +34,26 @@ export const PLATFORM_FUNCTIONS = [
   'PRIOR',
   'SAMEPERIOD',
   'YTD',
+  /**
+   * `QUARTER` is listed under date functions in Appendix A, but Excel has no
+   * such function — it is period semantics, which is exactly what a platform
+   * function is for. It resolves against the `period` tree (D15), not against
+   * a date literal. Treating it as "an Excel function the engine is missing"
+   * and hand-writing it would be the banned half of D36.
+   */
+  'QUARTER',
+  /**
+   * `TODAY` resolves from the **evaluation context injected at load**, never
+   * from the system clock (D41).
+   *
+   * A volatile clock read breaks R5. A user entering at 23:50 and submitting at
+   * 00:05 would have the server compute a different figure from the one on
+   * their screen, and the number entering approval would be one nobody ever
+   * saw. The context is pinned at submission and stored in
+   * `derivation_snapshot` (D7), so recalculating a signed submission two years
+   * later still reproduces the signed figure.
+   */
+  'TODAY',
   'PLAN',
   'ACTUAL',
   'VAR',
