@@ -29,7 +29,8 @@ export default [
           patterns: [
             {
               group: ['@univerjs/*'],
-              message: 'Univer imports belong only in packages/calc-engine.',
+              message:
+                'Univer imports belong only in packages/calc-engine (headless engine) and packages/grid (the UI surface). Everything else goes through ICalcEngine or @tide/grid.',
             },
             {
               // Reaching into a sibling package's src/ by relative path skips
@@ -47,7 +48,12 @@ export default [
     },
   },
   {
-    files: ['packages/calc-engine/**/*.{js,mjs,cjs,ts,tsx}'],
+    // The two named packages allowed to see Univer (D47). Two, not "anywhere
+    // in the web app": an engine swap has to stay a bounded set of files.
+    files: [
+      'packages/calc-engine/**/*.{js,mjs,cjs,ts,tsx}',
+      'packages/grid/**/*.{js,mjs,cjs,ts,tsx}',
+    ],
     rules: {
       'no-restricted-imports': 'off',
     },

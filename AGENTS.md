@@ -33,7 +33,7 @@ judgement about the future. Actuals belong to the source systems.
 | Migrations | Hand-written numbered `.sql` with `-- up`/`-- down`. Never generated |
 | Queue | `pg-boss` (Postgres-backed). **No Redis** |
 | Auth | Keycloak · **Files** `IFileStore` → MinIO/S3 |
-| Spreadsheet | **Univer OSS v0.25.0 (Apache-2.0), pinned exactly.** Never Univer Pro |
+| Spreadsheet | **Univer OSS v0.25.1 (Apache-2.0), pinned exactly.** Never Univer Pro — that scope declares no licence and `dep-check` bans it |
 | xlsx / PDF | **SheetJS** from the fact store · LibreOffice headless |
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |
 | Logs | JSON to stdout. No SaaS agents |
@@ -90,7 +90,7 @@ the time anyone notices there is signed financial data on top of it.
 4. **`indicator.agg_method` is mandatory** (D3). Missing it makes every time roll-up silently wrong.
 5. **Figures entering approval are recalculated by the server** (R5). Never trust what the browser posts.
 6. **Approved data is immutable** (R6). Editing means a new version.
-7. **No `@univerjs/*` import outside `packages/calc-engine/`.** Everything goes through `ICalcEngine`.
+7. **No `@univerjs/*` import outside `packages/calc-engine/` and `packages/grid/`** (D47). Two named packages, never more: the engine goes through `ICalcEngine`, the grid UI through `@tide/grid`.
 8. **Never write a formula function to patch an engine gap** (D36). Platform semantic functions are required and are a different thing — see the calc-engine rules.
 9. **Projects and departments are dimensions, never rows in `entity`** (D37).
 10. **No hardcoded display strings** (D29) — every visible string through an i18n key, from the first commit.
