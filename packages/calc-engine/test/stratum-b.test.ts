@@ -20,6 +20,20 @@ describe('stratum B corpus', () => {
     expect(suite.cases.length).toBeGreaterThan(0);
   });
 
+  it('references no sheet name that is not a token', () => {
+    // A structural invariant, not a diacritic scan. The first leak check only
+    // looked for Vietnamese characters and therefore missed a real client sheet
+    // name — "Cong ty me" has no diacritics. Every sheet reference in every
+    // formula must be an anonymiser token, which is checkable without the
+    // corpus and catches the whole class.
+    const sheetReference = /(?:'([^']+)'|([A-Za-z0-9_À-ỹ.]+))!/g;
+    for (const testCase of suite.cases) {
+      for (const [, quoted, bare] of testCase.formula.matchAll(sheetReference)) {
+        expect(quoted ?? bare, `unanonymised sheet in ${testCase.id}`).toMatch(/^S\d+$/);
+      }
+    }
+  });
+
   it('carries no business content', () => {
     // Sheet names, workbook names and text values are tokenised on extraction.
     // Vietnamese text surviving anywhere means an identifier leaked — which is

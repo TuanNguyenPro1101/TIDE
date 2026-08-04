@@ -2112,7 +2112,7 @@
       "functions": [
         "SUM"
       ],
-      "description": "SUM — shape @!@-SUM(S!@:@)",
+      "description": "SUM — shape @!@-SUM(@!@:@)",
       "inputs": {
         "S2!F101": 0,
         "S1!F34": 0,
@@ -2120,7 +2120,7 @@
         "S1!F36": 0
       },
       "target": "S1!F37",
-      "formula": "S2!F101-SUM('Cong ty me'!F34:F36)",
+      "formula": "S2!F101-SUM(S1!F34:F36)",
       "expected": 0,
       "provenance": {
         "workbook": "PILOT_1",
