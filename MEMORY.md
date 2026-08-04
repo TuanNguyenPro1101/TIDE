@@ -24,8 +24,10 @@ Read it at the start of a session. Update it at the end of one.
 ## Where we are — 2026-08-04
 
 **Pre-week 1, engine and delivery both verified.** No product code beyond the
-skeleton. Gate 2 (the 5-layer ERD) has not started, and per ROADMAP nothing
-that depends on the data model gets written until it is reviewed.
+skeleton. **Gate 2 is in review**: `packages/db/ERD.md` holds the 36-table design
+with status `PROPOSED` and three open questions (coordinate shape · DAY-grain
+facts · the append-only/`valid_to` contradiction). Per ROADMAP nothing that
+depends on the data model gets written until it is approved.
 
 | Workstream | State |
 |---|---|

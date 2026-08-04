@@ -1,0 +1,201 @@
+# TIDE — the 5-layer ERD
+
+**Status: PROPOSED. Not approved, no migration written.** Gate 2 requires this
+to be reviewed before implementation. Until the status line says `APPROVED`,
+nothing here may be turned into SQL.
+
+Visual version for review: published as an artifact (Vietnamese).
+Rules that govern it: `packages/db/AGENTS.md`. Rationale: `founder docs/ENGINEERING-DECISIONS.md` §4.
+
+36 tables. `tenant_id` on every one of them (rule #2, D11).
+
+---
+
+## Three questions that must be answered before implementation
+
+### R-1 — the shape of the open dimensional coordinate (D37)
+
+**Proposed: an interned tuple.** `fact_value.dim_tuple_id` → `dim_tuple`, whose
+members are rows in `dim_tuple_member` with a real foreign key to
+`dimension_member`.
+
+Rejected, with reasons:
+
+| Alternative | Why not |
+|---|---|
+| `dim_key JSONB` on the fact | No foreign key. A mistyped dimension code lands in the fact store and nothing catches it — the same silent-zero failure class D42 was designed to prevent. Validating in the data-access layer is a promise; a foreign key is a control |
+| One FK column per dimension | Every new dimension is a migration on the fact table. This is exactly what D37 forbids |
+
+The decisive argument is not integrity, it is **identity**. Append-only means a
+new row supersedes an older one at the same coordinate, so the coordinate has to
+be comparable and indexable. An integer does that; a JSONB does it badly.
+
+Second benefit: **Phase 1 uses the empty tuple** (`arity = 0`) for every fact.
+The mechanism runs from the first commit instead of waiting for Phase 2. A path
+nobody has walked is a path that does not work.
+
+Cost, stated plainly: dimension-filtered reads carry one extra join, and
+`dim_tuple.signature` needs a deterministic generator (sorted
+`dimension_id:member_id` pairs) with a unique index, or two tuples with the same
+content get two ids. In Phase 1 the cost is zero — every fact points at one row.
+
+### R-2 — DAY grain, and where the daily cash balance lives (D15)
+
+**Proposed: facts at DAY grain.** Indicator `CASH_OPENING`, `agg_method = LAST`,
+loaded through `ingest_batch` (D35), never a live link. The monthly form reads it
+through `cell_binding.period_offset`.
+
+Not the record store: a record collection is for business records with many
+attributes that `AGG` aggregates. An opening balance is one number for one
+indicator at one point in time — the definition of a fact.
+
+**An asymmetry that must be written down or an agent will "fix" it:** `period`
+*has* `parent_period_id`; `entity` *has no* `parent_id` (D2). The two trees look
+alike and are not. An org tree changes over time, so it is versioned in
+`hierarchy_version` + `entity_edge`. A day belongs to its month permanently.
+
+Volume: 365 + 12 + 4 + 1 ≈ **382 rows per year per tenant**. Negligible. This is
+also where `agg_method NOT NULL` (D3) earns its keep — summing a balance across
+days is wrong, `LAST` is right, and without the column the error is silent.
+
+### R-3 — a contradiction in the current rules: `valid_to` requires an UPDATE
+
+`packages/db/AGENTS.md` says both *"append-only with `valid_from`/`valid_to`"*
+and *"never `UPDATE`, never `DELETE`"*. Closing the old row's `valid_to` **is**
+an `UPDATE`. Both cannot hold literally, and rule #1 is currently prose rather
+than a control.
+
+**Proposed:** `fact_value` is strictly INSERT-only. Drop the `valid_to` column;
+the live row for a coordinate is the newest one, derived in a `fact_current`
+view with `DISTINCT ON`. Then `REVOKE UPDATE, DELETE ON fact_value` from the
+application role in the migration — the same technique D13 already applies to
+`audit_log`.
+
+That moves rule #1 out of the prose table and into **Machine-enforced**. No
+agent can violate it, including one that never reads the rules.
+
+Cost: reading current values is a `DISTINCT ON` plus a covering index rather
+than `WHERE valid_to IS NULL`. The hot read path at approval time is the frozen
+`ROLLUP` snapshot (D6), so this cost does not land where the crowd is.
+
+---
+
+## L1 — Master data
+
+Dimensions with their own logic keep their own tables; business dimensions go
+through the registry (D1). A Data Platform code is a **mapping attribute**,
+never a foreign key (D34).
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `tenant` | `tenant_id` PK, `code`, `name` | |
+| `entity` | `entity_id` PK, `code`, `name`, `entity_type`, `valid_from`, `valid_to` | **No `parent_id`** (D2) |
+| `hierarchy_version` | `hv_id` PK, `code`, `status`, `valid_from`, `valid_to` | |
+| `entity_edge` | (`hv_id`, `child_entity_id`) PK, `parent_entity_id`, `ownership_pct`, `method` | The org tree, per version |
+| `period` | `period_id` PK, `grain`, `start_date`, `end_date`, `fiscal_year`, `is_closed`, `parent_period_id` | `grain ∈ DAY, MONTH, QUARTER, YEAR` (D15) |
+| `indicator` | `indicator_id` PK, `code`, `name`, `parent_id`, `agg_method` **NOT NULL**, `input_mode`, `value_type`, `unit`, `sign_convention` | `parent_id` set ⇒ system-computed, template may only READ (D9) |
+| `scenario` | `scenario_id` PK, `kind`, `version_no` | `kind ∈ PLAN, ACTUAL, FORECAST` |
+| `currency` | `code` PK, `minor_unit`, `name` | |
+| `fx_rate` | (`from_ccy`, `to_ccy`, `period_id`, `rate_scenario`) PK, `rate`, `source` | D25 |
+| `dimension` | `dimension_id` PK, `code`, `name`, `is_hierarchical` | D1 |
+| `dimension_member` | `member_id` PK, `dimension_id`, `code`, `name`, `parent_member_id`, `valid_from`, `valid_to` | `code` is what `AGG` filters on, never `name` (D42) |
+| `dim_tuple` | `tuple_id` PK, `signature` UNIQUE, `arity` | R-1. Phase 1 writes `arity = 0` |
+| `dim_tuple_member` | (`tuple_id`, `dimension_id`) PK, `member_id` → `dimension_member` | The FK that makes R-1 a control |
+| `working_calendar` | (`tenant_id`, `cal_date`) PK, `is_working_day`, `day_type`, `office_open`, `office_close` | D30 |
+| `external_ref` | `ref_id` PK, `object_type`, `object_id`, `system`, `external_code`, `valid_from`, `valid_to` | D34 |
+
+## L2 — Fact store
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `fact_value` | `fact_id` PK, `entity_id`, `period_id`, `indicator_id`, `scenario_id`, `dim_tuple_id`, `source_type`, `component_key`, `value_num`, `currency_code`, `valid_from`, `created_by`, `submission_id`, `snapshot_id`, `reason` | INSERT-only (R-3). `PARTITION BY fiscal_year` (D4). `source_type ∈ INPUT, DERIVED, ADJUSTMENT, ROLLUP` (D5). `reason` required when `ADJUSTMENT` |
+| `fact_current` | view | `DISTINCT ON (coordinate, source_type, component_key) … ORDER BY valid_from DESC, fact_id DESC` |
+| `derivation_snapshot` | `snapshot_id` PK, `submission_id`, `tv_id`, `fact_watermark`, `eval_context`, `fx_rate_scenario`, `calendar_version` | D7. `eval_context` carries `TODAY` (D41) |
+
+**Component identity is `(coordinate, source_type, component_key)`.** Correcting
+a component means inserting a new row with the same `component_key`. Several
+adjustments coexist because each carries its own. Without this rule,
+"append-only" and "a value is the sum of its components" contradict each other
+on the first row of data.
+
+A cell's value is `SUM(value_num)` over the live components at a coordinate —
+never a single stored number.
+
+## L2b — Record store
+
+`AGG("planned_disbursement", "amount", "bank", "VTB", …)` maps directly onto
+`collection.code`, `collection_field.code`, and dimension filters.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `collection` | `collection_id` PK, `code`, `name`, `config` | `code` is `AGG`'s first argument. Admin configuration, no UI in Phase 1 (D12) |
+| `collection_field` | `field_id` PK, `collection_id`, `code`, `data_type`, `dimension_id`, `is_derived`, `expression` | `code` is `AGG`'s second argument. `Giá trị × Xác suất` is a derived field here, never an expression inside the call |
+| `record` | `record_id` PK, `collection_id`, `entity_id`, `period_id`, `dim_tuple_id`, `ingest_batch_id` | |
+| `record_value` | (`record_id`, `field_id`) PK, `value_num`, `value_text`, `value_date`, `currency_code` | |
+| `ingest_batch` | `batch_id` PK, `source_kind`, `source_ref`, `file_id`, `checksum`, `row_count`, `loaded_by`, `loaded_at` | `source_kind ∈ FILE, DP_SYNC`. Every file enters here (D33, D35) |
+
+## L3 — Template and binding
+
+Workbook JSON is **layout**, held in the file store, never the source of truth.
+Data anchors to an indicator, never to a cell coordinate — the pilot workbook
+puts the opening-balance row at ten different addresses across eight sheets.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `template` | `template_id` PK, `code`, `name` | |
+| `template_version` | `tv_id` PK, `template_id`, `version_no`, `status`, `workbook_file_id`, `published_at`, `published_by` | |
+| `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `entity_scope`, `input_mode` | D10, D8 |
+| `platform_call` | `call_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `fn_name`, `args_json`, `call_key` | Extracted at publish. What the resolver batch-queries, and where D40 is enforced |
+| `template_issue` | `issue_id` PK, `tv_id`, `severity`, `code`, `sheet_name`, `cell_ref`, `message_key`, `params` | Validator output at design time. `message_key`, not a string (D29) |
+
+## L4 — Submission and workflow
+
+**Draft and truth are different spaces.** `submission_cell_value` is the grid
+being typed into; it never touches the fact store until approval, and the server
+recalculates before writing facts (R5).
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `submission` | `submission_id` PK, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `state`, `locked_by`, `lock_expires_at`, `due_at`, `submitted_at`, `snapshot_id` | Pessimistic lock (D14). **`state` machine is a separate Ask-first item** |
+| `submission_cell_value` | (`submission_id`, `sheet_name`, `cell_ref`) PK, `raw_value`, `value_type`, `updated_by`, `updated_at` | Batched autosave, 3–5 s debounce (D17) |
+| `submission_event` | `event_id` PK, `submission_id`, `from_state`, `to_state`, `actor`, `comment`, `at` | |
+| `workflow_route` | `route_id` PK, `tv_id`, `step_no`, `role_code`, `sla_hours`, `is_final` | SLA counted against `working_calendar` |
+| `approval` | `approval_id` PK, `submission_id`, `step_no`, `actor`, `decision`, `at`, `signature_ref` | |
+| `export_request` | `export_id` PK, `submission_id`, `format`, `state`, `file_id`, `requested_by` | Async through pg-boss (D18) |
+
+## L5 — Audit
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `audit_log` | `seq` BIGSERIAL PK, `at`, `actor`, `action`, `object_type`, `object_id`, `payload`, `payload_hash`, `prev_hash`, `entry_hash` | `REVOKE UPDATE, DELETE` in the migration (D13) |
+| `audit_anchor` | `anchor_id` PK, `seq_from`, `seq_to`, `root_hash`, `sealed_at` | Added here: without periodic seals, verifying the chain replays from row 1, and an integrity check nobody can afford to run is not a check |
+
+---
+
+## Smaller decisions, recorded so they are not re-argued
+
+**Currency.** `packages/shared` requires money as an integer of minor units. In
+the database `value_num` is `NUMERIC(38,9)`, because indicators include ratios,
+volumes and counts, not only money. `NUMERIC` is exact decimal, not a float, so
+the rule's intent holds. Conversion to minor units happens at the **API
+boundary**, where the indicator's type is known.
+
+**`tenant_id` is on every table, including `currency`.** Rule #2 has no
+exception, and a "reasonable" exception is where RLS breaks later. Phase 1 does
+not use RLS (D11), but no query is written that could not later be constrained
+by it.
+
+**Not in this ERD.** Users and roles — identity is Keycloak's, TIDE stores a
+`subject_id` only. `pg-boss` owns its own tables. The `submission.state` machine
+is its own Ask-first item and is proposed separately.
+
+## What this design is tested against
+
+Adding `project` as a dimension in Phase 2 must not touch `fact_value`:
+
+| Phase 2 change | With `dim_tuple` | With fixed FK columns |
+|---|---|---|
+| Add dimension `project` | `INSERT` one `dimension` row + n `dimension_member` rows | `ALTER TABLE fact_value` across every fiscal-year partition |
+| Existing Phase 1 facts | Untouched — still the empty tuple, still meaningful | `NULL` in a new column, and nobody defined what that `NULL` means |
+| Rename a project | `UPDATE dimension_member.name`; forms filter on `code` and do not change | Depends where the label was stored — the `"Dự án "` trailing-space failure class |
+| Two units merged upstream | `external_ref` remaps; historical facts keep their reference | References lost if a DP code was ever used as a key (D34) |

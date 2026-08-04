@@ -6,6 +6,11 @@ Schema, migrations, and the Kysely connection. **Danger zone — reviewed line b
 line.** A mistake here does not surface until there is real data from 18 units,
 and then it is a migration against signed financial records.
 
+**`ERD.md` in this directory is the table-level design.** It is `PROPOSED` until
+its status line says otherwise, and while it says `PROPOSED` no migration may be
+written from it. It also carries three open questions whose answers change the
+schema — read them before touching anything here.
+
 ## Migrations
 
 - Hand-written SQL in `migrations/`, numbered `NNNN_name.sql`, each with an
