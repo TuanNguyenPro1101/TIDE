@@ -1,5 +1,6 @@
 import tsParser from '@typescript-eslint/parser';
 import noHardcodedDisplayStrings from './tools/eslint-rules/no-hardcoded-display-strings.mjs';
+import noRawDesignTokens from './tools/eslint-rules/no-raw-design-tokens.mjs';
 
 export default [
   {
@@ -19,6 +20,7 @@ export default [
       tide: {
         rules: {
           'no-hardcoded-display-strings': noHardcodedDisplayStrings,
+          'no-raw-design-tokens': noRawDesignTokens,
         },
       },
     },
@@ -45,6 +47,7 @@ export default [
         },
       ],
       'tide/no-hardcoded-display-strings': 'error',
+      'tide/no-raw-design-tokens': 'error',
     },
   },
   {

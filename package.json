@@ -8,7 +8,7 @@
     "pnpm": "11.18.0"
   },
   "scripts": {
-    "lint": "eslint apps packages tools/eslint-tests && node tools/eslint-tests/check-univer-boundary.mjs && node tools/eslint-tests/check-package-boundary.mjs",
+    "lint": "eslint apps packages tools/eslint-tests && node tools/eslint-tests/check-univer-boundary.mjs && node tools/eslint-tests/check-package-boundary.mjs && node tools/eslint-tests/check-design-tokens.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "licence-check": "node tools/licence-check.mjs && node tools/licence-tests/check-licence-allowlist.mjs",
