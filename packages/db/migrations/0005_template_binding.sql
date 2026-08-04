@@ -72,7 +72,7 @@ CREATE INDEX cell_binding_indicator_idx ON cell_binding (indicator_id);
 --
 -- It is also the table that makes the row 61/62 defect unwritable. In the
 -- source workbook two rows carry byte-identical formulas both filtered to
--- CHW2204, on rows labelled with two different projects, so one project
+-- PRJ_ALPHA, on rows labelled with two different projects, so one project
 -- silently reports another's figure. A filter bound to the row's own static
 -- cell cannot do that.
 CREATE TABLE platform_call (

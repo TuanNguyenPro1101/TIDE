@@ -23,7 +23,7 @@ describe('stratum B corpus', () => {
   it('references no sheet name that is not a token', () => {
     // A structural invariant, not a diacritic scan. The first leak check only
     // looked for Vietnamese characters and therefore missed a real client sheet
-    // name — "Cong ty me" has no diacritics. Every sheet reference in every
+    // name that happens to carry no diacritics at all. Every sheet reference in
     // formula must be an anonymiser token, which is checkable without the
     // corpus and catches the whole class.
     const sheetReference = /(?:'([^']+)'|([A-Za-z0-9_À-ỹ.]+))!/g;

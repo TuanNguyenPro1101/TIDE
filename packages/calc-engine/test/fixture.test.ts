@@ -7,7 +7,7 @@ import { parseA1 } from '../src/types';
 describe('parseA1', () => {
   it('parses bare and quoted sheet names, absolute or not', () => {
     expect(parseA1('Sheet1!B7')).toEqual({ sheet: 'Sheet1', row: 6, col: 1 });
-    expect(parseA1("'Cong ty me'!$F$34")).toEqual({ sheet: 'Cong ty me', row: 33, col: 5 });
+    expect(parseA1("'Parent Co'!$F$34")).toEqual({ sheet: 'Parent Co', row: 33, col: 5 });
   });
 
   it('handles multi-letter columns', () => {

@@ -186,7 +186,7 @@ parent company files a `UNIT` submission like everyone else *and* owns the
 same audit trail; only the source of the numbers differs (typed for `UNIT`,
 `source_type = 'ROLLUP'` for `CONSOLIDATED`).
 
-The corpus corroborates the split: sheet `1.CQ TCT` is the parent's own
+The corpus corroborates the split: sheet the parent's own operating sheet is the parent's own
 operations, and a separate sheet pulls 355 cross-sheet references to
 consolidate.
 

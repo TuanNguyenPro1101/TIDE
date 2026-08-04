@@ -110,6 +110,11 @@ Global bans. Package-specific ones live in that package's file.
 - Create a live link to an external file, or read back data TIDE wrote out (D35)
 - Hardcode the client's name anywhere
 - Commit anything from `Báo cáo mẫu Ban TCKT/` or any `.xls*` file
+- **Put a real entity, project, customer or sheet name into anything under
+  `packages/` or `apps/`** — source, tests, fixtures, migrations, comments,
+  seed data. Use a neutral token. `founder docs/` and `/MEMORY.md` are internal
+  working notes and may name real artefacts, because an open question about a
+  file has to be askable; nothing that ships may
 
 ## Ask first — do not decide alone
 

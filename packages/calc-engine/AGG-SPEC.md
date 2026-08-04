@@ -145,12 +145,12 @@ intact. What this buys is worth having: it lets a row's filter follow the row.
 
 ```
         A                    B                          C
-5   PROJ_CHW2204   =AGG("receipts","amount","project",$A5)
+5   PROJ_PRJ_ALPHA   =AGG("receipts","amount","project",$A5)
 6   PROJ_OMM_LDV   =AGG("receipts","amount","project",$A5)
 ```
 
 In the source workbook these two rows are byte-identical formulas, both
-filtered to `CHW2204`, on rows labelled with two different projects — a
+filtered to `PRJ_ALPHA`, on rows labelled with two different projects — a
 copy-paste that was never re-pointed, so one project silently reports another's
 figure. With the filter bound to the row's own cell, that defect cannot be
 written. The product should be better than the spreadsheet at precisely the
@@ -163,7 +163,7 @@ The real call:
 ```
 GETPIVOTDATA("Số tiền", '[2]Dự kiến Chi tại từng Bank'!$A$3,
              "Ngân hàng", "Vietinbank",
-             "Dự án ", "CHW2204",
+             "Dự án ", "PRJ_ALPHA",
              "Thời gian dự kiến thực hiện", "Chi trong tháng")
 ```
 
@@ -172,7 +172,7 @@ becomes:
 ```
 AGG("planned_disbursement", "amount",
     "bank", "VTB",
-    "project", "CHW2204",
+    "project", "PRJ_ALPHA",
     "timing", "IN_MONTH")
 ```
 

@@ -23,16 +23,15 @@ Read it at the start of a session. Update it at the end of one.
 
 ## Where we are — 2026-08-04
 
-**Pre-week 1 done; Gate 2 half done.** The ERD is **approved and implemented**
-— `packages/db/ERD.md` plus migrations `0002`–`0008`, 36 tables, verified
-against a real PostgreSQL by `pnpm -F @tide/db test`. The three questions it
-opened are now **D43** (interned `dim_tuple` coordinate), **D44** (DAY-grain
-facts for the opening balance) and **D45** (`fact_value` is INSERT-only, no
-`valid_to`).
+**Pre-week 1 done. Gate 2 done** except for Brian's sign-off. The ERD is
+approved and implemented — `packages/db/ERD.md` plus migrations `0002`–`0009`,
+37 tables, verified against a real PostgreSQL. Decisions it produced: **D43**
+(interned `dim_tuple` coordinate), **D44** (DAY-grain facts for the opening
+balance), **D45** (`fact_value` is INSERT-only, no `valid_to`), **D46** (the
+submission state machine, with consolidation as its own approvable object).
 
-**Gate 2 still needs:** the API contract in `packages/shared`, and a seed script
-that rebuilds a demo from a clean database in one command (D31) — including the
-D38 unverified-coefficient row, so the `*0.6` is on screen at the first demo.
+The API contract lives in `packages/shared` and `pnpm -F @tide/db seed` rebuilds
+a demo from a clean database with fixed ids, so two runs are diffable.
 
 | Workstream | State |
 |---|---|
@@ -79,7 +78,7 @@ now refuses to create one until the context files exist at HEAD.
 
 **"Looks Vietnamese" is not a leak check — it failed twice.** First a
 `description` field built from the un-anonymised formula, then a real client
-sheet name (`Cong ty me`) that has no diacritics and sailed through a `[À-ỹ]`
+sheet name carrying no diacritics at all, which sailed through a `[À-ỹ]`
 scan. The check is now a structural invariant: every sheet reference in every
 fixture must match `^S\d+$`. Prefer invariants over pattern-spotting.
 
@@ -89,9 +88,15 @@ image built fine and the container died instantly on startup. Any container
 criterion now has to start it and call an endpoint.
 
 **A check nobody has watched fail is not a check.** Every guard in this repo has
-a negative fixture proving it fires: the Univer import boundary, the dependency
-allowlist, the container smoke test, the CI delivery test. When adding a guard,
-break something on purpose and watch it go red.
+a negative fixture proving it fires: the Univer import boundary, the
+cross-package import boundary, the dependency allowlist, the container smoke
+test, the CI delivery test, and the `fact_value`/`audit_log` revocations. When
+adding a guard, break something on purpose and watch it go red.
+
+**A role is cluster-wide; a migration is per-database.** `DROP ROLE` in a
+`-- down` fails the moment the role holds a privilege in another database on
+the same server — and one does, since docker-compose runs Keycloak against this
+PostgreSQL. Drop the grants, leave the role.
 
 **Beware identical formulas across fixture suites.** Arithmetic companions
 deliberately reuse stratum B formula shapes, so any test harness that looks a

@@ -63,7 +63,7 @@ export function cellKey(addr: CellAddr): string {
 const A1_PATTERN = /^(?:'([^']+)'|([^!]+))!\$?([A-Z]+)\$?(\d+)$/;
 
 /**
- * Parse `Sheet1!B7` or `'Cong ty me'!$F$34` into a `CellAddr`.
+ * Parse `Sheet1!B7` or `'Parent Co'!$F$34` into a `CellAddr`.
  *
  * Provided for fixture authoring and for reading formulas out of real
  * workbooks. Product code should carry `CellAddr` and never re-parse strings.
