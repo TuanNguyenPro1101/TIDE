@@ -5,7 +5,9 @@
     {
       "id": "arith-sum-cross-sheet-range-001",
       "stratum": "B_PILOT",
-      "functions": ["SUM"],
+      "functions": [
+        "SUM"
+      ],
       "description": "Hand-authored arithmetic companion for the cross-sheet SUM range shape.",
       "inputs": {
         "S2!C45": 1,
@@ -32,7 +34,9 @@
     {
       "id": "arith-sum-unary-range-002",
       "stratum": "B_PILOT",
-      "functions": ["SUM"],
+      "functions": [
+        "SUM"
+      ],
       "description": "Hand-authored arithmetic companion for the unary-plus single-cell SUM range shape.",
       "inputs": {
         "S6!C6": 7
@@ -50,7 +54,9 @@
     {
       "id": "arith-sum-discrete-refs-003",
       "stratum": "B_PILOT",
-      "functions": ["SUM"],
+      "functions": [
+        "SUM"
+      ],
       "description": "Hand-authored arithmetic companion for the SUM list of discrete references shape.",
       "inputs": {
         "S6!C5": 1,
@@ -78,7 +84,9 @@
     {
       "id": "arith-sum-unary-discrete-refs-004",
       "stratum": "B_PILOT",
-      "functions": ["SUM"],
+      "functions": [
+        "SUM"
+      ],
       "description": "Hand-authored arithmetic companion for the unary-plus SUM list of discrete references shape.",
       "inputs": {
         "S6!C87": 1,
@@ -105,7 +113,9 @@
     {
       "id": "arith-sumif-first-measure-005",
       "stratum": "B_PILOT",
-      "functions": ["SUMIF"],
+      "functions": [
+        "SUMIF"
+      ],
       "description": "Hand-authored arithmetic companion for SUMIF with a literal criterion and first measure range.",
       "inputs": {
         "S2!B139": "TEXT_29",
@@ -126,7 +136,9 @@
     {
       "id": "arith-sumif-second-measure-006",
       "stratum": "B_PILOT",
-      "functions": ["SUMIF"],
+      "functions": [
+        "SUMIF"
+      ],
       "description": "Hand-authored arithmetic companion for SUMIF with the same criterion shape over the second measure range.",
       "inputs": {
         "S2!B139": "TEXT_29",
@@ -147,7 +159,9 @@
     {
       "id": "arith-round-composite-007",
       "stratum": "B_PILOT",
-      "functions": ["ROUND"],
+      "functions": [
+        "ROUND"
+      ],
       "description": "Hand-authored arithmetic companion for ROUND over a signed composite expression.",
       "inputs": {
         "S1!F8": 20,
@@ -170,7 +184,9 @@
     {
       "id": "arith-subtotal-plus-cell-008",
       "stratum": "B_PILOT",
-      "functions": ["SUBTOTAL"],
+      "functions": [
+        "SUBTOTAL"
+      ],
       "description": "Hand-authored arithmetic companion for SUBTOTAL over a range plus a separate total cell.",
       "inputs": {
         "S2!D56": 2,
@@ -190,7 +206,9 @@
     {
       "id": "arith-subtotal-percent-009",
       "stratum": "B_PILOT",
-      "functions": ["SUBTOTAL"],
+      "functions": [
+        "SUBTOTAL"
+      ],
       "description": "Hand-authored arithmetic companion for SUBTOTAL multiplied by a percentage.",
       "inputs": {
         "S5!C28": 40,
@@ -209,7 +227,9 @@
     {
       "id": "arith-subtotal-inner-range-010",
       "stratum": "B_PILOT",
-      "functions": ["SUBTOTAL"],
+      "functions": [
+        "SUBTOTAL"
+      ],
       "description": "Hand-authored arithmetic companion for the inner SUBTOTAL range shape in the nested pilot pattern.",
       "inputs": {
         "S8!E47": 2,
@@ -228,7 +248,9 @@
     {
       "id": "arith-subtotal-outer-nested-range-011",
       "stratum": "B_PILOT",
-      "functions": ["SUBTOTAL"],
+      "functions": [
+        "SUBTOTAL"
+      ],
       "description": "Hand-authored arithmetic companion for the outer SUBTOTAL range containing a precomputed inner SUBTOTAL row; the one-target fixture format cannot store a second formula cell.",
       "inputs": {
         "S8!E60": 5,
@@ -248,7 +270,9 @@
     {
       "id": "arith-subtotal-single-cell-012",
       "stratum": "B_PILOT",
-      "functions": ["SUBTOTAL"],
+      "functions": [
+        "SUBTOTAL"
+      ],
       "description": "Hand-authored arithmetic companion for SUBTOTAL over a single-cell reference.",
       "inputs": {
         "S6!C95": 9
@@ -260,6 +284,34 @@
         "workbook": "PILOT_ARITH",
         "sheet": "S6",
         "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-nested-ignored-013",
+      "stratum": "B_PILOT",
+      "functions": [
+        "SUBTOTAL"
+      ],
+      "description": "SUBTOTAL(9,...) must IGNORE a nested SUBTOTAL result inside its range. Inner S9!E64 is a real formula, not a flattened literal — flatten it and the outer call has nothing to ignore and the case proves nothing. An engine that double-counts returns 25 instead of 15.",
+      "inputs": {
+        "S9!E60": 1,
+        "S9!E61": 2,
+        "S9!E62": 3,
+        "S9!E63": 4,
+        "S9!E65": 5
+      },
+      "inputFormulas": {
+        "S9!E64": "SUBTOTAL(9,E60:E63)"
+      },
+      "target": "S9!E70",
+      "formula": "SUBTOTAL(9,E60:E68)",
+      "expected": 15,
+      "provenance": {
+        "workbook": "PILOT_1",
+        "sheet": "S9",
+        "cell": "E70",
+        "occurrences": 176,
         "handAuthored": true
       }
     }

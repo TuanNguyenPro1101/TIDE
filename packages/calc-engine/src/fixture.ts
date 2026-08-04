@@ -80,12 +80,41 @@ export const fixtureCaseSchema = z.object({
 
   /** Sheets and their literal input cells, in A1 notation for readability. */
   inputs: z.record(a1Schema, cellValueSchema),
+
+  /**
+   * Input cells that are themselves formulas.
+   *
+   * Extracted cases flatten precedents to literals so a failure names one
+   * formula rather than a chain. That is right for isolation and wrong for one
+   * specific thing: `SUBTOTAL(9,…)` **ignores nested SUBTOTAL results inside
+   * its range**, which is the behaviour that separates it from `SUM`. Flatten
+   * the inner subtotal to a number and the outer one has nothing to ignore, so
+   * the test passes on an engine that would silently double every consolidated
+   * total in the pilot form — a shape that occurs 176 times.
+   *
+   * Use this only where the nesting *is* the thing under test.
+   */
+  inputFormulas: z.record(a1Schema, z.string().min(1)).optional(),
   /** The cell under test, and the formula in it, without the leading `=`. */
   target: a1Schema,
   formula: z.string().min(1),
 
   /** The precommitted golden result for `target`. */
   expected: cellValueSchema,
+
+  /**
+   * What a correct engine is expected to do with this case.
+   *
+   * `unsupported` is for functions that are specified but deliberately not
+   * built yet — the rest of the `AGG` family in Phase 1 (D42). Without it, a
+   * fully correct Phase 1 engine reports four failures and the gate can never
+   * go green, which trains everyone to ignore a red result.
+   *
+   * When one of them is implemented its case starts failing until the fixture
+   * is updated. That is intended: a specified function nothing exercises is one
+   * that quietly stops matching its specification.
+   */
+  expectedOutcome: z.enum(['pass', 'unsupported']).default('pass'),
 
   /**
    * Pre-resolved platform-function values, keyed by `platformCallKey` (D36).

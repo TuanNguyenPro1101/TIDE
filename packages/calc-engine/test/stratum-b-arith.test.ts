@@ -15,7 +15,10 @@ const companionSuite = fixtureSuiteSchema.parse(
 
 describe('stratum B arithmetic companions', () => {
   it('parses hand-authored companions with non-zero expected values', () => {
-    expect(companionSuite.cases).toHaveLength(12);
+    // A floor, not an exact count: the corpus is expected to grow, and an
+    // equality assertion here breaks on every addition without protecting
+    // anything. The properties below are what actually matter.
+    expect(companionSuite.cases.length).toBeGreaterThanOrEqual(12);
     for (const testCase of companionSuite.cases) {
       expect(testCase.stratum).toBe('B_PILOT');
       expect(testCase.provenance.handAuthored).toBe(true);
@@ -50,11 +53,17 @@ describe('stratum B arithmetic companions', () => {
       expect(formulas, `missing companion for ${formula}`).toContain(formula);
     }
 
+    // The nesting case has to contain a real inner formula. SUBTOTAL's defining
+    // behaviour is that it ignores nested SUBTOTAL results; flatten the inner
+    // one to a literal and the outer call has nothing to ignore, so the case
+    // passes on an engine that would double every consolidated total in the
+    // pilot form — the shape that occurs 176 times.
     const nested = companionSuite.cases.find(
-      (testCase) => testCase.id === 'arith-subtotal-outer-nested-range-011',
+      (testCase) => testCase.inputFormulas !== undefined,
     );
+    expect(nested, 'no companion exercises nested SUBTOTAL').toBeDefined();
+    expect(Object.values(nested?.inputFormulas ?? {}).join()).toMatch(/SUBTOTAL/i);
     expect(nested?.provenance.occurrences).toBe(176);
-    expect(nested?.description).toContain('one-target fixture format');
   });
 
   it('raises the discriminating ratio for the combined B corpus', () => {
@@ -62,8 +71,18 @@ describe('stratum B arithmetic companions', () => {
     const discriminating = allCases.filter(
       (testCase) => typeof testCase.expected === 'number' && testCase.expected !== 0,
     );
-    expect(discriminating).toHaveLength(22);
-    expect(allCases).toHaveLength(45);
+    // Assert the claim in this test's name — the ratio improved — rather than a
+    // count that grows with every addition. Extracted cases inherit whatever the
+    // source workbook contained (10/33 discriminate, because its plan columns
+    // are empty); every companion is non-zero by construction, so the combined
+    // ratio must exceed the extracted one.
+    const extracted = pilotSuite.cases.filter(
+      (testCase) => typeof testCase.expected === 'number' && testCase.expected !== 0,
+    );
+    const combinedRatio = discriminating.length / allCases.length;
+    const extractedRatio = extracted.length / pilotSuite.cases.length;
+    expect(combinedRatio).toBeGreaterThan(extractedRatio);
+    expect(combinedRatio).toBeGreaterThanOrEqual(0.5);
     console.info(
       `stratum B with arithmetic companions: ${discriminating.length}/${allCases.length} cases have a non-zero expected value`,
     );

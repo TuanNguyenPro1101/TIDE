@@ -30,6 +30,8 @@ export const FIXTURE_STRATA: readonly FixtureStratum[] = [
 export type FixtureOutcome = 'pass' | 'mismatch' | 'unsupported';
 
 export interface FixtureCaseResult {
+  /** What a correct engine should produce for this case. */
+  readonly expectedOutcome: FixtureOutcome;
   readonly id: string;
   readonly stratum: FixtureStratum;
   readonly functions: readonly string[];
@@ -106,6 +108,15 @@ export function workbookFromFixture(testCase: FixtureCase): FixtureWorkbook {
     const key = cellKey(addr);
     cellsByKey.set(key, { addr, value });
     inputs.set(key, value);
+  }
+
+  // Precedents that are themselves formulas. Only used where the nesting is
+  // the thing under test — `SUBTOTAL` ignoring inner `SUBTOTAL` results is the
+  // case that matters. They are definition cells, never input values: their
+  // value is the engine's to compute, which is the whole point.
+  for (const [reference, formula] of Object.entries(testCase.inputFormulas ?? {})) {
+    const addr = parseA1(reference);
+    cellsByKey.set(cellKey(addr), { addr, formula });
   }
 
   const target = parseA1(testCase.target);
@@ -213,7 +224,13 @@ function collectReport(
     }
   }
 
-  const failureCount = counts.mismatch + counts.unsupported + errors.length;
+  // A case only fails when its outcome differs from what a correct engine is
+  // expected to produce. The four unbuilt `AGG` family members are specified to
+  // come back `unsupported` (D42); counting them as failures would mean a fully
+  // correct Phase 1 engine can never turn the gate green, and a gate that is
+  // always red is a gate nobody reads.
+  const unexpected = cases.filter((result) => result.outcome !== result.expectedOutcome);
+  const failureCount = unexpected.length + errors.length;
 
   return {
     reportVersion: 1,
@@ -287,6 +304,7 @@ export async function runFixtureSuite(
       functions: testCase.functions,
       formula: testCase.formula,
       expected: testCase.expected,
+      expectedOutcome: testCase.expectedOutcome,
       tolerance,
       outcome,
       ...(actual === undefined ? {} : { actual }),
