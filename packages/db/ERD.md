@@ -192,21 +192,32 @@ consolidate.
 
 ```
 DRAFT ──submit──▶ SUBMITTED ──pick up──▶ UNDER_REVIEW ──approve──▶ APPROVED
-  ▲                                            │                      │
-  └──────────────return (same row)─────────────┘                      │
-                                                                      │
-  DRAFT (new row, version_no + 1, supersedes the old) ◀───revise──────┘
+                       ▲                       │                       │
+                       │ resubmit       return │ (comment required)    │
+                       └───── RETURNED ◀───────┘                       │
+                                                                       │
+   DRAFT (new row, version_no + 1, supersedes the old) ◀───revise──────┘
 
-CANCELLED  ← from DRAFT, SUBMITTED or UNDER_REVIEW only.
+CANCELLED  ← from DRAFT, SUBMITTED, UNDER_REVIEW or RETURNED.
 ```
 
+**`RETURNED` is a state you rest in, not an action that lands in `DRAFT`.**
+The row is the same one, the draft survives, and the preparer edits in place —
+but the submission does not become `DRAFT` again, because the moment it did,
+"sent back to us" would be indistinguishable from "never started". A unit's
+worklist needs that difference, and so does any measure of how long a
+correction took. `RETURNED` goes straight back to `SUBMITTED` on resubmit; it
+never passes through `DRAFT`.
+
+**Cells are editable in `DRAFT` and in `RETURNED`, and in no other state.**
+
 **When `version_no` moves, and when it does not.** A version is a *signed*
-artefact. `RETURNED` goes back to the same row so the draft survives and the
-person fixing it keeps their work — no version. Revising something already
-`APPROVED` creates a new row at `version_no + 1` linked by
-`supersedes_id`/`superseded_by_id`, and it is visible to users as a version.
-A partial unique index allows exactly one live version per slot; superseded
-rows stay readable, because a version people signed does not disappear.
+artefact. Returning stays on the same row, so no version. Revising something
+already `APPROVED` creates a new row at `version_no + 1` linked by
+`supersedes_id`, with `is_current` cleared on the old one, and it is visible to
+users as a version. A partial unique index allows exactly one live version per
+slot; superseded rows stay readable, because a version people signed does not
+disappear.
 
 **Who may do what.** A unit's director, or a delegate, approves that unit's own
 submission — `approval.on_behalf_of` records the delegation, or the signature
