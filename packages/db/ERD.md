@@ -172,6 +172,60 @@ recalculates before writing facts (R5).
 | `workflow_route` | `route_id` PK, `tv_id`, `step_no`, `role_code`, `sla_hours`, `is_final` | SLA counted against `working_calendar` |
 | `approval` | `approval_id` PK, `submission_id`, `step_no`, `actor`, `decision`, `at`, `signature_ref` | |
 | `export_request` | `export_id` PK, `submission_id`, `format`, `state`, `file_id`, `requested_by` | Async through pg-boss (D18) |
+| `consolidation_input` | (`consolidated_submission_id`, `child_submission_id`) PK | Which version of each unit went into a signed group report (D6) |
+
+### The submission state machine (D46)
+
+Decided at the Gate 2 review. Migration `0009`.
+
+**Two kinds, one machine.** `kind = 'UNIT'` is a form someone types into.
+`kind = 'CONSOLIDATED'` is the group figure, and it is **approved separately**
+— consolidation is an approvable object, not a view over approved units. The
+parent company files a `UNIT` submission like everyone else *and* owns the
+`CONSOLIDATED` one. Both use the same states, the same `approval` table and the
+same audit trail; only the source of the numbers differs (typed for `UNIT`,
+`source_type = 'ROLLUP'` for `CONSOLIDATED`).
+
+The corpus corroborates the split: sheet `1.CQ TCT` is the parent's own
+operations, and a separate sheet pulls 355 cross-sheet references to
+consolidate.
+
+```
+DRAFT ──submit──▶ SUBMITTED ──pick up──▶ UNDER_REVIEW ──approve──▶ APPROVED
+  ▲                                            │                      │
+  └──────────────return (same row)─────────────┘                      │
+                                                                      │
+  DRAFT (new row, version_no + 1, supersedes the old) ◀───revise──────┘
+
+CANCELLED  ← from DRAFT, SUBMITTED or UNDER_REVIEW only.
+```
+
+**When `version_no` moves, and when it does not.** A version is a *signed*
+artefact. `RETURNED` goes back to the same row so the draft survives and the
+person fixing it keeps their work — no version. Revising something already
+`APPROVED` creates a new row at `version_no + 1` linked by
+`supersedes_id`/`superseded_by_id`, and it is visible to users as a version.
+A partial unique index allows exactly one live version per slot; superseded
+rows stay readable, because a version people signed does not disappear.
+
+**Who may do what.** A unit's director, or a delegate, approves that unit's own
+submission — `approval.on_behalf_of` records the delegation, or the signature
+proves nothing. **The parent never edits a unit's numbers.** A wrong figure is
+sent back and the unit files the next version; there is no path where TCT
+rewrites someone else's submission. That rule is authorisation, not a
+constraint — the API layer must check the actor's unit against
+`submission.entity_id`, and it is the strongest candidate for the first RLS
+policy when D11 stops deferring it.
+
+**Transitions live in `packages/shared`**, as one exported map the API and the
+SPA both read. Not a table: it is a contract, not configuration, and D12's
+"configuration not hardcode" is about *record structure*, not about which
+buttons exist.
+
+**Open with the client — O26.** Can TCT send back an already-approved unit
+submission, forcing a v2? The schema supports it and the API should offer it,
+because otherwise a group report cannot be corrected without someone editing a
+number they do not own. Assumed yes; confirm.
 
 ## L5 — Audit
 

@@ -357,12 +357,183 @@ describe('D13 — audit_log is chained and immutable', () => {
   });
 });
 
+describe('D46 — submission versions and consolidation', () => {
+  let templateVersionId: string;
+  let hierarchyVersionId: string;
+
+  async function newSubmission(overrides: {
+    kind?: string;
+    versionNo?: number;
+    supersedes?: string | null;
+    hierarchy?: string | null;
+    state?: string;
+  } = {}) {
+    const {
+      kind = 'UNIT',
+      versionNo = 1,
+      supersedes = null,
+      hierarchy = null,
+      state = 'DRAFT',
+    } = overrides;
+
+    const { rows } = await pool.query<{ submission_id: string }>(
+      `INSERT INTO submission (
+         tenant_id, tv_id, entity_id, period_id, scenario_id, state, kind, version_no,
+         supersedes_id, hv_id
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING submission_id`,
+      [
+        seeded.tenantId,
+        templateVersionId,
+        seeded.entityId,
+        seeded.monthId,
+        seeded.scenarioId,
+        state,
+        kind,
+        versionNo,
+        supersedes,
+        hierarchy,
+      ],
+    );
+    return rows[0]!.submission_id;
+  }
+
+  beforeAll(async () => {
+    const { rows: [template] } = await pool.query<{ template_id: string }>(
+      `INSERT INTO template (tenant_id, code, name) VALUES ($1, 'CASHFLOW', 'Cash flow')
+       RETURNING template_id`,
+      [seeded.tenantId],
+    );
+    const { rows: [version] } = await pool.query<{ tv_id: string }>(
+      `INSERT INTO template_version (template_id, tenant_id, version_no, status,
+         workbook_file_id, published_at, published_by)
+       VALUES ($1, $2, 1, 'PUBLISHED', 'file-1', now(), 'tester') RETURNING tv_id`,
+      [template!.template_id, seeded.tenantId],
+    );
+    const { rows: [hierarchy] } = await pool.query<{ hv_id: string }>(
+      `INSERT INTO hierarchy_version (tenant_id, code, status, valid_from)
+       VALUES ($1, 'HV1', 'ACTIVE', DATE '2025-01-01') RETURNING hv_id`,
+      [seeded.tenantId],
+    );
+
+    templateVersionId = version!.tv_id;
+    hierarchyVersionId = hierarchy!.hv_id;
+  });
+
+  it('lets a unit and a consolidation occupy the same slot', async () => {
+    // The parent company files its own UNIT submission and separately owns the
+    // CONSOLIDATED one. Before 0009 the unique key made that impossible.
+    await expect(newSubmission({ kind: 'UNIT' })).resolves.toBeDefined();
+    await expect(
+      newSubmission({ kind: 'CONSOLIDATED', hierarchy: hierarchyVersionId }),
+    ).resolves.toBeDefined();
+  });
+
+  it('refuses a version above 1 that supersedes nothing', async () => {
+    await expect(newSubmission({ kind: 'UNIT', versionNo: 2, supersedes: null })).rejects.toThrow(
+      /submission_version_chain|violates check constraint/i,
+    );
+  });
+
+  it('requires a consolidation to record which org tree it used (D2)', async () => {
+    await expect(newSubmission({ kind: 'CONSOLIDATED', hierarchy: null })).rejects.toThrow(
+      /submission_consolidated_needs_hierarchy/i,
+    );
+  });
+
+  it('refuses a unit submission that claims an org tree', async () => {
+    await expect(newSubmission({ kind: 'UNIT', hierarchy: hierarchyVersionId })).rejects.toThrow(
+      /submission_consolidated_needs_hierarchy/i,
+    );
+  });
+
+  it('refuses a second live version in the same slot', async () => {
+    await expect(
+      pool.query(
+        `INSERT INTO submission (tenant_id, tv_id, entity_id, period_id, scenario_id, state, kind,
+           version_no, supersedes_id)
+         VALUES ($1, $2, $3, $4, $5, 'DRAFT', 'UNIT', 2,
+                 (SELECT submission_id FROM submission WHERE kind = 'UNIT' AND is_current LIMIT 1))`,
+        [seeded.tenantId, templateVersionId, seeded.entityId, seeded.monthId, seeded.scenarioId],
+      ),
+    ).rejects.toThrow(/submission_live_version_idx|duplicate key/i);
+  });
+
+  it('supersedes an approved version instead of replacing it', async () => {
+    // Clearing the old row before inserting the new one is the whole reason
+    // liveness is a flag rather than a back-pointer: a back-pointer would need
+    // each row to exist before the other.
+    const { rows: [live] } = await pool.query<{ submission_id: string }>(
+      `SELECT submission_id FROM submission WHERE kind = 'UNIT' AND is_current LIMIT 1`,
+    );
+    const first = live!.submission_id;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE submission SET is_current = FALSE WHERE submission_id = $1', [first]);
+      await client.query(
+        `INSERT INTO submission (tenant_id, tv_id, entity_id, period_id, scenario_id, state, kind,
+           version_no, supersedes_id)
+         VALUES ($1, $2, $3, $4, $5, 'DRAFT', 'UNIT', 2, $6)`,
+        [seeded.tenantId, templateVersionId, seeded.entityId, seeded.monthId, seeded.scenarioId, first],
+      );
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+
+    const { rows } = await pool.query<{ version_no: number; is_current: boolean }>(
+      `SELECT version_no, is_current FROM submission WHERE kind = 'UNIT' ORDER BY version_no`,
+    );
+    // the signed v1 is still there, and readable
+    expect(rows.map((row) => `${row.version_no}:${row.is_current}`)).toEqual(['1:false', '2:true']);
+  });
+
+  it('records which child version went into a signed consolidation (D6)', async () => {
+    const { rows: [group] } = await pool.query<{ submission_id: string }>(
+      `SELECT submission_id FROM submission WHERE kind = 'CONSOLIDATED' LIMIT 1`,
+    );
+    const { rows: [child] } = await pool.query<{ submission_id: string }>(
+      `SELECT submission_id FROM submission WHERE kind = 'UNIT' AND version_no = 1 LIMIT 1`,
+    );
+
+    await pool.query(
+      `INSERT INTO consolidation_input (consolidated_submission_id, child_submission_id, tenant_id)
+       VALUES ($1, $2, $3)`,
+      [group!.submission_id, child!.submission_id, seeded.tenantId],
+    );
+
+    const { rows } = await pool.query<{ child_submission_id: string }>(
+      'SELECT child_submission_id FROM consolidation_input',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.child_submission_id).toBe(child!.submission_id);
+  });
+
+  it('refuses an approved submission with no pinned snapshot (D7)', async () => {
+    await expect(
+      pool.query(
+        `INSERT INTO submission (tenant_id, tv_id, entity_id, period_id, scenario_id, state, kind)
+         VALUES ($1, $2, $3, $4, $5, 'APPROVED', 'UNIT')`,
+        [seeded.tenantId, templateVersionId, seeded.entityId, seeded.dayId, seeded.scenarioId],
+      ),
+    ).rejects.toThrow(/violates check constraint/i);
+  });
+});
+
 describe('rollback', () => {
   it('rolls every migration back and applies them again', async () => {
     // A `-- down` that has never run is not a rollback. Every migration in
     // this package is required to carry one, so the requirement is tested.
+    //
+    // The database is reset first because this asserts SQL symmetry, not that
+    // any rollback succeeds over arbitrary data. Some cannot: 0009's `down`
+    // restores the pre-versioning unique key and will refuse if a slot already
+    // holds two versions. That refusal is the correct behaviour.
     const migrations = await loadMigrations(migrationDirectory);
     await pool.end();
+    await resetTestDatabase();
+    await runMigrations({ connectionString: testConnectionString(), migrationDirectory });
 
     const rolledBack = await rollbackMigrations({
       connectionString: testConnectionString(),
