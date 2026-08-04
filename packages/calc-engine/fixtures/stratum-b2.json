@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "extractedBy": "hand-authored AGG-SPEC cases; not Excel golden values",
+  "cases": [
+    {
+      "id": "agg-b2-001",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: one valid bank filter sums receipts.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"bank\",\"VTB\")",
+      "expected": 1200,
+      "platformData": {
+        "AGG(\"cash_plan\",\"receipts\",\"bank\",\"VTB\")": 1200
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-002",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: two filters combine with AND.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"bank\",\"VTB\",\"project\",\"PROJ_A\")",
+      "expected": 700,
+      "platformData": {
+        "AGG(\"cash_plan\",\"receipts\",\"bank\",\"VTB\",\"project\",\"PROJ_A\")": 700
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-003",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: bank, project, and timing filters combine with AND.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"payments\",\"bank\",\"VTB\",\"project\",\"PROJ_A\",\"timing\",\"IN_MONTH\")",
+      "expected": 400,
+      "platformData": {
+        "AGG(\"cash_plan\",\"payments\",\"bank\",\"VTB\",\"project\",\"PROJ_A\",\"timing\",\"IN_MONTH\")": 400
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-004",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: valid filters with no matching records return zero.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"bank\",\"BIDV\")",
+      "expected": 0,
+      "platformData": {
+        "AGG(\"cash_plan\",\"receipts\",\"bank\",\"BIDV\")": 0
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-005",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: an unknown member code returns N/A.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"bank\",\"NO_SUCH_BANK\")",
+      "expected": {"kind": "error", "code": "#N/A"},
+      "platformData": {
+        "AGG(\"cash_plan\",\"receipts\",\"bank\",\"NO_SUCH_BANK\")": {"kind": "error", "code": "#N/A"}
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-006",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: an unknown dimension returns N/A.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"not_a_dimension\",\"VTB\")",
+      "expected": {"kind": "error", "code": "#N/A"},
+      "platformData": {
+        "AGG(\"cash_plan\",\"receipts\",\"not_a_dimension\",\"VTB\")": {"kind": "error", "code": "#N/A"}
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-007",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: a valid call absent from the resolved dataset returns N/A.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"cash_plan\",\"receipts\",\"bank\",\"VTB\",\"project\",\"PROJ_A\",\"timing\",\"IN_MONTH\")",
+      "expected": {"kind": "error", "code": "#N/A"},
+      "platformData": {},
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-008",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: receipts is one measure on the shared source collection.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"shared_source\",\"receipts\",\"bank\",\"VTB\")",
+      "expected": 1200,
+      "platformData": {
+        "AGG(\"shared_source\",\"receipts\",\"bank\",\"VTB\")": 1200
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-009",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: payments is a second measure on the same source collection.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"shared_source\",\"payments\",\"bank\",\"VTB\")",
+      "expected": 800,
+      "platformData": {
+        "AGG(\"shared_source\",\"payments\",\"bank\",\"VTB\")": 800
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "agg-b2-010",
+      "stratum": "B2_AGG",
+      "functions": ["AGG"],
+      "description": "Specification test, not an Excel golden value: a configured value_probability field is summed without computing in the call.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGG(\"shared_source\",\"value_probability\",\"project\",\"PROJ_A\")",
+      "expected": 250,
+      "platformData": {
+        "AGG(\"shared_source\",\"value_probability\",\"project\",\"PROJ_A\")": 250
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "aggcount-b2-011",
+      "stratum": "B2_AGG",
+      "functions": ["AGGCOUNT"],
+      "description": "Specification test, not an Excel golden value: AGGCOUNT is specified but intentionally unsupported in Phase 1; expected runner status is unsupported.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGGCOUNT(\"shared_source\",\"amount\",\"bank\",\"VTB\")",
+      "expected": null,
+      "platformData": {
+        "AGGCOUNT(\"shared_source\",\"amount\",\"bank\",\"VTB\")": 0
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "aggavg-b2-012",
+      "stratum": "B2_AGG",
+      "functions": ["AGGAVG"],
+      "description": "Specification test, not an Excel golden value: AGGAVG is specified but intentionally unsupported in Phase 1; expected runner status is unsupported.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGGAVG(\"shared_source\",\"amount\",\"bank\",\"VTB\")",
+      "expected": null,
+      "platformData": {
+        "AGGAVG(\"shared_source\",\"amount\",\"bank\",\"VTB\")": 0
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "aggmin-b2-013",
+      "stratum": "B2_AGG",
+      "functions": ["AGGMIN"],
+      "description": "Specification test, not an Excel golden value: AGGMIN is specified but intentionally unsupported in Phase 1; expected runner status is unsupported.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGGMIN(\"shared_source\",\"amount\",\"bank\",\"VTB\")",
+      "expected": null,
+      "platformData": {
+        "AGGMIN(\"shared_source\",\"amount\",\"bank\",\"VTB\")": 0
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "aggmax-b2-014",
+      "stratum": "B2_AGG",
+      "functions": ["AGGMAX"],
+      "description": "Specification test, not an Excel golden value: AGGMAX is specified but intentionally unsupported in Phase 1; expected runner status is unsupported.",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "AGGMAX(\"shared_source\",\"amount\",\"bank\",\"VTB\")",
+      "expected": null,
+      "platformData": {
+        "AGGMAX(\"shared_source\",\"amount\",\"bank\",\"VTB\")": 0
+      },
+      "provenance": {
+        "workbook": "B2_SPEC",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    }
+  ]
+}

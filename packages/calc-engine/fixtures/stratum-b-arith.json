@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "extractedBy": "hand-authored arithmetic companions for zero-valued pilot shapes",
+  "cases": [
+    {
+      "id": "arith-sum-cross-sheet-range-001",
+      "stratum": "B_PILOT",
+      "functions": ["SUM"],
+      "description": "Hand-authored arithmetic companion for the cross-sheet SUM range shape.",
+      "inputs": {
+        "S2!C45": 1,
+        "S2!C46": 2,
+        "S2!C47": 3,
+        "S2!C48": null,
+        "S2!C49": null,
+        "S2!C50": null,
+        "S2!C51": null,
+        "S2!C52": null,
+        "S2!C53": null,
+        "S2!C54": null
+      },
+      "target": "S1!Z1",
+      "formula": "SUM(S2!C45:C54)",
+      "expected": 6,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-sum-unary-range-002",
+      "stratum": "B_PILOT",
+      "functions": ["SUM"],
+      "description": "Hand-authored arithmetic companion for the unary-plus single-cell SUM range shape.",
+      "inputs": {
+        "S6!C6": 7
+      },
+      "target": "S6!Z1",
+      "formula": "+SUM(C6:C6)",
+      "expected": 7,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S6",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-sum-discrete-refs-003",
+      "stratum": "B_PILOT",
+      "functions": ["SUM"],
+      "description": "Hand-authored arithmetic companion for the SUM list of discrete references shape.",
+      "inputs": {
+        "S6!C5": 1,
+        "S6!C7": 2,
+        "S6!C9": 3,
+        "S6!C17": 4,
+        "S6!C34": 5,
+        "S6!C63": 6,
+        "S6!C24": 7,
+        "S6!C38": 8,
+        "S6!C56": 9,
+        "S6!C44": 10,
+        "S6!C49": 11
+      },
+      "target": "S6!Z1",
+      "formula": "SUM(C5,C7,C9,C17,C34,C63,C24,C38,C56,C44,C49)",
+      "expected": 66,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S6",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-sum-unary-discrete-refs-004",
+      "stratum": "B_PILOT",
+      "functions": ["SUM"],
+      "description": "Hand-authored arithmetic companion for the unary-plus SUM list of discrete references shape.",
+      "inputs": {
+        "S6!C87": 1,
+        "S6!C90": 2,
+        "S6!C92": 3,
+        "S6!C94": 4,
+        "S6!C96": 5,
+        "S6!C98": 6,
+        "S6!C101": 7,
+        "S6!C103": 8,
+        "S6!C106": 9,
+        "S6!C111": 10
+      },
+      "target": "S6!Z1",
+      "formula": "+SUM(C87,C90,C92,C94,C96,C98,C101,C103,C106,C111)",
+      "expected": 55,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S6",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-sumif-first-measure-005",
+      "stratum": "B_PILOT",
+      "functions": ["SUMIF"],
+      "description": "Hand-authored arithmetic companion for SUMIF with a literal criterion and first measure range.",
+      "inputs": {
+        "S2!B139": "TEXT_29",
+        "S2!B154": "TEXT_29",
+        "S2!F139": 3,
+        "S2!F154": 4
+      },
+      "target": "S2!Z1",
+      "formula": "SUMIF($B$130:$B$189,\"TEXT_29\",$F$130:$F$189)",
+      "expected": 7,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S2",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-sumif-second-measure-006",
+      "stratum": "B_PILOT",
+      "functions": ["SUMIF"],
+      "description": "Hand-authored arithmetic companion for SUMIF with the same criterion shape over the second measure range.",
+      "inputs": {
+        "S2!B139": "TEXT_29",
+        "S2!B154": "TEXT_29",
+        "S2!G139": 5,
+        "S2!G154": 6
+      },
+      "target": "S2!Z1",
+      "formula": "SUMIF($B$130:$B$189,\"TEXT_29\",$G$130:$G$189)",
+      "expected": 11,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S2",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-round-composite-007",
+      "stratum": "B_PILOT",
+      "functions": ["ROUND"],
+      "description": "Hand-authored arithmetic companion for ROUND over a signed composite expression.",
+      "inputs": {
+        "S1!F8": 20,
+        "S1!F21": 5,
+        "S1!F33": 2,
+        "S1!F44": 1,
+        "S1!F51": 1,
+        "S1!F59": 1
+      },
+      "target": "S1!Z1",
+      "formula": "ROUND(F8+F21-F33+F44-F51-F59,0)",
+      "expected": 22,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-plus-cell-008",
+      "stratum": "B_PILOT",
+      "functions": ["SUBTOTAL"],
+      "description": "Hand-authored arithmetic companion for SUBTOTAL over a range plus a separate total cell.",
+      "inputs": {
+        "S2!D56": 2,
+        "S2!D63": 3,
+        "S2!D100": 5
+      },
+      "target": "S2!Z1",
+      "formula": "SUBTOTAL(9,D56:D98)+D100",
+      "expected": 10,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S2",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-percent-009",
+      "stratum": "B_PILOT",
+      "functions": ["SUBTOTAL"],
+      "description": "Hand-authored arithmetic companion for SUBTOTAL multiplied by a percentage.",
+      "inputs": {
+        "S5!C28": 40,
+        "S5!C29": 20
+      },
+      "target": "S5!Z1",
+      "formula": "SUBTOTAL(9,C28:C37)*10%",
+      "expected": 6,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S5",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-inner-range-010",
+      "stratum": "B_PILOT",
+      "functions": ["SUBTOTAL"],
+      "description": "Hand-authored arithmetic companion for the inner SUBTOTAL range shape in the nested pilot pattern.",
+      "inputs": {
+        "S8!E47": 2,
+        "S8!E58": 3
+      },
+      "target": "S8!Z1",
+      "formula": "+SUBTOTAL(9,E47:E58)",
+      "expected": 5,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S8",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-outer-nested-range-011",
+      "stratum": "B_PILOT",
+      "functions": ["SUBTOTAL"],
+      "description": "Hand-authored arithmetic companion for the outer SUBTOTAL range containing a precomputed inner SUBTOTAL row; the one-target fixture format cannot store a second formula cell.",
+      "inputs": {
+        "S8!E60": 5,
+        "S8!E61": 4
+      },
+      "target": "S8!Z1",
+      "formula": "+SUBTOTAL(9,E60:E68)",
+      "expected": 9,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S8",
+        "cell": "Z1",
+        "occurrences": 176,
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "arith-subtotal-single-cell-012",
+      "stratum": "B_PILOT",
+      "functions": ["SUBTOTAL"],
+      "description": "Hand-authored arithmetic companion for SUBTOTAL over a single-cell reference.",
+      "inputs": {
+        "S6!C95": 9
+      },
+      "target": "S6!Z1",
+      "formula": "SUBTOTAL(9,C95)",
+      "expected": 9,
+      "provenance": {
+        "workbook": "PILOT_ARITH",
+        "sheet": "S6",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    }
+  ]
+}
