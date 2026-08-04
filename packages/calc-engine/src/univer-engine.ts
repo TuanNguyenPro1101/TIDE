@@ -12,7 +12,7 @@
  * server replicas without sticky sessions.
  */
 
-import { LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { CellValueType, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
@@ -21,7 +21,12 @@ import '@univerjs/sheets/facade';
 import '@univerjs/sheets-formula/facade';
 
 import { UnsupportedFunctionError, type CalcSession, type ICalcEngine, type LoadOptions } from './engine';
-import { PLATFORM_FUNCTIONS, platformCallKey, type PlatformDataset } from './platform-functions';
+import {
+  PHASE_1_PLATFORM_FUNCTIONS,
+  PLATFORM_FUNCTIONS,
+  platformCallKey,
+  type PlatformDataset,
+} from './platform-functions';
 import {
   cellKey,
   type CellAddr,
@@ -44,12 +49,27 @@ interface UniverSession {
 /** Univer reports errors as `#N/A`-style strings in the cell value. */
 const ERROR_TEXT = new Set(['#REF!', '#DIV/0!', '#VALUE!', '#NAME?', '#N/A', '#NULL!', '#NUM!']);
 
-function toCellValue(raw: unknown): CellValue {
+/**
+ * `#NAME?` from a platform function means the function was never registered —
+ * a named, reportable gap, not a wrong answer. The family members Phase 1 does
+ * not build (D42) land here, and Gate 1 must count them as `unsupported`.
+ */
+const PLATFORM_NAMES: ReadonlySet<string> = new Set(PLATFORM_FUNCTIONS);
+
+/**
+ * Univer stores a cell's declared type alongside its value. Reading only the
+ * value turns `TRUE` into `1`, which then fails a golden case for a reason
+ * that has nothing to do with the engine.
+ */
+function toCellValue(raw: unknown, type?: unknown): CellValue {
   if (raw === undefined || raw === null || raw === '') {
     return null;
   }
   if (typeof raw === 'string' && ERROR_TEXT.has(raw)) {
     return { kind: 'error', code: raw as never };
+  }
+  if (type === CellValueType.BOOLEAN) {
+    return Boolean(raw);
   }
   if (typeof raw === 'number' || typeof raw === 'boolean' || typeof raw === 'string') {
     return raw;
@@ -153,7 +173,7 @@ export class UniverCalcEngine implements ICalcEngine {
       }
       const data = sheet.getSheet().getCellMatrix();
       data.forValue((row: number, col: number, cell) => {
-        const value = toCellValue(cell?.v);
+        const value = toCellValue(cell?.v, cell?.t);
         if (value !== null) {
           values.set(cellKey({ sheet: name, row, col }), value);
         }
@@ -169,7 +189,22 @@ export class UniverCalcEngine implements ICalcEngine {
     if (!sheet) {
       return null;
     }
-    return toCellValue(sheet.getRange(addr.row, addr.col).getValue());
+    const cell = sheet.getSheet().getCellMatrix().getValue(addr.row, addr.col);
+    const value = toCellValue(cell?.v, cell?.t);
+
+    // `#NAME?` on a cell whose formula calls a platform function means the
+    // function is not registered — Phase 1 deliberately does not build the
+    // whole AGG family (D42). Report it as a named gap, never as a bad number.
+    if (value !== null && typeof value === 'object' && value.code === '#NAME?') {
+      const formula = this.getFormula(handle, addr) ?? '';
+      const called = [...PLATFORM_NAMES].find((name) =>
+        new RegExp(`(?<![A-Z])${name}\\s*\\(`).test(formula.toUpperCase()),
+      );
+      if (called) {
+        throw new UnsupportedFunctionError(called, addr);
+      }
+    }
+    return value;
   }
 
   getFormula(handle: CalcSession, addr: CellAddr): string | null {
@@ -209,7 +244,10 @@ function registerPlatformFunctions(
   dataset: PlatformDataset | undefined,
 ): void {
   const formula = api.getFormula();
-  for (const name of PLATFORM_FUNCTIONS) {
+  // Only what Phase 1 implements. Leaving the rest unregistered is deliberate:
+  // Univer answers `#NAME?`, which `getValue` turns into a reportable
+  // UnsupportedFunctionError instead of a silent number.
+  for (const name of PHASE_1_PLATFORM_FUNCTIONS) {
     formula.registerFunction(
       name,
       (...args: unknown[]) => {
@@ -218,11 +256,10 @@ function registerPlatformFunctions(
           args: args.map((arg) => unwrap(arg)) as never,
         });
         const hit = dataset?.get(key);
-        if (hit === undefined) {
-          return { errorType: 'NA' } as never;
-        }
-        if (hit !== null && typeof hit === 'object' && 'kind' in hit) {
-          return { errorType: 'NA' } as never;
+        // A call the resolver did not supply, or supplied as an error, is
+        // `#N/A` (D42). Univer takes the error as its literal string.
+        if (hit === undefined || (hit !== null && typeof hit === 'object' && 'kind' in hit)) {
+          return '#N/A';
         }
         return hit as never;
       },
