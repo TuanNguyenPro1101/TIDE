@@ -29,6 +29,17 @@ tools/agent/worktree.sh done api-submission
 Never let two agents work in the same directory. Merge to `main` sequentially
 and review each merge — parallel merges are where architectural drift lands.
 
+## Session boundaries
+
+Chat sessions get compacted, and compaction keeps the current task but loses
+the reasoning around it. Anything that has to outlive this conversation belongs
+in a file: a rule in `AGENTS.md`, a decision in `ENGINEERING-DECISIONS.md`,
+state or a hard-won lesson in `/MEMORY.md`.
+
+Update `/MEMORY.md` at the end of a working session — before a compaction, not
+after one. Promote anything that has become a rule, and delete what stopped
+being true.
+
 ## Before writing code
 
 Check `founder docs/ROADMAP.md` for the current gate. Pre-week 1 is an engine

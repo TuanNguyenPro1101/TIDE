@@ -41,6 +41,11 @@ judgement about the future. Actuals belong to the source systems.
 Licences: **MIT / Apache-2.0 / BSD / ISC / MPL-2.0** only. No GPL, AGPL, LGPL,
 SSPL, BUSL. Enforced in CI.
 
+**Read `/MEMORY.md` before starting.** It carries working state and the lessons
+that cost us time — the things a compacted chat session loses. It is not a
+rulebook and never overrides this file; when a lesson there hardens into a
+rule, it moves here and is deleted from there.
+
 ## Where the detailed rules live
 
 Read the `AGENTS.md` of the package you are touching. It adds to this file and
