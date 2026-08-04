@@ -38,8 +38,12 @@ judgement about the future. Actuals belong to the source systems.
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |
 | Logs | JSON to stdout. No SaaS agents |
 
-Licences: **MIT / Apache-2.0 / BSD / ISC / MPL-2.0** only. No GPL, AGPL, LGPL,
-SSPL, BUSL. Enforced in CI.
+Licences: **MIT / Apache-2.0 / BSD-2/3-Clause / 0BSD / ISC / MPL-2.0** only —
+an allowlist, so anything else fails whether or not we predicted it. The list
+lives in `tools/licence-check.mjs`; **adding to it is Ask first**, never a way
+to unblock a red build. Note this excludes **SIL OFL**, which is the licence of
+almost every open font (Inter, Noto, Liberation) — so fonts are a decision, not
+a detail, on the SPA and in the PDF export image alike.
 
 **Read `/MEMORY.md` before starting.** It carries working state and the lessons
 that cost us time — the things a compacted chat session loses. It is not a
@@ -154,7 +158,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 |---|---|
 | eslint `no-restricted-imports` on `@univerjs/*` outside calc-engine | #7 |
 | `tide/no-hardcoded-display-strings` | #10 |
-| `licence-check` in CI | #12 |
+| `licence-check` — a real allowlist over every workspace, with a fixture | #12. It was a *blocklist* until 2026-08: anything nobody thought to name — SIL OFL, a proprietary package, a missing `license` field — passed in silence |
 | container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
 | `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
