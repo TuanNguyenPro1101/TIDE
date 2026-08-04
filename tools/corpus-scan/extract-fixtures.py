@@ -219,10 +219,12 @@ def build_case(
 
     # Rewrite the formula against anonymised sheet names, and tokenise any
     # text criterion (SUMIF matches on a label) so no business string survives.
+    # Every sheet name, including the case's own: a formula can reference its
+    # own sheet by name, and skipping it leaked a real one into a committed
+    # fixture. `anon.sheet` is stable, so the same sheet maps to the same token
+    # wherever it appears.
     anonymised = formula
     for original in sorted(book.cells, key=len, reverse=True):
-        if original == sheet:
-            continue
         for pattern in (f"'{original}'!", f"{original}!"):
             if pattern in anonymised:
                 anonymised = anonymised.replace(pattern, f"{anon.sheet(original)}!")
