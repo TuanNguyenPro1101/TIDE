@@ -124,7 +124,10 @@ None of these block pre-week 1. Ask when there is a channel:
 **O23** what the `*0.6` consolidation coefficient is · **O24** whether row 62 of
 `1.CQ TCT` really takes CHW2204's figure (almost certainly a copy-paste defect,
 and the strongest business evidence we have) · **O25** the daily cash-balance
-file `20251024.xls` · plus the escalated infrastructure set O3b/O13/O15/O16/O17.
+file `20251024.xls` · **O26** may TCT force a v2 on an already-approved unit
+submission · **O27** confirm the noun for a submission — we chose **"hồ sơ"**,
+recorded with the rest of the domain vocabulary in `apps/web/AGENTS.md` · plus
+the escalated infrastructure set O3b/O13/O15/O16/O17.
 
 ## Note for Claude specifically
 
