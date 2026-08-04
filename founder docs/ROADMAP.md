@@ -113,11 +113,19 @@ If cold-load + recalc **at pilot workbook size** exceeds 2–3s, D28 (synchronou
 4. Define the API contract (schema + types generated from a single source)
 5. **Seed/demo data script** — one command, reproducible (D31). Includes the D38 unverified-coefficient row so the `*0.6` shows up on screen at the first demo
 
-### 🚧 GATE 2
+### ✅ GATE 2 — ĐÃ QUA, 04/08/2026
 
-- ERD reviewed and approved by me
-- `/AGENTS.md` updated and consistent with reality
-- Seed data reproducible from a clean database
+| Điều kiện | Kết quả |
+|---|---|
+| ERD được duyệt | **Đạt.** `packages/db/ERD.md`, 37 bảng, duyệt kèm ba quyết định mới **D43** (toạ độ chiều nội suy hoá), **D44** (fact grain `DAY`), **D45** (`fact_value` chỉ INSERT). Máy trạng thái duyệt sau đó thành **D46** |
+| `/AGENTS.md` khớp thực tế | **Đạt.** Sửa luật số 1 theo D45; bảng *Machine-enforced* bỏ 3 dòng *(pending)* và thêm 4 mục có thật; sửa hai luật đã lệch thực tế ở `packages/calc-engine/AGENTS.md` (D40 đã nới, fixture cố ý giữ số) |
+| Seed dựng lại từ database trắng | **Đạt.** `pnpm -F @tide/db seed`, id cố định nên hai lần chạy diff được. Đã chạy thật end-to-end, không chỉ đọc báo cáo |
+
+**Vượt mức đặt ra:** schema được kiểm chứng bằng **29 test trên PostgreSQL thật**, không phải bằng đọc SQL. Hai luật rời khỏi văn xuôi và vào cơ chế: `REVOKE UPDATE, DELETE` trên `fact_value` và `audit_log`, kiểm bằng `SET ROLE` — và **đã xem chúng đỏ** khi gỡ lệnh `REVOKE` ra. Chuỗi băm `audit_log` do trigger tính, có test cố tình gửi hash giả.
+
+**Phát sinh, đã xử lý:** `-- down` của mọi migration trước đó **chưa từng được chạy** — đã thêm `rollbackMigrations`, giờ CI rollback cả 9 rồi apply lại. `@univerjs-pro/*` khai báo **không có giấy phép**, mà `licence-check` chỉ bắt copyleft có tên — `dep-check` nay chặn theo tiền tố scope.
+
+**Nợ mang sang:** seed chưa ghi dòng `audit_log` nào (demo có dấu vết kiểm toán trống) · **O26** — TCT có được ép hồ sơ đã duyệt làm lại v2 không.
 
 ---
 

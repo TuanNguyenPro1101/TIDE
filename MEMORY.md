@@ -23,7 +23,7 @@ Read it at the start of a session. Update it at the end of one.
 
 ## Where we are — 2026-08-04
 
-**Pre-week 1 done. Gate 2 done** except for Brian's sign-off. The ERD is
+**Pre-week 1 done. Gate 2 closed 2026-08-04.** The ERD is
 approved and implemented — `packages/db/ERD.md` plus migrations `0002`–`0009`,
 37 tables, verified against a real PostgreSQL. Decisions it produced: **D43**
 (interned `dim_tuple` coordinate), **D44** (DAY-grain facts for the opening
@@ -39,10 +39,11 @@ a demo from a clean database with fixed ids, so two runs are diffable.
 | A — corpus + runner | **Done.** 114 cases across 4 strata; runner emits console/JSON/HTML |
 | B — Univer spike | **Engine half passes.** 110 pass, 0 mismatch, 4 expected-unsupported, exit 0 |
 
-**Gate 1 still needs**, before it can be called passed in full:
-Node ≡ browser bit-parity · Vietnamese locale and `Intl.Segmenter` ·
-linux/amd64 run. These three are measurements, not design questions, and are
-folded into the first UI round.
+**Gate 1 still needs** three measurements: Node ≡ browser bit-parity ·
+Vietnamese locale and `Intl.Segmenter` · a linux/amd64 run. **All three are
+calc-engine work, not UI work** — an earlier note said they would fold into the
+first UI round, which was wrong. Bit-parity needs a browser test runner, which
+is a new dependency and therefore Ask first.
 
 **OSS/Pro boundary: settled 2026-08.** Every `@univerjs-pro/*` package declares
 **no licence at all** — that is the line, and `dep-check` now bans the scope by
