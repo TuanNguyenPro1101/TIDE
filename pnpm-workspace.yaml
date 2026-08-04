@@ -4,3 +4,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  # Univer pulls protobufjs in via @univerjs/protocol (collaboration RPC).
+  # We do not use collaborative editing (D14) and we ship this image into the
+  # client cluster, so its postinstall script does not run. Verified: headless
+  # formula evaluation works without it.
+  protobufjs: false
