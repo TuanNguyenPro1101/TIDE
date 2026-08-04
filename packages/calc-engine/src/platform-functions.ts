@@ -61,8 +61,46 @@ export const PLATFORM_FUNCTIONS = [
   'ROLLUP',
   'FX',
   'RATE',
+  /**
+   * The aggregation family (D42, full specification in `AGG-SPEC.md`).
+   *
+   * One argument shape, aggregation carried by the **name** — the same way
+   * Excel splits `SUMIFS`/`COUNTIFS`/`AVERAGEIFS`, which is the idiom the
+   * client's authors already use. Putting the method in a trailing parameter
+   * would have been impossible to extend: field/value varargs leave no room
+   * for an optional trailing argument, so Phase 2 would have had to invent a
+   * second, differently-shaped function for the same job.
+   *
+   * **Phase 1 implements `AGG` only.** The rest are specified and listed here
+   * deliberately: a template using one must fail as `UnsupportedFunctionError`
+   * — a named, reportable gap — rather than as an unknown name.
+   *
+   * The empty-set result belongs to each member, not to the family: `AGG` over
+   * no matching records is `0`, but `AGGAVG` over no records is `#N/A`.
+   */
   'AGG',
+  'AGGCOUNT',
+  'AGGAVG',
+  'AGGMIN',
+  'AGGMAX',
 ] as const;
+
+/** Implemented in Phase 1. Everything else in the family reports as unsupported. */
+export const PHASE_1_PLATFORM_FUNCTIONS: readonly PlatformFunctionName[] = [
+  'PRIOR',
+  'SAMEPERIOD',
+  'YTD',
+  'QUARTER',
+  'TODAY',
+  'PLAN',
+  'ACTUAL',
+  'VAR',
+  'VARPCT',
+  'ROLLUP',
+  'FX',
+  'RATE',
+  'AGG',
+];
 
 export type PlatformFunctionName = (typeof PLATFORM_FUNCTIONS)[number];
 

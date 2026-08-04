@@ -1,6 +1,6 @@
 # `AGG()` — behavioural specification
 
-**Status: proposed, awaiting approval.** Nothing implements this yet.
+**Status: approved (D42). Nothing implements it yet** — Phase 1 builds `AGG`; the rest of the family is specified and reports as unsupported until something needs it.
 
 `AGG` is the replacement for `GETPIVOTDATA`, which Appendix A commits us not to
 support. It is the single most important platform function: it is how a form
@@ -130,10 +130,10 @@ family says *how* values combine, the derived field says *what* the value is.
 Keeping computation in configuration is what keeps "no form required custom
 code" true, because the client can change a definition without us.
 
-## Proposed amendment to D40
+## D40, as amended
 
-D40 requires platform-function arguments to be literals, because the resolver
-must know what to fetch before evaluation begins. Proposed refinement:
+D40 originally required platform-function arguments to be literals, because the
+resolver must know what to fetch before evaluation begins. It now reads:
 
 > An argument may reference a cell **whose value is known at load** — a literal
 > input cell or a cell filled by binding. It may not reference a cell whose
