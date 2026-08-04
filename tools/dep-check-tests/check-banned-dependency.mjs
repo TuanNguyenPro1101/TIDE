@@ -18,8 +18,10 @@ if (result.status !== 1) {
   process.exit(1);
 }
 
-if (!result.stderr.includes('redis') || !result.stderr.includes('next')) {
-  console.error('Expected fixture output to name both banned dependencies.');
+const expected = ['redis', 'next', '@univerjs-pro/exchange-client'];
+const missing = expected.filter((name) => !result.stderr.includes(name));
+if (missing.length > 0) {
+  console.error(`Expected fixture output to name every banned dependency; missing: ${missing.join(', ')}`);
   console.error(result.stderr);
   process.exit(1);
 }

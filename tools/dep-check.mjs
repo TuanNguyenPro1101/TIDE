@@ -18,6 +18,18 @@ export const BANNED_DEPENDENCIES = new Set([
   'next',
 ]);
 
+/**
+ * Banned by scope, not by exact name.
+ *
+ * `@univerjs-pro/*` is Univer's commercial distribution. Reading the registry
+ * settles what marketing pages do not: every package under that scope ships
+ * with **no `license` field at all**, so it is not merely outside our
+ * allowlist, it declares nothing. `licence-check` would not catch it either —
+ * that check fails on named copyleft licences, and an absent licence is not
+ * one of them. Without this prefix rule "never Univer Pro" was prose.
+ */
+export const BANNED_SCOPES = ['@univerjs-pro/'];
+
 const dependencySections = [
   'dependencies',
   'devDependencies',
@@ -35,7 +47,8 @@ export function findBannedDependencies(packageJson, filePath) {
     }
 
     for (const dependencyName of Object.keys(dependencies)) {
-      if (BANNED_DEPENDENCIES.has(dependencyName)) {
+      const bannedScope = BANNED_SCOPES.some((scope) => dependencyName.startsWith(scope));
+      if (BANNED_DEPENDENCIES.has(dependencyName) || bannedScope) {
         findings.push({ filePath, section, dependencyName });
       }
     }

@@ -152,7 +152,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `licence-check` in CI | #12 |
 | container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
-| `dep-check` — allowlist + a banned-dependency fixture | ORM and banned-service bans |
+| `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted under `SET ROLE` | #1 — D45 moved it out of prose |
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13 |
 | composite foreign keys carrying `tenant_id` on `fact_value` and `record` | #2 — a cross-tenant fact is rejected by the database |

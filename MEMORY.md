@@ -42,8 +42,13 @@ D38 unverified-coefficient row, so the `*0.6` is on screen at the first demo.
 
 **Gate 1 still needs**, before it can be called passed in full:
 Node ≡ browser bit-parity · Vietnamese locale and `Intl.Segmenter` ·
-linux/amd64 run · **OSS/Pro boundary determined by reading source, not
-marketing pages**.
+linux/amd64 run. These three are measurements, not design questions, and are
+folded into the first UI round.
+
+**OSS/Pro boundary: settled 2026-08.** Every `@univerjs-pro/*` package declares
+**no licence at all** — that is the line, and `dep-check` now bans the scope by
+prefix with a fixture. Everything TIDE needs is Apache-2.0. Detail and the
+Pro-package-to-our-answer mapping is in `packages/calc-engine/AGENTS.md`.
 
 **Measured, on a dev M4 — not a gate number** (`CONVENTIONS`/§6 forbids M4 as
 the reference): cold load + calc at pilot size (36 sheets, 1,513 formula cells)

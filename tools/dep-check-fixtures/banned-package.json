@@ -2,7 +2,8 @@
   "name": "dep-check-fixture",
   "private": true,
   "dependencies": {
-    "redis": "^4.7.0"
+    "redis": "^4.7.0",
+    "@univerjs-pro/exchange-client": "0.25.1"
   },
   "devDependencies": {
     "next": "^15.0.0"

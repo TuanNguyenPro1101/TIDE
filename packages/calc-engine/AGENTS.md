@@ -31,11 +31,16 @@ to make sense, it belongs in the API instead.
 - **Platform functions resolve before evaluation, never during** (D36). The
   engine receives a finished `PlatformDataset`. It must never query anything:
   the same workbook evaluates in the browser, which has no database.
-- **Platform-function arguments are literals, never cell references** (D40).
-  `PRIOR("CASH_OPENING",1)` is valid; `PRIOR(A1,1)` is not — the resolver has
-  to know what to fetch before evaluation starts. The template validator
-  rejects it at design time with a message naming the cell, in Vietnamese. The
-  quality of that message is part of the decision, not a detail.
+- **Platform-function arguments must be knowable at load** (D40, as amended).
+  A literal, or a reference to a **static** cell — one holding a typed literal
+  or filled by binding. Never a cell containing a formula, because the resolver
+  has to know what to fetch before evaluation starts.
+  `PRIOR("CASH_OPENING",1)` valid · `AGG(…,"project",$A5)` with `A5` a static
+  label cell **valid** · `PRIOR(A1,1)` with a formula in `A1` **rejected**.
+  The template validator rejects it at design time with a message naming the
+  cell, in Vietnamese. The quality of that message is part of the decision, not
+  a detail — allowing static cells is what makes the row 61/62 defect
+  unwritable, and that only pays off if the author understands the refusal.
 - **`TODAY` reads the injected evaluation context, never the system clock**
   (D41), and **`QUARTER` is a platform function, not an Excel one** — Excel has
   no `QUARTER`. Both are in the registry for the same reason: a clock read or a
@@ -53,11 +58,52 @@ to make sense, it belongs in the API instead.
 
 Expected values are Excel's own cached results, never numbers we computed.
 Cells cached as errors are excluded from the corpus. Fixtures carry formulas,
-coordinates and numbers only — entity, project and customer names are
-tokenised and figures scaled before anything is committed.
+coordinates and numbers only — every entity, project, customer and sheet name
+is tokenised.
+
+**Figures are kept, deliberately.** Scaling them would invalidate the expected
+value, because the expected value *is* Excel's cached answer — we would have to
+compute our own, and then the corpus would only prove the engine agrees with
+us. A structural invariant in `test/stratum-b.test.ts` asserts every sheet
+reference matches `^S\d+$`; that is the leak check, not a scan for Vietnamese
+characters, which missed a real client sheet name once already.
 
 `COMPARISON` in `src/fixture.ts` is pre-committed. Changing a tolerance after
 seeing a failure is not a fix, and it is not a decision anyone takes alone.
+
+## The OSS / Pro boundary — read from the registry, 2026-08
+
+Settled by inspecting published packages, not documentation.
+
+**Every `@univerjs-pro/*` package ships with no `license` field at all.** That
+is the boundary: not a different licence, an absent one. `dep-check` now bans
+the whole scope by prefix, with a fixture proving it fires. `licence-check`
+does *not* catch it — that check fails on named copyleft licences, and a
+missing licence is not one of them.
+
+Everything TIDE needs is Apache-2.0 under `@univerjs/*`: `core`,
+`engine-formula`, `engine-render`, `sheets`, `sheets-formula`, `sheets-ui`,
+`ui`, `design`, `docs-ui`, `sheets-data-validation`,
+`sheets-conditional-formatting`, `sheets-numfmt`, `sheets-filter`,
+`sheets-sort`, `sheets-note`. No licence-key gate exists in `core`.
+
+Each Pro package maps onto something we had already decided to do differently,
+which is why the constraint costs nothing:
+
+| Pro package | What we do instead |
+|---|---|
+| `exchange-client` (xlsx / csv) | SheetJS, from the fact store |
+| `sheets-print` | LibreOffice headless |
+| `sheets-pivot` | `AGG` (D42) |
+| `collaboration-client`, `live-share` | pessimistic lock, no collaborative editing (D14) |
+| `edit-history-viewer`, `thread-comment-datasource` | TIDE owns its audit chain (D13) |
+| `sheets-chart` | not in Phase 1 |
+
+That alignment is not luck: SheetJS, LibreOffice, `AGG`, D14 and D13 were each
+decided for their own reasons and each independently removes a Pro dependency.
+If a future requirement needs one of these, the answer is not to buy the
+package — it is to say so out loud, because it changes the licence position of
+the delivery.
 
 ## Danger zone
 
