@@ -27,20 +27,48 @@ GETPIVOTDATA(<measure>, <pivot anchor>, <field>, <value>[, <field>, <value>]…)
   trailing space). This is the single largest source of fragility in the
   original and the thing the replacement must not inherit.
 
-## Signature
+## Signature — a family, not one function
 
 ```
-AGG(collection, field, dimension, member [, dimension, member]…)
+AGG(collection, field, dimension, member [, dimension, member]…)   sum
+AGGCOUNT(collection, field, …)                                     count
+AGGAVG(collection, field, …)                                       average
+AGGMIN / AGGMAX(collection, field, …)                              extremes
 ```
 
-Field/value pairs rather than a filter expression, deliberately: it mirrors
-`GETPIVOTDATA` closely enough that a TCKT author converting a form recognises
-it. That matters — "the owning department designed a form unaided" is a Phase 1
-pass condition, not a nicety.
+Every member of the family takes the **same argument shape**. Only the
+aggregation differs, and it is carried by the name.
 
-The cost of that choice is that a trailing optional argument can never be added
-without ambiguity. Accepted: if Phase 2 needs a different aggregation, it gets
-a **new function name**, not an overload of this one.
+Two reasons this is the right shape, and neither is about the pilot:
+
+**It is already the users' mental model.** Excel splits aggregation by function
+name — `SUMIFS`, `COUNTIFS`, `AVERAGEIFS`, `MAXIFS` — and Appendix A already
+commits us to that whole family. A TCKT author converting a form meets an
+idiom they use every day. That is a Phase 1 pass condition ("the owning
+department designed a form unaided"), not a nicety.
+
+**It stays open.** Field/value varargs mean a trailing optional argument can
+never be added without ambiguity. Putting the aggregation in a trailing
+parameter would therefore have foreclosed every aggregation but the first —
+and forced Phase 2 to invent a second, differently-shaped function for the same
+job. Two ways to do one thing is the drift this project exists to avoid. In the
+name, extension is purely additive: same arguments, same resolution path, one
+shared implementation with a parameter.
+
+### What Phase 1 builds
+
+**`AGG` only.** The others are specified now and implemented when something
+needs them — building `AGGMIN` before a form asks for it is speculative work,
+and Gate 1 does not need it.
+
+The distinction that matters: **design for the family, build one member.**
+Adding `AGGCOUNT` later is a new export over an existing implementation, not a
+redesign. Nothing in the resolver, the dataset key, the validator or the
+fixture format changes.
+
+Phase 1's own evaluation outputs already reach past summing — §4.5 of the scope
+document asks for how many submissions were returned and what share of units
+filed on time — so the family will be needed, and sooner than the pilot.
 
 ## Resolution — at load, never during evaluation
 
@@ -90,16 +118,17 @@ surprised, so the template designer must show the effective scope of every
 `AGG` cell at design time. The rule is not "make it implicit", it is "make it
 implicit and show it".
 
-## SUM only in Phase 1
+## Computation belongs in the field, not in the call
 
-`AGG` sums. It does not count and it does not average.
+`AGG` and its siblings aggregate a field. They never compute one.
 
-Anything else is expressed as a **derived field on the collection**, configured
-by an administrator (D12), not as a new aggregation mode. The scenario's
-`Giá trị × Xác suất` is exactly this: a derived field, summed.
+The scenario's `Giá trị × Xác suất` is a **derived field configured on the
+collection** (D12), then summed — not an expression inlined into the call.
 
-This keeps the function small and pushes business definition into
-configuration, where the client can change it without us.
+This is a separate axis from the aggregation family and both are needed: the
+family says *how* values combine, the derived field says *what* the value is.
+Keeping computation in configuration is what keeps "no form required custom
+code" true, because the client can change a definition without us.
 
 ## Proposed amendment to D40
 
@@ -159,3 +188,12 @@ weaker claim than the rest of the corpus and the Gate 1 report must say so.
 Cases must cover: single filter · multiple filters (AND) · valid filters with
 no matching records → `0` · unknown member code → `#N/A` · missing dataset
 entry → `#N/A` · two measures over one collection · a derived field.
+
+Add one case per unimplemented family member (`AGGCOUNT`, `AGGAVG`, `AGGMIN`,
+`AGGMAX`) marked as expected-unsupported. They should appear in the Gate 1
+report as `unsupported` rather than being invisible: a specified function that
+nothing tests is a function that quietly stops matching its specification.
+
+Note that `0` from an empty match set is the right answer for `AGG` but the
+wrong one for `AGGAVG` — the average of no records is `#N/A`, not zero. The
+empty-set result belongs to each family member, not to the family.
