@@ -1,0 +1,10 @@
+{
+  "name": "dep-check-fixture",
+  "private": true,
+  "dependencies": {
+    "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "next": "^15.0.0"
+  }
+}

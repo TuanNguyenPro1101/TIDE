@@ -12,6 +12,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "licence-check": "npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" && for workspace in apps/api apps/web packages/db packages/shared packages/calc-engine; do npx license-checker --production --failOn \"GPL-2.0;GPL-3.0;AGPL-3.0;LGPL-3.0;SSPL-1.0;BUSL-1.1\" --start \"$workspace\"; done",
+    "dep-check": "node tools/dep-check.mjs && node tools/dep-check-tests/check-banned-dependency.mjs",
     "build": "pnpm -r --if-present build"
   },
   "devDependencies": {

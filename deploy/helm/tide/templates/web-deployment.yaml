@@ -18,6 +18,7 @@ spec:
         app.kubernetes.io/component: web
     spec:
       securityContext:
+        fsGroup: {{ .Values.web.securityContext.runAsGroup }}
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -26,6 +27,9 @@ spec:
           imagePullPolicy: {{ .Values.web.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.web.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: nginx-tmp
+              mountPath: /tmp
           ports:
             - name: http
               containerPort: {{ .Values.web.port }}
@@ -48,3 +52,6 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.web.resources | nindent 12 }}
+      volumes:
+        - name: nginx-tmp
+          emptyDir: {}
