@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main, feature/skeleton]
   pull_request:
 
 permissions:
@@ -39,6 +38,9 @@ jobs:
 
       - name: Check licences
         run: pnpm licence-check
+
+      - name: Check dependency allowlist
+        run: pnpm dep-check
 
   images:
     runs-on: ubuntu-24.04
@@ -94,3 +96,31 @@ jobs:
 
           docker run --rm tide-api:ci node -e "const fs=require('node:fs'); const packageJson=require('/app/package.json'); const forbidden=['eslint','vitest','typescript']; if (packageJson.devDependencies && Object.keys(packageJson.devDependencies).length) { console.error('devDependencies remain in runtime package.json'); process.exit(1); } const pending=[ '/app/node_modules' ]; while (pending.length) { const current=pending.pop(); for (const entry of fs.readdirSync(current,{withFileTypes:true})) { const path=current+'/'+entry.name; if (forbidden.includes(entry.name) && (entry.isDirectory() || entry.isSymbolicLink())) { console.error('forbidden runtime dependency: '+path); process.exit(1); } if (entry.isDirectory() && entry.name !== '.bin') pending.push(path); } } if (!fs.existsSync('/app/node_modules/reflect-metadata')) process.exit(1); console.log('api runtime dependencies: production only')"
           docker run --rm tide-web:ci sh -c 'test ! -e /usr/share/nginx/html/node_modules && echo "web runtime dependencies: static image only"'
+
+  delivery:
+    name: Kubernetes delivery path
+    runs-on: ubuntu-24.04
+    needs: validate
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install pinned k3d
+        shell: bash
+        env:
+          K3D_VERSION: v5.9.0
+          K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64" \
+            --output "$RUNNER_TEMP/bin/k3d"
+          echo "${K3D_SHA256}  $RUNNER_TEMP/bin/k3d" | sha256sum --check --status
+          chmod +x "$RUNNER_TEMP/bin/k3d"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/k3d" version
+
+      - name: Run end-to-end delivery test
+        run: bash deploy/delivery-test.sh

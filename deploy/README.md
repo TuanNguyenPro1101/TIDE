@@ -1,0 +1,68 @@
+# Local delivery test
+
+This directory contains the local Kubernetes delivery path for TIDE:
+
+```text
+Docker image -> k3d registry -> Helm release -> ingress-nginx -> HTTP probe
+```
+
+## Prerequisites
+
+- Docker Desktop or Docker Engine **24+** with Buildx and the Compose plugin.
+  The required shipping build is `linux/amd64`. On an ARM64 development host
+  the test also builds a temporary `linux/arm64` compatibility image and
+  publishes a multi-platform tag so the host-native k3d node can run the same
+  delivery test. This was verified with Docker `29.5.3`, Buildx `0.34.1`, and
+  Compose `5.1.4`.
+- `k3d` **5.9.0**.
+- `kubectl` **1.31 or newer**. The cluster is pinned to K3s
+  `v1.31.14-k3s1` (Kubernetes 1.31.14).
+- Helm **3.15 or newer** (Helm 4 is also supported by this chart; Helm
+  `4.2.3` was used for verification).
+- Bash **3.2 or newer**, `curl`, and `git`.
+- Internet access on the first run so k3d can pull K3s/ingress-nginx images
+  and Helm can fetch the pinned ingress-nginx chart.
+
+The scripts use these defaults:
+
+| Item | Value |
+|---|---|
+| k3d cluster | `tide-local` |
+| local registry | `tide-registry` |
+| registry push endpoint | `localhost:5111` |
+| registry endpoint inside k3s | `k3d-tide-registry:5111` |
+| ingress host port | `8080` -> Kubernetes NodePort `30080` |
+| ingress host header | `tide.example.internal` |
+| ingress-nginx chart | `4.12.1` |
+
+## Setup and test
+
+The setup script is idempotent. It creates the registry and cluster if they do
+not exist, reuses them if they do, disables the k3s Traefik default, and
+installs/upgrades ingress-nginx as a NodePort service on `30080`; k3d maps
+the host port to that node port through its load balancer.
+
+```bash
+bash deploy/cluster-setup.sh
+```
+
+The delivery test invokes the setup script, builds and pushes both images,
+installs the chart, waits for both deployments, probes both routes through the
+ingress host port, and removes the Helm release, namespace, cluster, and
+registry it created. Cleanup is registered before the first mutating step and
+also runs after a failed step.
+
+```bash
+bash deploy/delivery-test.sh
+```
+
+Use `TIDE_KEEP_CLUSTER=1` to retain the cluster and registry for debugging;
+the Helm release and test namespace are still removed. The main knobs are
+`TIDE_CLUSTER_NAME`, `TIDE_REGISTRY_NAME`, `TIDE_REGISTRY_PORT`,
+`TIDE_INGRESS_PORT`, `TIDE_INGRESS_NODE_PORT`, `TIDE_IMAGE_TAG`, and
+`TIDE_K3S_IMAGE`.
+
+The test uses `curl --resolve` so the request carries the chart’s ingress host
+without requiring a `/etc/hosts` edit. The local test disables the chart’s
+TLS redirect because the local ingress has no TLS certificate; production
+values remain unchanged.
