@@ -6,11 +6,13 @@
  * the evidence we hand the client when they ask whether the formulas compute
  * the same as Excel.
  *
- * ## The expected answer is Excel's, not ours
+ * ## The expected answer is a precommitted golden value
  *
- * Every `expected` value is the result Excel itself cached in the workbook the
- * last time it calculated. We never compute an expected value by hand — that
- * would test our arithmetic against our arithmetic.
+ * Extracted cases use the result Excel itself cached in the workbook the last
+ * time it calculated. Hand-authored commitment cases are the explicit
+ * Appendix A exception: their expected values are computed from the literals
+ * before an engine is run. Both forms are fixed before comparison, so the
+ * runner never derives an expected value from the engine under test.
  *
  * Cells whose cached result is an error are excluded from the corpus. The
  * pilot workbook is 8.3% broken and the USD workbook 32.2%; those cells are
@@ -82,13 +84,14 @@ export const fixtureCaseSchema = z.object({
   target: a1Schema,
   formula: z.string().min(1),
 
-  /** Excel's own cached result for `target`. Never a value we computed. */
+  /** The precommitted golden result for `target`. */
   expected: cellValueSchema,
 
   /**
    * Pre-resolved platform-function values, keyed by `platformCallKey` (D36).
-   * Required for `B2_AGG` cases and forbidden elsewhere — a case that needs
-   * platform data but is not in B2 is misfiled.
+   * Required for platform-function cases in the hand-authored commitment
+   * suite and for `B2_AGG` cases. A case that needs platform data but carries
+   * none is incomplete.
    */
   platformData: z.record(z.string(), cellValueSchema).optional(),
 
@@ -135,7 +138,7 @@ export const COMPARISON = {
 export function matches(
   actual: unknown,
   expected: unknown,
-  relativeTolerance = COMPARISON.relativeTolerance,
+  relativeTolerance: number = COMPARISON.relativeTolerance,
 ): boolean {
   if (typeof actual === 'number' && typeof expected === 'number') {
     if (Number.isNaN(actual) || Number.isNaN(expected)) {

@@ -1,0 +1,1176 @@
+{
+  "version": 1,
+  "extractedBy": "hand-authored Appendix A commitment set",
+  "cases": [
+    {
+      "id": "sum-a-001",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SUM"
+      ],
+      "description": "SUM of three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 3,
+        "S1!A3": 5
+      },
+      "target": "S1!Z1",
+      "formula": "SUM(A1:A3)",
+      "expected": 10,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "subtotal-a-002",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SUBTOTAL"
+      ],
+      "description": "SUBTOTAL sum over three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 3,
+        "S1!A3": 5
+      },
+      "target": "S1!Z1",
+      "formula": "SUBTOTAL(9,A1:A3)",
+      "expected": 10,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "average-a-003",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "AVERAGE"
+      ],
+      "description": "AVERAGE of three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 4,
+        "S1!A3": 6
+      },
+      "target": "S1!Z1",
+      "formula": "AVERAGE(A1:A3)",
+      "expected": 4,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "min-a-004",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "MIN"
+      ],
+      "description": "MIN over three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 4,
+        "S1!A3": 6
+      },
+      "target": "S1!Z1",
+      "formula": "MIN(A1:A3)",
+      "expected": 2,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "max-a-005",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "MAX"
+      ],
+      "description": "MAX over three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 4,
+        "S1!A3": 6
+      },
+      "target": "S1!Z1",
+      "formula": "MAX(A1:A3)",
+      "expected": 6,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "count-a-006",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "COUNT"
+      ],
+      "description": "COUNT ignores text and empty values",
+      "inputs": {
+        "S1!A1": 1,
+        "S1!A2": "text",
+        "S1!A3": 3,
+        "S1!A4": null
+      },
+      "target": "S1!Z1",
+      "formula": "COUNT(A1:A4)",
+      "expected": 2,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "counta-a-007",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "COUNTA"
+      ],
+      "description": "COUNTA counts text and numbers",
+      "inputs": {
+        "S1!A1": "text",
+        "S1!A2": 2
+      },
+      "target": "S1!Z1",
+      "formula": "COUNTA(A1:A3)",
+      "expected": 2,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "product-a-008",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "PRODUCT"
+      ],
+      "description": "PRODUCT of three literal inputs",
+      "inputs": {
+        "S1!A1": 2,
+        "S1!A2": 3,
+        "S1!A3": 4
+      },
+      "target": "S1!Z1",
+      "formula": "PRODUCT(A1:A3)",
+      "expected": 24,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "abs-a-009",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ABS"
+      ],
+      "description": "ABS of a negative input",
+      "inputs": {
+        "S1!A1": -12
+      },
+      "target": "S1!Z1",
+      "formula": "ABS(A1)",
+      "expected": 12,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "round-a-010",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ROUND"
+      ],
+      "description": "ROUND to two decimal places",
+      "inputs": {
+        "S1!A1": 12.345
+      },
+      "target": "S1!Z1",
+      "formula": "ROUND(A1,2)",
+      "expected": 12.35,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "roundup-a-011",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ROUNDUP"
+      ],
+      "description": "ROUNDUP to two decimal places",
+      "inputs": {
+        "S1!A1": 12.341
+      },
+      "target": "S1!Z1",
+      "formula": "ROUNDUP(A1,2)",
+      "expected": 12.35,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "rounddown-a-012",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ROUNDDOWN"
+      ],
+      "description": "ROUNDDOWN to two decimal places",
+      "inputs": {
+        "S1!A1": 12.349
+      },
+      "target": "S1!Z1",
+      "formula": "ROUNDDOWN(A1,2)",
+      "expected": 12.34,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "if-a-013",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "IF"
+      ],
+      "description": "IF selects the true branch",
+      "inputs": {
+        "S1!A1": 1
+      },
+      "target": "S1!Z1",
+      "formula": "IF(A1>0,100,0)",
+      "expected": 100,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "ifs-a-014",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "IFS"
+      ],
+      "description": "IFS selects the first true condition",
+      "inputs": {
+        "S1!A1": 1
+      },
+      "target": "S1!Z1",
+      "formula": "IFS(A1=0,\"NO\",A1>0,\"YES\")",
+      "expected": "YES",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "iferror-a-015",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "IFERROR"
+      ],
+      "description": "IFERROR replaces a division error",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "IFERROR(1/0,\"fallback\")",
+      "expected": "fallback",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "and-a-016",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "AND"
+      ],
+      "description": "AND of two true conditions",
+      "inputs": {
+        "S1!A1": 1,
+        "S1!A2": 4
+      },
+      "target": "S1!Z1",
+      "formula": "AND(A1>0,A2<5)",
+      "expected": true,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "or-a-017",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "OR"
+      ],
+      "description": "OR with one true condition",
+      "inputs": {
+        "S1!A1": 0,
+        "S1!A2": 4
+      },
+      "target": "S1!Z1",
+      "formula": "OR(A1=0,A2=5)",
+      "expected": true,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "not-a-018",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "NOT"
+      ],
+      "description": "NOT negates a false condition",
+      "inputs": {
+        "S1!A1": 1
+      },
+      "target": "S1!Z1",
+      "formula": "NOT(A1=0)",
+      "expected": true,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "switch-a-019",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SWITCH"
+      ],
+      "description": "SWITCH selects the matching branch",
+      "inputs": {
+        "S1!A1": 2
+      },
+      "target": "S1!Z1",
+      "formula": "SWITCH(A1,1,\"one\",2,\"two\",\"other\")",
+      "expected": "two",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "sumif-a-020",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SUMIF"
+      ],
+      "description": "SUMIF adds values for one category",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "B",
+        "S1!A3": "A",
+        "S1!B1": 2,
+        "S1!B2": 3,
+        "S1!B3": 5
+      },
+      "target": "S1!Z1",
+      "formula": "SUMIF(A1:A3,\"A\",B1:B3)",
+      "expected": 7,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "sumifs-a-021",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SUMIFS"
+      ],
+      "description": "SUMIFS filters by category and status",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "A",
+        "S1!A3": "B",
+        "S1!A4": "A",
+        "S1!B1": "Y",
+        "S1!B2": "N",
+        "S1!B3": "Y",
+        "S1!B4": "Y",
+        "S1!C1": 2,
+        "S1!C2": 3,
+        "S1!C3": 4,
+        "S1!C4": 5
+      },
+      "target": "S1!Z1",
+      "formula": "SUMIFS(C1:C4,A1:A4,\"A\",B1:B4,\"Y\")",
+      "expected": 7,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "countif-a-022",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "COUNTIF"
+      ],
+      "description": "COUNTIF counts values meeting a threshold",
+      "inputs": {
+        "S1!A1": 1,
+        "S1!A2": 2,
+        "S1!A3": 3,
+        "S1!A4": 4
+      },
+      "target": "S1!Z1",
+      "formula": "COUNTIF(A1:A4,\">=2\")",
+      "expected": 3,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "countifs-a-023",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "COUNTIFS"
+      ],
+      "description": "COUNTIFS filters by threshold and status",
+      "inputs": {
+        "S1!A1": 1,
+        "S1!A2": 2,
+        "S1!A3": 3,
+        "S1!A4": 4,
+        "S1!B1": "N",
+        "S1!B2": "Y",
+        "S1!B3": "Y",
+        "S1!B4": "N"
+      },
+      "target": "S1!Z1",
+      "formula": "COUNTIFS(A1:A4,\">=2\",B1:B4,\"Y\")",
+      "expected": 2,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "averageif-a-024",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "AVERAGEIF"
+      ],
+      "description": "AVERAGEIF averages values meeting a threshold",
+      "inputs": {
+        "S1!A1": 1,
+        "S1!A2": 2,
+        "S1!A3": 3,
+        "S1!A4": 4,
+        "S1!B1": 10,
+        "S1!B2": 20,
+        "S1!B3": 30,
+        "S1!B4": 40
+      },
+      "target": "S1!Z1",
+      "formula": "AVERAGEIF(A1:A4,\">=2\",B1:B4)",
+      "expected": 30,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "averageifs-a-025",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "AVERAGEIFS"
+      ],
+      "description": "AVERAGEIFS filters by category and status",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "A",
+        "S1!A3": "B",
+        "S1!A4": "A",
+        "S1!B1": "Y",
+        "S1!B2": "N",
+        "S1!B3": "Y",
+        "S1!B4": "Y",
+        "S1!C1": 10,
+        "S1!C2": 20,
+        "S1!C3": 30,
+        "S1!C4": 50
+      },
+      "target": "S1!Z1",
+      "formula": "AVERAGEIFS(C1:C4,A1:A4,\"A\",B1:B4,\"Y\")",
+      "expected": 30,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "vlookup-a-026",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "VLOOKUP"
+      ],
+      "description": "VLOOKUP returns the second column for key B",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "B",
+        "S1!A3": "C",
+        "S1!B1": 10,
+        "S1!B2": 20,
+        "S1!B3": 30
+      },
+      "target": "S1!Z1",
+      "formula": "VLOOKUP(\"B\",A1:B3,2,FALSE)",
+      "expected": 20,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "hlookup-a-027",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "HLOOKUP"
+      ],
+      "description": "HLOOKUP returns the second row for key B",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!B1": "B",
+        "S1!C1": "C",
+        "S1!A2": 10,
+        "S1!B2": 20,
+        "S1!C2": 30
+      },
+      "target": "S1!Z1",
+      "formula": "HLOOKUP(\"B\",A1:C2,2,FALSE)",
+      "expected": 20,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "xlookup-a-028",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "XLOOKUP"
+      ],
+      "description": "XLOOKUP returns the value for key B",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "B",
+        "S1!A3": "C",
+        "S1!B1": 10,
+        "S1!B2": 20,
+        "S1!B3": 30
+      },
+      "target": "S1!Z1",
+      "formula": "XLOOKUP(\"B\",A1:A3,B1:B3)",
+      "expected": 20,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "index-a-029",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "INDEX"
+      ],
+      "description": "INDEX returns the second value",
+      "inputs": {
+        "S1!A1": 10,
+        "S1!A2": 20,
+        "S1!A3": 30
+      },
+      "target": "S1!Z1",
+      "formula": "INDEX(A1:A3,2)",
+      "expected": 20,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "match-a-030",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "MATCH"
+      ],
+      "description": "MATCH returns the position of key B",
+      "inputs": {
+        "S1!A1": "A",
+        "S1!A2": "B",
+        "S1!A3": "C"
+      },
+      "target": "S1!Z1",
+      "formula": "MATCH(\"B\",A1:A3,0)",
+      "expected": 2,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "choose-a-031",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "CHOOSE"
+      ],
+      "description": "CHOOSE returns the second option",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "CHOOSE(2,\"LOW\",\"HIGH\")",
+      "expected": "HIGH",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "year-a-032",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "YEAR"
+      ],
+      "description": "YEAR of the Excel serial for 2025-03-15",
+      "inputs": {
+        "S1!A1": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "YEAR(A1)",
+      "expected": 2025,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "month-a-033",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "MONTH"
+      ],
+      "description": "MONTH of the Excel serial for 2025-03-15",
+      "inputs": {
+        "S1!A1": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "MONTH(A1)",
+      "expected": 3,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "day-a-034",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "DAY"
+      ],
+      "description": "DAY of the Excel serial for 2025-03-15",
+      "inputs": {
+        "S1!A1": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "DAY(A1)",
+      "expected": 15,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "eomonth-a-035",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "EOMONTH"
+      ],
+      "description": "EOMONTH for March 2025",
+      "inputs": {
+        "S1!A1": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "EOMONTH(A1,0)",
+      "expected": 45747,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "edate-a-036",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "EDATE"
+      ],
+      "description": "EDATE two months after 2025-03-15",
+      "inputs": {
+        "S1!A1": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "EDATE(A1,2)",
+      "expected": 45792,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "datedif-a-037",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "DATEDIF"
+      ],
+      "description": "DATEDIF counts days from 2025-01-01 to 2025-03-15",
+      "inputs": {
+        "S1!A1": 45658,
+        "S1!A2": 45731
+      },
+      "target": "S1!Z1",
+      "formula": "DATEDIF(A1,A2,\"d\")",
+      "expected": 73,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "concat-a-038",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "CONCAT"
+      ],
+      "description": "CONCAT joins three literal text values",
+      "inputs": {
+        "S1!A1": "TIDE",
+        "S1!A2": "-",
+        "S1!A3": "A"
+      },
+      "target": "S1!Z1",
+      "formula": "CONCAT(A1,A2,A3)",
+      "expected": "TIDE-A",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "left-a-039",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "LEFT"
+      ],
+      "description": "LEFT returns the first four characters",
+      "inputs": {
+        "S1!A1": "TIDE-FORECAST"
+      },
+      "target": "S1!Z1",
+      "formula": "LEFT(A1,4)",
+      "expected": "TIDE",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "right-a-040",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "RIGHT"
+      ],
+      "description": "RIGHT returns the final four characters",
+      "inputs": {
+        "S1!A1": "CASHFLOW"
+      },
+      "target": "S1!Z1",
+      "formula": "RIGHT(A1,4)",
+      "expected": "FLOW",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "mid-a-041",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "MID"
+      ],
+      "description": "MID returns three characters from position two",
+      "inputs": {
+        "S1!A1": "ABCDEFG"
+      },
+      "target": "S1!Z1",
+      "formula": "MID(A1,2,3)",
+      "expected": "BCD",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "len-a-042",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "LEN"
+      ],
+      "description": "LEN counts four characters",
+      "inputs": {
+        "S1!A1": "TIDE"
+      },
+      "target": "S1!Z1",
+      "formula": "LEN(A1)",
+      "expected": 4,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "trim-a-043",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "TRIM"
+      ],
+      "description": "TRIM removes repeated spaces",
+      "inputs": {
+        "S1!A1": "  TIDE   A  "
+      },
+      "target": "S1!Z1",
+      "formula": "TRIM(A1)",
+      "expected": "TIDE A",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "text-a-044",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "TEXT"
+      ],
+      "description": "TEXT formats a number with two decimals",
+      "inputs": {
+        "S1!A1": 1234.5
+      },
+      "target": "S1!Z1",
+      "formula": "TEXT(A1,\"0.00\")",
+      "expected": "1234.50",
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      }
+    },
+    {
+      "id": "prior-a-045",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "PRIOR"
+      ],
+      "description": "PRIOR returns the prior period value",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "PRIOR(\"CASH_OPENING\",1)",
+      "expected": 900,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "PRIOR(\"CASH_OPENING\",1)": 900
+      }
+    },
+    {
+      "id": "sameperiod-a-046",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "SAMEPERIOD"
+      ],
+      "description": "SAMEPERIOD returns the comparable prior-year value",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "SAMEPERIOD(\"CASH_OPENING\")",
+      "expected": 850,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "SAMEPERIOD(\"CASH_OPENING\")": 850
+      }
+    },
+    {
+      "id": "ytd-a-047",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "YTD"
+      ],
+      "description": "YTD returns the year-to-date value",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "YTD(\"CASH_RECEIPTS\")",
+      "expected": 1200,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "YTD(\"CASH_RECEIPTS\")": 1200
+      }
+    },
+    {
+      "id": "plan-a-048",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "PLAN"
+      ],
+      "description": "PLAN returns the planned scenario value",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "PLAN(\"CASH_BALANCE\")",
+      "expected": 1000,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "PLAN(\"CASH_BALANCE\")": 1000
+      }
+    },
+    {
+      "id": "actual-a-049",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ACTUAL"
+      ],
+      "description": "ACTUAL returns the actual scenario value",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "ACTUAL(\"CASH_BALANCE\")",
+      "expected": 920,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "ACTUAL(\"CASH_BALANCE\")": 920
+      }
+    },
+    {
+      "id": "var-a-050",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "VAR"
+      ],
+      "description": "VAR returns the absolute variance",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "VAR(\"CASH_BALANCE\")",
+      "expected": 80,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "VAR(\"CASH_BALANCE\")": 80
+      }
+    },
+    {
+      "id": "varpct-a-051",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "VARPCT"
+      ],
+      "description": "VARPCT returns the relative variance",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "VARPCT(\"CASH_BALANCE\")",
+      "expected": 0.08,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "VARPCT(\"CASH_BALANCE\")": 0.08
+      }
+    },
+    {
+      "id": "rollup-a-052",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "ROLLUP"
+      ],
+      "description": "ROLLUP returns the child-unit total",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "ROLLUP(\"CASH_BALANCE\")",
+      "expected": 2100,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "ROLLUP(\"CASH_BALANCE\")": 2100
+      }
+    },
+    {
+      "id": "fx-a-053",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "FX"
+      ],
+      "description": "FX returns the converted value in USD",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "FX(\"CASH_BALANCE\",\"USD\")",
+      "expected": 24.5,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "FX(\"CASH_BALANCE\",\"USD\")": 24.5
+      }
+    },
+    {
+      "id": "rate-a-054",
+      "stratum": "A_COMMITMENT",
+      "functions": [
+        "RATE"
+      ],
+      "description": "RATE returns the VND to USD rate",
+      "inputs": {},
+      "target": "S1!Z1",
+      "formula": "RATE(\"VND\",\"USD\")",
+      "expected": 0.000039,
+      "provenance": {
+        "workbook": "APPENDIX_A",
+        "sheet": "S1",
+        "cell": "Z1",
+        "handAuthored": true
+      },
+      "platformData": {
+        "RATE(\"VND\",\"USD\")": 0.000039
+      }
+    }
+  ]
+}
