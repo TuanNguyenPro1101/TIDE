@@ -96,6 +96,23 @@ describe('deterministic demo seed', () => {
     expect(Number(factInvariant!.fact_count)).toBeGreaterThan(0);
     expect(Number(factInvariant!.wrong_tuple_count)).toBe(0);
 
+    // D46's headline: the consolidated figure is its own approvable object,
+    // it records which org tree it used, and it pins the child version that
+    // went into it. A demo without this row cannot show any of that.
+    const { rows: [consolidated] } = await pool.query<{ count: string; with_tree: string }>(
+      `SELECT count(*) AS count, count(*) FILTER (WHERE hv_id IS NOT NULL) AS with_tree
+         FROM submission WHERE tenant_id = $1 AND kind = 'CONSOLIDATED'`,
+      [SEED_IDS.tenant],
+    );
+    expect(Number(consolidated!.count)).toBe(1);
+    expect(Number(consolidated!.with_tree)).toBe(1);
+
+    const { rows: [pinned] } = await pool.query<{ count: string }>(
+      'SELECT count(*) FROM consolidation_input WHERE tenant_id = $1',
+      [SEED_IDS.tenant],
+    );
+    expect(Number(pinned!.count)).toBe(1);
+
     const { rows: [day] } = await pool.query<{ count: string }>(
       `SELECT count(*) FROM period WHERE tenant_id = $1 AND grain = 'DAY'`,
       [SEED_IDS.tenant],
@@ -141,6 +158,7 @@ describe('deterministic demo seed', () => {
       { submission_id: SEED_IDS.submissions.unitA, state: 'DRAFT' },
       { submission_id: SEED_IDS.submissions.unitB, state: 'RETURNED' },
       { submission_id: SEED_IDS.submissions.unitC, state: 'APPROVED' },
+      { submission_id: SEED_IDS.submissions.consolidated, state: 'DRAFT' },
     ]);
   });
 

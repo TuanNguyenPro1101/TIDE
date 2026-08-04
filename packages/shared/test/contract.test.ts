@@ -12,7 +12,7 @@ import {
   returnSubmissionRequestSchema,
   submissionTransitionMap,
   transitionRequiresComment,
-} from '../../shared/src';
+} from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 

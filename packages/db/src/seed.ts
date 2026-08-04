@@ -83,6 +83,7 @@ export const SEED_IDS = {
     unitA: '00000000-0000-4000-8000-000000000901',
     unitB: '00000000-0000-4000-8000-000000000902',
     unitC: '00000000-0000-4000-8000-000000000903',
+    consolidated: '00000000-0000-4000-8000-000000000904',
   },
   snapshot: '00000000-0000-4000-8000-000000000910',
   facts: [
@@ -374,6 +375,26 @@ export async function seedDemo(connectionString: string): Promise<void> {
       ],
     );
 
+    // The consolidated figure is an approvable object of its own (D46), owned
+    // by the parent, which also files its own UNIT submission. Without a row
+    // here the headline of the state machine has nothing to show at the demo.
+    await client.query(
+      `INSERT INTO submission (
+         submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+         due_at, created_at, kind, version_no, is_current, hv_id
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'DRAFT', TIMESTAMPTZ '2026-02-10 08:00:00+00',
+                 TIMESTAMPTZ '2026-01-08 08:00:00+00', 'CONSOLIDATED', 1, TRUE, $7)`,
+      [
+        SEED_IDS.submissions.consolidated,
+        SEED_IDS.tenant,
+        SEED_IDS.templateVersion,
+        SEED_IDS.parent,
+        SEED_IDS.months[0],
+        SEED_IDS.scenarioPlan,
+        SEED_IDS.hierarchy,
+      ],
+    );
+
     await client.query(
       `INSERT INTO submission_event (event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at)
        VALUES
@@ -404,6 +425,15 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO approval (approval_id, submission_id, tenant_id, step_no, actor, decision, comment, signature_ref, at)
        VALUES ($1, $2, $3, 1, 'seed-approver', 'APPROVED', 'Approved demo submission.', 'seed-signature-unit-c', TIMESTAMPTZ '2026-01-31 08:00:00+00')`,
       [SEED_IDS.approval, SEED_IDS.submissions.unitC, SEED_IDS.tenant],
+    );
+
+    // Pin the approved unit version into the consolidation. If that unit later
+    // files v2, the group report still points here, and the difference is
+    // visible rather than absorbed (D6).
+    await client.query(
+      `INSERT INTO consolidation_input (consolidated_submission_id, child_submission_id, tenant_id, included_at)
+       VALUES ($1, $2, $3, TIMESTAMPTZ '2026-01-31 09:00:00+00')`,
+      [SEED_IDS.submissions.consolidated, SEED_IDS.submissions.unitC, SEED_IDS.tenant],
     );
 
     await insertFacts(client);

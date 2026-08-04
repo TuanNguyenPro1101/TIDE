@@ -54,5 +54,14 @@ GRANT SELECT ON fact_current, fact_cell TO tide_app;
 REVOKE ALL ON schema_migrations FROM tide_app;
 
 -- down
+-- Drops this database's grants and leaves the role.
+--
+-- A role is cluster-wide while a migration is per-database, so `DROP ROLE`
+-- here fails the moment tide_app holds a privilege in any other database in
+-- the same cluster — and it does: docker-compose runs Keycloak against this
+-- very PostgreSQL. A rollback that succeeds only when nothing else shares the
+-- server is a rollback that fails in production.
+--
+-- The leftover is a NOLOGIN role with no privileges, and `up` is written to
+-- find it already there.
 DROP OWNED BY tide_app;
-DROP ROLE IF EXISTS tide_app;
