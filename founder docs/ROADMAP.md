@@ -80,7 +80,7 @@ An empty app that proves delivery works end to end.
 - Health endpoint, graceful shutdown, env-var config only
 - i18n scaffolding from the first commit, Vietnamese only (D29)
 
-### 🚧 GATE 1 — end of pre-week 1
+### GATE 1 — end of pre-week 1 *(đã qua — kết quả ngay dưới bảng)*
 
 | Condition | Pass |
 |---|---|
@@ -98,6 +98,38 @@ An empty app that proves delivery works end to end.
 - **Never** patch a gap by writing custom Excel functions. Platform semantic functions are required and are a different thing — D36
 
 If cold-load + recalc **at pilot workbook size** exceeds 2–3s, D28 (synchronous submit) must be revisited **before** any UI work begins. The 20,000-cell reading is a Phase 2–3 planning input and does not trigger the revisit on its own.
+
+### ✅ GATE 1 — ĐÃ QUA, 05/08/2026
+
+Bằng chứng: CI run `30973519451`, job *Gate 1 fixture and browser parity*, chạy
+**native trên `ubuntu-24.04` x86_64**. Không có run nào trên máy lập trình được
+tính là bằng chứng đóng cổng.
+
+| Điều kiện | Kết quả |
+|---|---|
+| Stratum A — cam kết Phụ lục A | **54/54.** mismatch=0 |
+| Stratum B — cụm dòng tiền thí điểm | **46/46.** mismatch=0 |
+| Stratum B2 — `GETPIVOTDATA` → `AGG()` | **10/14 — đạt có điều kiện.** 4 ca còn lại là `AGGAVG/AGGCOUNT/AGGMAX/AGGMIN`, tức **hàm nền tảng của chính TIDE chưa viết**, không phải khoảng trống của engine. Đường dịch đã prototype và chạy được cho ngữ nghĩa tổng. Đây là việc phải làm, không phải rủi ro engine |
+| Đăng ký hàm tuỳ biến (D36) | **Đạt.** Tham gia đồ thị phụ thuộc, và browser ≡ Node được chứng minh dưới đây |
+| Stratum C — heavy hitter toàn repo | **CHƯA ĐO.** Không có fixture nào. Điều kiện cổng ghi *"Measured and reported"*, nên đây là **nợ có tên**, không phải dòng xanh. Runner giờ in `NO FIXTURES — not measured` thay vì `pass=0 mismatch=0`, vì con số 0 trông giống sạch |
+| Node ≡ browser, bit-identical | **Đạt.** 114 ca so sánh **chuỗi hoá chính xác, không dung sai**, Node vs Chromium thật. Dung sai `1e-9` chỉ dùng để so với Excel, không dùng để so ta với chính ta |
+| linux/amd64 ≡ ARM64 (R2) | **Đạt.** Cùng fingerprint `156a64e1…` |
+| Locale không ảnh hưởng kết quả | **Đạt.** Output giống byte-for-byte dưới `C`/`UTC` và `vi_VN.UTF-8`/`Asia/Ho_Chi_Minh`; khi review thêm `Pacific/Kiritimati` vs `Pacific/Midway` — vẫn giống |
+| Delivery test end to end | **Đạt** từ trước, job *Kubernetes delivery path* vẫn xanh. Đường PTSC (GitLab → Harbor → cluster của họ → realm Keycloak của họ) **vẫn mở**, theo đúng điều kiện đã ghi |
+
+**Không ngưỡng nào bị hạ.** Điều kiện B2 và C được ghi đúng như thực tế thay vì
+làm tròn thành 100%.
+
+Quyết định mới: **D49** — chuẩn hoá **NFC ở biên engine**. Tiếng Việt vào hệ
+thống ở dạng tổ hợp hoặc phân rã tuỳ bàn phím và nguồn dán; không có D49 thì
+`LEN/LEFT/RIGHT/MID` trả lời khác nhau cho hai chuỗi trông y hệt, và server có
+thể bất đồng với browser về một con số người dùng đã duyệt. Giá phải trả là cố
+ý lệch Excel (Excel đếm `ệ` dạng NFD là 3 ký tự) — đổi lại hai runtime của ta
+luôn nói cùng một câu.
+
+Về hiệu năng: 221 ms cold-load + recalc ở cỡ workbook thí điểm, đo trên máy
+dev M4. Xa ngưỡng 2–3 s của D28, nên D28 **không phải xem lại**. Con số dùng
+để quyết định thật vẫn phải đến từ hạ tầng giống production.
 
 ---
 

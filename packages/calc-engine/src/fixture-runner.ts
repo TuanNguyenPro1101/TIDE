@@ -251,6 +251,13 @@ export function formatHumanSummary(report: FixtureRunReport): string {
 
   for (const stratum of FIXTURE_STRATA) {
     const counts = report.byStratum[stratum] ?? emptyCounts();
+    // An empty stratum printed as `pass=0 mismatch=0` reads as clean when it
+    // means nothing ran. Say which one it is; C_REPO_WIDE has no fixtures yet
+    // and that is a gap, not a green line.
+    if (counts.pass + counts.mismatch + counts.unsupported === 0) {
+      lines.push(`  ${stratum}: NO FIXTURES — not measured`);
+      continue;
+    }
     lines.push(
       `  ${stratum}: pass=${counts.pass} mismatch=${counts.mismatch} unsupported=${counts.unsupported}`,
     );

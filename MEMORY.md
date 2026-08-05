@@ -23,7 +23,8 @@ Read it at the start of a session. Update it at the end of one.
 
 ## Where we are — 2026-08-05
 
-**Pre-week 1 and 2 done. Gate 2 closed.** Seven workspace packages. What exists:
+**Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
+packages. What exists:
 
 | Layer | State |
 |---|---|
@@ -37,35 +38,34 @@ Read it at the start of a session. Update it at the end of one.
 **Decisions this phase produced:** D43 interned `dim_tuple` coordinate · D44
 DAY-grain facts · D45 `fact_value` is INSERT-only, no `valid_to` · D46 the
 submission state machine, consolidation as its own approvable object · D47
-Univer lives in exactly two named packages · D48 Playwright accepted.
+Univer lives in exactly two named packages · D48 Playwright accepted · D49
+text is normalised to NFC at the engine boundary.
 
-**Gate 1 is the only thing still open**, and only its three measurements:
-Node ≡ browser bit-parity · Vietnamese locale and `Intl.Segmenter` ·
-a linux/amd64 fixture run. All three are calc-engine work, not UI work.
-**Round 8 is briefed and covers them**, plus two debts from round 7: grid
-numbers render unformatted (`1000000000`), and the built bundle is 9.5 MB
-across 80 chunks, 70 of them locale files for languages we do not ship.
+**Gate 1 closed 2026-08-05** on CI run `30973519451`, native amd64 — no
+laptop run counts as gate evidence. amd64 reproduced the ARM64 fingerprint
+exactly; Node ≡ Chromium over all 114 cases with no tolerance; fixture output
+identical under two LANG/TZ settings. The expected fingerprint is committed at
+`packages/calc-engine/gate1-fingerprint.txt` and checked by the CLI, so it
+also fails on a laptop.
+
+**Two things carried, both named rather than rounded up:** Stratum C has **no
+fixtures** — never measured, and the runner used to print it as
+`pass=0 mismatch=0`. B2 is 10/14; the four gaps are `AGGAVG/AGGCOUNT/AGGMAX/
+AGGMIN`, TIDE's own unwritten platform functions, not an engine gap.
 
 **Measured, on a dev M4 — not a gate number:** cold load + calc at pilot size
 (36 sheets, 1,513 formula cells) = **221 ms**, against D28's 2–3 s revisit
 trigger. The number that counts must come from production-like infrastructure.
 
-**Next after Gate 1:** M1 — a real API replacing the web fixture, and the
-binding layer joining templates to the fact store.
+**Bundle, honestly:** round 8 removed 77 lazy hyphenation-locale chunks, so
+`dist` fell 9.5 MB → 5.0 MB. Those chunks were never fetched by a Vietnamese
+user, so **first load is unchanged** — the grid screen is still 1,415 kB gzip.
+Worth its own round against a measured target.
 
-## How we work — the round protocol
+**Next:** M1 — a real API replacing the web fixture, and the binding layer
+joining templates to the fact store.
 
-Claude orchestrates and reviews; implementation goes to a cheaper agent to
-control token cost. One round = brief + prompt → agent works in its own
-worktree → session report → Claude verifies → merge.
-
-- **Max 2 round-trips per round.** If the second handback still misses, Claude
-  fixes inline rather than spending a third. In practice most rounds have
-  landed on the first handback with two or three small inline fixes.
-- **Claude verifies by running, never by reading the report.** For a UI round
-  that means opening the app and clicking through it, not just running tests.
-- **Agents never commit to `main` and never merge.** Claude merges after
-  verification.
+## How we work — what the protocol in `CLAUDE.md` cannot say
 
 **The brief is the failure mode, more often than the agent.** Round 6 shipped a
 polished shell in document-approval language because the brief said "submission
@@ -79,13 +79,26 @@ protecting; write briefs that make conflicts findable.
 
 ## Lessons — each of these cost real time
 
-**A guard names one shape; the content moves to another.** Four times now: the
+**A guard names one shape; the content moves to another.** Five times now: the
 leak check scanned for diacritics and a client sheet name had none; the licence
 gate was a blocklist and a package declared no licence at all; the licence gate
 was then an allowlist that walked `node_modules` and pnpm's store hid 200 of
 253 packages; the hardcoded-string lint reads JSX text and the English labels
-sat in an object literal. When adding a guard, ask what shape the same mistake
-takes next.
+sat in an object literal; a stratum with no fixtures printed
+`pass=0 mismatch=0` and read as clean. When adding a guard, ask what shape the
+same mistake takes next.
+
+**A gate's expected value must not live in a document.** Round 8's CI read the
+architecture fingerprint out of the Gate 1 report with `sed`. Reports get
+regenerated as a matter of course, so the pass condition could be rewritten by
+regenerating prose. Expected values belong in their own committed file, where
+a change shows up alone in a diff — and the comparison belongs in the tool, so
+it fails on a laptop too.
+
+**Formatting a number can unalign a column.** Univer's renderer reads `cell.v`,
+so display formatting means handing it a *string* — and Univer left-aligns
+strings. A money column silently lost its right edge, which is exactly how a
+reader spots an order-of-magnitude error. Only visible by opening the app.
 
 **A check nobody has watched fail is not a check.** Every guard here has a
 negative fixture proving it fires — Univer and cross-package import boundaries,
@@ -114,10 +127,13 @@ This produced 12 phantom failures and nearly caused a good round to be rejected.
 
 **Univer gotchas not visible from the code.** Cell values must be read with
 their declared type or `TRUE` returns as `1`. A registered function returns the
-error *string* (`'#N/A'`), never an error object. `protobufjs` arrives via
-`@univerjs/protocol` for collaboration RPC; its postinstall is denied in
-`pnpm-workspace.yaml` and nothing breaks, because D14 rules out collaborative
-editing.
+error *string* (`'#N/A'`), never an error object. In a browser with no UI
+plugin the formula controllers are never instantiated and calculation just
+times out — get `TriggerCalculationController` and
+`FormulaCalculationSessionController` from the injector by hand. `protobufjs`
+arrives via `@univerjs/protocol` for collaboration RPC; its postinstall is
+denied in `pnpm-workspace.yaml` and nothing breaks, because D14 rules out
+collaborative editing.
 
 ## Open questions with the client
 

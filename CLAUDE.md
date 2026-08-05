@@ -16,6 +16,22 @@ When you review work another agent produced, review it against `AGENTS.md`, not
 against how you would have written it. Style differences are not findings;
 boundary violations are.
 
+## The round protocol
+
+One round = brief + prompt → agent works in its own worktree → session report →
+Claude verifies → Claude merges.
+
+- **Claude verifies by running, never by reading the report.** A session report
+  is a claim. For a UI round that means opening the app and clicking through
+  it, not only running the tests.
+- **Max 2 round-trips per round.** If the second handback still misses, fix it
+  inline rather than spending a third. Most rounds land on the first handback
+  with two or three small inline fixes.
+- **Agents never commit to `main` and never merge.**
+- A measurement that fails, reported clearly, is a good outcome. A measurement
+  that was made to pass is not — never loosen a pre-committed threshold, and
+  say so in the brief.
+
 ## Parallel work
 
 One agent, one worktree, one branch, one task:
