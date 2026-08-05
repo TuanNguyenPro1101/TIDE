@@ -1,0 +1,452 @@
+import { randomUUID } from 'node:crypto';
+
+import { describe, expect, it, afterAll, beforeAll } from 'vitest';
+import { sql, type KyselyPlugin } from 'kysely';
+import {
+  cellKey,
+  type CalcSession,
+  type CellAddr,
+  type CellDelta,
+  type CellValue,
+  type CellValueMap,
+  type ICalcEngine,
+  type LoadOptions,
+  type WorkbookDef,
+} from '@tide/calc-engine';
+import { SEED_IDS, type TideDatabase } from '@tide/db';
+
+import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { PostgresSubmissionRepository } from '../src/data/submission.repository';
+import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
+import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+const PRIMARY = {
+  submissionId: '00000000-0000-4000-8000-00000000a901',
+  snapshotId: '00000000-0000-4000-8000-00000000a911',
+  inputFactId: '00000000-0000-4000-8000-00000000a921',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a922',
+};
+
+const CONCURRENT = {
+  submissionId: '00000000-0000-4000-8000-00000000a902',
+  snapshotId: '00000000-0000-4000-8000-00000000a912',
+  inputFactId: '00000000-0000-4000-8000-00000000a923',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a924',
+};
+
+const BUDGET = {
+  submissionId: '00000000-0000-4000-8000-00000000a903',
+  snapshotId: '00000000-0000-4000-8000-00000000a913',
+  inputFactId: '00000000-0000-4000-8000-00000000a925',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a926',
+};
+
+const MULTI = {
+  submissionId: '00000000-0000-4000-8000-00000000a904',
+  snapshotId: '00000000-0000-4000-8000-00000000a914',
+  inputFactId: '00000000-0000-4000-8000-00000000a927',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a928',
+};
+
+type ApprovalFixture = typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI;
+
+const workbook: WorkbookDef = {
+  sheets: [{
+    name: 'Cash Flow',
+    cells: [
+      { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: null },
+      { addr: { sheet: 'Cash Flow', row: 10, col: 1 }, value: null },
+      { addr: { sheet: 'Cash Flow', row: 11, col: 1 }, value: null },
+      { addr: { sheet: 'Cash Flow', row: 12, col: 1 }, value: null },
+      { addr: { sheet: 'Cash Flow', row: 13, col: 1 }, formula: 'B10+B11' },
+    ],
+  }],
+};
+
+interface TestSession extends CalcSession {
+  readonly values: Map<string, CellValue>;
+  disposed: boolean;
+}
+
+/** A test engine keeps the service contract real without changing calc-engine's public surface. */
+class FixtureCalcEngine implements ICalcEngine {
+  disposedSessions = 0;
+
+  async loadWorkbook(
+    _def: WorkbookDef,
+    inputs: CellValueMap,
+    _options?: LoadOptions,
+  ): Promise<CalcSession> {
+    return {
+      __brand: 'CalcSession',
+      values: new Map(inputs),
+      disposed: false,
+    } as TestSession;
+  }
+
+  async setCellValue(session: CalcSession, addr: CellAddr, value: CellValue): Promise<readonly CellDelta[]> {
+    const active = this.active(session);
+    const key = cellKey(addr);
+    const before = active.values.get(key) ?? null;
+    active.values.set(key, value);
+    return [{ addr, before, after: value }];
+  }
+
+  async recalcAll(session: CalcSession): Promise<CellValueMap> {
+    const active = this.active(session);
+    const opening = active.values.get('Cash Flow!9:1');
+    const adjustment = active.values.get('Cash Flow!10:1');
+    if (typeof opening !== 'number' || typeof adjustment !== 'number') {
+      throw new Error('Fixture workbook did not receive numeric inputs.');
+    }
+    active.values.set('Cash Flow!13:1', opening + adjustment);
+    return new Map(active.values);
+  }
+
+  getValue(session: CalcSession, addr: CellAddr): CellValue {
+    return this.active(session).values.get(cellKey(addr)) ?? null;
+  }
+
+  getFormula(_session: CalcSession, addr: CellAddr): string | null {
+    return cellKey(addr) === 'Cash Flow!13:1' ? 'B10+B11' : null;
+  }
+
+  dispose(session: CalcSession): void {
+    const active = this.active(session);
+    active.disposed = true;
+    this.disposedSessions += 1;
+  }
+
+  private active(session: CalcSession): TestSession {
+    const active = session as TestSession;
+    if (active.disposed) throw new Error('Fixture session was disposed.');
+    return active;
+  }
+}
+
+function fixtureEntity(fixture: ApprovalFixture): string {
+  if (fixture === PRIMARY) return SEED_IDS.unitA;
+  if (fixture === CONCURRENT) return SEED_IDS.unitB;
+  if (fixture === MULTI) return SEED_IDS.unitC;
+  return SEED_IDS.parent;
+}
+
+function fixturePeriod(fixture: ApprovalFixture): string {
+  if (fixture === PRIMARY) return SEED_IDS.months[1];
+  if (fixture === CONCURRENT) return SEED_IDS.months[2];
+  if (fixture === MULTI) return SEED_IDS.months[4];
+  return SEED_IDS.months[3];
+}
+
+async function insertApprovalFixture(
+  database: TideDatabase,
+  fixture: ApprovalFixture,
+): Promise<void> {
+  const entityId = fixtureEntity(fixture);
+  const periodId = fixturePeriod(fixture);
+  await sql`
+    INSERT INTO submission (
+      submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
+      state, due_at, submitted_at, created_at, kind, version_no, is_current
+    ) VALUES (
+      ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${entityId}'::uuid`)},
+      ${sql.raw(`'${periodId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+      'UNDER_REVIEW', TIMESTAMPTZ '2026-02-04 08:00:00+00',
+      TIMESTAMPTZ '2026-02-03 08:00:00+00', TIMESTAMPTZ '2026-02-03 08:00:00+00',
+      'UNIT', 1, TRUE
+    )
+  `.execute(database);
+  await sql`
+    INSERT INTO derivation_snapshot (
+      snapshot_id, tenant_id, submission_id, tv_id, fact_watermark, eval_context,
+      fx_rate_scenario, calendar_version, created_at
+    ) VALUES (
+      ${sql.raw(`'${fixture.snapshotId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)},
+      TIMESTAMPTZ '2026-02-02 08:00:00+00', '{"today":"2026-02-02"}'::jsonb,
+      'PLAN-DEFAULT', '2026-DEMO', TIMESTAMPTZ '2026-02-02 08:00:00+00'
+    )
+  `.execute(database);
+  await sql`
+    UPDATE submission
+       SET snapshot_id = ${sql.raw(`'${fixture.snapshotId}'::uuid`)}
+     WHERE submission_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
+  `.execute(database);
+  await sql`
+    INSERT INTO submission_cell_value (
+      submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
+      updated_by, updated_at
+    ) VALUES
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Cash Flow', 'B11',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '7', 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00'),
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Cash Flow', 'B14',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '-999', 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00')
+  `.execute(database);
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES
+      (${sql.raw(`'${fixture.inputFactId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${entityId}'::uuid`)}, ${sql.raw(`'${periodId}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'opening-balance',
+       123, 'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'fixture-owner',
+       ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${fixture.snapshotId}'::uuid`)}, NULL),
+      (${sql.raw(`'${fixture.adjustmentFactId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${entityId}'::uuid`)}, ${sql.raw(`'${periodId}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'ADJUSTMENT', 'legacy-coefficient',
+       7, 'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'fixture-owner',
+       ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${fixture.snapshotId}'::uuid`)},
+       'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.')
+  `.execute(database);
+}
+
+describe('submission submit and approve against seeded PostgreSQL', () => {
+  let testDatabase: TestDatabase;
+  let database: TideDatabase;
+  let engine: FixtureCalcEngine;
+  let fileStore: InMemoryWorkbookFileStore;
+
+  function service(databaseForService = database, engineForService = engine): SubmissionCommitService {
+    return new SubmissionCommitService(
+      new PostgresSubmissionRepository(databaseForService, SEED_IDS.tenant),
+      fileStore,
+      () => engineForService,
+    );
+  }
+
+  beforeAll(async () => {
+    testDatabase = await createTestDatabase();
+    database = testDatabase.database;
+    engine = new FixtureCalcEngine();
+    fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['seed-workbook-cashflow-v1', workbook],
+    ]));
+    await insertApprovalFixture(database, PRIMARY);
+    await insertApprovalFixture(database, CONCURRENT);
+    await insertApprovalFixture(database, BUDGET);
+    await insertApprovalFixture(database, MULTI);
+  }, 60_000);
+
+  afterAll(async () => {
+    await testDatabase?.cleanup();
+  });
+
+  it('pins a fresh snapshot when a DRAFT is submitted', async () => {
+    const result = await service().submit(SEED_IDS.submissions.unitA, {
+      userId: 'unit-a-preparer',
+      entityId: SEED_IDS.unitA,
+    });
+    const { rows: [row] } = await sql<{
+      state: string;
+      snapshot_id: string;
+      fact_watermark: Date;
+      today: string;
+      event_count: string;
+    }>`
+      SELECT s.state, s.snapshot_id, snapshot.fact_watermark,
+             snapshot.eval_context ->> 'today' AS today,
+             (SELECT count(*) FROM submission_event e WHERE e.submission_id = s.submission_id) AS event_count
+        FROM submission s
+        JOIN derivation_snapshot snapshot ON snapshot.snapshot_id = s.snapshot_id
+       WHERE s.submission_id = ${sql.raw(`'${SEED_IDS.submissions.unitA}'::uuid`)}
+    `.execute(database);
+    expect(result.snapshotId).toBe(row!.snapshot_id);
+    expect(row!.state).toBe('SUBMITTED');
+    expect(row!.fact_watermark).toBeInstanceOf(Date);
+    expect(row!.today).toMatch(/^20\d\d-\d\d-\d\d$/);
+    expect(Number(row!.event_count)).toBe(1);
+  });
+
+  it('approves with server values, pins the watermark, writes facts, and audits the decision', async () => {
+    await sql`
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+      ) VALUES (
+        ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[1]}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'opening-balance',
+        999, 'VND', TIMESTAMPTZ '2026-02-03 08:00:00+00', 'post-snapshot', NULL, NULL, NULL
+      )
+    `.execute(database);
+
+    const result = await service().approve(PRIMARY.submissionId, {
+      userId: 'unit-a-approver',
+      entityId: SEED_IDS.unitA,
+    }, 'Approved after server recalculation.');
+    expect(result.factsWritten).toBe(2);
+    expect(engine.disposedSessions).toBe(1);
+
+    const { rows: facts } = await sql<{
+      source_type: string;
+      component_key: string;
+      value_num: string;
+      reason: string | null;
+    }>`
+      SELECT source_type, component_key, value_num::text, reason
+        FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${PRIMARY.submissionId}'::uuid`)}
+         AND created_by = 'unit-a-approver'
+       ORDER BY source_type, component_key
+    `.execute(database);
+    expect(facts).toEqual([
+      expect.objectContaining({ source_type: 'ADJUSTMENT', component_key: 'legacy-coefficient', value_num: '7.000000000' }),
+      expect.objectContaining({ source_type: 'DERIVED', component_key: 'net-movement', value_num: '130.000000000' }),
+    ]);
+    expect(facts.find((fact) => fact.source_type === 'ADJUSTMENT')?.reason).toMatch(/unverified/i);
+
+    const { rows: [cell] } = await sql<{ value_num: string }>`
+      SELECT value_num::text
+        FROM fact_cell
+       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND entity_id = ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)}
+         AND period_id = ${sql.raw(`'${SEED_IDS.months[1]}'::uuid`)}
+         AND indicator_id = ${sql.raw(`'${SEED_IDS.indicators.cashNet}'::uuid`)}
+         AND scenario_id = ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)}
+         AND dim_tuple_id = ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}
+         AND currency_code = 'VND'
+    `.execute(database);
+    expect(Number(cell!.value_num)).toBe(130);
+
+    const { rows: [posted] } = await sql<{ raw_value: string }>`
+      SELECT raw_value FROM submission_cell_value
+       WHERE submission_id = ${sql.raw(`'${PRIMARY.submissionId}'::uuid`)} AND cell_ref = 'B14'
+    `.execute(database);
+    expect(Number(posted!.raw_value)).toBe(-999);
+    expect(Number(facts.find((fact) => fact.source_type === 'DERIVED')!.value_num)).not.toBe(Number(posted!.raw_value));
+
+    const { rows: [audit] } = await sql<{
+      action: string;
+      actor: string;
+      object_type: string;
+      object_id: string;
+      payload: { snapshotId: string; factCount: number };
+      prev_hash: string;
+      entry_hash: string;
+    }>`
+      SELECT action, actor, object_type, object_id, payload, prev_hash, entry_hash
+        FROM audit_log
+       WHERE object_id = ${PRIMARY.submissionId}
+       ORDER BY seq DESC
+       LIMIT 1
+    `.execute(database);
+    expect(audit).toEqual(expect.objectContaining({
+      action: 'SUBMISSION_APPROVED',
+      actor: 'unit-a-approver',
+      object_type: 'submission',
+      object_id: PRIMARY.submissionId,
+    }));
+    expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 2 });
+    expect(audit!.entry_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(audit!.prev_hash).toBe('');
+  });
+
+  it('lets one concurrent approval win and refuses the second and every later retry', async () => {
+    const results = await Promise.allSettled([
+      service().approve(CONCURRENT.submissionId, {
+        userId: 'concurrent-approver-a',
+        entityId: SEED_IDS.unitB,
+      }),
+      service().approve(CONCURRENT.submissionId, {
+        userId: 'concurrent-approver-b',
+        entityId: SEED_IDS.unitB,
+      }),
+    ]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(SubmissionCommitError);
+    expect(((rejected as PromiseRejectedResult).reason as SubmissionCommitError).code).toBe('CONFLICT');
+
+    const { rows: [beforeRetry] } = await sql<{ count: string }>`
+      SELECT count(*) FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${CONCURRENT.submissionId}'::uuid`)}
+         AND created_by LIKE 'concurrent-approver-%'
+    `.execute(database);
+    expect(Number(beforeRetry!.count)).toBe(2);
+
+    await expect(service().approve(CONCURRENT.submissionId, {
+      userId: 'concurrent-approver-late',
+      entityId: SEED_IDS.unitB,
+    })).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+
+    const { rows: [afterRetry] } = await sql<{ count: string }>`
+      SELECT count(*) FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${CONCURRENT.submissionId}'::uuid`)}
+         AND created_by LIKE 'concurrent-approver-%'
+    `.execute(database);
+    expect(Number(afterRetry!.count)).toBe(Number(beforeRetry!.count));
+
+    const { rows: [cell] } = await sql<{ value_num: string }>`
+      SELECT value_num::text
+        FROM fact_cell
+       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND entity_id = ${sql.raw(`'${SEED_IDS.unitB}'::uuid`)}
+         AND period_id = ${sql.raw(`'${SEED_IDS.months[2]}'::uuid`)}
+         AND indicator_id = ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}
+         AND scenario_id = ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)}
+         AND dim_tuple_id = ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}
+         AND currency_code = 'VND'
+    `.execute(database);
+    expect(Number(cell!.value_num)).toBe(130);
+  });
+
+  it('refuses an unresolved multi-currency materialisation before writing anything', async () => {
+    await sql`
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+      ) VALUES (
+        ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[4]}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'opening-balance',
+        123, 'USD', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'multi-currency-fixture', NULL, NULL, NULL
+      )
+    `.execute(database);
+
+    await expect(service().approve(MULTI.submissionId, {
+      userId: 'multi-currency-approver',
+      entityId: SEED_IDS.unitC,
+    })).rejects.toMatchObject({ code: 'MATERIALISE_FAILED' });
+
+    const { rows: [state] } = await sql<{ state: string; fact_count: string }>`
+      SELECT s.state,
+             (SELECT count(*) FROM fact_value
+               WHERE submission_id = ${sql.raw(`'${MULTI.submissionId}'::uuid`)}
+                 AND created_by = 'multi-currency-approver') AS fact_count
+        FROM submission s
+       WHERE s.submission_id = ${sql.raw(`'${MULTI.submissionId}'::uuid`)}
+    `.execute(database);
+    expect(state).toEqual({ state: 'UNDER_REVIEW', fact_count: '0' });
+  });
+
+  it('keeps approve to a fixed eleven-query budget', async () => {
+    let queries = 0;
+    const counter: KyselyPlugin = {
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        queries += 1;
+        return result;
+      },
+    };
+    const countedDatabase = database.withPlugin(counter);
+    const countedEngine = new FixtureCalcEngine();
+    const result = await service(countedDatabase, countedEngine).approve(BUDGET.submissionId, {
+      userId: 'budget-approver',
+      entityId: SEED_IDS.parent,
+    });
+    expect(result.factsWritten).toBe(2);
+    expect(queries).toBe(11);
+  });
+});

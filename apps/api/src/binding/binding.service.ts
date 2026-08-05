@@ -201,6 +201,7 @@ function bindingRecord(
     periodOffset: declaration.periodOffset ?? 0,
     entityScope: declaration.entityScope ?? 'SELF',
     valueType: indicator.valueType,
+    currencyCode: indicator.unit ?? null,
   };
 }
 
@@ -210,6 +211,12 @@ function isWritableInState(binding: BindingRecord, state: SubmissionState): bool
   }
   return binding.inputMode === 'INPUT_ONLY'
     || (binding.inputMode === 'DERIVED_PLUS_ADJUSTMENT' && binding.sourceType === 'ADJUSTMENT');
+}
+
+function isApprovalInputBinding(binding: BindingRecord, cell: CellDef): boolean {
+  return binding.direction === 'WRITE'
+    && (binding.sourceType === 'INPUT' || binding.sourceType === 'ADJUSTMENT')
+    && cell.formula === undefined;
 }
 
 function parseDraftValue(rawValue: string | null, valueType: string): CellValue {
@@ -575,6 +582,8 @@ export class BindingService {
       factRows.set(`${row.bindingId}\u0000${row.currencyCode}`, row);
     }
     const inputs = new Map<string, CellValue>();
+    const currencyByCell = new Map<string, string>();
+    const reasonByCell = new Map<string, string>();
     for (const binding of bindings) {
       const key = bindingKey(binding);
       if (!key || !bindingByCell.has(key)) continue;
@@ -596,13 +605,22 @@ export class BindingService {
       const currency = [...currencies][0];
       const row = currency ? factRows.get(`${binding.bindingId}\u0000${currency}`) : undefined;
       inputs.set(cellKey(address), row ? factValue(row.valueNum) : null);
+      if (currency) {
+        currencyByCell.set(cellKey(address), currency);
+      }
+      if (row?.reason) {
+        reasonByCell.set(cellKey(address), row.reason);
+      }
     }
 
     const editable = new Set<string>();
+    const approvalInputs = new Set<string>();
     const materialisedSheets = def.sheets.map((sheet) => ({
       name: sheet.name,
       cells: sheet.cells.map((cell) => {
         const binding = bindingByCell.get(cellKey(cell.addr));
+        const approvalInput = Boolean(binding && isApprovalInputBinding(binding, cell));
+        if (approvalInput) approvalInputs.add(cellKey(cell.addr));
         const editableNow = Boolean(binding && isWritableInState(binding, overlay.state) && cell.formula === undefined);
         if (editableNow) editable.add(cellKey(cell.addr));
         return {
@@ -613,12 +631,10 @@ export class BindingService {
       }),
     }));
 
-    if (isSubmissionCellEditable(overlay.state)) {
-      for (const draft of overlay.cells) {
-        const address = bindingAddress(draft);
-        if (!address || !editable.has(cellKey(address))) continue;
-        inputs.set(cellKey(address), parseDraftValue(draft.rawValue, draft.valueType));
-      }
+    for (const draft of overlay.cells) {
+      const address = bindingAddress(draft);
+      if (!address || !approvalInputs.has(cellKey(address))) continue;
+      inputs.set(cellKey(address), parseDraftValue(draft.rawValue, draft.valueType));
     }
 
     const platformData = new Map<string, CellValue>();
@@ -713,6 +729,7 @@ export class BindingService {
 
     return {
       def: { sheets: materialisedSheets },
+      bindings,
       inputs,
       platformData,
       editable: [...editable].map((key) => {
@@ -721,6 +738,8 @@ export class BindingService {
         return cell.addr;
       }),
       issues,
+      currencyByCell,
+      reasonByCell,
     };
   }
 }
