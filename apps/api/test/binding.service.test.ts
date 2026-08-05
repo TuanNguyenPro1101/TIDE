@@ -1,0 +1,441 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  CellAddr,
+  CellDef,
+  CellValue,
+  WorkbookDef,
+} from '@tide/calc-engine';
+import { platformCallKey } from '@tide/calc-engine';
+import type { EvalContext } from '@tide/shared';
+
+import { InMemoryWorkbookFileStore, PublishedWorkbookCache } from '../src/binding/file-store';
+import { BindingService, PublishValidationError } from '../src/binding/binding.service';
+import type {
+  BindingDeclaration,
+  BindingRecord,
+  BindingRepository,
+  FactBindingValue,
+  IndicatorRecord,
+  MaterialiseInput,
+  PersistedTemplateIssue,
+  PlatformCallRecord,
+  PlatformResolution,
+  PlatformResolutionRequest,
+  SubmissionOverlay,
+  TemplateVersionRecord,
+} from '../src/binding/types';
+
+const IDS = {
+  tenant: '00000000-0000-4000-8000-000000000001',
+  tv: '00000000-0000-4000-8000-000000000002',
+  entity: '00000000-0000-4000-8000-000000000003',
+  period: '00000000-0000-4000-8000-000000000004',
+  scenario: '00000000-0000-4000-8000-000000000005',
+  tuple: '00000000-0000-4000-8000-000000000006',
+  indicator: '00000000-0000-4000-8000-000000000007',
+  childIndicator: '00000000-0000-4000-8000-000000000008',
+  readBinding: '00000000-0000-4000-8000-000000000009',
+  adjustmentBinding: '00000000-0000-4000-8000-000000000010',
+} as const;
+
+const evalContext: EvalContext = { today: '2026-01-31' };
+
+function address(sheet: string, row: number, col: number): CellAddr {
+  return { sheet, row, col };
+}
+
+function workbook(formula?: { readonly at: CellAddr; readonly value: string }): WorkbookDef {
+  const cells: CellDef[] = [
+    { addr: address('S1', 9, 1), value: null },
+    { addr: address('S1', 10, 1), value: null },
+  ];
+  if (formula) {
+    cells.push({ addr: formula.at, formula: formula.value });
+  }
+  return { sheets: [{ name: 'S1', cells }] };
+}
+
+function d40Workbook(): WorkbookDef {
+  return {
+    sheets: [{
+      name: 'S1',
+      cells: [
+        { addr: address('S1', 0, 0), formula: '1+1' },
+        { addr: address('S1', 0, 1), formula: 'PRIOR(A1,1)' },
+      ],
+    }],
+  };
+}
+
+const declarations: readonly BindingDeclaration[] = [
+  {
+    sheetName: 'S1',
+    cellRef: 'B10',
+    direction: 'READ',
+    indicatorId: IDS.indicator,
+    dimTupleId: IDS.tuple,
+    inputMode: 'DERIVED_PLUS_ADJUSTMENT',
+    sourceType: 'INPUT',
+    componentKey: 'opening',
+  },
+  {
+    sheetName: 'S1',
+    cellRef: 'B11',
+    direction: 'WRITE',
+    indicatorId: IDS.indicator,
+    dimTupleId: IDS.tuple,
+    inputMode: 'DERIVED_PLUS_ADJUSTMENT',
+    sourceType: 'ADJUSTMENT',
+    componentKey: 'adjustment',
+  },
+];
+
+const indicators: readonly IndicatorRecord[] = [
+  {
+    indicatorId: IDS.indicator,
+    parentId: null,
+    inputMode: 'DERIVED_PLUS_ADJUSTMENT',
+    valueType: 'MONEY',
+  },
+  {
+    indicatorId: IDS.childIndicator,
+    parentId: IDS.indicator,
+    inputMode: 'DERIVED_ONLY',
+    valueType: 'RATIO',
+  },
+];
+
+class CountingRepository implements BindingRepository {
+  version: TemplateVersionRecord = {
+    tvId: IDS.tv,
+    tenantId: IDS.tenant,
+    status: 'PUBLISHED',
+    workbookFileId: 'published-s1',
+  };
+
+  bindings: readonly BindingRecord[] = declarations.map((declaration, index) => ({
+    ...declaration,
+    bindingId: index === 0 ? IDS.readBinding : IDS.adjustmentBinding,
+    tvId: IDS.tv,
+    tenantId: IDS.tenant,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    valueType: 'MONEY',
+  }));
+
+  calls: readonly PlatformCallRecord[] = [];
+  overlay: SubmissionOverlay = { state: 'DRAFT', cells: [] };
+  issues: readonly PersistedTemplateIssue[] = [];
+  publishedCalls: readonly PlatformCallRecord[] = [];
+  publishedBindings: readonly BindingRecord[] = [];
+  platformResults: readonly PlatformResolution[] = [];
+  multiCurrency = false;
+  correctionAt = new Date('2026-01-15T00:00:00.000Z');
+  queryCounts = {
+    templateVersion: 0,
+    bindings: 0,
+    platformCalls: 0,
+    facts: 0,
+    submissionOverlay: 0,
+    platformFamilies: 0,
+  };
+
+  async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
+    return callback(this);
+  }
+
+  async getTemplateVersion(): Promise<TemplateVersionRecord | undefined> {
+    this.queryCounts.templateVersion += 1;
+    return this.version;
+  }
+
+  async getIndicators(_tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]> {
+    return indicators.filter((indicator) => indicatorIds.includes(indicator.indicatorId));
+  }
+
+  async getBindings(): Promise<readonly BindingRecord[]> {
+    this.queryCounts.bindings += 1;
+    return this.bindings;
+  }
+
+  async getPlatformCalls(): Promise<readonly PlatformCallRecord[]> {
+    this.queryCounts.platformCalls += 1;
+    return this.calls;
+  }
+
+  async getSubmissionOverlay(): Promise<SubmissionOverlay> {
+    this.queryCounts.submissionOverlay += 1;
+    return this.overlay;
+  }
+
+  async resolveFacts(input: {
+    readonly bindings: readonly BindingRecord[];
+    readonly watermark: Date;
+  }): Promise<readonly FactBindingValue[]> {
+    this.queryCounts.facts += 1;
+    const corrected = input.watermark >= this.correctionAt;
+    const rows: FactBindingValue[] = input.bindings.map((binding) => ({
+      bindingId: binding.bindingId,
+      currencyCode: 'VND',
+      valueNum: binding.bindingId === IDS.readBinding
+        ? corrected ? '1250' : '1000'
+        : '600',
+    }));
+    if (this.multiCurrency) {
+      rows.push({ bindingId: IDS.readBinding, currencyCode: 'USD', valueNum: '9' });
+    }
+    return rows;
+  }
+
+  async resolvePlatformFamily(
+    _family: PlatformCallRecord['fnName'] & 'AGG',
+    _requests: readonly PlatformResolutionRequest[],
+    _input: MaterialiseInput & { readonly tenantId: string },
+  ): Promise<readonly PlatformResolution[]> {
+    this.queryCounts.platformFamilies += 1;
+    return this.platformResults;
+  }
+
+  async clearPublishedRows(): Promise<void> {}
+
+  async insertBindings(bindings: readonly BindingRecord[]): Promise<void> {
+    this.publishedBindings = bindings;
+  }
+
+  async insertPlatformCalls(calls: readonly PlatformCallRecord[]): Promise<void> {
+    this.publishedCalls = calls;
+  }
+
+  async insertIssues(issues: readonly PersistedTemplateIssue[]): Promise<void> {
+    this.issues = issues;
+  }
+
+  async publishTemplateVersion(input: {
+    readonly workbookFileId: string;
+  }): Promise<void> {
+    this.version = { ...this.version, status: 'PUBLISHED', workbookFileId: input.workbookFileId };
+  }
+}
+
+function materialiseInput(watermark = new Date('2026-01-01T00:00:00.000Z')): MaterialiseInput {
+  return {
+    tvId: IDS.tv,
+    entityId: IDS.entity,
+    periodId: IDS.period,
+    scenarioId: IDS.scenario,
+    watermark,
+    evalContext,
+  };
+}
+
+function valueAt(def: WorkbookDef, row: number): CellValue | undefined {
+  return def.sheets[0]?.cells.find((cell) => cell.addr.row === row)?.value;
+}
+
+describe('BindingService', () => {
+  it('publishes valid bindings and platform calls, then flips the version', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const fileStore = new InMemoryWorkbookFileStore();
+    const service = new BindingService(repository, fileStore);
+
+    await service.publish({
+      tvId: IDS.tv,
+      workbook: workbook({ at: address('S1', 0, 0), value: 'TODAY()' }),
+      bindings: declarations,
+      publishedBy: 'author-1',
+    });
+
+    expect(repository.version.status).toBe('PUBLISHED');
+    expect(repository.publishedBindings).toHaveLength(2);
+    expect(repository.publishedCalls).toEqual([
+      expect.objectContaining({
+        fnName: 'TODAY',
+        args: [],
+        callKey: platformCallKey({ fn: 'TODAY', args: [] }),
+      }),
+    ]);
+    expect(repository.issues).toHaveLength(0);
+  });
+
+  it('blocks D40 and stores an actionable issue key instead of a sentence', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await expect(service.publish({
+      tvId: IDS.tv,
+      workbook: d40Workbook(),
+      bindings: [],
+      publishedBy: 'author-1',
+    })).rejects.toBeInstanceOf(PublishValidationError);
+
+    expect(repository.version.status).toBe('DRAFT');
+    expect(repository.issues).toEqual([
+      expect.objectContaining({
+        code: 'D40_PLATFORM_ARGUMENT',
+        messageKey: 'binding.publish.platformArgumentFormulaReference',
+        cellRef: 'B1',
+        params: expect.objectContaining({ reference: 'A1' }),
+      }),
+    ]);
+  });
+
+  it('blocks a system-indicator write and an incomplete component pair', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await expect(service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [{
+        ...declarations[0]!,
+        direction: 'WRITE',
+        indicatorId: IDS.childIndicator,
+        inputMode: 'DERIVED_ONLY',
+        sourceType: 'INPUT',
+        componentKey: 'system',
+      }, {
+        ...declarations[0]!,
+        sheetName: 'S1',
+        cellRef: 'B11',
+      }],
+      publishedBy: 'author-1',
+    })).rejects.toBeInstanceOf(PublishValidationError);
+
+    expect(repository.issues.map((issue) => issue.code)).toEqual(expect.arrayContaining([
+      'BINDING_WRITE_SYSTEM_INDICATOR',
+      'BINDING_WRITE_DERIVED_ONLY',
+      'BINDING_COMPONENT_MISSING',
+    ]));
+  });
+
+  it('materialises facts, applies the submission overlay, and locks by state', async () => {
+    const repository = new CountingRepository();
+    repository.overlay = {
+      state: 'DRAFT',
+      cells: [{ sheetName: 'S1', cellRef: 'B11', rawValue: '650', valueType: 'NUMBER' }],
+    };
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['published-s1', workbook()],
+    ]));
+    const service = new BindingService(repository, fileStore);
+
+    const draft = await service.materialise(materialiseInput());
+    expect(valueAt(draft.def, 9)).toBeNull();
+    expect(draft.inputs.get('S1!9:1')).toBe(1000);
+    expect(draft.inputs.get('S1!10:1')).toBe(650);
+    expect(draft.editable).toEqual([address('S1', 10, 1)]);
+    expect(draft.def.sheets[0]?.cells).toEqual(expect.arrayContaining([
+      expect.objectContaining({ addr: address('S1', 9, 1), locked: true, numberFormat: '#,##0' }),
+      expect.objectContaining({ addr: address('S1', 10, 1), locked: false, numberFormat: '#,##0' }),
+    ]));
+
+    repository.overlay = { state: 'RETURNED', cells: [] };
+    const returned = await service.materialise(materialiseInput());
+    expect(returned.editable).toEqual([address('S1', 10, 1)]);
+
+    repository.overlay = { state: 'UNDER_REVIEW', cells: [] };
+    const underReview = await service.materialise(materialiseInput());
+    expect(underReview.editable).toEqual([]);
+    expect(underReview.def.sheets[0]?.cells).toEqual(expect.arrayContaining([
+      expect.objectContaining({ addr: address('S1', 10, 1), locked: true }),
+    ]));
+    expect(underReview.inputs.get('S1!10:1')).toBe(600);
+  });
+
+  it('pins fact resolution to the required watermark and keeps workbook cache read-only', async () => {
+    const repository = new CountingRepository();
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['published-s1', workbook()],
+    ]));
+    let reads = 0;
+    const countingStore = {
+      readJson: async (fileId: string): Promise<unknown> => {
+        reads += 1;
+        return fileStore.readJson(fileId);
+      },
+      writeJson: fileStore.writeJson.bind(fileStore),
+    };
+    const service = new BindingService(repository, countingStore, new PublishedWorkbookCache(1));
+
+    const before = await service.materialise(materialiseInput(new Date('2026-01-01T00:00:00.000Z')));
+    const after = await service.materialise(materialiseInput(new Date('2026-02-01T00:00:00.000Z')));
+
+    expect(before.inputs.get('S1!9:1')).toBe(1000);
+    expect(after.inputs.get('S1!9:1')).toBe(1250);
+    expect(reads).toBe(1);
+    const mutableCell = after.def.sheets[0]!.cells[0]! as unknown as { locked?: boolean };
+    mutableCell.locked = false;
+    const cached = await service.materialise(materialiseInput());
+    expect(cached.def.sheets[0]?.cells[0]?.locked).toBe(true);
+  });
+
+  it('turns multi-currency facts into #N/A with a structured issue', async () => {
+    const repository = new CountingRepository();
+    repository.multiCurrency = true;
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['published-s1', workbook()]])),
+    );
+
+    const materialised = await service.materialise(materialiseInput());
+
+    expect(materialised.inputs.get('S1!9:1')).toEqual({ kind: 'error', code: '#N/A' });
+    expect(materialised.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'FACT_MULTIPLE_CURRENCIES',
+        messageKey: 'binding.materialise.multipleCurrencies',
+      }),
+    ]));
+  });
+
+  it('surfaces a platform value absent from the dataset instead of returning zero', async () => {
+    const repository = new CountingRepository();
+    const args = ['collection', 'field', 'dimension', 'member'];
+    repository.calls = [{
+      callId: '00000000-0000-4000-8000-000000000011',
+      tvId: IDS.tv,
+      tenantId: IDS.tenant,
+      sheetName: 'S1',
+      cellRef: 'B1',
+      fnName: 'AGG',
+      args,
+      callKey: platformCallKey({ fn: 'AGG', args }),
+    }];
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['published-s1', workbook()]])),
+    );
+
+    const materialised = await service.materialise(materialiseInput());
+
+    expect(materialised.platformData.size).toBe(0);
+    expect(materialised.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'PLATFORM_VALUE_MISSING',
+        messageKey: 'binding.materialise.platformValueMissing',
+      }),
+    ]));
+  });
+
+  it('keeps materialise within the fixed batch query budget', async () => {
+    const repository = new CountingRepository();
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['published-s1', workbook()]])),
+    );
+
+    await service.materialise(materialiseInput());
+
+    expect(repository.queryCounts).toEqual({
+      templateVersion: 1,
+      bindings: 1,
+      platformCalls: 1,
+      facts: 1,
+      submissionOverlay: 1,
+      platformFamilies: 0,
+    });
+  });
+});

@@ -5,6 +5,8 @@
     "rootDir": "src",
     "outDir": "dist",
     "paths": {
+      "@tide/calc-engine": ["packages/calc-engine/dist/index.d.ts"],
+      "@tide/db": ["packages/db/dist/index.d.ts"],
       "@tide/shared": ["packages/shared/dist/index.d.ts"],
       "@tide/shared/*": ["packages/shared/dist/*"]
     }

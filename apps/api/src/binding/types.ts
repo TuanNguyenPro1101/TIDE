@@ -1,0 +1,185 @@
+import type {
+  CellAddr,
+  CellValue,
+  CellValueMap,
+  PlatformDataset,
+  PlatformFunctionName,
+  WorkbookDef,
+} from '@tide/calc-engine';
+import type {
+  EvalContext,
+  SubmissionState,
+  TemplateIssue,
+  TemplateIssueSeverity,
+} from '@tide/shared';
+
+export type BindingDirection = 'READ' | 'WRITE';
+export type BindingEntityScope = 'SELF' | 'PARENT' | 'CHILDREN' | 'SUBTREE';
+export type BindingInputMode =
+  | 'INPUT_ONLY'
+  | 'DERIVED_ONLY'
+  | 'DERIVED_PLUS_ADJUSTMENT'
+  | 'CALCULATED';
+export type BindingSourceType = 'INPUT' | 'DERIVED' | 'ADJUSTMENT' | 'ROLLUP';
+
+export interface BindingDeclaration {
+  readonly bindingId?: string;
+  readonly sheetName: string;
+  readonly cellRef: string;
+  readonly direction: BindingDirection;
+  readonly indicatorId: string;
+  readonly dimTupleId: string;
+  readonly periodOffset?: number;
+  readonly entityScope?: BindingEntityScope;
+  readonly inputMode: BindingInputMode;
+  readonly sourceType: BindingSourceType | null;
+  readonly componentKey: string | null;
+}
+
+/** Author metadata may travel with the workbook, but is never the data source. */
+export interface PublishWorkbookDocument {
+  readonly def?: WorkbookDef;
+  readonly sheets?: WorkbookDef['sheets'];
+  readonly bindings?: readonly BindingDeclaration[];
+  readonly [key: string]: unknown;
+}
+
+export interface PublishInput {
+  readonly tvId: string;
+  readonly workbook: WorkbookDef | PublishWorkbookDocument | string;
+  readonly bindings?: readonly BindingDeclaration[];
+  readonly publishedBy: string;
+  readonly workbookFileId?: string;
+  readonly publishedAt?: Date;
+}
+
+export interface MaterialiseInput {
+  readonly tvId: string;
+  readonly entityId: string;
+  readonly periodId: string;
+  readonly scenarioId: string;
+  readonly watermark: Date;
+  readonly evalContext: EvalContext;
+}
+
+export interface MaterialisedWorkbook {
+  readonly def: WorkbookDef;
+  readonly inputs: CellValueMap;
+  readonly platformData: PlatformDataset;
+  readonly editable: readonly CellAddr[];
+  readonly issues: readonly TemplateIssue[];
+}
+
+export interface TemplateVersionRecord {
+  readonly tvId: string;
+  readonly tenantId: string;
+  readonly status: 'DRAFT' | 'PUBLISHED' | 'RETIRED';
+  readonly workbookFileId: string | null;
+}
+
+export interface IndicatorRecord {
+  readonly indicatorId: string;
+  readonly parentId: string | null;
+  readonly inputMode: BindingInputMode;
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+}
+
+export interface BindingRecord extends BindingDeclaration {
+  readonly bindingId: string;
+  readonly tenantId: string;
+  readonly tvId: string;
+  readonly periodOffset: number;
+  readonly entityScope: BindingEntityScope;
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+}
+
+export interface PlatformCallRecord {
+  readonly callId: string;
+  readonly tvId: string;
+  readonly tenantId: string;
+  readonly sheetName: string;
+  readonly cellRef: string;
+  readonly fnName: string;
+  readonly args: readonly unknown[];
+  readonly callKey: string;
+}
+
+export interface FactBindingValue {
+  readonly bindingId: string;
+  readonly currencyCode: string;
+  readonly valueNum: string;
+}
+
+export interface SubmissionOverlay {
+  readonly state: SubmissionState;
+  readonly cells: readonly {
+    readonly sheetName: string;
+    readonly cellRef: string;
+    readonly rawValue: string | null;
+    readonly valueType: 'NUMBER' | 'TEXT' | 'BOOLEAN' | 'DATE' | 'EMPTY';
+  }[];
+}
+
+export interface PlatformResolutionRequest {
+  readonly call: PlatformCallRecord;
+  readonly args: readonly (string | number | boolean)[];
+  readonly binding: BindingRecord | undefined;
+}
+
+export interface PlatformResolution {
+  readonly callKey: string;
+  readonly value: CellValue;
+}
+
+export interface BindingRepository {
+  withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T>;
+
+  getTemplateVersion(tvId: string): Promise<TemplateVersionRecord | undefined>;
+  getIndicators(tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]>;
+  getBindings(tvId: string, tenantId: string): Promise<readonly BindingRecord[]>;
+  getPlatformCalls(tvId: string, tenantId: string): Promise<readonly PlatformCallRecord[]>;
+  getSubmissionOverlay(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly scenarioId: string;
+  }): Promise<SubmissionOverlay>;
+  resolveFacts(input: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly scenarioId: string;
+    readonly watermark: Date;
+  }): Promise<readonly FactBindingValue[]>;
+  resolvePlatformFamily(
+    family: PlatformFunctionName,
+    requests: readonly PlatformResolutionRequest[],
+    input: MaterialiseInput & { readonly tenantId: string },
+  ): Promise<readonly PlatformResolution[]>;
+
+  clearPublishedRows(tvId: string, tenantId: string): Promise<void>;
+  insertBindings(bindings: readonly BindingRecord[]): Promise<void>;
+  insertPlatformCalls(calls: readonly PlatformCallRecord[]): Promise<void>;
+  insertIssues(issues: readonly PersistedTemplateIssue[]): Promise<void>;
+  publishTemplateVersion(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly workbookFileId: string;
+    readonly publishedBy: string;
+    readonly publishedAt: Date;
+  }): Promise<void>;
+}
+
+export interface PersistedTemplateIssue extends TemplateIssue {
+  readonly issueId: string;
+  readonly tvId: string;
+  readonly tenantId: string;
+  readonly severity: TemplateIssueSeverity;
+}
+
+export interface WorkbookFileStore {
+  readJson(fileId: string): Promise<unknown>;
+  writeJson(workbook: unknown, preferredFileId?: string): Promise<string>;
+}

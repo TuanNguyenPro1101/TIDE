@@ -1,0 +1,624 @@
+import { Kysely, sql, type Transaction } from 'kysely';
+import type { Database, TideDatabase } from '@tide/db';
+import {
+  type CellError,
+  type PlatformFunctionName,
+} from '@tide/calc-engine';
+import type { SubmissionState } from '@tide/shared';
+
+import type {
+  BindingRecord,
+  BindingRepository,
+  FactBindingValue,
+  IndicatorRecord,
+  MaterialiseInput,
+  PersistedTemplateIssue,
+  PlatformCallRecord,
+  PlatformResolution,
+  PlatformResolutionRequest,
+  SubmissionOverlay,
+  TemplateVersionRecord,
+} from '../binding/types';
+
+type QueryExecutor = Kysely<Database> | Transaction<Database>;
+
+const SUBMISSION_STATES = new Set<SubmissionState>([
+  'DRAFT',
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'RETURNED',
+  'APPROVED',
+  'CANCELLED',
+]);
+
+function submissionState(value: string | undefined): SubmissionState {
+  if (value && SUBMISSION_STATES.has(value as SubmissionState)) {
+    return value as SubmissionState;
+  }
+  throw new Error(`Unknown submission state from database: ${value ?? '<missing>'}`);
+}
+
+function arrayJson(value: unknown): readonly unknown[] {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+  }
+  throw new Error('platform_call.args_json must be a JSON array.');
+}
+
+function asCellError(code: CellError['code']): CellError {
+  return { kind: 'error', code };
+}
+
+export class PostgresBindingRepository implements BindingRepository {
+  private readonly root: TideDatabase | undefined;
+
+  constructor(
+    private readonly db: QueryExecutor,
+    root: TideDatabase | undefined,
+    private readonly tenantId?: string,
+  ) {
+    this.root = root;
+  }
+
+  static fromDatabase(db: TideDatabase, tenantId: string): PostgresBindingRepository {
+    return new PostgresBindingRepository(db, db, tenantId);
+  }
+
+  async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
+    if (!this.root) {
+      throw new Error('A transaction cannot be started from a transaction-bound repository.');
+    }
+    return this.root.transaction().execute(async (transaction) => (
+      callback(new PostgresBindingRepository(transaction, undefined, this.tenantId))
+    ));
+  }
+
+  async getTemplateVersion(tvId: string): Promise<TemplateVersionRecord | undefined> {
+    if (!this.tenantId) {
+      throw new Error('PostgresBindingRepository must be bound to a tenant.');
+    }
+    const row = await this.db
+      .selectFrom('template_version')
+      .select(['tv_id', 'tenant_id', 'status', 'workbook_file_id'])
+      .where('tv_id', '=', tvId)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+
+    if (!row) {
+      return undefined;
+    }
+    if (row.status !== 'DRAFT' && row.status !== 'PUBLISHED' && row.status !== 'RETIRED') {
+      throw new Error(`Unknown template version status from database: ${row.status}`);
+    }
+    return {
+      tvId: row.tv_id,
+      tenantId: row.tenant_id,
+      status: row.status,
+      workbookFileId: row.workbook_file_id,
+    };
+  }
+
+  async getIndicators(tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]> {
+    if (indicatorIds.length === 0) {
+      return [];
+    }
+    const rows = await this.db
+      .selectFrom('indicator')
+      .select(['indicator_id', 'parent_id', 'input_mode', 'value_type'])
+      .where('tenant_id', '=', tenantId)
+      .where('indicator_id', 'in', [...indicatorIds])
+      .execute();
+
+    return rows.map((row) => ({
+      indicatorId: row.indicator_id,
+      parentId: row.parent_id,
+      inputMode: row.input_mode as IndicatorRecord['inputMode'],
+      valueType: row.value_type as IndicatorRecord['valueType'],
+    }));
+  }
+
+  async getBindings(tvId: string, tenantId: string): Promise<readonly BindingRecord[]> {
+    const rows = await this.db
+      .selectFrom('cell_binding')
+      .innerJoin('indicator as i', (join) => join
+        .onRef('i.indicator_id', '=', 'cell_binding.indicator_id')
+        .onRef('i.tenant_id', '=', 'cell_binding.tenant_id'))
+      .select([
+        'cell_binding.binding_id',
+        'cell_binding.tv_id',
+        'cell_binding.tenant_id',
+        'cell_binding.sheet_name',
+        'cell_binding.cell_ref',
+        'cell_binding.direction',
+        'cell_binding.indicator_id',
+        'cell_binding.dim_tuple_id',
+        'cell_binding.period_offset',
+        'cell_binding.entity_scope',
+        'cell_binding.input_mode',
+        'cell_binding.source_type',
+        'cell_binding.component_key',
+        'i.value_type as indicator_value_type',
+      ])
+      .where('cell_binding.tv_id', '=', tvId)
+      .where('cell_binding.tenant_id', '=', tenantId)
+      .orderBy('cell_binding.sheet_name')
+      .orderBy('cell_binding.cell_ref')
+      .execute();
+
+    return rows.map((row) => ({
+      bindingId: row.binding_id,
+      tvId: row.tv_id,
+      tenantId: row.tenant_id,
+      sheetName: row.sheet_name,
+      cellRef: row.cell_ref,
+      direction: row.direction as BindingRecord['direction'],
+      indicatorId: row.indicator_id,
+      dimTupleId: row.dim_tuple_id,
+      periodOffset: row.period_offset,
+      entityScope: row.entity_scope as BindingRecord['entityScope'],
+      inputMode: row.input_mode as BindingRecord['inputMode'],
+      sourceType: row.source_type as BindingRecord['sourceType'],
+      componentKey: row.component_key,
+      valueType: row.indicator_value_type as BindingRecord['valueType'],
+    }));
+  }
+
+  async getPlatformCalls(tvId: string, tenantId: string): Promise<readonly PlatformCallRecord[]> {
+    const rows = await this.db
+      .selectFrom('platform_call')
+      .select([
+        'call_id',
+        'tv_id',
+        'tenant_id',
+        'sheet_name',
+        'cell_ref',
+        'fn_name',
+        'args_json',
+        'call_key',
+      ])
+      .where('tv_id', '=', tvId)
+      .where('tenant_id', '=', tenantId)
+      .orderBy('sheet_name')
+      .orderBy('cell_ref')
+      .execute();
+
+    return rows.map((row) => ({
+      callId: row.call_id,
+      tvId: row.tv_id,
+      tenantId: row.tenant_id,
+      sheetName: row.sheet_name,
+      cellRef: row.cell_ref,
+      fnName: row.fn_name,
+      args: arrayJson(row.args_json),
+      callKey: row.call_key,
+    }));
+  }
+
+  async getSubmissionOverlay(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly scenarioId: string;
+  }): Promise<SubmissionOverlay> {
+    const rows = await this.db
+      .selectFrom('submission as s')
+      .leftJoin('submission_cell_value as c', (join) => join
+        .onRef('c.submission_id', '=', 's.submission_id')
+        .onRef('c.tenant_id', '=', 's.tenant_id'))
+      .select([
+        's.state as state',
+        'c.sheet_name as sheet_name',
+        'c.cell_ref as cell_ref',
+        'c.raw_value as raw_value',
+        'c.value_type as value_type',
+      ])
+      .where('s.tv_id', '=', input.tvId)
+      .where('s.tenant_id', '=', input.tenantId)
+      .where('s.entity_id', '=', input.entityId)
+      .where('s.period_id', '=', input.periodId)
+      .where('s.scenario_id', '=', input.scenarioId)
+      .where('s.is_current', '=', true)
+      .execute();
+
+    const state = submissionState(rows[0]?.state ?? 'DRAFT');
+    return {
+      state,
+      cells: rows
+        .filter((row): row is typeof row & { sheet_name: string; cell_ref: string; value_type: string } => (
+          row.sheet_name !== null && row.cell_ref !== null && row.value_type !== null
+        ))
+        .map((row) => ({
+          sheetName: row.sheet_name,
+          cellRef: row.cell_ref,
+          rawValue: row.raw_value,
+          valueType: row.value_type as SubmissionOverlay['cells'][number]['valueType'],
+        })),
+    };
+  }
+
+  /**
+   * Resolve every binding in one statement. The CTE is a watermark-pinned
+   * equivalent of `fact_current`: the live row is chosen after applying D7's
+   * `valid_from <= watermark`, so a later correction cannot rewrite history.
+   */
+  async resolveFacts(input: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly scenarioId: string;
+    readonly watermark: Date;
+  }): Promise<readonly FactBindingValue[]> {
+    if (input.bindings.length === 0) {
+      return [];
+    }
+
+    const payload = input.bindings.map((binding) => ({
+      binding_id: binding.bindingId,
+      tenant_id: binding.tenantId,
+      indicator_id: binding.indicatorId,
+      dim_tuple_id: binding.dimTupleId,
+      period_offset: binding.periodOffset,
+      entity_scope: binding.entityScope,
+      source_type: binding.sourceType,
+      component_key: binding.componentKey,
+    }));
+
+    const query = sql<{
+      binding_id: string;
+      currency_code: string;
+      value_num: string;
+    }>`
+      WITH RECURSIVE requests AS (
+        SELECT *
+        FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
+          AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,
+              period_offset integer, entity_scope text, source_type text, component_key text)
+      ),
+      period_order AS (
+        SELECT p.period_id, p.tenant_id, p.grain,
+               row_number() OVER (PARTITION BY p.tenant_id, p.grain ORDER BY p.start_date, p.period_id) AS ordinal
+        FROM period p
+        WHERE p.tenant_id = ${input.tenantId}::uuid
+      ),
+      base_period AS (
+        SELECT p.tenant_id, p.grain, po.ordinal
+        FROM period p
+        JOIN period_order po ON po.period_id = p.period_id
+        WHERE p.tenant_id = ${input.tenantId}::uuid
+          AND p.period_id = ${input.periodId}::uuid
+      ),
+      binding_period AS (
+        SELECT r.binding_id, po.period_id
+        FROM requests r
+        JOIN base_period bp ON bp.tenant_id = r.tenant_id
+        JOIN period_order po
+          ON po.tenant_id = bp.tenant_id
+         AND po.grain = bp.grain
+         AND po.ordinal = bp.ordinal + r.period_offset
+      ),
+      active_hierarchy AS (
+        SELECT DISTINCT ON (hv.tenant_id) hv.hv_id, hv.tenant_id
+        FROM hierarchy_version hv
+        WHERE hv.tenant_id = ${input.tenantId}::uuid
+          AND hv.status = 'ACTIVE'
+        ORDER BY hv.tenant_id, hv.valid_from DESC, hv.hv_id DESC
+      ),
+      subtree(binding_id, entity_id) AS (
+        SELECT r.binding_id, ${input.entityId}::uuid
+        FROM requests r
+        WHERE r.entity_scope = 'SUBTREE'
+        UNION
+        SELECT s.binding_id, edge.child_entity_id
+        FROM subtree s
+        JOIN active_hierarchy ah ON TRUE
+        JOIN entity_edge edge
+          ON edge.hv_id = ah.hv_id
+         AND edge.tenant_id = ${input.tenantId}::uuid
+         AND edge.parent_entity_id = s.entity_id
+      ),
+      entity_scope AS (
+        SELECT r.binding_id, ${input.entityId}::uuid AS entity_id
+        FROM requests r
+        WHERE r.entity_scope = 'SELF'
+        UNION
+        SELECT r.binding_id, edge.parent_entity_id
+        FROM requests r
+        JOIN active_hierarchy ah ON TRUE
+        JOIN entity_edge edge
+          ON edge.hv_id = ah.hv_id
+         AND edge.tenant_id = ${input.tenantId}::uuid
+         AND edge.child_entity_id = ${input.entityId}::uuid
+        WHERE r.entity_scope = 'PARENT'
+        UNION
+        SELECT r.binding_id, edge.child_entity_id
+        FROM requests r
+        JOIN active_hierarchy ah ON TRUE
+        JOIN entity_edge edge
+          ON edge.hv_id = ah.hv_id
+         AND edge.tenant_id = ${input.tenantId}::uuid
+         AND edge.parent_entity_id = ${input.entityId}::uuid
+        WHERE r.entity_scope = 'CHILDREN'
+        UNION
+        SELECT binding_id, entity_id FROM subtree
+      ),
+      candidates AS (
+        SELECT r.binding_id, fv.entity_id, fv.source_type, fv.component_key,
+               fv.currency_code, fv.value_num, fv.is_void,
+               row_number() OVER (
+                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
+                              fv.component_key, fv.currency_code
+                 ORDER BY fv.valid_from DESC, fv.fact_id DESC
+               ) AS ordinal
+        FROM requests r
+        JOIN binding_period bp ON bp.binding_id = r.binding_id
+        JOIN entity_scope es ON es.binding_id = r.binding_id
+        JOIN fact_value fv
+          ON fv.tenant_id = r.tenant_id
+         AND fv.entity_id = es.entity_id
+         AND fv.period_id = bp.period_id
+         AND fv.indicator_id = r.indicator_id
+         AND fv.scenario_id = ${input.scenarioId}::uuid
+         AND fv.dim_tuple_id = r.dim_tuple_id
+         AND fv.valid_from <= ${input.watermark}
+         AND (
+           (r.source_type IS NULL AND r.component_key IS NULL)
+           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
+         )
+      )
+      SELECT c.binding_id, c.currency_code, SUM(c.value_num)::text AS value_num
+      FROM candidates c
+      WHERE c.ordinal = 1 AND c.is_void = FALSE
+      GROUP BY c.binding_id, c.currency_code
+    `;
+
+    const result = await query.execute(this.db);
+    return result.rows.map((row) => ({
+      bindingId: row.binding_id,
+      currencyCode: row.currency_code,
+      valueNum: row.value_num,
+    }));
+  }
+
+  /**
+   * AGG is the one record-store family built in Phase 1. TODAY is resolved by
+   * the service from the pinned EvalContext; other named families deliberately
+   * return no value so the service can surface the missing resolver rather than
+   * turning it into zero.
+   */
+  async resolvePlatformFamily(
+    family: PlatformFunctionName,
+    requests: readonly PlatformResolutionRequest[],
+    input: MaterialiseInput & { readonly tenantId: string },
+  ): Promise<readonly PlatformResolution[]> {
+    if (family !== 'AGG' || requests.length === 0) {
+      return [];
+    }
+
+    const payload = requests.map((request) => ({
+      call_key: request.call.callKey,
+      args: request.args,
+      tenant_id: input.tenantId,
+      entity_id: input.entityId,
+      period_id: input.periodId,
+    }));
+
+    const query = sql<{
+      call_key: string;
+      value_num: string | null;
+      invalid_filter: boolean;
+    }>`
+      WITH requested AS (
+        SELECT *
+        FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
+          AS r(call_key text, args jsonb, tenant_id uuid, entity_id uuid, period_id uuid)
+      ),
+      shaped AS (
+        SELECT r.call_key, r.args, r.tenant_id, r.entity_id, r.period_id,
+               r.args ->> 0 AS collection_code,
+               r.args ->> 1 AS field_code
+        FROM requested r
+      )
+      SELECT s.call_key,
+        CASE
+          WHEN c.collection_id IS NULL OR f.field_id IS NULL THEN NULL
+          WHEN jsonb_array_length(s.args) < 4
+            OR mod(jsonb_array_length(s.args) - 2, 2) <> 0 THEN NULL
+          WHEN EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(s.args) WITH ORDINALITY AS pair(value, ordinal)
+            WHERE pair.ordinal >= 3
+              AND mod(pair.ordinal - 3, 2) = 0
+              AND NOT EXISTS (
+                SELECT 1
+                FROM collection_field filter_field
+                JOIN dimension_member member
+                  ON member.dimension_id = filter_field.dimension_id
+                 AND member.tenant_id = s.tenant_id
+                 AND member.code = s.args ->> (pair.ordinal::int)
+                WHERE filter_field.tenant_id = s.tenant_id
+                  AND filter_field.collection_id = c.collection_id
+                  AND filter_field.code = pair.value #>> '{}'
+              )
+          ) THEN NULL
+          ELSE COALESCE(aggregate_value.value_num, 0)::text
+        END AS value_num,
+        (
+          c.collection_id IS NULL OR f.field_id IS NULL
+          OR jsonb_array_length(s.args) < 4
+          OR mod(jsonb_array_length(s.args) - 2, 2) <> 0
+          OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(s.args) WITH ORDINALITY AS pair(value, ordinal)
+            WHERE pair.ordinal >= 3
+              AND mod(pair.ordinal - 3, 2) = 0
+              AND NOT EXISTS (
+                SELECT 1
+                FROM collection_field filter_field
+                JOIN dimension_member member
+                  ON member.dimension_id = filter_field.dimension_id
+                 AND member.tenant_id = s.tenant_id
+                 AND member.code = s.args ->> (pair.ordinal::int)
+                WHERE filter_field.tenant_id = s.tenant_id
+                  AND filter_field.collection_id = c.collection_id
+                  AND filter_field.code = pair.value #>> '{}'
+              )
+          )
+        ) AS invalid_filter
+      FROM shaped s
+      LEFT JOIN collection c
+        ON c.tenant_id = s.tenant_id AND c.code = s.collection_code
+      LEFT JOIN collection_field f
+        ON f.tenant_id = s.tenant_id
+       AND f.collection_id = c.collection_id
+       AND f.code = s.field_code
+      LEFT JOIN LATERAL (
+        SELECT SUM(value.value_num) AS value_num
+        FROM record record_row
+        JOIN record_value value
+          ON value.record_id = record_row.record_id
+         AND value.tenant_id = s.tenant_id
+         AND value.field_id = f.field_id
+        WHERE record_row.tenant_id = s.tenant_id
+          AND record_row.collection_id = c.collection_id
+          AND record_row.entity_id = s.entity_id
+          AND record_row.period_id = s.period_id
+          AND record_row.created_at <= ${input.watermark}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(s.args) WITH ORDINALITY AS pair(value, ordinal)
+            WHERE pair.ordinal >= 3
+              AND mod(pair.ordinal - 3, 2) = 0
+              AND NOT EXISTS (
+                SELECT 1
+                FROM collection_field filter_field
+                JOIN dimension_member member
+                  ON member.dimension_id = filter_field.dimension_id
+                 AND member.tenant_id = s.tenant_id
+                 AND member.code = s.args ->> (pair.ordinal::int)
+                JOIN record_value filter_value
+                  ON filter_value.field_id = filter_field.field_id
+                 AND filter_value.tenant_id = s.tenant_id
+                 AND filter_value.record_id = record_row.record_id
+                 AND filter_value.value_member = member.member_id
+                WHERE filter_field.tenant_id = s.tenant_id
+                  AND filter_field.collection_id = c.collection_id
+                  AND filter_field.code = pair.value #>> '{}'
+              )
+          )
+      ) aggregate_value ON TRUE
+    `;
+
+    const result = await query.execute(this.db);
+    return result.rows.map((row) => ({
+      callKey: row.call_key,
+      value: row.invalid_filter || row.value_num === null
+        ? asCellError('#N/A')
+        : Number(row.value_num),
+    }));
+  }
+
+  async clearPublishedRows(tvId: string, tenantId: string): Promise<void> {
+    await this.db
+      .deleteFrom('template_issue')
+      .where('tv_id', '=', tvId)
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    await this.db
+      .deleteFrom('platform_call')
+      .where('tv_id', '=', tvId)
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    await this.db
+      .deleteFrom('cell_binding')
+      .where('tv_id', '=', tvId)
+      .where('tenant_id', '=', tenantId)
+      .execute();
+  }
+
+  async insertBindings(bindings: readonly BindingRecord[]): Promise<void> {
+    if (bindings.length === 0) {
+      return;
+    }
+    await this.db.insertInto('cell_binding').values(bindings.map((binding) => ({
+      binding_id: binding.bindingId,
+      tv_id: binding.tvId,
+      tenant_id: binding.tenantId,
+      sheet_name: binding.sheetName,
+      cell_ref: binding.cellRef,
+      direction: binding.direction,
+      indicator_id: binding.indicatorId,
+      dim_tuple_id: binding.dimTupleId,
+      period_offset: binding.periodOffset,
+      entity_scope: binding.entityScope,
+      input_mode: binding.inputMode,
+      source_type: binding.sourceType,
+      component_key: binding.componentKey,
+    }))).execute();
+  }
+
+  async insertPlatformCalls(calls: readonly PlatformCallRecord[]): Promise<void> {
+    if (calls.length === 0) {
+      return;
+    }
+    await this.db.insertInto('platform_call').values(calls.map((call) => ({
+      call_id: call.callId,
+      tv_id: call.tvId,
+      tenant_id: call.tenantId,
+      sheet_name: call.sheetName,
+      cell_ref: call.cellRef,
+      fn_name: call.fnName,
+      args_json: JSON.stringify(call.args),
+      call_key: call.callKey,
+    }))).execute();
+  }
+
+  async insertIssues(issues: readonly PersistedTemplateIssue[]): Promise<void> {
+    if (issues.length === 0) {
+      return;
+    }
+    await this.db.insertInto('template_issue').values(issues.map((issue) => ({
+      issue_id: issue.issueId,
+      tv_id: issue.tvId,
+      tenant_id: issue.tenantId,
+      severity: issue.severity,
+      code: issue.code,
+      sheet_name: issue.sheetName,
+      cell_ref: issue.cellRef,
+      message_key: issue.messageKey,
+      params: JSON.stringify(issue.params) as never,
+    }))).execute();
+  }
+
+  async publishTemplateVersion(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly workbookFileId: string;
+    readonly publishedBy: string;
+    readonly publishedAt: Date;
+  }): Promise<void> {
+    const result = await this.db
+      .updateTable('template_version')
+      .set({
+        status: 'PUBLISHED',
+        workbook_file_id: input.workbookFileId,
+        published_at: input.publishedAt,
+        published_by: input.publishedBy,
+      })
+      .where('tv_id', '=', input.tvId)
+      .where('tenant_id', '=', input.tenantId)
+      .where('status', '=', 'DRAFT')
+      .executeTakeFirst();
+
+    if (Number(result.numUpdatedRows) !== 1) {
+      throw new Error('Only one DRAFT template version may be published.');
+    }
+  }
+}

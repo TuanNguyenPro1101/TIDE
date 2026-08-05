@@ -1,0 +1,726 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  cellKey,
+  isPlatformFunction,
+  parseA1,
+  PHASE_1_PLATFORM_FUNCTIONS,
+  platformCallKey,
+  resolvePlatformCalls,
+  type CellAddr,
+  type CellDef,
+  type CellValue,
+  type PlatformArg,
+  type PlatformFunctionName,
+  type WorkbookDef,
+} from '@tide/calc-engine';
+import {
+  evalContextSchema,
+  isSubmissionCellEditable,
+  type SubmissionState,
+  type TemplateIssue,
+} from '@tide/shared';
+
+import { PublishedWorkbookCache } from './file-store';
+import type {
+  BindingDeclaration,
+  BindingRecord,
+  BindingRepository,
+  IndicatorRecord,
+  MaterialiseInput,
+  MaterialisedWorkbook,
+  PersistedTemplateIssue,
+  PlatformCallRecord,
+  PlatformResolutionRequest,
+  PublishInput,
+  WorkbookFileStore,
+} from './types';
+
+const NUMBER_FORMATS: Readonly<Record<IndicatorRecord['valueType'], string>> = {
+  MONEY: '#,##0',
+  RATIO: '0.00%',
+  QUANTITY: '#,##0.00',
+  COUNT: '#,##0',
+};
+
+const PLATFORM_FUNCTION_SET = new Set<PlatformFunctionName>(PHASE_1_PLATFORM_FUNCTIONS);
+
+export class PublishValidationError extends Error {
+  constructor(readonly issues: readonly TemplateIssue[]) {
+    super('Template version contains blocking validation issues.');
+    this.name = 'PublishValidationError';
+  }
+}
+
+interface ParsedWorkbook {
+  readonly def: WorkbookDef;
+  readonly bindings: readonly BindingDeclaration[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function parseWorkbook(value: unknown): ParsedWorkbook {
+  const parsed = typeof value === 'string' ? JSON.parse(value) as unknown : value;
+  if (!isRecord(parsed)) {
+    throw new Error('Workbook JSON must be an object.');
+  }
+
+  const candidate = isRecord(parsed.def) ? parsed.def : parsed;
+  if (!Array.isArray(candidate.sheets)) {
+    throw new Error('Workbook JSON must contain sheets.');
+  }
+
+  const sheets = candidate.sheets.map((sheet, sheetIndex) => {
+    if (!isRecord(sheet) || typeof sheet.name !== 'string' || !Array.isArray(sheet.cells)) {
+      throw new Error(`Workbook sheet at index ${sheetIndex} is invalid.`);
+    }
+    const cells = sheet.cells.map((cell, cellIndex) => {
+      if (!isRecord(cell) || !isRecord(cell.addr)) {
+        throw new Error(`Workbook cell at ${sheet.name}[${cellIndex}] is invalid.`);
+      }
+      const addr = cell.addr;
+      if (
+        addr.sheet !== sheet.name
+        || typeof addr.row !== 'number'
+        || !Number.isInteger(addr.row)
+        || addr.row < 0
+        || typeof addr.col !== 'number'
+        || !Number.isInteger(addr.col)
+        || addr.col < 0
+      ) {
+        throw new Error(`Workbook cell at ${sheet.name}[${cellIndex}] has an invalid address.`);
+      }
+      if ('formula' in cell && cell.formula !== undefined && typeof cell.formula !== 'string') {
+        throw new Error(`Workbook cell at ${sheet.name}[${cellIndex}] has an invalid formula.`);
+      }
+      return cell as unknown as CellDef;
+    });
+    return { name: sheet.name, cells };
+  });
+
+  const bindings = Array.isArray(parsed.bindings)
+    ? parsed.bindings as BindingDeclaration[]
+    : [];
+  return { def: { sheets }, bindings };
+}
+
+function normalizedCellRef(value: string): string {
+  return value.trim().toUpperCase().replace(/\$/g, '');
+}
+
+function bindingAddress(binding: Pick<BindingDeclaration, 'sheetName' | 'cellRef'>): CellAddr | undefined {
+  try {
+    return parseA1(`${binding.sheetName}!${normalizedCellRef(binding.cellRef)}`);
+  } catch {
+    return undefined;
+  }
+}
+
+function bindingKey(binding: Pick<BindingDeclaration, 'sheetName' | 'cellRef'>): string | undefined {
+  const addr = bindingAddress(binding);
+  return addr ? cellKey(addr) : undefined;
+}
+
+function workbookCellMap(def: WorkbookDef): ReadonlyMap<string, CellDef> {
+  const cells = new Map<string, CellDef>();
+  for (const sheet of def.sheets) {
+    for (const cell of sheet.cells) {
+      cells.set(cellKey(cell.addr), cell);
+    }
+  }
+  return cells;
+}
+
+function columnName(col: number): string {
+  let value = col + 1;
+  let result = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+function cellRef(addr: CellAddr): string {
+  return `${columnName(addr.col)}${addr.row + 1}`;
+}
+
+function issue(input: {
+  readonly severity?: TemplateIssue['severity'];
+  readonly code: string;
+  readonly messageKey: string;
+  readonly sheetName?: string | null;
+  readonly cellRef?: string | null;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly tvId?: string;
+}): TemplateIssue {
+  return {
+    issueId: null,
+    tvId: input.tvId ?? null,
+    severity: input.severity ?? 'ERROR',
+    code: input.code,
+    sheetName: input.sheetName ?? null,
+    cellRef: input.cellRef ?? null,
+    messageKey: input.messageKey,
+    params: { ...input.params },
+    detectedAt: null,
+  };
+}
+
+function persistedIssues(
+  tvId: string,
+  tenantId: string,
+  issues: readonly TemplateIssue[],
+): readonly PersistedTemplateIssue[] {
+  return issues.map((current) => ({
+    ...current,
+    issueId: randomUUID(),
+    tvId,
+    tenantId,
+  }));
+}
+
+function hasErrors(issues: readonly TemplateIssue[]): boolean {
+  return issues.some((current) => current.severity === 'ERROR');
+}
+
+function bindingRecord(
+  declaration: BindingDeclaration,
+  tvId: string,
+  tenantId: string,
+  indicator: IndicatorRecord,
+): BindingRecord {
+  return {
+    ...declaration,
+    bindingId: declaration.bindingId ?? randomUUID(),
+    tvId,
+    tenantId,
+    periodOffset: declaration.periodOffset ?? 0,
+    entityScope: declaration.entityScope ?? 'SELF',
+    valueType: indicator.valueType,
+  };
+}
+
+function isWritableInState(binding: BindingRecord, state: SubmissionState): boolean {
+  if (!isSubmissionCellEditable(state) || binding.direction !== 'WRITE') {
+    return false;
+  }
+  return binding.inputMode === 'INPUT_ONLY'
+    || (binding.inputMode === 'DERIVED_PLUS_ADJUSTMENT' && binding.sourceType === 'ADJUSTMENT');
+}
+
+function parseDraftValue(rawValue: string | null, valueType: string): CellValue {
+  if (rawValue === null || valueType === 'EMPTY') {
+    return null;
+  }
+  if (valueType === 'NUMBER') {
+    const value = Number(rawValue);
+    return Number.isFinite(value) ? value : { kind: 'error', code: '#VALUE!' };
+  }
+  if (valueType === 'BOOLEAN') {
+    if (rawValue === 'true') return true;
+    if (rawValue === 'false') return false;
+    return { kind: 'error', code: '#VALUE!' };
+  }
+  return rawValue;
+}
+
+function factValue(value: string): CellValue {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : { kind: 'error', code: '#NUM!' };
+}
+
+function asScalar(value: unknown): PlatformArg | undefined {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? value
+    : undefined;
+}
+
+export class BindingService {
+  private readonly cache: PublishedWorkbookCache;
+
+  constructor(
+    private readonly repository: BindingRepository,
+    private readonly fileStore: WorkbookFileStore,
+    cache?: PublishedWorkbookCache,
+  ) {
+    this.cache = cache ?? new PublishedWorkbookCache();
+  }
+
+  async publish(input: PublishInput): Promise<void> {
+    const version = await this.repository.getTemplateVersion(input.tvId);
+    if (!version) {
+      throw new Error(`Template version not found: ${input.tvId}`);
+    }
+    if (version.status !== 'DRAFT') {
+      throw new Error('Only a DRAFT template version may be published.');
+    }
+    if (!input.publishedBy.trim()) {
+      throw new Error('publishedBy is required.');
+    }
+
+    const parsed = parseWorkbook(input.workbook);
+    const declarations = input.bindings ?? parsed.bindings;
+    const cells = workbookCellMap(parsed.def);
+    const indicators = await this.repository.getIndicators(
+      version.tenantId,
+      [...new Set(declarations.map((binding) => binding.indicatorId))],
+    );
+    const indicatorById = new Map(indicators.map((indicator) => [indicator.indicatorId, indicator]));
+    const issues: TemplateIssue[] = [];
+    const validBindings: BindingRecord[] = [];
+    const seenAddresses = new Set<string>();
+    const componentsByIndicator = new Map<string, Set<string>>();
+
+    for (const declaration of declarations) {
+      const address = bindingAddress(declaration);
+      const addressKey = bindingKey(declaration);
+      const indicator = indicatorById.get(declaration.indicatorId);
+      const location = address
+        ? { sheetName: address.sheet, cellRef: cellRef(address) }
+        : { sheetName: declaration.sheetName, cellRef: declaration.cellRef };
+
+      if (!address || !addressKey) {
+        issues.push(issue({
+          code: 'BINDING_ADDRESS_INVALID',
+          messageKey: 'binding.publish.bindingAddressInvalid',
+          ...location,
+          params: { sheetName: declaration.sheetName, cellRef: declaration.cellRef },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      if (!cells.has(addressKey)) {
+        issues.push(issue({
+          code: 'BINDING_CELL_MISSING',
+          messageKey: 'binding.publish.bindingCellMissing',
+          ...location,
+          params: { sheetName: address.sheet, cellRef: cellRef(address) },
+          tvId: input.tvId,
+        }));
+      }
+      if (seenAddresses.has(addressKey)) {
+        issues.push(issue({
+          code: 'BINDING_ADDRESS_DUPLICATE',
+          messageKey: 'binding.publish.bindingAddressDuplicate',
+          ...location,
+          params: { sheetName: address.sheet, cellRef: cellRef(address) },
+          tvId: input.tvId,
+        }));
+      }
+      seenAddresses.add(addressKey);
+
+      if (!indicator) {
+        issues.push(issue({
+          code: 'BINDING_INDICATOR_MISSING',
+          messageKey: 'binding.publish.indicatorMissing',
+          ...location,
+          params: { indicatorId: declaration.indicatorId },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+
+      if (declaration.direction === 'WRITE' && indicator.parentId !== null) {
+        issues.push(issue({
+          code: 'BINDING_WRITE_SYSTEM_INDICATOR',
+          messageKey: 'binding.publish.writeSystemIndicator',
+          ...location,
+          params: { indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+      if (declaration.direction === 'WRITE' && indicator.inputMode === 'DERIVED_ONLY') {
+        issues.push(issue({
+          code: 'BINDING_WRITE_DERIVED_ONLY',
+          messageKey: 'binding.publish.writeDerivedOnly',
+          ...location,
+          params: { indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+      if (
+        declaration.sourceType === null
+        ? declaration.componentKey !== null
+        : declaration.componentKey === null
+      ) {
+        issues.push(issue({
+          code: 'BINDING_COMPONENT_PAIR_INVALID',
+          messageKey: 'binding.publish.componentPairInvalid',
+          ...location,
+          params: { indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+      if (declaration.direction === 'WRITE' && declaration.sourceType !== 'INPUT' && declaration.sourceType !== 'ADJUSTMENT') {
+        issues.push(issue({
+          code: 'BINDING_WRITE_SOURCE_INVALID',
+          messageKey: 'binding.publish.writeSourceInvalid',
+          ...location,
+          params: { sourceType: declaration.sourceType },
+          tvId: input.tvId,
+        }));
+      }
+      if (declaration.inputMode !== indicator.inputMode) {
+        issues.push(issue({
+          severity: 'WARNING',
+          code: 'BINDING_INPUT_MODE_MISMATCH',
+          messageKey: 'binding.publish.inputModeMismatch',
+          ...location,
+          params: { declared: declaration.inputMode, actual: indicator.inputMode },
+          tvId: input.tvId,
+        }));
+      }
+      const cell = cells.get(addressKey);
+      if (cell?.formula !== undefined && declaration.direction === 'WRITE') {
+        issues.push(issue({
+          code: 'BINDING_WRITE_FORMULA_CELL',
+          messageKey: 'binding.publish.writeFormulaCell',
+          ...location,
+          params: { indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+
+      if (declaration.sourceType !== null) {
+        const components = componentsByIndicator.get(indicator.indicatorId) ?? new Set<string>();
+        components.add(declaration.sourceType);
+        componentsByIndicator.set(indicator.indicatorId, components);
+      }
+      validBindings.push(bindingRecord(declaration, input.tvId, version.tenantId, indicator));
+    }
+
+    for (const indicator of indicators) {
+      if (indicator.inputMode !== 'DERIVED_PLUS_ADJUSTMENT') {
+        continue;
+      }
+      const components = componentsByIndicator.get(indicator.indicatorId) ?? new Set<string>();
+      for (const required of ['INPUT', 'ADJUSTMENT'] as const) {
+        if (!components.has(required)) {
+          issues.push(issue({
+            code: 'BINDING_COMPONENT_MISSING',
+            messageKey: 'binding.publish.componentMissing',
+            params: { indicatorId: indicator.indicatorId, missingComponent: required },
+            tvId: input.tvId,
+          }));
+        }
+      }
+    }
+
+    const platform = resolvePlatformCalls(parsed.def);
+    for (const violation of platform.violations) {
+      issues.push(issue({
+        code: 'D40_PLATFORM_ARGUMENT',
+        messageKey: violation.kind === 'NON_STATIC_ARGUMENT'
+          ? 'binding.publish.platformArgumentFormulaReference'
+          : 'binding.publish.platformArgumentUnresolvable',
+        sheetName: violation.at.sheet,
+        cellRef: cellRef(violation.at),
+        params: {
+          functionName: violation.fn,
+          argumentIndex: violation.argIndex,
+          reference: violation.ref,
+          cell: `${violation.at.sheet}!${cellRef(violation.at)}`,
+        },
+        tvId: input.tvId,
+      }));
+    }
+
+    const calls = platform.resolved.map((resolved) => ({
+      callId: randomUUID(),
+      tvId: input.tvId,
+      tenantId: version.tenantId,
+      sheetName: resolved.at.sheet,
+      cellRef: cellRef(resolved.at),
+      fnName: resolved.fn,
+      args: resolved.args,
+      callKey: resolved.callKey,
+    } satisfies PlatformCallRecord));
+
+    for (const call of calls) {
+      if (!PLATFORM_FUNCTION_SET.has(call.fnName as PlatformFunctionName)) {
+        issues.push(issue({
+          code: 'PLATFORM_FUNCTION_UNSUPPORTED',
+          messageKey: 'binding.publish.platformFunctionUnsupported',
+          sheetName: call.sheetName,
+          cellRef: call.cellRef,
+          params: { functionName: call.fnName },
+          tvId: input.tvId,
+        }));
+      }
+    }
+
+    const callsByCell = new Map<string, PlatformCallRecord[]>();
+    for (const call of calls) {
+      const key = `${call.sheetName}!${normalizedCellRef(call.cellRef)}`;
+      const group = callsByCell.get(key) ?? [];
+      group.push(call);
+      callsByCell.set(key, group);
+    }
+    for (const [location, group] of callsByCell) {
+      if (group.length > 1) {
+        issues.push(issue({
+          code: 'PLATFORM_CALLS_SHARE_CELL',
+          messageKey: 'binding.publish.multiplePlatformCallsInCell',
+          params: { cell: location, count: group.length },
+          tvId: input.tvId,
+        }));
+      }
+    }
+
+    if (hasErrors(issues)) {
+      const persisted = persistedIssues(input.tvId, version.tenantId, issues);
+      await this.repository.withTransaction(async (transaction) => {
+        await transaction.clearPublishedRows(input.tvId, version.tenantId);
+        await transaction.insertIssues(persisted);
+      });
+      throw new PublishValidationError(issues);
+    }
+
+    const workbookFileId = input.workbookFileId ?? await this.fileStore.writeJson(parsed.def);
+    const publishedAt = input.publishedAt ?? new Date();
+    const persisted = persistedIssues(input.tvId, version.tenantId, issues);
+
+    await this.repository.withTransaction(async (transaction) => {
+      await transaction.clearPublishedRows(input.tvId, version.tenantId);
+      await transaction.insertBindings(validBindings);
+      await transaction.insertPlatformCalls(calls);
+      await transaction.insertIssues(persisted);
+      await transaction.publishTemplateVersion({
+        tvId: input.tvId,
+        tenantId: version.tenantId,
+        workbookFileId,
+        publishedBy: input.publishedBy,
+        publishedAt,
+      });
+    });
+  }
+
+  async materialise(input: MaterialiseInput): Promise<MaterialisedWorkbook> {
+    if (!(input.watermark instanceof Date) || !Number.isFinite(input.watermark.getTime())) {
+      throw new Error('materialise requires a valid watermark Date.');
+    }
+    const evalContext = evalContextSchema.parse(input.evalContext);
+    const version = await this.repository.getTemplateVersion(input.tvId);
+    if (!version) {
+      throw new Error(`Template version not found: ${input.tvId}`);
+    }
+    if (version.status !== 'PUBLISHED' || !version.workbookFileId) {
+      throw new Error('materialise requires a PUBLISHED template version with a workbook file.');
+    }
+
+    const cached = this.cache.get(version.workbookFileId);
+    const def = cached ?? parseWorkbook(await this.fileStore.readJson(version.workbookFileId)).def;
+    if (!cached) {
+      this.cache.set(version.workbookFileId, def);
+    }
+
+    const bindings = await this.repository.getBindings(input.tvId, version.tenantId);
+    const calls = await this.repository.getPlatformCalls(input.tvId, version.tenantId);
+    const facts = await this.repository.resolveFacts({
+      tenantId: version.tenantId,
+      entityId: input.entityId,
+      periodId: input.periodId,
+      bindings,
+      scenarioId: input.scenarioId,
+      watermark: input.watermark,
+    });
+    const overlay = await this.repository.getSubmissionOverlay({
+      tvId: input.tvId,
+      tenantId: version.tenantId,
+      entityId: input.entityId,
+      periodId: input.periodId,
+      scenarioId: input.scenarioId,
+    });
+
+    const issues: TemplateIssue[] = [];
+    const cells = workbookCellMap(def);
+    const bindingByCell = new Map<string, BindingRecord>();
+    for (const binding of bindings) {
+      const key = bindingKey(binding);
+      if (!key) {
+        issues.push(issue({
+          code: 'BINDING_ADDRESS_INVALID',
+          messageKey: 'binding.materialise.bindingAddressInvalid',
+          sheetName: binding.sheetName,
+          cellRef: binding.cellRef,
+          params: { sheetName: binding.sheetName, cellRef: binding.cellRef },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      if (!cells.has(key)) {
+        issues.push(issue({
+          code: 'BINDING_CELL_MISSING',
+          messageKey: 'binding.materialise.bindingCellMissing',
+          sheetName: binding.sheetName,
+          cellRef: binding.cellRef,
+          params: { sheetName: binding.sheetName, cellRef: binding.cellRef },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      bindingByCell.set(key, binding);
+    }
+
+    const factRows = new Map<string, typeof facts[number]>();
+    const factCurrencies = new Map<string, Set<string>>();
+    for (const row of facts) {
+      const currencies = factCurrencies.get(row.bindingId) ?? new Set<string>();
+      currencies.add(row.currencyCode);
+      factCurrencies.set(row.bindingId, currencies);
+      factRows.set(`${row.bindingId}\u0000${row.currencyCode}`, row);
+    }
+    const inputs = new Map<string, CellValue>();
+    for (const binding of bindings) {
+      const key = bindingKey(binding);
+      if (!key || !bindingByCell.has(key)) continue;
+      const currencies = factCurrencies.get(binding.bindingId) ?? new Set<string>();
+      const address = bindingAddress(binding);
+      if (!address) continue;
+      if (currencies.size > 1) {
+        inputs.set(cellKey(address), { kind: 'error', code: '#N/A' });
+        issues.push(issue({
+          code: 'FACT_MULTIPLE_CURRENCIES',
+          messageKey: 'binding.materialise.multipleCurrencies',
+          sheetName: address.sheet,
+          cellRef: cellRef(address),
+          params: { currencies: [...currencies].sort() },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      const currency = [...currencies][0];
+      const row = currency ? factRows.get(`${binding.bindingId}\u0000${currency}`) : undefined;
+      inputs.set(cellKey(address), row ? factValue(row.valueNum) : null);
+    }
+
+    const editable = new Set<string>();
+    const materialisedSheets = def.sheets.map((sheet) => ({
+      name: sheet.name,
+      cells: sheet.cells.map((cell) => {
+        const binding = bindingByCell.get(cellKey(cell.addr));
+        const editableNow = Boolean(binding && isWritableInState(binding, overlay.state) && cell.formula === undefined);
+        if (editableNow) editable.add(cellKey(cell.addr));
+        return {
+          ...cell,
+          locked: !editableNow,
+          ...(binding ? { numberFormat: NUMBER_FORMATS[binding.valueType] } : {}),
+        };
+      }),
+    }));
+
+    if (isSubmissionCellEditable(overlay.state)) {
+      for (const draft of overlay.cells) {
+        const address = bindingAddress(draft);
+        if (!address || !editable.has(cellKey(address))) continue;
+        inputs.set(cellKey(address), parseDraftValue(draft.rawValue, draft.valueType));
+      }
+    }
+
+    const platformData = new Map<string, CellValue>();
+    const requestsByFamily = new Map<PlatformFunctionName, PlatformResolutionRequest[]>();
+    for (const call of calls) {
+      if (!isPlatformFunction(call.fnName)) {
+        issues.push(issue({
+          code: 'PLATFORM_FUNCTION_UNKNOWN',
+          messageKey: 'binding.materialise.platformFunctionUnknown',
+          sheetName: call.sheetName,
+          cellRef: call.cellRef,
+          params: { functionName: call.fnName },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      const args: PlatformArg[] = [];
+      let validArgs = true;
+      for (const value of call.args) {
+        const scalar = asScalar(value);
+        if (scalar === undefined) {
+          validArgs = false;
+          break;
+        }
+        args.push(scalar);
+      }
+      if (!validArgs) {
+        issues.push(issue({
+          code: 'PLATFORM_ARGUMENT_INVALID',
+          messageKey: 'binding.materialise.platformArgumentInvalid',
+          sheetName: call.sheetName,
+          cellRef: call.cellRef,
+          params: { callKey: call.callKey },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      const family = call.fnName as PlatformFunctionName;
+      const request: PlatformResolutionRequest = {
+        call,
+        args,
+        binding: bindingByCell.get(`${call.sheetName}!${normalizedCellRef(call.cellRef)}`),
+      };
+      if (family === 'TODAY') {
+        platformData.set(platformCallKey({ fn: family, args }), evalContext.today);
+      } else {
+        const familyRequests = requestsByFamily.get(family) ?? [];
+        familyRequests.push(request);
+        requestsByFamily.set(family, familyRequests);
+      }
+    }
+
+    for (const [family, requests] of requestsByFamily) {
+      const resolved = await this.repository.resolvePlatformFamily(family, requests, {
+        ...input,
+        evalContext,
+        tenantId: version.tenantId,
+      });
+      for (const result of resolved) {
+        platformData.set(result.callKey, result.value);
+      }
+    }
+
+    for (const [family, requests] of requestsByFamily) {
+      for (const request of requests) {
+        const key = platformCallKey({ fn: family, args: request.args });
+        if (!platformData.has(key)) {
+          issues.push(issue({
+            code: 'PLATFORM_VALUE_MISSING',
+            messageKey: 'binding.materialise.platformValueMissing',
+            sheetName: request.call.sheetName,
+            cellRef: request.call.cellRef,
+            params: { functionName: family, callKey: key },
+            tvId: input.tvId,
+          }));
+        } else {
+          const value = platformData.get(key);
+          if (value && typeof value === 'object' && 'kind' in value) {
+            issues.push(issue({
+              severity: 'WARNING',
+              code: 'PLATFORM_VALUE_ERROR',
+              messageKey: 'binding.materialise.platformValueError',
+              sheetName: request.call.sheetName,
+              cellRef: request.call.cellRef,
+              params: { functionName: family, code: value.code },
+              tvId: input.tvId,
+            }));
+          }
+        }
+      }
+    }
+
+    return {
+      def: { sheets: materialisedSheets },
+      inputs,
+      platformData,
+      editable: [...editable].map((key) => {
+        const cell = [...cells.values()].find((candidate) => cellKey(candidate.addr) === key);
+        if (!cell) throw new Error(`Editable cell disappeared: ${key}`);
+        return cell.addr;
+      }),
+      issues,
+    };
+  }
+}

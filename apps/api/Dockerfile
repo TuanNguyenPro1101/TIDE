@@ -8,6 +8,8 @@ COPY . .
 RUN corepack enable \
   && corepack prepare pnpm@11.18.0 --activate \
   && pnpm install --frozen-lockfile \
+  && pnpm --filter @tide/calc-engine build \
+  && pnpm --filter @tide/db build \
   && pnpm --filter @tide/shared build \
   && pnpm --filter api build \
   && pnpm deploy --filter api --prod --legacy /tmp/tide-api-runtime \
