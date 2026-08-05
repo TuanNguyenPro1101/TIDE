@@ -154,9 +154,19 @@ puts the opening-balance row at ten different addresses across eight sheets.
 |---|---|---|
 | `template` | `template_id` PK, `code`, `name` | |
 | `template_version` | `tv_id` PK, `template_id`, `version_no`, `status`, `workbook_file_id`, `published_at`, `published_by` | |
-| `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `entity_scope`, `input_mode` | D10, D8 |
+| `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `entity_scope`, `input_mode`, `source_type`, `component_key` | D10, D8, **D50** |
 | `platform_call` | `call_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `fn_name`, `args_json`, `call_key` | Extracted at publish. What the resolver batch-queries, and where D40 is enforced |
 | `template_issue` | `issue_id` PK, `tv_id`, `severity`, `code`, `sheet_name`, `cell_ref`, `message_key`, `params` | Validator output at design time. `message_key`, not a string (D29) |
+
+**A bound cell addresses one component, not the whole cell (D50).** Component
+identity is `(coordinate, source_type, component_key)` — D45 — so a binding
+that omits them cannot say what it writes. Both columns NULL means "the whole
+cell, every live component summed", which only a `READ` may say. A `WRITE` must
+name exactly one, and may only claim `INPUT` or `ADJUSTMENT`: `DERIVED` belongs
+to the server recalculation (D51) and `ROLLUP` to consolidation (D46). A
+`DERIVED_PLUS_ADJUSTMENT` indicator therefore occupies two bound cells plus a
+formula cell holding the total, which is what makes the adjustment and its
+reason visible to a reviewer instead of buried in a formula.
 
 ## L4 — Submission and workflow
 

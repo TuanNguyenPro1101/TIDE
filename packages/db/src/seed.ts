@@ -78,6 +78,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000811',
     '00000000-0000-4000-8000-000000000812',
     '00000000-0000-4000-8000-000000000813',
+    '00000000-0000-4000-8000-000000000814',
   ],
   submissions: {
     unitA: '00000000-0000-4000-8000-000000000901',
@@ -327,14 +328,21 @@ export async function seedDemo(connectionString: string): Promise<void> {
        VALUES ($1, $2, $3, 1, 'PUBLISHED', 'seed-workbook-cashflow-v1', $4, 'seed-demo')`,
       [SEED_IDS.templateVersion, SEED_IDS.template, SEED_IDS.tenant, PUBLISHED_AT],
     );
+    // D50 — the opening balance occupies TWO bound cells, and that is the
+    // point of the demo. B10 carries the figure loaded from the daily upstream
+    // file (D44), which the template may only read. B10A is the unverified
+    // legacy coefficient the unit types, with its reason on screen (D38).
+    // Their component keys match the facts seeded above, or the resolver would
+    // read one component and write another.
     await client.query(
       `INSERT INTO cell_binding (
          binding_id, tv_id, tenant_id, sheet_name, cell_ref, direction, indicator_id,
-         dim_tuple_id, period_offset, entity_scope, input_mode
+         dim_tuple_id, period_offset, entity_scope, input_mode, source_type, component_key
        ) VALUES
-       ($1, $2, $3, 'Cash Flow', 'B10', 'WRITE', $4, $5, 0, 'SELF', 'DERIVED_PLUS_ADJUSTMENT'),
-       ($6, $2, $3, 'Cash Flow', 'B11', 'READ', $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY'),
-       ($8, $2, $3, 'Cash Flow', 'B12', 'READ', $9, $5, 0, 'PARENT', 'DERIVED_ONLY')`,
+       ($1,  $2, $3, 'Cash Flow', 'B10',  'READ',  $4, $5, 0, 'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance'),
+       ($10, $2, $3, 'Cash Flow', 'B10A', 'WRITE', $4, $5, 0, 'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient'),
+       ($6,  $2, $3, 'Cash Flow', 'B11',  'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL),
+       ($8,  $2, $3, 'Cash Flow', 'B12',  'READ',  $9, $5, 0, 'PARENT',   'DERIVED_ONLY', NULL, NULL)`,
       [
         SEED_IDS.bindings[0],
         SEED_IDS.templateVersion,
@@ -345,6 +353,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashReceipts,
         SEED_IDS.bindings[2],
         SEED_IDS.indicators.cashNet,
+        SEED_IDS.bindings[3],
       ],
     );
     await client.query(

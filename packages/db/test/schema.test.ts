@@ -521,6 +521,94 @@ describe('D46 — submission versions and consolidation', () => {
   });
 });
 
+describe('D50 — a bound cell addresses one component', () => {
+  let tvId: string;
+
+  beforeAll(async () => {
+    const { rows: [template] } = await pool.query<{ template_id: string }>(
+      `INSERT INTO template (tenant_id, code, name)
+       VALUES ($1, 'TPL_BIND', 'Binding template') RETURNING template_id`,
+      [seeded.tenantId],
+    );
+    const { rows: [version] } = await pool.query<{ tv_id: string }>(
+      `INSERT INTO template_version (tenant_id, template_id, version_no, status)
+       VALUES ($1, $2, 1, 'DRAFT') RETURNING tv_id`,
+      [seeded.tenantId, template.template_id],
+    );
+    tvId = version.tv_id;
+  });
+
+  function bind(fields: {
+    cellRef: string;
+    direction: 'READ' | 'WRITE';
+    inputMode?: string;
+    componentKey?: string | null;
+    sourceType?: string | null;
+  }) {
+    return pool.query(
+      `INSERT INTO cell_binding (
+         tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
+         input_mode, component_key, source_type
+       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        seeded.tenantId, tvId, fields.cellRef, fields.direction,
+        seeded.indicatorId, seeded.tupleId,
+        fields.inputMode ?? 'INPUT_ONLY',
+        fields.componentKey ?? null,
+        fields.sourceType ?? null,
+      ],
+    );
+  }
+
+  it('lets one indicator occupy two cells, one per component', async () => {
+    await bind({ cellRef: 'C2', direction: 'WRITE', componentKey: '', sourceType: 'INPUT' });
+    await bind({
+      cellRef: 'C3',
+      direction: 'WRITE',
+      inputMode: 'DERIVED_PLUS_ADJUSTMENT',
+      componentKey: 'LEGACY_COEFFICIENT',
+      sourceType: 'ADJUSTMENT',
+    });
+
+    const { rows } = await pool.query<{ cell_ref: string; source_type: string }>(
+      `SELECT cell_ref, source_type FROM cell_binding
+       WHERE tv_id = $1 AND indicator_id = $2 ORDER BY cell_ref`,
+      [tvId, seeded.indicatorId],
+    );
+    expect(rows.map((row) => [row.cell_ref, row.source_type])).toEqual([
+      ['C2', 'INPUT'],
+      ['C3', 'ADJUSTMENT'],
+    ]);
+  });
+
+  it('lets a READ bind the whole cell, all components at once', async () => {
+    await expect(bind({ cellRef: 'C4', direction: 'READ' })).resolves.toBeDefined();
+  });
+
+  it('refuses a WRITE that does not name its component', async () => {
+    // The one that matters. A write with no component_key cannot be corrected
+    // later without guessing which component the correction belongs to.
+    await expect(bind({ cellRef: 'C5', direction: 'WRITE' }))
+      .rejects.toThrow(/cell_binding_component_pair/);
+  });
+
+  it('refuses a WRITE that claims to produce a computed figure', async () => {
+    await expect(
+      bind({ cellRef: 'C6', direction: 'WRITE', componentKey: '', sourceType: 'DERIVED' }),
+    ).rejects.toThrow(/cell_binding_writable_source/);
+    await expect(
+      bind({ cellRef: 'C7', direction: 'WRITE', componentKey: '', sourceType: 'ROLLUP' }),
+    ).rejects.toThrow(/cell_binding_writable_source/);
+  });
+
+  it('refuses half a component reference', async () => {
+    await expect(bind({ cellRef: 'C8', direction: 'READ', componentKey: '' }))
+      .rejects.toThrow(/cell_binding_component_pair/);
+    await expect(bind({ cellRef: 'C9', direction: 'READ', sourceType: 'INPUT' }))
+      .rejects.toThrow(/cell_binding_component_pair/);
+  });
+});
+
 describe('rollback', () => {
   it('rolls every migration back and applies them again', async () => {
     // A `-- down` that has never run is not a rollback. Every migration in

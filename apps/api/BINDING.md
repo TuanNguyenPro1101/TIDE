@@ -1,9 +1,15 @@
 # The binding layer — design for review
 
-**Status: proposed, not implemented.** The binding layer is an *Ask first* item
-(`/AGENTS.md`) because it is where the template meets the data model. A mistake
-here does not surface until there is real data from 18 units, and then it is a
-migration.
+**Status: approved 2026-08-05. Schema landed; the code is not written.** The
+binding layer is an *Ask first* item (`/AGENTS.md`) because it is where the
+template meets the data model — a mistake here does not surface until there is
+real data from 18 units, and then it is a migration.
+
+Both open decisions were taken: **D50** (a bound cell addresses one component)
+and **D51** (approved `DERIVED` figures are written as facts). Migration `0010`
+implements D50 with five tests that watch each constraint refuse. What §1 and
+§2 below argue for is now settled — they are kept because the rejected
+alternatives are what stop a later session re-proposing them.
 
 Read `packages/db/ERD.md` §L3 first. This document does not restate the schema;
 it defines the **code** that turns a template into a calculating workbook and
@@ -94,17 +100,29 @@ So a `DERIVED_PLUS_ADJUSTMENT` cell has no way to say *which* component the user
 is typing into. The pilot's opening balance is exactly this shape: a system
 figure plus a manual adjustment carrying a reason.
 
-**Proposed: add `component_key TEXT NOT NULL DEFAULT ''` to `cell_binding`,**
-and make the uniqueness `(tv_id, sheet_name, cell_ref)` unchanged — one cell
-still maps to one component. A `DERIVED_PLUS_ADJUSTMENT` indicator therefore
-occupies **two bound cells**, one per component, which is what the grid already
-shows.
+**Decided (D50), migration `0010`.** `cell_binding` gains `component_key` **and
+`source_type`** — both, because D45 made component identity
+`(coordinate, source_type, component_key)` and half of it identifies nothing.
+Both NULL means "the whole cell", which only a `READ` may say; a `WRITE` must
+name one component and may only claim `INPUT` or `ADJUSTMENT`.
 
-This is a schema change to a danger-zone table. It needs your decision.
+*The `source_type` half went beyond what was asked and follows from D45 — say
+if you want it otherwise.*
+
+A `DERIVED_PLUS_ADJUSTMENT` indicator therefore occupies **two bound cells**,
+one per component, which is what the grid already shows.
 
 *Rejected: infer the component from `input_mode` at commit time.* It works for
 two components and breaks at three, and the inference lives in code rather than
 in the template — so the template author cannot see what their form will write.
+
+**One question this opened, not yet answered.** `fact_value` requires a
+non-empty `reason` on every `ADJUSTMENT`. The seed's reason is written by the
+seed, but when a *user* types an adjustment there is nowhere for their reason to
+go: `submission_cell_value` has no `reason` column. Either the binding carries a
+fixed i18n key (the template explains the adjustment) or the draft store gains a
+column (the user explains it) — probably both, for different adjustments. It
+touches the draft store, so it is Ask first and it is not guessed here.
 
 ### 2. Do approved DERIVED figures become facts?
 
@@ -115,7 +133,7 @@ formula — are recalculated by the server at approval. The question is whether
 they are **written to `fact_value` as `source_type = 'DERIVED'`**, or left to be
 recomputed whenever someone asks.
 
-**Recommendation: write them.**
+**Decided (D51): write them.**
 
 - R6 says approved data is immutable. A figure that is recomputed on demand is
   only as immutable as the engine version, the template, and the reference data
@@ -137,6 +155,11 @@ silent overwrite.
 makes "what did we approve in March" answerable only by replaying the engine
 against a snapshot. Two years from now that is an unanswerable question in
 practice.
+
+**D51 carries a UI obligation, and it is a screen someone has to design.** When
+the stored approved figure differs from what today's data would produce, both
+are shown with the reason — never one silently. A user who is never told about
+the difference is a user being misled by a system that knows better.
 
 ### 3. Multi-currency reads have no defined answer yet
 
