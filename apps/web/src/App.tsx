@@ -83,7 +83,8 @@ export function App() {
               <button
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={t(`nav.${item.key}`)}
-                className={`nav-item ${isActive ? 'is-active' : ''}`}
+                className={`nav-item ${isActive ? 'is-active' : 'is-unavailable'}`}
+                disabled={!isActive}
                 key={item.key}
                 onClick={isActive ? showQueue : undefined}
                 type="button"
@@ -96,7 +97,7 @@ export function App() {
         </nav>
 
         <div className="side-nav__footer">
-          <button className="nav-item" aria-label={t('nav.administration')} type="button">
+          <button className="nav-item is-unavailable" aria-label={t('nav.administration')} disabled type="button">
             <Icon name="settings" />
             <span>{t('nav.administration')}</span>
           </button>
