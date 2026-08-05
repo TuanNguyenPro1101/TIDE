@@ -48,6 +48,12 @@ to make sense, it belongs in the API instead.
   no `QUARTER`. Both are in the registry for the same reason: a clock read or a
   hand-written date helper would make the server's figure differ from the one
   the user approved.
+- **Reading a formula goes through the engine's lexer, never a parser of ours.**
+  `platform-call-extractor.ts` calls `LexerTreeBuilder` from
+  `@univerjs/engine-formula` — the same tokeniser the engine evaluates with — so
+  exactly one thing in the system decides where a call starts and ends. That is
+  what the ban on writing a formula parser is protecting. Anything that needs to
+  *read* formulas belongs here for the same reason evaluation does.
 - **Never implement a missing Excel function.** Throw `UnsupportedFunctionError`
   and let it reach the Gate 1 report. Patching one function is how a project
   ends up maintaining a formula engine.
