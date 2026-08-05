@@ -47,6 +47,12 @@ export class SubmissionApplicationService {
   private readonly cache = new PublishedWorkbookCache();
 
   constructor(
+    // Explicit, not inferred. `emitDecoratorMetadata` is a tsc feature and
+    // esbuild does not implement it, so under `tsx` — which is how `start:dev`
+    // runs — an undecorated parameter resolves to undefined and the app cannot
+    // boot at all. Naming the token makes the wiring independent of which
+    // toolchain compiled it.
+    @Inject(RequestContextProvider)
     private readonly requestContext: RequestContextProvider,
     @Inject(SUBMISSION_REPOSITORY_FACTORY)
     private readonly repositoryFactory: SubmissionRepositoryFactory,

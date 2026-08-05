@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
@@ -77,5 +77,13 @@ export function mapApiError(error: unknown): HttpException {
   if (error instanceof SubmissionCommitError) return submissionCommitHttpError(error);
   if (error instanceof DraftPatchError) return draftPatchHttpError(error);
   if (error instanceof RequestContextError) return requestContextHttpError(error);
+  // The response stays a key with no detail — a stack trace is not something a
+  // finance department should receive (D29, and it leaks schema). But an
+  // unmapped error that leaves no trace at all is undiagnosable in production,
+  // so it goes to the JSON log on the way out.
+  Logger.error(
+    error instanceof Error ? error.stack ?? error.message : String(error),
+    'UnmappedApiError',
+  );
   return new HttpException(body('INTERNAL_ERROR', 'api.error.internal'), HttpStatus.INTERNAL_SERVER_ERROR);
 }

@@ -30,6 +30,23 @@ everything else is reviewed at the interface level.
   reference tables, populated by a scheduled job. The busiest days for TIDE are
   the busiest days for the Data Platform.
 
+## Wiring
+
+- **Every injected constructor parameter needs an explicit `@Inject(Token)`.**
+  Nest normally infers it from `emitDecoratorMetadata`, which is a `tsc`
+  feature; `start:dev` runs through `tsx`, and esbuild does not implement it.
+  An inferred parameter is `undefined` at runtime there — the app either fails
+  to boot or 500s on every request, while `tsc`-built tests pass. Name the
+  token and it works under both.
+- **A new controller is not wired until `app.boot.test.ts` sees its route.**
+  That test boots the real module graph and asks the router what it mapped,
+  because round 11 shipped 27 green tests and an application that answered only
+  `/healthz`: every test built its subject by hand, so nothing ever ran the
+  injector.
+- The development request context **refuses to boot in production**. Replacing
+  it with the Keycloak adapter means populating the same `tideContext`; nothing
+  downstream changes.
+
 ## Module boundaries
 
 - `src/data/` — the only place that talks to the database. Every query enforces

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Patch,
   Post,
@@ -85,7 +86,13 @@ function queryInput(query: Record<string, unknown>): Record<string, unknown> {
 
 @Controller('submissions')
 export class SubmissionController {
-  constructor(private readonly application: SubmissionApplicationService) {}
+  // Explicit token: esbuild does not emit decorator metadata, so an inferred
+  // parameter is undefined under `tsx` and every request 500s. See
+  // apps/api/AGENTS.md.
+  constructor(
+    @Inject(SubmissionApplicationService)
+    private readonly application: SubmissionApplicationService,
+  ) {}
 
   @Get()
   async list(@Query() query: Record<string, unknown>) {

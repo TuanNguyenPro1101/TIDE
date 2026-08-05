@@ -6,7 +6,7 @@ import { JsonLogger } from './json.logger';
 
 async function bootstrap(): Promise<void> {
   const environment = loadEnvironment();
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create(AppModule.forEnvironment(environment), {
     logger: new JsonLogger(),
   });
 
