@@ -68,20 +68,23 @@ Volume: 365 + 12 + 4 + 1 ≈ **382 rows per year per tenant**. Negligible. This 
 also where `agg_method NOT NULL` (D3) earns its keep — summing a balance across
 days is wrong, and without the column the error is silent.
 
-> **OPEN, and `LAST` is probably wrong here.** D44 reasoned from "you do not sum
-> a balance" to `LAST`, which does not follow. January's *opening* balance is the
-> balance on **1 January** — the **first** child day, not the last. `LAST` over a
-> full month returns 31 January's opening balance, which is roughly January's
-> *closing* balance: wrong by a whole period, in the direction nobody checks.
-> `agg_method` has no `FIRST`, so fixing it is a migration, not a config change.
->
-> **The seed cannot reveal this**, because it holds exactly one daily balance
-> and `FIRST` and `LAST` agree on a single row. Whichever way this is settled,
-> the seed needs a second daily balance so the two answers differ and a test can
-> tell them apart. Until then no measurement here means anything.
->
-> Found in round 12, when the first monthly form tried to read a DAY-grain fact
-> and there was no time roll-up to read it with. See **O28**.
+**`CASH_OPENING` is `FIRST`, and D44 had it wrong (D53, migration `0013`).**
+D44 reasoned from "you do not sum a balance" straight to `LAST`, and that step
+does not follow: January's *opening* balance is the balance on **1 January**,
+the first child day. `LAST` over a full month returns 31 January's opening
+balance — roughly January's *closing* balance, wrong by an entire period, in
+the direction nobody checks. The column was mandatory and the value in it was
+wrong, which is the failure D3 exists to prevent walking in through the front
+door.
+
+**The seed now holds two daily balances, on different days, with different
+values**, and a test asserts both. With one row `FIRST` and `LAST` agree, so
+nothing could tell the right answer from the wrong one — a fixture that cannot
+distinguish them is not a fixture.
+
+Found in round 12, when the first monthly form tried to read a DAY-grain fact
+and there was no time roll-up to read it with. **That roll-up still does not
+exist** — it is its own round, and it is the danger zone `/AGENTS.md` names.
 
 ### R-3 → D45 — a contradiction in the rules: `valid_to` required an UPDATE
 
