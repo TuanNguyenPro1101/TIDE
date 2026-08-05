@@ -88,6 +88,12 @@ Round 1 accepted `docker compose config` as proof. It only parses YAML. The
 image built fine and the container died instantly on startup. Any container
 criterion now has to start it and call an endpoint.
 
+**A guard names one shape; the content moves to another.** Three times now:
+the leak check scanned for diacritics and a client sheet name had none; the
+licence gate was a blocklist and a package declared no licence; the
+hardcoded-string lint reads JSX text and the English labels sat in an object
+literal. When adding a guard, ask what shape the same mistake takes next.
+
 **A check nobody has watched fail is not a check.** Every guard in this repo has
 a negative fixture proving it fires: the Univer import boundary, the
 cross-package import boundary, the dependency allowlist, the container smoke
@@ -112,6 +118,11 @@ back as `1`. A registered function returns the error *string* (`'#N/A'`), not an
 error object. Leaving a platform function unregistered yields `#NAME?`, which
 the adapter turns into `UnsupportedFunctionError` — that is deliberate, it is
 how the unbuilt `AGG` family reports as a named gap.
+
+**`pnpm licenses list`, never `license-checker`.** license-checker walks
+`node_modules`; under pnpm's symlinked store it saw 42 of 253 production
+packages. `@univerjs/telemetry` ships in the bundle, declares no licence, and
+was invisible to two successive versions of the gate.
 
 **`protobufjs` arrives via `@univerjs/protocol`** (collaboration RPC). Its
 postinstall is denied in `pnpm-workspace.yaml` and everything still works. We do
