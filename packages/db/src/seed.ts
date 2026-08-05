@@ -326,50 +326,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
     );
     await client.query(
       `INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
-       VALUES ($1, $2, $3, 1, 'PUBLISHED', 'seed-workbook-cashflow-v1', $4, 'seed-demo')`,
-      [SEED_IDS.templateVersion, SEED_IDS.template, SEED_IDS.tenant, PUBLISHED_AT],
-    );
-    // D50 — the opening balance occupies TWO bound cells, and that is the
-    // point of the demo. B10 carries the figure loaded from the daily upstream
-    // file (D44), which the template may only read. B11 is the unverified
-    // legacy coefficient the unit types, with its reason on screen (D38).
-    // Their component keys match the facts seeded above, or the resolver would
-    // read one component and write another.
-    //
-    // One component per ROW, and the addresses are ordinary A1. An earlier
-    // version of this seed put the adjustment at `B10A` to keep it beside its
-    // sibling; that is not an A1 address at all, and round 9 could not
-    // materialise it. Components are rows because that is how the grid shows
-    // them, and because a suffixed address is not an address.
-    await client.query(
-      `INSERT INTO cell_binding (
-         binding_id, tv_id, tenant_id, sheet_name, cell_ref, direction, indicator_id,
-         dim_tuple_id, period_offset, entity_scope, input_mode, source_type, component_key,
-         adjustment_reason
-       ) VALUES
-       ($1,  $2, $3, 'Cash Flow', 'B10', 'READ',  $4, $5, 0,  'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance', NULL),
-       -- D52 — the template's standing explanation. This row is the one case
-       -- where a shared sentence is honest: the coefficient is inherited and
-       -- unsourced for every unit alike. A unit that CHANGES the number must
-       -- write its own; the template default does not cover a new decision.
-       ($10, $2, $3, 'Cash Flow', 'B11', 'WRITE', $4, $5, 0,  'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient',
-        'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.'),
-       ($6,  $2, $3, 'Cash Flow', 'B12', 'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL, NULL),
-       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL, NULL),
-       ($11, $2, $3, 'Cash Flow', 'B14', 'READ',  $9, $5, 0,  'SELF',     'CALCULATED',  'DERIVED',    'net-movement', NULL)`,
-      [
-        SEED_IDS.bindings[0],
-        SEED_IDS.templateVersion,
-        SEED_IDS.tenant,
-        SEED_IDS.indicators.cashOpening,
-        SEED_IDS.emptyTuple,
-        SEED_IDS.bindings[1],
-        SEED_IDS.indicators.cashReceipts,
-        SEED_IDS.bindings[2],
-        SEED_IDS.indicators.cashNet,
-        SEED_IDS.bindings[3],
-        SEED_IDS.bindings[4],
-      ],
+       VALUES ($1, $2, $3, 1, 'DRAFT', NULL, NULL, NULL)`,
+      [SEED_IDS.templateVersion, SEED_IDS.template, SEED_IDS.tenant],
     );
     await client.query(
       `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)

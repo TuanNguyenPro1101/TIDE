@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { templateIssueSchema } from './binding';
 import {
   entityIdSchema,
   periodIdSchema,
@@ -15,6 +16,63 @@ const cellNameSchema = z.string().trim().min(1).max(255);
 const cellRefSchema = z.string().trim().min(1).max(32);
 const actorSchema = z.string().trim().min(1).max(255);
 const commentSchema = z.string().trim().min(1).max(4_000);
+
+const cellErrorSchema = z.object({
+  kind: z.literal('error'),
+  code: z.enum(['#REF!', '#DIV/0!', '#VALUE!', '#NAME?', '#N/A', '#NULL!', '#NUM!']),
+});
+
+/** Engine-neutral JSON value. No concrete spreadsheet engine crosses shared. */
+export const materialisedCellValueSchema = z.union([
+  z.number(),
+  z.string(),
+  z.boolean(),
+  cellErrorSchema,
+  z.null(),
+]);
+export type MaterialisedCellValue = z.infer<typeof materialisedCellValueSchema>;
+
+export const materialisedCellAddressSchema = z.object({
+  sheet: z.string().trim().min(1).max(255),
+  row: z.number().int().nonnegative(),
+  col: z.number().int().nonnegative(),
+});
+
+export const materialisedCellSchema = z.object({
+  addr: materialisedCellAddressSchema,
+  formula: z.string().optional(),
+  value: materialisedCellValueSchema,
+  locked: z.boolean(),
+  numberFormat: z.string().optional(),
+});
+
+export const materialisedWorkbookSchema = z.object({
+  sheets: z.array(z.object({
+    name: z.string().trim().min(1).max(255),
+    cells: z.array(materialisedCellSchema),
+  })),
+  /** The materialised CellValueMap, represented as entries rather than object keys. */
+  values: z.array(z.object({
+    addr: materialisedCellAddressSchema,
+    value: materialisedCellValueSchema,
+  })),
+  /** The materialised PlatformDataset Map, represented as stable key/value entries. */
+  platformData: z.array(z.object({
+    callKey: z.string().min(1),
+    value: materialisedCellValueSchema,
+  })),
+});
+export type MaterialisedWorkbook = z.infer<typeof materialisedWorkbookSchema>;
+
+/** D52 — the server-side adjustment context used by the typing-time guard. */
+export const adjustmentSchema = z.object({
+  sheetName: cellNameSchema,
+  cellRef: cellRefSchema,
+  originalValue: z.number().nullable(),
+  draftValue: z.number().nullable(),
+  draftReason: z.string().nullable(),
+});
+export type Adjustment = z.infer<typeof adjustmentSchema>;
 
 export const submissionCellValueTypeSchema = z.enum(['NUMBER', 'TEXT', 'BOOLEAN', 'DATE', 'EMPTY']);
 export type SubmissionCellValueType = z.infer<typeof submissionCellValueTypeSchema>;
@@ -34,6 +92,11 @@ export const submissionDetailSchema = z.object({
   cells: z.array(submissionCellSchema),
   legalNextStates: z.array(submissionStateSchema),
   canEditCells: z.boolean(),
+  /** The server's materialisation. The browser renders it and never rebuilds it (R-4). */
+  workbook: materialisedWorkbookSchema,
+  /** D52 — what the SPA needs to stop a changed adjustment before submit. */
+  adjustments: z.array(adjustmentSchema),
+  issues: z.array(templateIssueSchema),
 });
 export type SubmissionDetail = z.infer<typeof submissionDetailSchema>;
 

@@ -6,6 +6,17 @@ export type GridLocale = 'vi';
 export interface CellEdit {
   readonly addr: CellAddr;
   readonly value: CellValue;
+  /** D52 — adjustment explanations travel with the value in one batch. */
+  readonly reason?: string | null;
+}
+
+export interface GridReasonRow {
+  readonly addr: CellAddr;
+  readonly value: CellValue;
+  readonly reason: string | null;
+  readonly editable: boolean;
+  readonly label: string;
+  readonly ariaLabel: string;
 }
 
 /** The small lifecycle surface the React component needs from a grid engine. */
@@ -26,6 +37,9 @@ export interface GridProps {
   readOnly: boolean;
   onCellsChanged: (cells: CellEdit[]) => void;
   locale: GridLocale;
+  /** Rendered beside the engine canvas so an amount and its reason stay visible together. */
+  reasonRows?: readonly GridReasonRow[];
+  reasonHeader?: string;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

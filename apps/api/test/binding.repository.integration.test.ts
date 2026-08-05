@@ -7,6 +7,7 @@ import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
@@ -22,11 +23,14 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
   let database: TideDatabase;
   let testDatabase: TestDatabase;
   let repository: PostgresBindingRepository;
+  let fileStore: InMemoryWorkbookFileStore;
 
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
     database = testDatabase.database;
     repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
+    fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(database, fileStore);
   }, 60_000);
 
   afterAll(async () => {
@@ -203,9 +207,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const countedRepository = PostgresBindingRepository.fromDatabase(countedDatabase, SEED_IDS.tenant);
     const service = new BindingService(
       countedRepository,
-      new InMemoryWorkbookFileStore(new Map([
-        ['seed-workbook-cashflow-v1', { sheets: [] }],
-      ])),
+      fileStore,
     );
 
     await service.materialise({

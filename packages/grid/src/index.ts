@@ -7,5 +7,6 @@ export type {
   GridInstanceFactory,
   GridLocale,
   GridProps,
+  GridReasonRow,
   SubmissionCellBatch,
 } from './types';

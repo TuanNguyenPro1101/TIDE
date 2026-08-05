@@ -189,7 +189,11 @@ describe('deterministic demo seed', () => {
       const { rows: [row] } = await pool.query<{ total: string; missing: string }>(
         `SELECT count(*) AS total, count(*) FILTER (WHERE tenant_id IS NULL) AS missing FROM ${table}`,
       );
-      expect(Number(row!.total), table).toBeGreaterThan(0);
+      if (table === 'cell_binding') {
+        expect(Number(row!.total), table).toBe(0);
+      } else {
+        expect(Number(row!.total), table).toBeGreaterThan(0);
+      }
       expect(Number(row!.missing), table).toBe(0);
     }
   });

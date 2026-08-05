@@ -22,6 +22,7 @@ import {
   legalNextStates,
   type SubmissionSummary,
 } from '@tide/shared';
+import { cellKey } from '@tide/calc-engine';
 
 import { mapApiError, validationHttpError } from '../http/api-errors';
 import { SubmissionApplicationService } from './application.service';
@@ -84,6 +85,47 @@ function queryInput(query: Record<string, unknown>): Record<string, unknown> {
   return input;
 }
 
+function materialisedWorkbookResponse(materialised: Awaited<ReturnType<SubmissionApplicationService['detail']>>['materialised']) {
+  const values = materialised.def.sheets.flatMap((sheet) => sheet.cells.flatMap((cell) => {
+    const key = cellKey(cell.addr);
+    return materialised.inputs.has(key)
+      ? [{ addr: cell.addr, value: materialised.inputs.get(key) ?? null }]
+      : [];
+  }));
+
+  return {
+    sheets: materialised.def.sheets.map((sheet) => ({
+      name: sheet.name,
+      cells: sheet.cells.map((cell) => {
+        const key = cellKey(cell.addr);
+        return {
+          addr: cell.addr,
+          ...(cell.formula === undefined ? {} : { formula: cell.formula }),
+          value: materialised.inputs.has(key) ? materialised.inputs.get(key) ?? null : cell.value ?? null,
+          locked: cell.locked ?? true,
+          ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
+        };
+      }),
+    })),
+    values,
+    platformData: [...materialised.platformData.entries()].map(([callKey, value]) => ({ callKey, value })),
+  };
+}
+
+function issueResponse(issue: Awaited<ReturnType<SubmissionApplicationService['detail']>>['materialised']['issues'][number]) {
+  return {
+    issueId: issue.issueId,
+    tvId: issue.tvId,
+    severity: issue.severity,
+    code: issue.code,
+    sheetName: issue.sheetName,
+    cellRef: issue.cellRef,
+    messageKey: issue.messageKey,
+    params: issue.params,
+    detectedAt: issue.detectedAt ?? null,
+  };
+}
+
 @Controller('submissions')
 export class SubmissionController {
   // Explicit token: esbuild does not emit decorator metadata, so an inferred
@@ -128,6 +170,15 @@ export class SubmissionController {
         })),
         legalNextStates: legalNextStates(result.detail.summary.state),
         canEditCells: result.materialised.editable.length > 0,
+        workbook: materialisedWorkbookResponse(result.materialised),
+        adjustments: result.materialised.adjustments.map((adjustment) => ({
+          sheetName: adjustment.sheetName,
+          cellRef: adjustment.cellRef,
+          originalValue: adjustment.originalValue,
+          draftValue: adjustment.draftValue,
+          draftReason: adjustment.draftReason,
+        })),
+        issues: result.materialised.issues.map(issueResponse),
       });
     } catch (error) {
       throw mapApiError(error);

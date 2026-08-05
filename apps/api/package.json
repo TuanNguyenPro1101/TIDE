@@ -4,7 +4,8 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "pnpm --filter @tide/calc-engine build && pnpm --filter @tide/db build && pnpm --filter @tide/shared build && tsc -p tsconfig.build.json",
+    "publish:demo": "tsx src/publish-demo.ts",
     "start": "node dist/main.js",
     "start:dev": "tsx src/main.ts",
     "test": "vitest run",

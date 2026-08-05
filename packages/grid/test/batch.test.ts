@@ -43,4 +43,19 @@ describe('submission cell batching', () => {
     vi.runAllTimers();
     expect(onFlush).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the latest adjustment reason beside the latest value in one payload', () => {
+    const onFlush = vi.fn();
+    const batcher = createSubmissionCellBatcher({ submissionId: 'submission-3', onFlush });
+    const addr = { sheet: 'Cash Flow', row: 10, col: 1 };
+
+    batcher.push([{ addr, value: 700, reason: 'Giải trình lần một.' }]);
+    batcher.push([{ addr, value: 800, reason: 'Giải trình lần hai.' }]);
+    batcher.flush();
+
+    expect(onFlush).toHaveBeenCalledWith({
+      submissionId: 'submission-3',
+      cells: [{ addr, value: 800, reason: 'Giải trình lần hai.' }],
+    });
+  });
 });
