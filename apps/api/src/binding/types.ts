@@ -64,10 +64,15 @@ export interface MaterialiseInput {
 
 export interface MaterialisedWorkbook {
   readonly def: WorkbookDef;
+  readonly bindings: readonly BindingRecord[];
   readonly inputs: CellValueMap;
   readonly platformData: PlatformDataset;
   readonly editable: readonly CellAddr[];
   readonly issues: readonly TemplateIssue[];
+  /** Native currency provenance for values resolved from the fact store. */
+  readonly currencyByCell: ReadonlyMap<string, string>;
+  /** Existing adjustment provenance; user-entered reason storage is out of scope. */
+  readonly reasonByCell: ReadonlyMap<string, string>;
 }
 
 export interface TemplateVersionRecord {
@@ -82,6 +87,7 @@ export interface IndicatorRecord {
   readonly parentId: string | null;
   readonly inputMode: BindingInputMode;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+  readonly unit?: string | null;
 }
 
 export interface BindingRecord extends BindingDeclaration {
@@ -91,6 +97,8 @@ export interface BindingRecord extends BindingDeclaration {
   readonly periodOffset: number;
   readonly entityScope: BindingEntityScope;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+  /** Indicator unit is the only safe fallback when a new input has no fact yet. */
+  readonly currencyCode?: string | null;
 }
 
 export interface PlatformCallRecord {
@@ -108,6 +116,7 @@ export interface FactBindingValue {
   readonly bindingId: string;
   readonly currencyCode: string;
   readonly valueNum: string;
+  readonly reason?: string | null;
 }
 
 export interface SubmissionOverlay {

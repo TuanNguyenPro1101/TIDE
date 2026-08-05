@@ -70,6 +70,13 @@ export class PostgresBindingRepository implements BindingRepository {
     return new PostgresBindingRepository(db, db, tenantId);
   }
 
+  static fromTransaction(
+    transaction: Transaction<Database>,
+    tenantId: string,
+  ): PostgresBindingRepository {
+    return new PostgresBindingRepository(transaction, undefined, tenantId);
+  }
+
   async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
     if (!this.root) {
       throw new Error('A transaction cannot be started from a transaction-bound repository.');
@@ -110,7 +117,7 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     const rows = await this.db
       .selectFrom('indicator')
-      .select(['indicator_id', 'parent_id', 'input_mode', 'value_type'])
+      .select(['indicator_id', 'parent_id', 'input_mode', 'value_type', 'unit'])
       .where('tenant_id', '=', tenantId)
       .where('indicator_id', 'in', [...indicatorIds])
       .execute();
@@ -120,6 +127,7 @@ export class PostgresBindingRepository implements BindingRepository {
       parentId: row.parent_id,
       inputMode: row.input_mode as IndicatorRecord['inputMode'],
       valueType: row.value_type as IndicatorRecord['valueType'],
+      unit: row.unit,
     }));
   }
 
@@ -144,6 +152,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'cell_binding.source_type',
         'cell_binding.component_key',
         'i.value_type as indicator_value_type',
+        'i.unit as indicator_unit',
       ])
       .where('cell_binding.tv_id', '=', tvId)
       .where('cell_binding.tenant_id', '=', tenantId)
@@ -166,6 +175,7 @@ export class PostgresBindingRepository implements BindingRepository {
       sourceType: row.source_type as BindingRecord['sourceType'],
       componentKey: row.component_key,
       valueType: row.indicator_value_type as BindingRecord['valueType'],
+      currencyCode: row.indicator_unit,
     }));
   }
 
@@ -275,6 +285,7 @@ export class PostgresBindingRepository implements BindingRepository {
       binding_id: string;
       currency_code: string;
       value_num: string;
+      reason: string | null;
     }>`
       WITH RECURSIVE requests AS (
         SELECT *
@@ -351,7 +362,7 @@ export class PostgresBindingRepository implements BindingRepository {
       ),
       candidates AS (
         SELECT r.binding_id, fv.entity_id, fv.source_type, fv.component_key,
-               fv.currency_code, fv.value_num, fv.is_void,
+               fv.currency_code, fv.value_num, fv.reason, fv.is_void,
                row_number() OVER (
                  PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
                               fv.component_key, fv.currency_code
@@ -373,7 +384,8 @@ export class PostgresBindingRepository implements BindingRepository {
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
          )
       )
-      SELECT c.binding_id, c.currency_code, SUM(c.value_num)::text AS value_num
+      SELECT c.binding_id, c.currency_code, SUM(c.value_num)::text AS value_num,
+             MAX(c.reason) AS reason
       FROM candidates c
       WHERE c.ordinal = 1 AND c.is_void = FALSE
       GROUP BY c.binding_id, c.currency_code
@@ -384,6 +396,7 @@ export class PostgresBindingRepository implements BindingRepository {
       bindingId: row.binding_id,
       currencyCode: row.currency_code,
       valueNum: row.value_num,
+      reason: row.reason,
     }));
   }
 

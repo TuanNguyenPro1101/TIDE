@@ -79,6 +79,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000812',
     '00000000-0000-4000-8000-000000000813',
     '00000000-0000-4000-8000-000000000814',
+    '00000000-0000-4000-8000-000000000815',
   ],
   submissions: {
     unitA: '00000000-0000-4000-8000-000000000901',
@@ -348,7 +349,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
        ($1,  $2, $3, 'Cash Flow', 'B10', 'READ',  $4, $5, 0,  'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance'),
        ($10, $2, $3, 'Cash Flow', 'B11', 'WRITE', $4, $5, 0,  'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient'),
        ($6,  $2, $3, 'Cash Flow', 'B12', 'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL),
-       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL)`,
+       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL),
+       ($11, $2, $3, 'Cash Flow', 'B14', 'READ',  $9, $5, 0,  'SELF',     'CALCULATED',  'DERIVED',    'net-movement')`,
       [
         SEED_IDS.bindings[0],
         SEED_IDS.templateVersion,
@@ -360,6 +362,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.bindings[2],
         SEED_IDS.indicators.cashNet,
         SEED_IDS.bindings[3],
+        SEED_IDS.bindings[4],
       ],
     );
     await client.query(
