@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 import type { WorkbookDef } from '@tide/calc-engine';
 
@@ -66,6 +68,33 @@ export class InMemoryWorkbookFileStore implements WorkbookFileStore {
   async writeJson(workbook: unknown, preferredFileId?: string): Promise<string> {
     const fileId = preferredFileId ?? `workbook-${randomUUID()}`;
     this.files.set(fileId, cloneJson(workbook));
+    return fileId;
+  }
+}
+
+/** Local/on-premise adapter: published immutable workbook files are mounted in the image volume. */
+export class FilesystemWorkbookFileStore implements WorkbookFileStore {
+  constructor(private readonly directory: string) {}
+
+  async readJson(fileId: string): Promise<unknown> {
+    if (path.basename(fileId) !== fileId) {
+      throw new Error('Workbook file id must be a file name.');
+    }
+    const source = await readFile(path.join(this.directory, `${fileId}.json`), 'utf8');
+    return JSON.parse(source) as unknown;
+  }
+
+  async writeJson(workbook: unknown, preferredFileId?: string): Promise<string> {
+    const fileId = preferredFileId ?? `workbook-${randomUUID()}`;
+    if (path.basename(fileId) !== fileId) {
+      throw new Error('Workbook file id must be a file name.');
+    }
+    await mkdir(this.directory, { recursive: true });
+    await writeFile(
+      path.join(this.directory, `${fileId}.json`),
+      `${JSON.stringify(workbook)}\n`,
+      { encoding: 'utf8', flag: 'wx' },
+    );
     return fileId;
   }
 }

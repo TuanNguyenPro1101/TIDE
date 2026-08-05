@@ -6,14 +6,23 @@ import {
   type CellValue,
   type ICalcEngine,
 } from '@tide/calc-engine';
-import { canTransition, type SubmissionState } from '@tide/shared';
+import {
+  adjustmentReasonRequired,
+  canTransition,
+  type SubmissionState,
+} from '@tide/shared';
 
 import { BindingService } from '../binding/binding.service';
 import { PublishedWorkbookCache } from '../binding/file-store';
-import type { BindingRecord, MaterialisedWorkbook } from '../binding/types';
+import type {
+  AdjustmentMaterialisation,
+  BindingRecord,
+  MaterialisedWorkbook,
+} from '../binding/types';
 import type {
   FactWrite,
   SubmissionActor,
+  SubmissionEventRecord,
   SubmissionRecord,
   SubmissionRepository,
 } from './types';
@@ -22,6 +31,13 @@ export interface CommitResult {
   readonly submissionId: string;
   readonly snapshotId: string;
   readonly factsWritten: number;
+  readonly event: SubmissionEventRecord;
+}
+
+export interface SubmissionApprovalOptions {
+  readonly comment?: string;
+  readonly onBehalfOf?: string;
+  readonly signatureRef?: string;
 }
 
 export class SubmissionCommitError extends Error {
@@ -38,10 +54,22 @@ export class SubmissionCommitError extends Error {
       | 'ADJUSTMENT_REASON_MISSING'
       | 'ADJUSTMENT_REASON_STALE',
     message: string,
+    readonly params: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
     this.name = 'SubmissionCommitError';
   }
+}
+
+function cellParams(adjustment: AdjustmentMaterialisation): Readonly<Record<string, unknown>> {
+  return {
+    bindingId: adjustment.bindingId,
+    sheetName: adjustment.sheetName,
+    cellRef: adjustment.cellRef,
+    cell: `${adjustment.sheetName}!${adjustment.cellRef}`,
+    originalValue: adjustment.originalValue,
+    draftValue: adjustment.draftValue,
+  };
 }
 
 function actorValue(actor: SubmissionActor): SubmissionActor {
@@ -77,6 +105,35 @@ function numericValue(value: CellValue, binding: BindingRecord): string {
     );
   }
   return String(value);
+}
+
+function assertAdjustmentReasons(materialised: MaterialisedWorkbook): void {
+  for (const adjustment of materialised.adjustments) {
+    if (!adjustmentReasonRequired({
+      originalValue: adjustment.originalValue,
+      draftValue: adjustment.draftValue,
+      draftReason: adjustment.draftReason,
+    })) {
+      continue;
+    }
+    throw new SubmissionCommitError(
+      'ADJUSTMENT_REASON_STALE',
+      `Adjustment ${adjustment.sheetName}!${adjustment.cellRef} changed without a unit reason.`,
+      cellParams(adjustment),
+    );
+  }
+}
+
+function assertMaterialisationSucceeded(materialised: MaterialisedWorkbook): void {
+  const blockingIssues = materialised.issues.filter((issue) => issue.severity === 'ERROR');
+  if (blockingIssues.length === 0) {
+    return;
+  }
+  throw new SubmissionCommitError(
+    'MATERIALISE_FAILED',
+    `Submission materialisation failed with ${blockingIssues.length} error(s).`,
+    { issueCodes: blockingIssues.map((issue) => issue.code) },
+  );
 }
 
 function addressFor(binding: BindingRecord) {
@@ -158,30 +215,40 @@ function factsFromCalculation(
     }
 
     const valueNum = calculatedValue(engine, session, recalculated, binding);
-    const address = addressFor(binding);
     let reason: string | null = null;
     if (sourceType === 'ADJUSTMENT') {
-      const carried = materialised.reasonByCell.get(cellKey(address));
-      if (!carried) {
+      const adjustment = materialised.adjustments.find((candidate) => (
+        candidate.bindingId === binding.bindingId
+      ));
+      if (!adjustment) {
         throw new SubmissionCommitError(
           'ADJUSTMENT_REASON_MISSING',
-          `Adjustment binding ${binding.bindingId} has no persisted reason.`,
+          `Adjustment ${binding.sheetName}!${binding.cellRef} has no materialised reason context.`,
+          { bindingId: binding.bindingId, sheetName: binding.sheetName, cellRef: binding.cellRef },
         );
       }
-      // The reason belongs to the number it was written for. There is nowhere
-      // for a user-typed reason to go yet, so this one is carried forward —
-      // and carrying it onto a *different* value produces a signed adjustment
-      // whose stated justification is about some other figure. A stop is the
-      // only honest outcome until `submission_cell_value` can hold a reason.
-      if (Number(carried.valueNum) !== Number(valueNum)) {
+      if (adjustmentReasonRequired({
+        originalValue: adjustment.originalValue,
+        draftValue: adjustment.draftValue,
+        draftReason: adjustment.draftReason,
+      })) {
         throw new SubmissionCommitError(
           'ADJUSTMENT_REASON_STALE',
-          `Adjustment binding ${binding.bindingId} changed from ${carried.valueNum} to ${valueNum}, `
-          + 'but the stored reason was written for the old value. A user-entered reason has nowhere '
-          + 'to be stored yet, so this approval is refused rather than signed with a stale explanation.',
+          `Adjustment ${adjustment.sheetName}!${adjustment.cellRef} changed without a unit reason.`,
+          cellParams(adjustment),
         );
       }
-      reason = carried.reason;
+      const unchanged = adjustment.originalValue === adjustment.draftValue;
+      reason = adjustment.draftReason
+        || (unchanged ? adjustment.priorFactReason : null)
+        || ((!adjustment.hasPriorFact || unchanged) ? binding.adjustmentReason ?? null : null);
+      if (!reason) {
+        throw new SubmissionCommitError(
+          'ADJUSTMENT_REASON_MISSING',
+          `Adjustment ${adjustment.sheetName}!${adjustment.cellRef} has no available reason.`,
+          cellParams(adjustment),
+        );
+      }
     }
 
     facts.push({
@@ -217,8 +284,13 @@ export class SubmissionCommitService {
     this.cache = cache ?? new PublishedWorkbookCache();
   }
 
-  async submit(submissionId: string, actorInput: SubmissionActor): Promise<CommitResult> {
+  async submit(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment?: string,
+  ): Promise<CommitResult> {
     const actor = actorValue(actorInput);
+    const submissionComment = comment?.trim() || null;
     return this.repository.withTransaction(async (transaction) => {
       const submission = await transaction.getSubmission(submissionId);
       if (!submission) {
@@ -226,6 +298,21 @@ export class SubmissionCommitService {
       }
       assertActorOwnsSubmission(submission, actor);
       assertTransition(submission, 'SUBMITTED');
+
+      const materialised = await new BindingService(
+        transaction.bindingRepository,
+        this.fileStore,
+        this.cache,
+      ).materialise({
+        tvId: submission.tvId,
+        entityId: submission.entityId,
+        periodId: submission.periodId,
+        scenarioId: submission.scenarioId,
+        watermark: new Date(),
+        evalContext: { today: new Date().toISOString().slice(0, 10) },
+      });
+      assertMaterialisationSucceeded(materialised);
+      assertAdjustmentReasons(materialised);
 
       if (!await transaction.compareAndSetState({
         submissionId,
@@ -240,25 +327,30 @@ export class SubmissionCommitService {
         tvId: submission.tvId,
       });
       await transaction.pointSubmissionAtSnapshot(submissionId, snapshot.snapshotId);
-      await transaction.insertSubmissionEvent({
+      const event = await transaction.insertSubmissionEvent({
         submissionId,
         from: submission.state,
         to: 'SUBMITTED',
         actor: actor.userId,
-        comment: null,
+        comment: submissionComment,
       });
 
-      return { submissionId, snapshotId: snapshot.snapshotId, factsWritten: 0 };
+      return { submissionId, snapshotId: snapshot.snapshotId, factsWritten: 0, event };
     });
   }
 
   async approve(
     submissionId: string,
     actorInput: SubmissionActor,
-    comment?: string,
+    approvalInput?: string | SubmissionApprovalOptions,
   ): Promise<CommitResult> {
     const actor = actorValue(actorInput);
-    const approvalComment = comment?.trim() || null;
+    const approval = typeof approvalInput === 'string'
+      ? { comment: approvalInput }
+      : approvalInput ?? {};
+    const approvalComment = approval.comment?.trim() || null;
+    const onBehalfOf = approval.onBehalfOf?.trim() || null;
+    const signatureRef = approval.signatureRef?.trim() || null;
     return this.repository.withTransaction(async (transaction) => {
       const submission = await transaction.getSubmission(submissionId);
       if (!submission) {
@@ -294,13 +386,8 @@ export class SubmissionCommitService {
         watermark: submission.snapshot.factWatermark,
         evalContext: submission.snapshot.evalContext,
       });
-      const blockingIssues = materialised.issues.filter((issue) => issue.severity === 'ERROR');
-      if (blockingIssues.length > 0) {
-        throw new SubmissionCommitError(
-          'MATERIALISE_FAILED',
-          `Approval materialisation failed with ${blockingIssues.length} error(s).`,
-        );
-      }
+      assertMaterialisationSucceeded(materialised);
+      assertAdjustmentReasons(materialised);
 
       const engine = this.engineFactory();
       let session: Parameters<ICalcEngine['getValue']>[0] | undefined;
@@ -325,8 +412,10 @@ export class SubmissionCommitService {
           submissionId,
           actor: actor.userId,
           comment: approvalComment,
+          onBehalfOf,
+          signatureRef,
         });
-        await transaction.insertSubmissionEvent({
+        const event = await transaction.insertSubmissionEvent({
           submissionId,
           from: submission.state,
           to: 'APPROVED',
@@ -339,7 +428,12 @@ export class SubmissionCommitService {
           snapshotId: submission.snapshot.snapshotId,
           factCount: facts.length,
         });
-        return { submissionId, snapshotId: submission.snapshot.snapshotId, factsWritten: facts.length };
+        return {
+          submissionId,
+          snapshotId: submission.snapshot.snapshotId,
+          factsWritten: facts.length,
+          event,
+        };
       } finally {
         if (session) {
           engine.dispose(session);

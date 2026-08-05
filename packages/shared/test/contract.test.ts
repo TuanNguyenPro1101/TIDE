@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   apiErrorSchema,
+  adjustmentReasonRequired,
   canTransition,
   indicatorValueSchema,
   isSubmissionCellEditable,
@@ -17,6 +18,13 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('requires the unit reason only when the adjustment value changed', () => {
+    expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 7, draftReason: null })).toBe(false);
+    expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: 'Unit explanation.' })).toBe(false);
+    expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: null })).toBe(true);
+    expect(adjustmentReasonRequired({ originalValue: null, draftValue: 0, draftReason: 'New baseline.' })).toBe(false);
+  });
+
   it('exposes the six-state machine and the approved transition rules', () => {
     expect(submissionTransitionMap).toHaveLength(10);
     expect(canTransition('UNDER_REVIEW', 'RETURNED')).toBe(true);
@@ -44,7 +52,7 @@ describe('shared submission contract', () => {
     const patch = patchDraftCellsRequestSchema.safeParse({
       submissionId,
       cells: [
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER' },
+        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER', reason: 'Unit explanation.' },
       ],
     });
     expect(patch.success).toBe(true);

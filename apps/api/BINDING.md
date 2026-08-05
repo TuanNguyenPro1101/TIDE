@@ -1,7 +1,8 @@
 # The binding layer — design for review
 
-**Status: approved 2026-08-05. Schema landed; the code is not written.** The
-binding layer is an *Ask first* item (`/AGENTS.md`) because it is where the
+**Status: approved 2026-08-05. Schema landed; publish, materialise, draft and
+commit are implemented under `apps/api/src/binding/`.** The binding layer is an
+*Ask first* item (`/AGENTS.md`) because it is where the
 template meets the data model — a mistake here does not surface until there is
 real data from 18 units, and then it is a migration.
 
@@ -116,13 +117,12 @@ one per component, which is what the grid already shows.
 two components and breaks at three, and the inference lives in code rather than
 in the template — so the template author cannot see what their form will write.
 
-**One question this opened, not yet answered.** `fact_value` requires a
-non-empty `reason` on every `ADJUSTMENT`. The seed's reason is written by the
-seed, but when a *user* types an adjustment there is nowhere for their reason to
-go: `submission_cell_value` has no `reason` column. Either the binding carries a
-fixed i18n key (the template explains the adjustment) or the draft store gains a
-column (the user explains it) — probably both, for different adjustments. It
-touches the draft store, so it is Ask first and it is not guessed here.
+**Settled as D52 in migration `0012`.** `fact_value` still requires a non-empty
+`reason` on every `ADJUSTMENT`, and the two explanations now have separate
+homes: `cell_binding.adjustment_reason` is the template's standing explanation;
+`submission_cell_value.reason` stores the unit's words for the value it typed.
+The API writes the latter in its batched draft path, and commit applies the
+resolution order documented under "Open after round 9" below.
 
 ### 2. Do approved DERIVED figures become facts?
 

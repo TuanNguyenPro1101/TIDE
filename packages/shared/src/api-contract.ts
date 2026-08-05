@@ -70,6 +70,8 @@ export const draftCellPatchSchema = z.object({
   cellRef: cellRefSchema,
   rawValue: z.string().nullable(),
   valueType: submissionCellValueTypeSchema,
+  /** D52 — the unit's own words. Only meaningful on an adjustment cell. */
+  reason: z.string().trim().min(1).nullable().optional(),
 });
 export type DraftCellPatch = z.infer<typeof draftCellPatchSchema>;
 

@@ -151,6 +151,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'cell_binding.input_mode',
         'cell_binding.source_type',
         'cell_binding.component_key',
+        'cell_binding.adjustment_reason',
         'i.value_type as indicator_value_type',
         'i.unit as indicator_unit',
       ])
@@ -174,6 +175,7 @@ export class PostgresBindingRepository implements BindingRepository {
       inputMode: row.input_mode as BindingRecord['inputMode'],
       sourceType: row.source_type as BindingRecord['sourceType'],
       componentKey: row.component_key,
+      adjustmentReason: row.adjustment_reason,
       valueType: row.indicator_value_type as BindingRecord['valueType'],
       currencyCode: row.indicator_unit,
     }));
@@ -228,6 +230,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'c.cell_ref as cell_ref',
         'c.raw_value as raw_value',
         'c.value_type as value_type',
+        'c.reason as reason',
       ])
       .where('s.tv_id', '=', input.tvId)
       .where('s.tenant_id', '=', input.tenantId)
@@ -249,6 +252,7 @@ export class PostgresBindingRepository implements BindingRepository {
           cellRef: row.cell_ref,
           rawValue: row.raw_value,
           valueType: row.value_type as SubmissionOverlay['cells'][number]['valueType'],
+          reason: row.reason,
         })),
     };
   }
@@ -574,6 +578,7 @@ export class PostgresBindingRepository implements BindingRepository {
       input_mode: binding.inputMode,
       source_type: binding.sourceType,
       component_key: binding.componentKey,
+      adjustment_reason: binding.adjustmentReason ?? null,
     }))).execute();
   }
 

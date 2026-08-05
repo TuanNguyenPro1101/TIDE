@@ -1,0 +1,81 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
+
+import { DraftPatchError } from '../submission/draft.errors';
+import { SubmissionCommitError } from '../submission/commit.service';
+import { RequestContextError } from './request-context';
+
+interface ErrorDefinition {
+  readonly status: HttpStatus;
+  readonly messageKey: string;
+}
+
+const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], ErrorDefinition>> = {
+  NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'submission.error.notFound' },
+  UNAUTHORISED: { status: HttpStatus.FORBIDDEN, messageKey: 'submission.error.unauthorised' },
+  ILLEGAL_TRANSITION: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.illegalTransition' },
+  CONFLICT: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.conflict' },
+  SNAPSHOT_MISSING: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.snapshotMissing' },
+  MATERIALISE_FAILED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.materialiseFailed' },
+  VALUE_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.valueInvalid' },
+  CURRENCY_UNRESOLVED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.currencyUnresolved' },
+  ADJUSTMENT_REASON_MISSING: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonMissing' },
+  ADJUSTMENT_REASON_STALE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonStale' },
+};
+
+function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {
+  return { error: { code, messageKey, params } };
+}
+
+export function submissionCommitHttpError(error: SubmissionCommitError): HttpException {
+  const definition = COMMIT_ERROR_DEFINITIONS[error.code];
+  return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
+}
+
+export function draftPatchHttpError(error: DraftPatchError): HttpException {
+  const status = error.code === 'NOT_FOUND'
+    ? HttpStatus.NOT_FOUND
+    : error.code === 'UNAUTHORISED'
+      ? HttpStatus.FORBIDDEN
+      : HttpStatus.CONFLICT;
+  const messageKey = error.code === 'DRAFT_CELL_INVALID'
+    ? 'submission.error.draftCellInvalid'
+    : error.code === 'ILLEGAL_TRANSITION'
+      ? 'submission.error.illegalTransition'
+      : error.code === 'UNAUTHORISED'
+        ? 'submission.error.unauthorised'
+        : 'submission.error.notFound';
+  return new HttpException(body(error.code, messageKey, error.params), status);
+}
+
+export function requestContextHttpError(error: RequestContextError): HttpException {
+  return new HttpException(
+    body('REQUEST_CONTEXT_INVALID', 'api.error.requestContextInvalid'),
+    HttpStatus.UNAUTHORIZED,
+  );
+}
+
+export function validationHttpError(error: unknown): HttpException {
+  const issues = isZodError(error)
+    ? error.issues.map((issue) => ({ path: issue.path, code: issue.code }))
+    : [];
+  return new HttpException(
+    body('VALIDATION_FAILED', 'api.error.validationFailed', { issues }),
+    HttpStatus.BAD_REQUEST,
+  );
+}
+
+function isZodError(error: unknown): error is {
+  readonly issues: readonly { readonly path: readonly (string | number)[]; readonly code: string }[];
+} {
+  return typeof error === 'object'
+    && error !== null
+    && Array.isArray((error as { issues?: unknown }).issues);
+}
+
+export function mapApiError(error: unknown): HttpException {
+  if (error instanceof HttpException) return error;
+  if (error instanceof SubmissionCommitError) return submissionCommitHttpError(error);
+  if (error instanceof DraftPatchError) return draftPatchHttpError(error);
+  if (error instanceof RequestContextError) return requestContextHttpError(error);
+  return new HttpException(body('INTERNAL_ERROR', 'api.error.internal'), HttpStatus.INTERNAL_SERVER_ERROR);
+}

@@ -1,9 +1,78 @@
 import type { BindingRepository } from '../binding/types';
-import type { SubmissionState } from '@tide/shared';
+import type {
+  ListSubmissionsRequest,
+  SubmissionCellValueType,
+  SubmissionKind,
+  SubmissionState,
+} from '@tide/shared';
+import type { SubmissionOverlay } from '../binding/types';
 
 export interface SubmissionActor {
   readonly userId: string;
   readonly entityId: string;
+}
+
+export interface SubmissionSummaryRecord {
+  readonly submissionId: string;
+  readonly tenantId: string;
+  readonly tvId: string;
+  readonly entityId: string;
+  readonly periodId: string;
+  readonly scenarioId: string;
+  readonly kind: SubmissionKind;
+  readonly state: SubmissionState;
+  readonly versionNo: number;
+  readonly supersedesId: string | null;
+  readonly isCurrent: boolean;
+  readonly dueAt: Date | null;
+  readonly submittedAt: Date | null;
+  readonly createdAt: Date;
+}
+
+export interface SubmissionCellRecord {
+  readonly sheetName: string;
+  readonly cellRef: string;
+  readonly rawValue: string | null;
+  readonly valueType: SubmissionCellValueType;
+  readonly updatedBy: string;
+  readonly updatedAt: Date;
+}
+
+export interface SubmissionEventRecord {
+  readonly eventId: string;
+  readonly submissionId: string;
+  readonly fromState: SubmissionState | null;
+  readonly toState: SubmissionState;
+  readonly actor: string;
+  readonly comment: string | null;
+  readonly at: Date;
+}
+
+export interface SubmissionDetailRecord {
+  readonly summary: SubmissionSummaryRecord;
+  readonly fiscalYear: number;
+  readonly snapshot: DerivationSnapshotRecord | null;
+  readonly cells: readonly SubmissionCellRecord[];
+  readonly overlay: SubmissionOverlay;
+}
+
+export interface SubmissionListResult {
+  readonly items: readonly SubmissionSummaryRecord[];
+  readonly total: number;
+}
+
+export interface DraftCellPatchInput {
+  readonly sheetName: string;
+  readonly cellRef: string;
+  readonly rawValue: string | null;
+  readonly valueType: SubmissionCellValueType;
+  readonly reason: string | null;
+}
+
+export interface SubmissionReadRepository {
+  listSubmissions(input: ListSubmissionsRequest): Promise<SubmissionListResult>;
+  getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined>;
+  getSubmissionDetail(submissionId: string): Promise<SubmissionDetailRecord | undefined>;
 }
 
 export interface DerivationSnapshotRecord {
@@ -21,6 +90,13 @@ export interface SubmissionRecord {
   readonly scenarioId: string;
   readonly fiscalYear: number;
   readonly state: SubmissionState;
+  readonly kind: SubmissionKind;
+  readonly versionNo: number;
+  readonly supersedesId: string | null;
+  readonly isCurrent: boolean;
+  readonly dueAt: Date | null;
+  readonly submittedAt: Date | null;
+  readonly createdAt: Date;
   readonly snapshot: DerivationSnapshotRecord | null;
 }
 
@@ -62,12 +138,14 @@ export interface SubmissionTransactionRepository {
     readonly to: SubmissionState;
     readonly actor: string;
     readonly comment: string | null;
-  }): Promise<void>;
+  }): Promise<SubmissionEventRecord>;
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
   insertApproval(input: {
     readonly submissionId: string;
     readonly actor: string;
     readonly comment: string | null;
+    readonly onBehalfOf: string | null;
+    readonly signatureRef: string | null;
   }): Promise<void>;
   insertApprovalAudit(input: {
     readonly submissionId: string;
@@ -75,10 +153,24 @@ export interface SubmissionTransactionRepository {
     readonly snapshotId: string;
     readonly factCount: number;
   }): Promise<void>;
+
+  patchDraftCells(input: {
+    readonly submissionId: string;
+    readonly actor: SubmissionActor;
+    readonly cells: readonly DraftCellPatchInput[];
+  }): Promise<readonly SubmissionCellRecord[]>;
 }
 
 export interface SubmissionRepository {
   withTransaction<T>(
     callback: (repository: SubmissionTransactionRepository) => Promise<T>,
   ): Promise<T>;
+}
+
+export interface TenantSubmissionRepository extends SubmissionRepository, SubmissionReadRepository {
+  readonly bindingRepository: BindingRepository;
+}
+
+export interface SubmissionRepositoryFactory {
+  forTenant(tenantId: string): TenantSubmissionRepository;
 }
