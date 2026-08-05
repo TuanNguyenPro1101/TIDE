@@ -95,6 +95,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001004',
     '00000000-0000-4000-8000-000000001005',
     '00000000-0000-4000-8000-000000001006',
+    '00000000-0000-4000-8000-000000001007',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -244,6 +245,37 @@ async function insertFacts(client: PoolClient): Promise<void> {
       ],
     );
   }
+
+  // D53 — a SECOND daily opening balance, on a different day, and it exists so
+  // that `FIRST` and `LAST` disagree.
+  //
+  // With one daily balance the two roll-up methods return the same number, so
+  // no test could tell them apart and the demo could not have revealed that
+  // `CASH_OPENING` was labelled `LAST` — wrong by an entire period. A fixture
+  // that cannot distinguish the right answer from the wrong one is not a
+  // fixture. January's opening balance must resolve to this row's sibling on
+  // day 1 (1,000,000,000), never to this one.
+  await client.query(
+    `INSERT INTO fact_value (
+       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+       fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+       created_by, submission_id, snapshot_id, reason
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'INPUT', 'opening-balance', '1350000000',
+               'VND', $8, $9, $10, $11, NULL)`,
+    [
+      SEED_IDS.facts[6],
+      SEED_IDS.tenant,
+      SEED_IDS.unitC,
+      SEED_IDS.januaryDays[14],
+      SEED_IDS.indicators.cashOpening,
+      SEED_IDS.scenarioPlan,
+      SEED_IDS.emptyTuple,
+      SEEDED_AT,
+      'seed-demo',
+      SEED_IDS.submissions.unitC,
+      SEED_IDS.snapshot,
+    ],
+  );
 }
 
 export async function seedDemo(connectionString: string): Promise<void> {
@@ -296,7 +328,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
 
     await client.query(
       `INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, unit, sign_convention) VALUES
-       ($1, $2, 'CASH_OPENING', 'Opening cash balance', 'LAST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
+       ($1, $2, 'CASH_OPENING', 'Opening cash balance', 'FIRST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
        ($3, $2, 'CASH_RECEIPTS', 'Cash receipts', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
        ($4, $2, 'CASH_PAYMENTS', 'Cash payments', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
        ($5, $2, 'CASH_NET', 'Net cash movement', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,

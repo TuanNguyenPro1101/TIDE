@@ -123,7 +123,23 @@ describe('deterministic demo seed', () => {
       `SELECT agg_method FROM indicator WHERE tenant_id = $1 AND code = 'CASH_OPENING'`,
       [SEED_IDS.tenant],
     );
-    expect(opening!.agg_method).toBe('LAST');
+    // D53 — FIRST, not LAST. January's opening balance is 1 January's, and
+    // LAST would hand back 31 January's: wrong by an entire period.
+    expect(opening!.agg_method).toBe('FIRST');
+
+    // The fixture must be able to tell the two apart. Two daily balances, on
+    // different days, with different values — one of them is the right answer
+    // and the other is the wrong one.
+    const { rows: dailyBalances } = await pool.query<{ value_num: string; code: string }>(
+      `SELECT f.value_num::text, p.code
+         FROM fact_value f
+         JOIN period p ON p.period_id = f.period_id
+        WHERE f.indicator_id = $1 AND f.component_key = 'opening-balance' AND p.grain = 'DAY'
+        ORDER BY p.start_date`,
+      [SEED_IDS.indicators.cashOpening],
+    );
+    expect(dailyBalances).toHaveLength(2);
+    expect(dailyBalances[0]!.value_num).not.toBe(dailyBalances[1]!.value_num);
 
     const { rows: [adjustment] } = await pool.query<{ reason: string; value_num: string }>(
       `SELECT reason, value_num FROM fact_value

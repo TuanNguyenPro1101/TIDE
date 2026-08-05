@@ -28,42 +28,39 @@ packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 37 tables, migrations `0001`–`0009`, 29 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
-| `packages/shared` | The API contract: submission state machine, request/response schemas, money and error shapes. Zod-first |
-| `packages/calc-engine` | `ICalcEngine` over Univer OSS. 114 fixtures, 110 pass / 0 mismatch / 4 expected-unsupported |
+| `packages/db` | 37 tables, migrations `0001`–`0013`, 59 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/shared` | The API contract: state machine, request/response schemas, money and error shapes, and the D52 reason predicate both sides call. Zod-first |
+| `packages/calc-engine` | `ICalcEngine` over Univer OSS + `createCalcEngine()`. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/web` | Design system, submission queue and detail, Vietnamese only. Data layer still a typed fixture — **no API yet** |
+| `apps/api` | publish · materialise · draft · submit · approve, five routes **mounted and serving**. Dev request context refuses to boot in production |
+| `apps/web` | Design system, queue and detail, Vietnamese only. **Still a typed fixture — round 12 is wiring it** |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
 **Decisions this phase produced:** D43 interned `dim_tuple` coordinate · D44
 DAY-grain facts · D45 `fact_value` is INSERT-only, no `valid_to` · D46 the
 submission state machine, consolidation as its own approvable object · D47
-Univer lives in exactly two named packages · D48 Playwright accepted · D49
-text is normalised to NFC at the engine boundary.
+Univer lives in exactly two named packages · D48 Playwright accepted · D49 NFC
+at the engine boundary · D50 a bound cell addresses one component · D51
+approved `DERIVED` figures are written as facts · D52 an adjustment's reason
+belongs to the number it explains · D53 an opening balance rolls up `FIRST`.
 
-**Gate 1 closed 2026-08-05** on CI run `30973519451`, native amd64 — no
-laptop run counts as gate evidence. amd64 reproduced the ARM64 fingerprint
-exactly; Node ≡ Chromium over all 114 cases with no tolerance; fixture output
-identical under two LANG/TZ settings. The expected fingerprint is committed at
-`packages/calc-engine/gate1-fingerprint.txt` and checked by the CLI, so it
-also fails on a laptop.
+**The one capability that does not exist yet: time roll-up.** A monthly form
+reading a DAY-grain fact resolves nothing, so the demo form shows no figures.
+It is the danger zone `/AGENTS.md` names, and it is the next round.
 
-**Two things carried, both named rather than rounded up:** Stratum C has **no
-fixtures** — never measured, and the runner used to print it as
-`pass=0 mismatch=0`. B2 is 10/14; the four gaps are `AGGAVG/AGGCOUNT/AGGMAX/
-AGGMIN`, TIDE's own unwritten platform functions, not an engine gap.
+**Gate 1 closed on CI, native amd64** — no laptop run counts as gate evidence.
+Full result table in `founder docs/ROADMAP.md`, including the two things
+carried rather than rounded up: Stratum C has **no fixtures**, and B2 is 10/14.
 
-**Measured, on a dev M4 — not a gate number:** cold load + calc at pilot size
-(36 sheets, 1,513 formula cells) = **221 ms**, against D28's 2–3 s revisit
-trigger. The number that counts must come from production-like infrastructure.
+**Live debts, neither recorded elsewhere.** The grid screen is **1,415 kB
+gzip** on first load — round 8's −47 % was `dist` size, and those chunks were
+lazy ones a Vietnamese user never fetched. And cold load + calc at pilot size
+is **221 ms** on a dev M4 against D28's 2–3 s trigger, which is comfortable and
+is **not a gate number** — the one that counts comes from production-like
+infrastructure.
 
-**Bundle, honestly:** round 8 removed 77 lazy hyphenation-locale chunks, so
-`dist` fell 9.5 MB → 5.0 MB. Those chunks were never fetched by a Vietnamese
-user, so **first load is unchanged** — the grid screen is still 1,415 kB gzip.
-Worth its own round against a measured target.
-
-**Next:** M1 — a real API replacing the web fixture, and the binding layer
-joining templates to the fact store.
+**Next:** time roll-up, then finish round 12 (the SPA on the real API). After
+that: `RETURNED`/`CANCELLED`/revise, consolidation, Keycloak, export.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -78,6 +75,22 @@ bundle an OFL font rather than quietly doing it. That is the behaviour worth
 protecting; write briefs that make conflicts findable.
 
 ## Lessons — each of these cost real time
+
+**A test that verifies the pieces is not a test of the assembly.** Round 11
+shipped 27 green tests and an application that answered only `/healthz` — every
+test built its subject by hand, so nothing ever ran the DI container and
+nothing noticed the routes were never mounted. `apps/api/test/app.boot.test.ts`
+boots the real module graph and asks the router what it mapped. Related, and
+the reason the API's constructors name their tokens: `emitDecoratorMetadata` is
+a `tsc` feature and esbuild does not implement it, so an inferred parameter is
+`undefined` under `tsx` while `tsc`-built tests stay green.
+
+**A fixture that cannot tell the right answer from the wrong one is not a
+fixture.** The seed held one daily balance, so `FIRST` and `LAST` returned the
+same number and nothing could reveal that `CASH_OPENING` was labelled `LAST` —
+wrong by an entire period (D53). It now holds two, on different days, with
+different values. Ask of any fixture: *what wrong answer would this still
+accept?*
 
 **A guard names one shape; the content moves to another.** Five times now: the
 leak check scanned for diacritics and a client sheet name had none; the licence
