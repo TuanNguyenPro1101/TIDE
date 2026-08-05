@@ -86,6 +86,7 @@ export const resources = {
         amountVnd: 'Số liệu (VND)',
         componentInput: 'Số liệu nhập',
         componentAdjustment: 'Điều chỉnh',
+        componentDerived: 'Hệ thống tính',
         adjustmentReason: 'Lý do điều chỉnh',
         adjustmentReasonPrefix: 'Lý do điều chỉnh: ',
         serverCalculationNotice: 'Số liệu hiển thị để tham chiếu; máy chủ sẽ tính lại trước khi phê duyệt.',

@@ -9,31 +9,48 @@ type GridWorkspaceProps = {
   onRegisterFlush: (flush: () => void) => void;
 };
 
-const GRID_WORKBOOK = {
-  sheets: [{
-    name: 'S1',
-    cells: [
-      { addr: { sheet: 'S1', row: 0, col: 0 }, value: 'INDICATOR', locked: true },
-      { addr: { sheet: 'S1', row: 0, col: 1 }, value: 'COMPONENT', locked: true },
-      { addr: { sheet: 'S1', row: 0, col: 2 }, value: 'VND', locked: true },
-      { addr: { sheet: 'S1', row: 1, col: 0 }, value: 'CASH_OPENING', locked: true },
-      { addr: { sheet: 'S1', row: 1, col: 1 }, value: 'INPUT', locked: false },
-      { addr: { sheet: 'S1', row: 1, col: 2 }, value: 1_000_000_000, locked: false },
-      { addr: { sheet: 'S1', row: 2, col: 0 }, value: 'CASH_OPENING', locked: true },
-      { addr: { sheet: 'S1', row: 2, col: 1 }, value: 'ADJUSTMENT', locked: false },
-      { addr: { sheet: 'S1', row: 2, col: 2 }, value: 600_000_000, locked: false },
-      { addr: { sheet: 'S1', row: 3, col: 0 }, value: 'CASH_RECEIPTS', locked: true },
-      { addr: { sheet: 'S1', row: 3, col: 1 }, value: 'INPUT', locked: true },
-      { addr: { sheet: 'S1', row: 3, col: 2 }, value: 425_000_000, locked: false },
-      { addr: { sheet: 'S1', row: 4, col: 0 }, value: 'CASH_PAYMENTS', locked: true },
-      { addr: { sheet: 'S1', row: 4, col: 1 }, value: 'INPUT', locked: true },
-      { addr: { sheet: 'S1', row: 4, col: 2 }, value: 220_000_000, locked: false },
-      { addr: { sheet: 'S1', row: 5, col: 0 }, value: 'CASH_NET', locked: true },
-      { addr: { sheet: 'S1', row: 5, col: 1 }, value: 'DERIVED', locked: true },
-      { addr: { sheet: 'S1', row: 5, col: 2 }, value: 205_000_000, locked: true },
-    ],
-  }],
-} satisfies GridProps['workbook'];
+type Translate = (key: string) => string;
+
+/**
+ * Built from translations, not from literals.
+ *
+ * These headers and labels shipped as `INDICATOR`, `COMPONENT`, `VND`,
+ * `CASH_OPENING`, `INPUT` — English identifiers rendered straight onto the
+ * screen a finance department types into, two tabs away from the same figures
+ * correctly labelled in Vietnamese. D29 forbids it, and
+ * `tide/no-hardcoded-display-strings` did not catch it because the strings sat
+ * as object property values rather than as JSX text. Every key used here
+ * already existed; the grid simply was not reading them.
+ */
+function gridWorkbook(t: Translate) {
+  const rows: readonly { indicator: string; component: string; amount: number; locked: boolean }[] = [
+    { indicator: 'CASH_OPENING', component: 'detail.componentInput', amount: 1_000_000_000, locked: false },
+    { indicator: 'CASH_OPENING', component: 'detail.componentAdjustment', amount: 600_000_000, locked: false },
+    { indicator: 'CASH_RECEIPTS', component: 'detail.componentInput', amount: 425_000_000, locked: false },
+    { indicator: 'CASH_PAYMENTS', component: 'detail.componentInput', amount: 220_000_000, locked: false },
+    { indicator: 'CASH_NET', component: 'detail.componentDerived', amount: 205_000_000, locked: true },
+  ];
+
+  return {
+    sheets: [{
+      name: 'S1',
+      cells: [
+        { addr: { sheet: 'S1', row: 0, col: 0 }, value: t('detail.indicator'), locked: true },
+        { addr: { sheet: 'S1', row: 0, col: 1 }, value: t('detail.component'), locked: true },
+        { addr: { sheet: 'S1', row: 0, col: 2 }, value: t('detail.amountVnd'), locked: true },
+        ...rows.flatMap((row, index) => [
+          {
+            addr: { sheet: 'S1', row: index + 1, col: 0 },
+            value: t(`detail.indicatorLabels.${row.indicator}`),
+            locked: true,
+          },
+          { addr: { sheet: 'S1', row: index + 1, col: 1 }, value: t(row.component), locked: true },
+          { addr: { sheet: 'S1', row: index + 1, col: 2 }, value: row.amount, locked: row.locked },
+        ]),
+      ],
+    }],
+  } satisfies GridProps['workbook'];
+}
 
 export default function GridWorkspace({ submission, onRegisterFlush }: GridWorkspaceProps) {
   const { t } = useTranslation();
@@ -65,7 +82,7 @@ export default function GridWorkspace({ submission, onRegisterFlush }: GridWorks
         locale="vi"
         onCellsChanged={push}
         readOnly={readOnly}
-        workbook={GRID_WORKBOOK}
+        workbook={gridWorkbook(t)}
       />
     </section>
   );
