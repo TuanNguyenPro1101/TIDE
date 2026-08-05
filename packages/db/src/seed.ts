@@ -96,6 +96,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001005',
     '00000000-0000-4000-8000-000000001006',
     '00000000-0000-4000-8000-000000001007',
+    '00000000-0000-4000-8000-000000001008',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -107,6 +108,8 @@ export const SEED_IDS = {
 
 const SEEDED_AT = '2026-01-31T08:00:00.000Z';
 const PUBLISHED_AT = '2026-01-02T08:00:00.000Z';
+/** Later than `SEEDED_AT`, because a correction that predates what it corrects is not one. */
+const CORRECTED_AT = '2026-02-03T08:00:00.000Z';
 const TET_DATES = new Set(['2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20']);
 const PUBLIC_HOLIDAYS = new Set(['2026-01-01', '2026-04-30', '2026-05-01', '2026-09-02']);
 
@@ -274,6 +277,42 @@ async function insertFacts(client: PoolClient): Promise<void> {
       'seed-demo',
       SEED_IDS.submissions.unitC,
       SEED_IDS.snapshot,
+    ],
+  );
+
+  // A CORRECTION, at exactly the coordinate of facts[2]: same entity, period,
+  // indicator, scenario, tuple, source type and component — a later
+  // `valid_from` and a different number. Rule #1 means this does not replace
+  // the earlier row, it supersedes it, and `fact_current` is what picks the
+  // winner.
+  //
+  // It is here for the roll-up that does not exist yet. Aggregating an
+  // INSERT-only store over `fact_value` instead of `fact_current` double-counts
+  // every correction ever made — silently, and in the direction of a larger
+  // number, which is the direction nobody questions. Without this row a naive
+  // `SUM(fact_value)` and a correct `SUM(fact_current)` return the same answer
+  // and no test can tell them apart. January's receipts must resolve to
+  // 300,000,000 for this component, never to 550,000,000.
+  await client.query(
+    `INSERT INTO fact_value (
+       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+       fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+       created_by, submission_id, snapshot_id, reason
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'INPUT', 'receipts', '300000000',
+               'VND', $8, $9, $10, $11, $12)`,
+    [
+      SEED_IDS.facts[7],
+      SEED_IDS.tenant,
+      SEED_IDS.unitC,
+      SEED_IDS.januaryDays[0],
+      SEED_IDS.indicators.cashReceipts,
+      SEED_IDS.scenarioPlan,
+      SEED_IDS.emptyTuple,
+      CORRECTED_AT,
+      'seed-demo',
+      SEED_IDS.submissions.unitC,
+      SEED_IDS.snapshot,
+      'Corrected after reconciliation with the source statement.',
     ],
   );
 }

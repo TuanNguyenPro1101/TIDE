@@ -141,6 +141,25 @@ describe('deterministic demo seed', () => {
     expect(dailyBalances).toHaveLength(2);
     expect(dailyBalances[0]!.value_num).not.toBe(dailyBalances[1]!.value_num);
 
+    // Rule #1 — a correction is a new row, and `fact_current` picks the winner.
+    // Two rows at one coordinate, so a roll-up built on `fact_value` instead of
+    // `fact_current` gives a demonstrably different (larger) answer.
+    const { rows: receipts } = await pool.query<{ value_num: string; live: boolean }>(
+      `SELECT f.value_num::text,
+              (c.fact_id IS NOT NULL) AS live
+         FROM fact_value f
+         LEFT JOIN fact_current c ON c.fact_id = f.fact_id
+        WHERE f.tenant_id = $1
+          AND f.indicator_id = $2
+          AND f.period_id = $3
+          AND f.component_key = 'receipts'
+        ORDER BY f.valid_from`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashReceipts, SEED_IDS.januaryDays[0]],
+    );
+    expect(receipts).toHaveLength(2);
+    expect(receipts.filter((row) => row.live)).toHaveLength(1);
+    expect(receipts.find((row) => row.live)?.value_num).toBe('300000000.000000000');
+
     const { rows: [adjustment] } = await pool.query<{ reason: string; value_num: string }>(
       `SELECT reason, value_num FROM fact_value
        WHERE tenant_id = $1 AND source_type = 'ADJUSTMENT' AND lower(reason) LIKE '%unverified%'`,
