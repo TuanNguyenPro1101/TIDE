@@ -89,22 +89,12 @@ jobs:
       - name: Install Chromium for Vitest Browser Mode
         run: pnpm -F @tide/calc-engine exec playwright install --with-deps chromium
 
-      - name: Compare Node and real Chromium exactly
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          pnpm -F @tide/calc-engine browser-parity 2>&1 | tee "$RUNNER_TEMP/gate1-browser-parity.log"
-          actual="$(sed -n 's/^fingerprint=//p' "$RUNNER_TEMP/gate1-browser-parity.log" | tail -n 1)"
-          expected="$(sed -n 's/^ARM64 fingerprint: //p' docs/gate-1-report.md | tail -n 1)"
-          test -n "$actual" || { echo "amd64 fingerprint was not produced" >&2; exit 1; }
-          test -n "$expected" || { echo "ARM64 reference fingerprint is missing" >&2; exit 1; }
-          test "$actual" = "$expected" || {
-            echo "fixture fingerprint differs from the ARM64 reference" >&2
-            echo "expected=$expected" >&2
-            echo "actual=$actual" >&2
-            exit 1
-          }
-          echo "linux/amd64 matches ARM64 fingerprint: $actual"
+      # This is the R2 check: the amd64 run must reproduce the fingerprint
+      # recorded on ARM64, in packages/calc-engine/gate1-fingerprint.txt. The
+      # comparison lives in the CLI, not in this step, so it also fails on a
+      # developer's laptop rather than only here.
+      - name: Compare Node and real Chromium exactly, and against the ARM64 fingerprint
+        run: pnpm -F @tide/calc-engine browser-parity
 
       - name: Prove the fixture suite is locale-independent
         shell: bash

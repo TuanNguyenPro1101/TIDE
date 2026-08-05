@@ -1,5 +1,5 @@
 import { FUniver } from '@univerjs/core/facade';
-import { InterceptorEffectEnum, LocaleType, numfmt, Univer, UniverInstanceType } from '@univerjs/core';
+import { HorizontalAlign, InterceptorEffectEnum, LocaleType, numfmt, Univer, UniverInstanceType } from '@univerjs/core';
 import viDesign from '@univerjs/design/locale/vi-VN';
 import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
@@ -15,7 +15,7 @@ import type { CellEdit, GridInstance } from './types';
 
 type StoredCell = { v?: unknown; f?: string; s?: string; displayV?: string };
 
-type StoredStyle = { n: { pattern: string } };
+type StoredStyle = { n: { pattern: string }; ht: HorizontalAlign };
 
 const GRID_NUMBER_LOCALE = 'vi';
 
@@ -63,7 +63,12 @@ export function toWorkbookData(workbook: WorkbookDef) {
         ? undefined
         : `tide-number-format-${cell.numberFormat}`;
       if (styleId !== undefined) {
-        styles[styleId] ??= { n: { pattern: cell.numberFormat! } };
+        // `ht` is not decoration. The render interceptor below replaces the
+        // numeric `v` with a formatted string, and Univer left-aligns strings
+        // — so formatting a money column silently unaligns it. A finance
+        // reader scans a column by its right edge; losing that is how an
+        // order-of-magnitude error stops being visible.
+        styles[styleId] ??= { n: { pattern: cell.numberFormat! }, ht: HorizontalAlign.RIGHT };
       }
       const storedCell: StoredCell = cell.formula === undefined
         ? { v: storedValue }

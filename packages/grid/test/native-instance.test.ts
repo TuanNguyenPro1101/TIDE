@@ -1,3 +1,4 @@
+import { HorizontalAlign } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import { toWorkbookData } from '../src/native-instance';
 
@@ -24,6 +25,11 @@ describe('native grid workbook adapter', () => {
     });
     expect(sheet.columnData[0]?.w).toBeGreaterThan(96);
     expect(sheet.columnData[1]?.w).toBeGreaterThan(96);
-    expect(snapshot.styles['tide-number-format-#,##0']).toEqual({ n: { pattern: '#,##0' } });
+    // Right alignment travels with the format: the renderer is handed a
+    // string, and an unaligned money column hides magnitude errors.
+    expect(snapshot.styles['tide-number-format-#,##0']).toEqual({
+      n: { pattern: '#,##0' },
+      ht: HorizontalAlign.RIGHT,
+    });
   });
 });

@@ -156,6 +156,41 @@ The mandatory architecture proof is still pending: this session did not execute 
 
 ARM64 fingerprint: 156a64e121e69f51a143d70011266f941bf9c661de77839562eac907d7ef0d77
 
+The authoritative copy is `packages/calc-engine/gate1-fingerprint.txt`; the
+line above is a record, not the gate input. See §8.
+
+## 8. Review notes — Claude, 2026-08-05
+
+Verified by running, on ARM64 (Node 24 in the session above, Node 26 here):
+five gates green, 114 fixtures pass=110/mismatch=0/unsupported=4, browser
+parity green and the same fingerprint, fixture output identical under
+`C`/`UTC` and `vi_VN.UTF-8`/`Asia/Ho_Chi_Minh` and again under
+`Pacific/Kiritimati` vs `Pacific/Midway`. The parity check was broken on
+purpose — perturbing one Node reference value turns it red — so it is a real
+comparison, not a green light.
+
+Three changes made on review:
+
+1. **Money was left-aligned.** Formatting works by handing the renderer a
+   string, and Univer left-aligns strings, so the format fix silently unaligned
+   the amount column. `HorizontalAlign.RIGHT` now travels with the number
+   format, asserted in `packages/grid/test/native-instance.test.ts`.
+2. **The gate's expected fingerprint was read out of this document** by a `sed`
+   in the CI step. A report is regenerated as a matter of course; a gate whose
+   expected value can be rewritten by regenerating a document is not a gate.
+   The reference moved to `packages/calc-engine/gate1-fingerprint.txt` and the
+   comparison moved into `fixture-parity-cli`, so it also fails on a laptop.
+   Watched it fail on a perturbed value: exit 1.
+3. `packages/calc-engine/AGENTS.md` still said this was the *only* package
+   allowed to import `@univerjs/*`, contradicting D47, and still described
+   `licence-check` as a blocklist. Both corrected, and the NFC policy recorded
+   there as **D49** rather than living only in a code comment.
+
+Still open, and not blocking Gate 1: the grid chunk is 1,415 kB gzip on the
+main working screen. The 77 removed chunks were lazy hyphenation locales a
+Vietnamese user never fetched, so the −47 % is dist size, not first load —
+first load is unchanged. Worth its own round against a measured target.
+
 ## 5. What could not do / guesses
 
 - I did not push or open a CI run, because the brief says not to push/merge and to commit only on feature/round8-gate1; therefore there is no live GitHub amd64 result to claim.

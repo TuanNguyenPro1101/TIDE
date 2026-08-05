@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { fixtureSuiteSchema } from './fixture';
@@ -18,6 +18,38 @@ function loadSuite(): ReturnType<typeof combineFixtureSuites> {
 
 function fingerprint(reference: unknown): string {
   return createHash('sha256').update(JSON.stringify(reference)).digest('hex');
+}
+
+/**
+ * The R2 architecture check is "amd64 agrees with arm64", so the expected
+ * value has to be committed. It lives in its own file, not in the Gate 1
+ * report: a report is regenerated as a matter of course, and a gate whose
+ * expected value can be rewritten by regenerating a document is not a gate.
+ * Changing this file is a deliberate act and shows up alone in a diff.
+ */
+const FINGERPRINT_PATH = resolve(__dirname, '../gate1-fingerprint.txt');
+
+function checkFingerprint(actual: string, write: boolean): void {
+  if (write) {
+    writeFileSync(FINGERPRINT_PATH, `${actual}\n`, 'utf8');
+    console.log(`fingerprint reference written: ${actual}`);
+    return;
+  }
+  if (!existsSync(FINGERPRINT_PATH)) {
+    console.error('Gate 1 fingerprint reference is missing; re-record it with --write-fingerprint.');
+    process.exitCode = 1;
+    return;
+  }
+  const expected = readFileSync(FINGERPRINT_PATH, 'utf8').trim();
+  if (expected !== actual) {
+    console.error('Gate 1 fixture fingerprint differs from the committed reference.');
+    console.error(`expected=${expected}`);
+    console.error(`actual=${actual}`);
+    console.error('A fixture or engine result changed. Do not re-record to make this pass.');
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`fingerprint matches the committed reference: ${actual}`);
 }
 
 async function main(): Promise<void> {
@@ -50,6 +82,7 @@ async function main(): Promise<void> {
   console.log(`normalization=${JSON.stringify(reference.normalization)}`);
   console.log(`locale=${JSON.stringify(reference.locale)}`);
   console.log(`fingerprint=${reference.fingerprint}`);
+  checkFingerprint(reference.fingerprint, process.argv.includes('--write-fingerprint'));
   if (counts.error > 0) {
     process.exitCode = 1;
   }
