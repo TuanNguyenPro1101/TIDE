@@ -32,9 +32,18 @@ importers:
       '@nestjs/platform-express':
         specifier: ^11.0.11
         version: 11.1.28(@nestjs/common@11.1.28(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@11.1.28)(supports-color@7.2.0)
+      '@tide/calc-engine':
+        specifier: workspace:*
+        version: link:../../packages/calc-engine
+      '@tide/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@tide/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      kysely:
+        specifier: ^0.27.6
+        version: 0.27.6
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2

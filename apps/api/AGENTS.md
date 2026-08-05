@@ -34,6 +34,15 @@ everything else is reviewed at the interface level.
 
 - `src/data/` — the only place that talks to the database. Every query enforces
   `tenant_id` here (D11), so nowhere else has to remember to.
+- **The connection and the table types come from `@tide/db`** —
+  `createDatabase()` and `Database`. Never import `pg` here and never construct
+  a `Pool`: two places creating pools is how a service holds twice the
+  connections it declared, and finds out at period close. `@tide/db` owns the
+  connection and the schema types; this app owns the queries and the tenant
+  filter, because `tenant_id` is a request-scoped fact and that package has no
+  request. `src/schema.ts` there is hand-written and a test compares it against
+  a real database column by column — **extend it, never hand-write a table type
+  beside it.**
 - Controllers stay thin: validate, delegate, serialise. Business rules live in
   services, not in HTTP handlers.
 - Import `@tide/calc-engine` for calculation. **Never `@univerjs/*`** — lint

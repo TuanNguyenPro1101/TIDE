@@ -8,7 +8,13 @@ export interface SchemaMigrationsTable {
   applied_at: ColumnType<Date, string | undefined, never>;
 }
 
-export interface Database {
+/**
+ * Only the bookkeeping table. The migration runner works on a database whose
+ * real schema does not exist yet, so it must not reach for `Database` in
+ * `schema.ts` — and must not be called `Database` either, or the barrel export
+ * hands a caller the wrong one of the two.
+ */
+export interface MigrationRunnerDatabase {
   schema_migrations: SchemaMigrationsTable;
 }
 
@@ -71,7 +77,7 @@ function isUndefinedTable(error: unknown): boolean {
 
 export async function runMigrations(options: MigrationRunnerOptions): Promise<string[]> {
   const pool = new Pool({ connectionString: options.connectionString });
-  const db = new Kysely<Database>({
+  const db = new Kysely<MigrationRunnerDatabase>({
     dialect: new PostgresDialect({ pool }),
   });
   const migrations = await loadMigrations(options.migrationDirectory);
@@ -119,7 +125,7 @@ export async function runMigrations(options: MigrationRunnerOptions): Promise<st
 export async function rollbackMigrations(options: RollbackOptions): Promise<string[]> {
   const steps = options.steps ?? 1;
   const pool = new Pool({ connectionString: options.connectionString });
-  const db = new Kysely<Database>({
+  const db = new Kysely<MigrationRunnerDatabase>({
     dialect: new PostgresDialect({ pool }),
   });
 

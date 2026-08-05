@@ -1,0 +1,318 @@
+/**
+ * The TypeScript mirror of the migrations — rule #2's "one data-access layer"
+ * starts here.
+ *
+ * This file describes **what tables exist and what shape they are**. It does
+ * not build queries and it knows nothing about a request, which is why tenant
+ * scoping lives in `apps/api/src/data/` instead: `tenant_id` is a request-scoped
+ * fact and this package has no request.
+ *
+ * ## It is hand-written, and a test keeps it honest
+ *
+ * Hand-maintaining types beside hand-written migrations is drift waiting to
+ * happen — so `test/schema-types.test.ts` compares every table declared here
+ * against `information_schema` in a real database and fails on any difference,
+ * including nullability. It also prints the tables not yet declared, so the gap
+ * is visible rather than invisible.
+ *
+ * Generating them instead would need `kysely-codegen`, which is a new
+ * dependency and therefore Ask first. The test buys the same guarantee for
+ * nothing, and it fails in CI rather than at someone's next `pnpm install`.
+ *
+ * ## Reading the types
+ *
+ * `Generated<T>` marks a column the database fills in — do not pass it on
+ * insert. `numeric` maps to `string`, not `number`: `NUMERIC(38, 9)` does not
+ * fit in a double, and silently rounding a money column is exactly the failure
+ * D24 and rule #3 exist to prevent. Convert deliberately, at the edge.
+ */
+
+import type { ColumnType, Generated } from 'kysely';
+
+/** A timestamptz: read as Date, written as Date or an ISO string. */
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+/** A date column. Same treatment; the driver returns a string for `date`. */
+type DateColumn = ColumnType<string, Date | string, Date | string>;
+/** `NUMERIC` arrives as a string on purpose. See the note above. */
+type Numeric = ColumnType<string, string | number, string | number>;
+type Json = ColumnType<unknown, string, string>;
+
+export interface TenantTable {
+  tenant_id: Generated<string>;
+  code: string;
+  name: string;
+  created_at: Generated<Timestamp>;
+}
+
+export interface EntityTable {
+  entity_id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  name: string;
+  entity_type: string;
+  valid_from: DateColumn;
+  valid_to: DateColumn | null;
+  created_at: Generated<Timestamp>;
+}
+
+export interface PeriodTable {
+  period_id: Generated<string>;
+  tenant_id: string;
+  grain: string;
+  code: string;
+  start_date: DateColumn;
+  end_date: DateColumn;
+  fiscal_year: number;
+  parent_period_id: string | null;
+  is_closed: Generated<boolean>;
+}
+
+export interface IndicatorTable {
+  indicator_id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  name: string;
+  parent_id: string | null;
+  agg_method: string;
+  input_mode: string;
+  value_type: string;
+  unit: string | null;
+  sign_convention: Generated<string>;
+}
+
+export interface ScenarioTable {
+  scenario_id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  kind: string;
+  version_no: Generated<number>;
+}
+
+export interface DimTupleTable {
+  tuple_id: Generated<string>;
+  tenant_id: string;
+  signature: string;
+  arity: number;
+}
+
+export interface CurrencyTable {
+  tenant_id: string;
+  code: string;
+  minor_unit: number;
+  name: string;
+}
+
+export interface FxRateTable {
+  tenant_id: string;
+  from_ccy: string;
+  to_ccy: string;
+  period_id: string;
+  rate_scenario: string;
+  rate: Numeric;
+  source: string;
+}
+
+export interface TemplateTable {
+  template_id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  name: string;
+}
+
+export interface TemplateVersionTable {
+  tv_id: Generated<string>;
+  template_id: string;
+  tenant_id: string;
+  version_no: number;
+  status: string;
+  workbook_file_id: string | null;
+  published_at: Timestamp | null;
+  published_by: string | null;
+}
+
+/**
+ * D50 — `source_type` and `component_key` are both NULL, meaning "the whole
+ * cell", or both set, meaning one component. The database enforces the pair;
+ * the types cannot, so read `packages/db/ERD.md` §L3 before writing one.
+ */
+export interface CellBindingTable {
+  binding_id: Generated<string>;
+  tv_id: string;
+  tenant_id: string;
+  sheet_name: string;
+  cell_ref: string;
+  direction: string;
+  indicator_id: string;
+  dim_tuple_id: string;
+  period_offset: Generated<number>;
+  entity_scope: Generated<string>;
+  input_mode: string;
+  component_key: string | null;
+  source_type: string | null;
+}
+
+export interface PlatformCallTable {
+  call_id: Generated<string>;
+  tv_id: string;
+  tenant_id: string;
+  sheet_name: string;
+  cell_ref: string;
+  fn_name: string;
+  args_json: Json;
+  call_key: string;
+}
+
+export interface TemplateIssueTable {
+  issue_id: Generated<string>;
+  tv_id: string;
+  tenant_id: string;
+  severity: string;
+  code: string;
+  sheet_name: string | null;
+  cell_ref: string | null;
+  message_key: string;
+  params: Generated<Json>;
+  detected_at: Generated<Timestamp>;
+}
+
+export interface SubmissionTable {
+  submission_id: Generated<string>;
+  tenant_id: string;
+  tv_id: string;
+  entity_id: string;
+  period_id: string;
+  scenario_id: string;
+  state: string;
+  locked_by: string | null;
+  lock_expires_at: Timestamp | null;
+  due_at: Timestamp | null;
+  submitted_at: Timestamp | null;
+  snapshot_id: string | null;
+  created_at: Generated<Timestamp>;
+  kind: Generated<string>;
+  version_no: Generated<number>;
+  supersedes_id: string | null;
+  is_current: Generated<boolean>;
+  hv_id: string | null;
+}
+
+export interface SubmissionCellValueTable {
+  submission_id: string;
+  sheet_name: string;
+  cell_ref: string;
+  tenant_id: string;
+  raw_value: string | null;
+  value_type: string;
+  updated_by: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface DerivationSnapshotTable {
+  snapshot_id: Generated<string>;
+  tenant_id: string;
+  submission_id: string;
+  tv_id: string;
+  fact_watermark: Timestamp;
+  eval_context: Json;
+  fx_rate_scenario: Generated<string>;
+  calendar_version: Generated<string>;
+  created_at: Generated<Timestamp>;
+}
+
+/**
+ * Rule #1 — INSERT only. `UPDATE` and `DELETE` are revoked from the
+ * application role and asserted under `SET ROLE` in the schema tests, so a
+ * query builder that offers `.updateTable('fact_value')` still cannot succeed.
+ * Do not write one anyway; the type system is not the guard here, the database
+ * is.
+ */
+export interface FactValueTable {
+  fact_id: Generated<string>;
+  tenant_id: string;
+  entity_id: string;
+  period_id: string;
+  indicator_id: string;
+  scenario_id: string;
+  dim_tuple_id: string;
+  fiscal_year: number;
+  source_type: string;
+  component_key: Generated<string>;
+  value_num: Numeric;
+  currency_code: string;
+  valid_from: Generated<Timestamp>;
+  is_void: Generated<boolean>;
+  created_by: string;
+  submission_id: string | null;
+  snapshot_id: string | null;
+  reason: string | null;
+}
+
+/** View — the newest row per `(coordinate, source_type, component_key)`. */
+export interface FactCurrentView {
+  fact_id: string | null;
+  tenant_id: string | null;
+  entity_id: string | null;
+  period_id: string | null;
+  indicator_id: string | null;
+  scenario_id: string | null;
+  dim_tuple_id: string | null;
+  fiscal_year: number | null;
+  source_type: string | null;
+  component_key: string | null;
+  value_num: Numeric | null;
+  currency_code: string | null;
+  valid_from: Timestamp | null;
+  is_void: boolean | null;
+  created_by: string | null;
+  submission_id: string | null;
+  snapshot_id: string | null;
+  reason: string | null;
+}
+
+/**
+ * View — the value of a cell: the sum of its live components (D5), grouped by
+ * currency because nothing is ever converted on write (D24). More than one row
+ * for a coordinate means more than one currency, and the binding layer refuses
+ * to guess rather than converting silently.
+ */
+export interface FactCellView {
+  tenant_id: string | null;
+  entity_id: string | null;
+  period_id: string | null;
+  indicator_id: string | null;
+  scenario_id: string | null;
+  dim_tuple_id: string | null;
+  currency_code: string | null;
+  value_num: Numeric | null;
+  component_count: string | null;
+}
+
+export interface Database {
+  tenant: TenantTable;
+  entity: EntityTable;
+  period: PeriodTable;
+  indicator: IndicatorTable;
+  scenario: ScenarioTable;
+  dim_tuple: DimTupleTable;
+  currency: CurrencyTable;
+  fx_rate: FxRateTable;
+  template: TemplateTable;
+  template_version: TemplateVersionTable;
+  cell_binding: CellBindingTable;
+  platform_call: PlatformCallTable;
+  template_issue: TemplateIssueTable;
+  submission: SubmissionTable;
+  submission_cell_value: SubmissionCellValueTable;
+  derivation_snapshot: DerivationSnapshotTable;
+  fact_value: FactValueTable;
+  fact_current: FactCurrentView;
+  fact_cell: FactCellView;
+}
+
+/** Names of everything declared above, for the drift test to iterate. */
+export const DECLARED_RELATIONS = [
+  'tenant', 'entity', 'period', 'indicator', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
+  'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
+  'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
+  'fact_current', 'fact_cell',
+] as const satisfies readonly (keyof Database)[];
