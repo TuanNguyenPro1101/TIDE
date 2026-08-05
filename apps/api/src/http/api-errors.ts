@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
+import { BindingError } from '../binding/binding.errors';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import { RequestContextError } from './request-context';
@@ -22,12 +23,24 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
   ADJUSTMENT_REASON_STALE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonStale' },
 };
 
+const BINDING_ERROR_DEFINITIONS: Readonly<Record<BindingError['code'], ErrorDefinition>> = {
+  TEMPLATE_VERSION_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'binding.error.templateVersionNotFound' },
+  // 409, not 422: nothing is wrong with the request. The template has simply
+  // not been published yet, and publishing it makes the same request succeed.
+  TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },
+};
+
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {
   return { error: { code, messageKey, params } };
 }
 
 export function submissionCommitHttpError(error: SubmissionCommitError): HttpException {
   const definition = COMMIT_ERROR_DEFINITIONS[error.code];
+  return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
+}
+
+export function bindingHttpError(error: BindingError): HttpException {
+  const definition = BINDING_ERROR_DEFINITIONS[error.code];
   return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
 }
 
@@ -76,6 +89,7 @@ export function mapApiError(error: unknown): HttpException {
   if (error instanceof HttpException) return error;
   if (error instanceof SubmissionCommitError) return submissionCommitHttpError(error);
   if (error instanceof DraftPatchError) return draftPatchHttpError(error);
+  if (error instanceof BindingError) return bindingHttpError(error);
   if (error instanceof RequestContextError) return requestContextHttpError(error);
   // The response stays a key with no detail — a stack trace is not something a
   // finance department should receive (D29, and it leaks schema). But an

@@ -192,7 +192,12 @@ describe('deterministic demo seed', () => {
       'working_calendar',
       'template',
       'template_version',
-      'cell_binding',
+      // `cell_binding` is deliberately absent: the seed leaves the template
+      // version DRAFT and the publisher writes the bindings, so there is
+      // nothing here to check. Asserting the table is empty would pass rule #2
+      // vacuously — `count(*) FILTER (WHERE tenant_id IS NULL) = 0` is true of
+      // every empty table. The assertion moved to where the rows are created,
+      // in apps/api/test/seeded-not-published.integration.test.ts.
       'workflow_route',
       'submission',
       'submission_event',
@@ -205,11 +210,7 @@ describe('deterministic demo seed', () => {
       const { rows: [row] } = await pool.query<{ total: string; missing: string }>(
         `SELECT count(*) AS total, count(*) FILTER (WHERE tenant_id IS NULL) AS missing FROM ${table}`,
       );
-      if (table === 'cell_binding') {
-        expect(Number(row!.total), table).toBe(0);
-      } else {
-        expect(Number(row!.total), table).toBeGreaterThan(0);
-      }
+      expect(Number(row!.total), table).toBeGreaterThan(0);
       expect(Number(row!.missing), table).toBe(0);
     }
   });

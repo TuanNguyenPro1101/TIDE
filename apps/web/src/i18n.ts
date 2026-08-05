@@ -203,6 +203,12 @@ export const resources = {
           transitionEndpointMissing: 'Bước chuyển này chưa được cung cấp trên API.',
         },
       },
+      binding: {
+        error: {
+          templateVersionNotFound: 'Không tìm thấy phiên bản biểu mẫu của hồ sơ này.',
+          templateNotPublished: 'Biểu mẫu chưa được phát hành nên chưa dựng được số liệu.',
+        },
+      },
       qa: {
         typeSpecTitle: 'Kiểm tra kiểu chữ tiếng Việt',
         typeSpecDescription: 'Mỗi cấp hiển thị phải giữ đúng dấu tiếng Việt và nhịp số dạng bảng.',

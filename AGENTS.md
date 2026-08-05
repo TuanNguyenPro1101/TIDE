@@ -76,6 +76,16 @@ pnpm -F api test            # -F web, -F @tide/calc-engine
 pnpm licence-check
 ```
 
+Bringing up a working demo takes **three** commands, not two. `seed` leaves the
+template version `DRAFT` on purpose — bindings are written by the publisher,
+never by hand-written SQL — so a merely-seeded database has no form to open:
+
+```bash
+pnpm -F @tide/db migrate
+pnpm -F @tide/db seed
+pnpm -F api publish:demo    # skip this and opening a submission answers 409
+```
+
 Production is **on-premise Kubernetes ≥ v1.31.14** (R1), so the Helm chart is
 the delivery artifact, not an afterthought. The target is **x86_64** while dev
 machines are ARM64 (R2) — shipping images build in CI, never on a laptop.
