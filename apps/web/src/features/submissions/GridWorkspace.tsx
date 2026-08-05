@@ -85,6 +85,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const { t } = useTranslation();
   const [savedCells, setSavedCells] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [reasonPanelOpen, setReasonPanelOpen] = useState(false);
   const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
     () => new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
@@ -109,6 +110,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       { value: adjustment.draftValue, reason: adjustment.draftReason },
     ])));
     setSaveError(null);
+    setReasonPanelOpen(false);
   }, [submission.submission.submissionId, submission.adjustments]);
 
   const missingCells = useMemo(() => submission.adjustments
@@ -124,6 +126,12 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       });
     })
     .map((adjustment) => `${adjustment.sheetName}!${adjustment.cellRef}`), [adjustmentState, submission.adjustments]);
+
+  useEffect(() => {
+    if (missingCells.length > 0) {
+      setReasonPanelOpen(true);
+    }
+  }, [missingCells.length]);
 
   useEffect(() => {
     onValidationChange(missingCells);
@@ -215,7 +223,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       <div className="grid-workspace__heading">
         <div>
           <h2 id="grid-heading">{t('detail.gridTitle')}</h2>
-          <p>{t('detail.gridDescription')}</p>
+          <p>{t(readOnly ? 'detail.gridReadOnlyDescription' : 'detail.gridDescription')}</p>
         </div>
         <span className={`grid-workspace__state ${readOnly ? 'is-readonly' : 'is-editable'}`}>
           {t(readOnly ? 'detail.gridReadOnly' : 'detail.gridEditable')}
@@ -233,6 +241,10 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         onCellsChanged={handleCellsChanged}
         readOnly={readOnly}
         reasonHeader={t('detail.adjustmentReason')}
+        reasonPanelCloseLabel={t('detail.reasonPanelClose')}
+        reasonPanelOpen={reasonPanelOpen}
+        reasonPanelOpenLabel={t('detail.reasonPanelOpen')}
+        onReasonPanelOpenChange={setReasonPanelOpen}
         reasonRows={reasonRows}
         workbook={workbook}
       />

@@ -40,6 +40,11 @@ export interface GridProps {
   /** Rendered beside the engine canvas so an amount and its reason stay visible together. */
   reasonRows?: readonly GridReasonRow[];
   reasonHeader?: string;
+  /** The workspace opens this when a changed adjustment still needs a reason. */
+  reasonPanelOpen?: boolean;
+  onReasonPanelOpenChange?: (open: boolean) => void;
+  reasonPanelOpenLabel?: string;
+  reasonPanelCloseLabel?: string;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

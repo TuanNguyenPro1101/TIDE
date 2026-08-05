@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createNativeGridInstance } from './native-instance';
 import type { GridProps } from './types';
 
@@ -11,9 +11,15 @@ export function Grid({
   locale,
   reasonHeader,
   reasonRows = [],
+  reasonPanelOpen,
+  onReasonPanelOpenChange,
+  reasonPanelOpenLabel,
+  reasonPanelCloseLabel,
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [internalReasonPanelOpen, setInternalReasonPanelOpen] = useState(reasonRows.length > 0);
+  const isReasonPanelOpen = reasonPanelOpen ?? internalReasonPanelOpen;
   const onCellsChangedRef = useRef(onCellsChanged);
   onCellsChangedRef.current = onCellsChanged;
   const reasonByCellRef = useRef(new Map<string, string | null>());
@@ -30,6 +36,17 @@ export function Grid({
         : cell.reason,
     })));
   }, []);
+
+  useEffect(() => {
+    if (reasonPanelOpen === undefined && reasonRows.length > 0) {
+      setInternalReasonPanelOpen(true);
+    }
+  }, [reasonPanelOpen, reasonRows.length]);
+
+  const setReasonPanelOpen = useCallback((open: boolean) => {
+    setInternalReasonPanelOpen(open);
+    onReasonPanelOpenChange?.(open);
+  }, [onReasonPanelOpenChange]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -56,9 +73,22 @@ export function Grid({
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
       <div className="tide-grid__frame">
         <div className="tide-grid__canvas" ref={hostRef} />
-        {reasonRows.length > 0 && (
+        {reasonRows.length > 0 && isReasonPanelOpen && (
           <aside className="tide-grid__reason-column" aria-label={reasonHeader}>
-            <div className="tide-grid__reason-header">{reasonHeader}</div>
+            <div className="tide-grid__reason-header">
+              <span>{reasonHeader}</span>
+              {reasonPanelCloseLabel && (
+                <button
+                  aria-expanded="true"
+                  aria-label={reasonPanelCloseLabel}
+                  className="tide-grid__reason-toggle"
+                  onClick={() => setReasonPanelOpen(false)}
+                  type="button"
+                >
+                  {reasonPanelCloseLabel}
+                </button>
+              )}
+            </div>
             <div className="tide-grid__reason-rows">
               {reasonRows.map((row) => (
                 <label className="tide-grid__reason-row" key={`${row.addr.sheet}:${row.addr.row}:${row.addr.col}`}>
@@ -80,6 +110,19 @@ export function Grid({
           </aside>
         )}
       </div>
+      {reasonRows.length > 0 && !isReasonPanelOpen && reasonPanelOpenLabel && (
+        <div className="tide-grid__reason-toggle-row">
+          <button
+            aria-expanded="false"
+            aria-label={reasonPanelOpenLabel}
+            className="tide-grid__reason-toggle"
+            onClick={() => setReasonPanelOpen(true)}
+            type="button"
+          >
+            {reasonPanelOpenLabel}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

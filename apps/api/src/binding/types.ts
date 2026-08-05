@@ -144,6 +144,8 @@ export interface FactBindingValue {
   readonly currencyCode: string;
   readonly valueNum: string;
   readonly reason?: string | null;
+  /** A coarser fact is explicit #N/A, never a silently repeated value. */
+  readonly errorCode?: '#N/A';
 }
 
 export interface SubmissionOverlay {

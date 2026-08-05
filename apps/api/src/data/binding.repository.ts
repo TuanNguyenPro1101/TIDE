@@ -19,6 +19,7 @@ import type {
   SubmissionOverlay,
   TemplateVersionRecord,
 } from '../binding/types';
+import { periodAggregateSql, periodScopeCte } from './period-rollup';
 
 type QueryExecutor = Kysely<Database> | Transaction<Database>;
 
@@ -261,6 +262,9 @@ export class PostgresBindingRepository implements BindingRepository {
    * Resolve every binding in one statement. The CTE is a watermark-pinned
    * equivalent of `fact_current`: the live row is chosen after applying D7's
    * `valid_from <= watermark`, so a later correction cannot rewrite history.
+   * Periods expand downward through `period.parent_period_id`; an ancestor
+   * fact requested by a finer-grain cell is returned as an explicit #N/A so a
+   * monthly total is never presented as a daily value.
    */
   async resolveFacts(input: {
     readonly tenantId: string;
@@ -288,14 +292,22 @@ export class PostgresBindingRepository implements BindingRepository {
     const query = sql<{
       binding_id: string;
       currency_code: string;
-      value_num: string;
+      value_num: string | null;
       reason: string | null;
+      error_code: string | null;
     }>`
       WITH RECURSIVE requests AS (
         SELECT *
         FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
           AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,
               period_offset integer, entity_scope text, source_type text, component_key text)
+      ),
+      request_methods AS (
+        SELECT r.*, i.agg_method
+        FROM requests r
+        JOIN indicator i
+          ON i.tenant_id = r.tenant_id
+         AND i.indicator_id = r.indicator_id
       ),
       period_order AS (
         SELECT p.period_id, p.tenant_id, p.grain,
@@ -311,14 +323,20 @@ export class PostgresBindingRepository implements BindingRepository {
           AND p.period_id = ${input.periodId}::uuid
       ),
       binding_period AS (
-        SELECT r.binding_id, po.period_id
-        FROM requests r
+        SELECT r.binding_id, r.tenant_id, po.period_id, r.agg_method
+        FROM request_methods r
         JOIN base_period bp ON bp.tenant_id = r.tenant_id
         JOIN period_order po
           ON po.tenant_id = bp.tenant_id
          AND po.grain = bp.grain
          AND po.ordinal = bp.ordinal + r.period_offset
       ),
+      ${periodScopeCte(sql`
+        SELECT DISTINCT bp.period_id AS root_period_id,
+                        bp.tenant_id,
+                        bp.agg_method
+        FROM binding_period bp
+      `)},
       active_hierarchy AS (
         SELECT DISTINCT ON (hv.tenant_id) hv.hv_id, hv.tenant_id
         FROM hierarchy_version hv
@@ -328,7 +346,7 @@ export class PostgresBindingRepository implements BindingRepository {
       ),
       subtree(binding_id, entity_id) AS (
         SELECT r.binding_id, ${input.entityId}::uuid
-        FROM requests r
+        FROM request_methods r
         WHERE r.entity_scope = 'SUBTREE'
         UNION
         SELECT s.binding_id, edge.child_entity_id
@@ -341,11 +359,11 @@ export class PostgresBindingRepository implements BindingRepository {
       ),
       entity_scope AS (
         SELECT r.binding_id, ${input.entityId}::uuid AS entity_id
-        FROM requests r
+        FROM request_methods r
         WHERE r.entity_scope = 'SELF'
         UNION
         SELECT r.binding_id, edge.parent_entity_id
-        FROM requests r
+        FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
           ON edge.hv_id = ah.hv_id
@@ -354,7 +372,7 @@ export class PostgresBindingRepository implements BindingRepository {
         WHERE r.entity_scope = 'PARENT'
         UNION
         SELECT r.binding_id, edge.child_entity_id
-        FROM requests r
+        FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
           ON edge.hv_id = ah.hv_id
@@ -365,20 +383,30 @@ export class PostgresBindingRepository implements BindingRepository {
         SELECT binding_id, entity_id FROM subtree
       ),
       candidates AS (
-        SELECT r.binding_id, fv.entity_id, fv.source_type, fv.component_key,
-               fv.currency_code, fv.value_num, fv.reason, fv.is_void,
+        SELECT r.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
+               fv.source_type, fv.component_key, fv.currency_code,
+               fv.value_num, fv.reason, fv.is_void,
+               ps.start_date AS period_start_date,
+               r.agg_method,
                row_number() OVER (
                  PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
-                              fv.component_key, fv.currency_code
+                              fv.component_key, fv.currency_code, fv.period_id
                  ORDER BY fv.valid_from DESC, fv.fact_id DESC
                ) AS ordinal
-        FROM requests r
-        JOIN binding_period bp ON bp.binding_id = r.binding_id
+        FROM request_methods r
+        JOIN binding_period bp
+          ON bp.binding_id = r.binding_id
+         AND bp.tenant_id = r.tenant_id
+         AND bp.agg_method = r.agg_method
+        JOIN period_scope ps
+          ON ps.root_period_id = bp.period_id
+         AND ps.tenant_id = bp.tenant_id
+         AND ps.agg_method = bp.agg_method
         JOIN entity_scope es ON es.binding_id = r.binding_id
         JOIN fact_value fv
           ON fv.tenant_id = r.tenant_id
          AND fv.entity_id = es.entity_id
-         AND fv.period_id = bp.period_id
+         AND fv.period_id = ps.period_id
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
@@ -387,20 +415,125 @@ export class PostgresBindingRepository implements BindingRepository {
            (r.source_type IS NULL AND r.component_key IS NULL)
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
          )
+      ),
+      live_components AS (
+        SELECT candidates.*,
+               row_number() OVER (
+                 PARTITION BY candidates.binding_id, candidates.entity_id,
+                              candidates.source_type, candidates.component_key,
+                              candidates.currency_code
+                 ORDER BY candidates.period_start_date, candidates.period_id,
+                          candidates.fact_id
+               ) AS first_ordinal,
+               row_number() OVER (
+                 PARTITION BY candidates.binding_id, candidates.entity_id,
+                              candidates.source_type, candidates.component_key,
+                              candidates.currency_code
+                 ORDER BY candidates.period_start_date DESC, candidates.period_id DESC,
+                          candidates.fact_id DESC
+               ) AS last_ordinal
+        FROM candidates
+        WHERE candidates.ordinal = 1 AND candidates.is_void = FALSE
+      ),
+      component_values AS (
+        SELECT live.binding_id,
+               live.entity_id,
+               live.source_type,
+               live.component_key,
+               live.currency_code,
+               ${periodAggregateSql({
+                 method: sql`live.agg_method`,
+                 value: sql`live.value_num`,
+                 firstOrdinal: sql`live.first_ordinal`,
+                 lastOrdinal: sql`live.last_ordinal`,
+               })} AS value_num,
+               MAX(live.reason) AS reason
+        FROM live_components live
+        GROUP BY live.binding_id,
+                 live.entity_id,
+                 live.source_type,
+                 live.component_key,
+                 live.currency_code,
+                 live.agg_method
+      ),
+      resolved_values AS (
+        SELECT components.binding_id,
+               components.currency_code,
+               SUM(components.value_num)::text AS value_num,
+               MAX(components.reason) AS reason
+        FROM component_values components
+        WHERE components.value_num IS NOT NULL
+        GROUP BY components.binding_id, components.currency_code
+      ),
+      coarse_candidates AS (
+        SELECT r.binding_id,
+               fv.entity_id,
+               fv.period_id,
+               fv.fact_id,
+               fv.source_type,
+               fv.component_key,
+               fv.currency_code,
+               fv.is_void,
+               row_number() OVER (
+                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
+                              fv.component_key, fv.currency_code, fv.period_id
+                 ORDER BY fv.valid_from DESC, fv.fact_id DESC
+               ) AS ordinal
+        FROM request_methods r
+        JOIN binding_period bp
+          ON bp.binding_id = r.binding_id
+         AND bp.tenant_id = r.tenant_id
+         AND bp.agg_method = r.agg_method
+        JOIN period_ancestors ancestor
+          ON ancestor.root_period_id = bp.period_id
+         AND ancestor.tenant_id = bp.tenant_id
+         AND ancestor.period_id <> bp.period_id
+        JOIN entity_scope es ON es.binding_id = r.binding_id
+        JOIN fact_value fv
+          ON fv.tenant_id = r.tenant_id
+         AND fv.entity_id = es.entity_id
+         AND fv.period_id = ancestor.period_id
+         AND fv.indicator_id = r.indicator_id
+         AND fv.scenario_id = ${input.scenarioId}::uuid
+         AND fv.dim_tuple_id = r.dim_tuple_id
+         AND fv.valid_from <= ${input.watermark}
+         AND (
+           (r.source_type IS NULL AND r.component_key IS NULL)
+           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
+         )
+      ),
+      coarse_values AS (
+        SELECT DISTINCT coarse.binding_id, coarse.currency_code
+        FROM coarse_candidates coarse
+        WHERE coarse.ordinal = 1 AND coarse.is_void = FALSE
       )
-      SELECT c.binding_id, c.currency_code, SUM(c.value_num)::text AS value_num,
-             MAX(c.reason) AS reason
-      FROM candidates c
-      WHERE c.ordinal = 1 AND c.is_void = FALSE
-      GROUP BY c.binding_id, c.currency_code
+      SELECT resolved.binding_id,
+             resolved.currency_code,
+             resolved.value_num,
+             resolved.reason,
+             NULL::text AS error_code
+      FROM resolved_values resolved
+      UNION ALL
+      SELECT coarse.binding_id,
+             coarse.currency_code,
+             NULL::text AS value_num,
+             NULL::text AS reason,
+             '#N/A'::text AS error_code
+      FROM coarse_values coarse
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM resolved_values resolved
+        WHERE resolved.binding_id = coarse.binding_id
+      )
     `;
 
     const result = await query.execute(this.db);
     return result.rows.map((row) => ({
       bindingId: row.binding_id,
       currencyCode: row.currency_code,
-      valueNum: row.value_num,
+      valueNum: row.value_num ?? '',
       reason: row.reason,
+      errorCode: row.error_code === '#N/A' ? '#N/A' : undefined,
     }));
   }
 

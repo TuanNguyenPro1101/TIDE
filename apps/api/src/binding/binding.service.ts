@@ -619,6 +619,19 @@ export class BindingService {
       }
       const currency = [...currencies][0];
       const row = currency ? factRows.get(`${binding.bindingId}\u0000${currency}`) : undefined;
+      if (row?.errorCode) {
+        inputs.set(cellKey(address), { kind: 'error', code: row.errorCode });
+        issues.push(issue({
+          severity: 'WARNING',
+          code: 'FACT_COARSER_THAN_REQUEST',
+          messageKey: 'binding.materialise.factCoarserThanRequest',
+          sheetName: address.sheet,
+          cellRef: cellRef(address),
+          params: { requestedPeriodId: input.periodId },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
       inputs.set(cellKey(address), row ? factValue(row.valueNum) : null);
       if (currency) {
         currencyByCell.set(cellKey(address), currency);

@@ -1,4 +1,5 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Grid } from '../src/Grid';
 import type { GridInstance, GridProps } from '../src/types';
@@ -58,5 +59,39 @@ describe('Grid lifecycle', () => {
     expect(instances).toHaveLength(5);
     expect(instances.every((instance) => instance.mountCount === 1)).toBe(true);
     expect(instances.every((instance) => instance.disposeCount === 1)).toBe(true);
+  });
+
+  it('keeps the workbook wide when the reason panel is closed and preserves the toggle', () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Grid
+          {...props(() => new FakeInstance())}
+          onReasonPanelOpenChange={setOpen}
+          reasonHeader="Reasons"
+          reasonPanelCloseLabel="Hide reasons"
+          reasonPanelOpen={open}
+          reasonPanelOpenLabel="Open reasons"
+          reasonRows={[{
+            addr: { sheet: 'S1', row: 0, col: 0 },
+            value: 42,
+            reason: null,
+            editable: true,
+            label: 'S1!A1',
+            ariaLabel: 'Reason for S1!A1',
+          }]}
+        />
+      );
+    }
+
+    const view = render(<Harness />);
+
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open reasons' }));
+    expect(screen.getByRole('textbox', { name: 'Reason for S1!A1' })).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide reasons' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    view.unmount();
   });
 });
