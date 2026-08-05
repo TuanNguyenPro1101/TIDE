@@ -66,7 +66,22 @@ alike and are not. An org tree changes over time, so it is versioned in
 
 Volume: 365 + 12 + 4 + 1 ≈ **382 rows per year per tenant**. Negligible. This is
 also where `agg_method NOT NULL` (D3) earns its keep — summing a balance across
-days is wrong, `LAST` is right, and without the column the error is silent.
+days is wrong, and without the column the error is silent.
+
+> **OPEN, and `LAST` is probably wrong here.** D44 reasoned from "you do not sum
+> a balance" to `LAST`, which does not follow. January's *opening* balance is the
+> balance on **1 January** — the **first** child day, not the last. `LAST` over a
+> full month returns 31 January's opening balance, which is roughly January's
+> *closing* balance: wrong by a whole period, in the direction nobody checks.
+> `agg_method` has no `FIRST`, so fixing it is a migration, not a config change.
+>
+> **The seed cannot reveal this**, because it holds exactly one daily balance
+> and `FIRST` and `LAST` agree on a single row. Whichever way this is settled,
+> the seed needs a second daily balance so the two answers differ and a test can
+> tell them apart. Until then no measurement here means anything.
+>
+> Found in round 12, when the first monthly form tried to read a DAY-grain fact
+> and there was no time roll-up to read it with. See **O28**.
 
 ### R-3 → D45 — a contradiction in the rules: `valid_to` required an UPDATE
 

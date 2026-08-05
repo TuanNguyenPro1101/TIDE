@@ -141,6 +141,9 @@ None block the current phase. Ask when there is a channel:
 **O23** what the `*0.6` consolidation coefficient is · **O24** whether the
 duplicated consolidation row really takes the other project's figure (almost
 certainly a copy-paste defect, and the strongest business evidence we have) ·
+**O28** does a monthly *opening* balance take the **first** child day or the
+last — `CASH_OPENING` is labelled `agg_method = LAST`, which looks wrong by a
+whole period, and `FIRST` is not in the enum (see `packages/db/ERD.md` §R-2) ·
 **O25** the daily cash-balance source file · **O26** may the parent force a v2
 on an already-approved unit submission · **O27** confirm the noun for a
 submission — we chose **"hồ sơ"**, with the rest of the domain vocabulary in
