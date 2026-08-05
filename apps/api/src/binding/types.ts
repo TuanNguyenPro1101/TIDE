@@ -34,6 +34,8 @@ export interface BindingDeclaration {
   readonly inputMode: BindingInputMode;
   readonly sourceType: BindingSourceType | null;
   readonly componentKey: string | null;
+  /** D52 - the template's standing explanation for an adjustment. */
+  readonly adjustmentReason?: string | null;
 }
 
 /** Author metadata may travel with the workbook, but is never the data source. */
@@ -60,6 +62,19 @@ export interface MaterialiseInput {
   readonly scenarioId: string;
   readonly watermark: Date;
   readonly evalContext: EvalContext;
+  /** GET detail can supply the already-fetched overlay and keep the budget at five queries. */
+  readonly submissionOverlay?: SubmissionOverlay;
+}
+
+export interface AdjustmentMaterialisation {
+  readonly bindingId: string;
+  readonly sheetName: string;
+  readonly cellRef: string;
+  readonly originalValue: number | null;
+  readonly draftValue: number | null;
+  readonly draftReason: string | null;
+  readonly priorFactReason: string | null;
+  readonly hasPriorFact: boolean;
 }
 
 export interface MaterialisedWorkbook {
@@ -71,14 +86,16 @@ export interface MaterialisedWorkbook {
   readonly issues: readonly TemplateIssue[];
   /** Native currency provenance for values resolved from the fact store. */
   readonly currencyByCell: ReadonlyMap<string, string>;
+  /** D52 - the values and reasons needed by both submit and approve. */
+  readonly adjustments: readonly AdjustmentMaterialisation[];
   /**
    * The reason on the adjustment component that is already stored, **with the
    * value it was written for**.
    *
-   * The value is not decoration. There is nowhere for a user-typed reason to go
-   * yet, so approval carries this one forward — and a reason carried onto a
-   * *different* number is an explanation that no longer explains anything.
-   * Commit compares the two and refuses rather than signing that.
+   * The value is not decoration: a reason carried onto a *different* number is
+   * an explanation that no longer explains anything. The unit's own reason is
+   * tracked separately in `adjustments`; commit compares both values before
+   * signing.
    */
   readonly reasonByCell: ReadonlyMap<string, { readonly reason: string; readonly valueNum: string }>;
 }
@@ -107,6 +124,8 @@ export interface BindingRecord extends BindingDeclaration {
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
   /** Indicator unit is the only safe fallback when a new input has no fact yet. */
   readonly currencyCode?: string | null;
+  /** D52 - the template's standing explanation, when one exists. */
+  readonly adjustmentReason?: string | null;
 }
 
 export interface PlatformCallRecord {
@@ -134,6 +153,7 @@ export interface SubmissionOverlay {
     readonly cellRef: string;
     readonly rawValue: string | null;
     readonly valueType: 'NUMBER' | 'TEXT' | 'BOOLEAN' | 'DATE' | 'EMPTY';
+    readonly reason?: string | null;
   }[];
 }
 

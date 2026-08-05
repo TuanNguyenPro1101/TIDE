@@ -1,0 +1,156 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  type ApproveSubmissionRequest,
+  type ListSubmissionsRequest,
+  type PatchDraftCellsRequest,
+  type SubmitSubmissionRequest,
+} from '@tide/shared';
+import type { ICalcEngine } from '@tide/calc-engine';
+
+import { BindingService } from '../binding/binding.service';
+import { PublishedWorkbookCache } from '../binding/file-store';
+import type { WorkbookFileStore } from '../binding/types';
+import { DraftPatchError } from './draft.errors';
+import {
+  SubmissionCommitError,
+  SubmissionCommitService,
+} from './commit.service';
+import type {
+  SubmissionActor,
+  SubmissionDetailRecord,
+  SubmissionRepositoryFactory,
+  SubmissionSummaryRecord,
+} from './types';
+import { RequestContextProvider } from '../http/request-context';
+
+export const SUBMISSION_REPOSITORY_FACTORY = Symbol('SUBMISSION_REPOSITORY_FACTORY');
+export const WORKBOOK_FILE_STORE = Symbol('WORKBOOK_FILE_STORE');
+export const CALC_ENGINE_FACTORY = Symbol('CALC_ENGINE_FACTORY');
+
+export interface SubmissionDetailResult {
+  readonly detail: SubmissionDetailRecord;
+  readonly materialised: Awaited<ReturnType<BindingService['materialise']>>;
+}
+
+function currentEvalContext(): { readonly today: string } {
+  return { today: new Date().toISOString().slice(0, 10) };
+}
+
+export interface SubmissionActionRecord {
+  readonly submission: SubmissionSummaryRecord;
+  readonly event: import('./types').SubmissionEventRecord;
+}
+
+/** Application boundary shared by HTTP now and a future pg-boss handler. */
+@Injectable()
+export class SubmissionApplicationService {
+  private readonly cache = new PublishedWorkbookCache();
+
+  constructor(
+    private readonly requestContext: RequestContextProvider,
+    @Inject(SUBMISSION_REPOSITORY_FACTORY)
+    private readonly repositoryFactory: SubmissionRepositoryFactory,
+    @Inject(WORKBOOK_FILE_STORE)
+    private readonly fileStore: WorkbookFileStore,
+    @Inject(CALC_ENGINE_FACTORY)
+    private readonly engineFactory: () => ICalcEngine,
+  ) {}
+
+  private context(): { readonly tenantId: string; readonly actor: SubmissionActor } {
+    return this.requestContext.get();
+  }
+
+  private repository() {
+    return this.repositoryFactory.forTenant(this.context().tenantId);
+  }
+
+  async list(input: ListSubmissionsRequest) {
+    return this.repository().listSubmissions(input);
+  }
+
+  async detail(submissionId: string): Promise<SubmissionDetailResult> {
+    const repository = this.repository();
+    const detail = await repository.getSubmissionDetail(submissionId);
+    if (!detail) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
+    }
+    const snapshot = detail.snapshot;
+    const materialised = await new BindingService(
+      repository.bindingRepository,
+      this.fileStore,
+      this.cache,
+    ).materialise({
+      tvId: detail.summary.tvId,
+      entityId: detail.summary.entityId,
+      periodId: detail.summary.periodId,
+      scenarioId: detail.summary.scenarioId,
+      watermark: snapshot?.factWatermark ?? new Date(),
+      evalContext: snapshot?.evalContext ?? currentEvalContext(),
+      submissionOverlay: detail.overlay,
+    });
+    return { detail, materialised };
+  }
+
+  async patch(input: PatchDraftCellsRequest) {
+    const context = this.context();
+    const repository = this.repository();
+    const cells = await repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: input.submissionId,
+      actor: context.actor,
+      cells: input.cells.map((cell) => ({
+        sheetName: cell.sheetName,
+        cellRef: cell.cellRef,
+        rawValue: cell.rawValue,
+        valueType: cell.valueType,
+        reason: cell.reason ?? null,
+      })),
+    }));
+    const updatedAt = cells.reduce<Date | null>((latest, cell) => (
+      latest === null || cell.updatedAt > latest ? cell.updatedAt : latest
+    ), null);
+    if (!updatedAt) {
+      throw new DraftPatchError('DRAFT_CELL_INVALID', 'The draft cell batch was empty.');
+    }
+    return { submissionId: input.submissionId, cells, updatedAt };
+  }
+
+  async submit(input: SubmitSubmissionRequest): Promise<SubmissionActionRecord> {
+    const context = this.context();
+    const repository = this.repository();
+    const result = await new SubmissionCommitService(
+      repository,
+      this.fileStore,
+      this.engineFactory,
+      this.cache,
+    ).submit(input.submissionId, context.actor, input.comment);
+    return this.action(repository, input.submissionId, result.event);
+  }
+
+  async approve(input: ApproveSubmissionRequest): Promise<SubmissionActionRecord> {
+    const context = this.context();
+    const repository = this.repository();
+    const result = await new SubmissionCommitService(
+      repository,
+      this.fileStore,
+      this.engineFactory,
+      this.cache,
+    ).approve(input.submissionId, context.actor, {
+      comment: input.comment,
+      onBehalfOf: input.onBehalfOf,
+      signatureRef: input.signatureRef,
+    });
+    return this.action(repository, input.submissionId, result.event);
+  }
+
+  private async action(
+    repository: ReturnType<SubmissionRepositoryFactory['forTenant']>,
+    submissionId: string,
+    event: import('./types').SubmissionEventRecord,
+  ): Promise<SubmissionActionRecord> {
+    const submission = await repository.getSubmissionSummary(submissionId);
+    if (!submission) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
+    }
+    return { submission, event };
+  }
+}

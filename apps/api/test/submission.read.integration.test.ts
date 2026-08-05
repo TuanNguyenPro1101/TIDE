@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql, type KyselyPlugin } from 'kysely';
+import { SEED_IDS } from '@tide/db';
+
+import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
+import { RequestContextProvider } from '../src/http/request-context';
+import {
+  SubmissionApplicationService,
+} from '../src/submission/application.service';
+import { DraftPatchError } from '../src/submission/draft.errors';
+import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+describe('submission detail query budget', () => {
+  let testDatabase: TestDatabase;
+
+  beforeAll(async () => {
+    testDatabase = await createTestDatabase();
+  }, 60_000);
+
+  afterAll(async () => {
+    await testDatabase?.cleanup();
+  });
+
+  it('keeps GET detail at one detail query plus the four materialise batches', async () => {
+    let queries = 0;
+    const counter: KyselyPlugin = {
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        queries += 1;
+        return result;
+      },
+    };
+    const countedDatabase = testDatabase.database.withPlugin(counter);
+    const application = new SubmissionApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: 'detail-reader', entityId: SEED_IDS.unitA },
+        },
+      }),
+      new PostgresSubmissionRepositoryFactory(countedDatabase),
+      new InMemoryWorkbookFileStore(new Map([['seed-workbook-cashflow-v1', { sheets: [] }]])),
+      () => { throw new Error('The detail path must not load the calc engine.'); },
+    );
+
+    const result = await application.detail(SEED_IDS.submissions.unitA);
+    expect(result.detail.summary.submissionId).toBe(SEED_IDS.submissions.unitA);
+    expect(queries).toBe(5);
+  });
+
+  it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {
+    const application = new SubmissionApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: 'draft-owner', entityId: SEED_IDS.unitA },
+        },
+      }),
+      new PostgresSubmissionRepositoryFactory(testDatabase.database),
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The patch path must not load the calc engine.'); },
+    );
+
+    const result = await application.patch({
+      submissionId: SEED_IDS.submissions.unitA,
+      cells: [{
+        sheetName: 'Cash Flow',
+        cellRef: 'B11',
+        rawValue: '4242',
+        valueType: 'NUMBER',
+        reason: 'Unit reason for the changed adjustment.',
+      }],
+    });
+    expect(result.cells).toHaveLength(1);
+    const { rows: [saved] } = await sql<{ raw_value: string; reason: string; updated_by: string }>`
+      SELECT raw_value, reason, updated_by
+        FROM submission_cell_value
+       WHERE submission_id = ${sql.raw(`'${SEED_IDS.submissions.unitA}'::uuid`)}
+         AND cell_ref = 'B11'
+    `.execute(testDatabase.database);
+    expect(saved).toEqual({
+      raw_value: '4242',
+      reason: 'Unit reason for the changed adjustment.',
+      updated_by: 'draft-owner',
+    });
+
+    const listed = await application.list({ page: 1, pageSize: 50 });
+    expect(listed.total).toBe(4);
+    expect(listed.items.map((item) => item.tenantId)).toEqual([SEED_IDS.tenant, SEED_IDS.tenant, SEED_IDS.tenant, SEED_IDS.tenant]);
+
+    await expect(application.patch({
+      submissionId: SEED_IDS.submissions.unitA,
+      cells: [{ sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
+    })).rejects.toBeInstanceOf(DraftPatchError);
+  });
+});

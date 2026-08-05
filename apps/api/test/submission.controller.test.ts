@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from 'vitest';
+import { HttpException } from '@nestjs/common';
+
+import { SubmissionController } from '../src/submission/submission.controller';
+import type { SubmissionApplicationService } from '../src/submission/application.service';
+import { SubmissionCommitError } from '../src/submission/commit.service';
+
+const submissionId = '00000000-0000-4000-8000-00000000b901';
+const summary = {
+  submissionId,
+  tenantId: '00000000-0000-4000-8000-00000000b902',
+  tvId: '00000000-0000-4000-8000-00000000b903',
+  entityId: '00000000-0000-4000-8000-00000000b904',
+  periodId: '00000000-0000-4000-8000-00000000b905',
+  scenarioId: '00000000-0000-4000-8000-00000000b906',
+  kind: 'UNIT' as const,
+  state: 'DRAFT' as const,
+  versionNo: 1,
+  supersedesId: null,
+  isCurrent: true,
+  dueAt: null,
+  submittedAt: null,
+  createdAt: new Date('2026-01-05T00:00:00.000Z'),
+};
+
+function application(): Partial<Record<keyof SubmissionApplicationService, unknown>> {
+  return {
+    list: vi.fn().mockResolvedValue({ items: [summary], total: 1 }),
+    detail: vi.fn().mockResolvedValue({
+      detail: {
+        summary,
+        fiscalYear: 2026,
+        snapshot: null,
+        cells: [],
+        overlay: { state: 'DRAFT', cells: [] },
+      },
+      materialised: { editable: [{ sheet: 'S1', row: 0, col: 0 }] },
+    }),
+    patch: vi.fn().mockResolvedValue({
+      submissionId,
+      cells: [{
+        sheetName: 'S1',
+        cellRef: 'A1',
+        rawValue: '10',
+        valueType: 'NUMBER',
+        updatedBy: 'actor',
+        updatedAt: new Date('2026-01-05T00:00:00.000Z'),
+      }],
+      updatedAt: new Date('2026-01-05T00:00:00.000Z'),
+    }),
+    submit: vi.fn().mockResolvedValue({
+      submission: { ...summary, state: 'SUBMITTED' as const, submittedAt: new Date('2026-01-05T00:00:00.000Z') },
+      event: {
+        eventId: '00000000-0000-4000-8000-00000000b907',
+        submissionId,
+        fromState: 'DRAFT' as const,
+        toState: 'SUBMITTED' as const,
+        actor: 'actor',
+        comment: null,
+        at: new Date('2026-01-05T00:00:00.000Z'),
+      },
+    }),
+    approve: vi.fn().mockResolvedValue({
+      submission: { ...summary, state: 'APPROVED' as const },
+      event: {
+        eventId: '00000000-0000-4000-8000-00000000b908',
+        submissionId,
+        fromState: 'UNDER_REVIEW' as const,
+        toState: 'APPROVED' as const,
+        actor: 'actor',
+        comment: null,
+        at: new Date('2026-01-05T00:00:00.000Z'),
+      },
+    }),
+  };
+}
+
+function controller() {
+  return new SubmissionController(application() as SubmissionApplicationService);
+}
+
+describe('SubmissionController contract boundary', () => {
+  it('validates and serialises list, detail, patch, submit, and approve', async () => {
+    const current = controller();
+    await expect(current.list({ page: '1', pageSize: '50' })).resolves.toMatchObject({
+      page: 1,
+      pageSize: 50,
+      total: 1,
+    });
+    await expect(current.detail(submissionId)).resolves.toMatchObject({
+      submission: { submissionId },
+      legalNextStates: ['SUBMITTED', 'CANCELLED'],
+    });
+    await expect(current.patch(submissionId, {
+      submissionId,
+      cells: [{ sheetName: 'S1', cellRef: 'A1', rawValue: '10', valueType: 'NUMBER' }],
+    })).resolves.toMatchObject({ submissionId });
+    await expect(current.submit(submissionId, { submissionId })).resolves.toMatchObject({
+      event: { toState: 'SUBMITTED' },
+    });
+    await expect(current.approve(submissionId, { submissionId })).resolves.toMatchObject({
+      event: { toState: 'APPROVED' },
+    });
+  });
+
+  it('rejects malformed bodies with a message key and no rendered sentence', async () => {
+    const error = await controller().approve(submissionId, {
+      submissionId,
+      comment: 42,
+    }).catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(HttpException);
+    const response = (error as HttpException).getResponse() as {
+      error: { code: string; messageKey: string; params: Record<string, unknown> };
+    };
+    expect(response.error.code).toBe('VALIDATION_FAILED');
+    expect(response.error.messageKey).toBe('api.error.validationFailed');
+    expect(response.error.params).not.toHaveProperty('message');
+    expect((error as HttpException).getStatus()).toBe(400);
+  });
+
+  it('rejects a path/body id mismatch through the same validation envelope', async () => {
+    const otherId = '00000000-0000-4000-8000-00000000b999';
+    const error = await controller().patch(submissionId, {
+      submissionId: otherId,
+      cells: [{ sheetName: 'S1', cellRef: 'A1', rawValue: '10', valueType: 'NUMBER' }],
+    }).catch((value: unknown) => value);
+    expect((error as HttpException).getStatus()).toBe(400);
+    expect((error as HttpException).getResponse()).toEqual({
+      error: {
+        code: 'VALIDATION_FAILED',
+        messageKey: 'api.error.validationFailed',
+        params: { issues: [{ path: ['submissionId'], code: 'custom' }] },
+      },
+    });
+  });
+
+  it('maps a concurrent approve conflict to HTTP 409 with a message key', async () => {
+    const current = new SubmissionController({
+      ...application(),
+      approve: vi.fn().mockRejectedValue(new SubmissionCommitError(
+        'CONFLICT',
+        'internal conflict detail',
+      )),
+    } as unknown as SubmissionApplicationService);
+    const error = await current.approve(submissionId, { submissionId }).catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(409);
+    expect((error as HttpException).getResponse()).toEqual({
+      error: {
+        code: 'CONFLICT',
+        messageKey: 'submission.error.conflict',
+        params: {},
+      },
+    });
+  });
+});

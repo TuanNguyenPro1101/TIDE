@@ -23,6 +23,7 @@ import {
 
 import { PublishedWorkbookCache } from './file-store';
 import type {
+  AdjustmentMaterialisation,
   BindingDeclaration,
   BindingRecord,
   BindingRepository,
@@ -33,6 +34,7 @@ import type {
   PlatformCallRecord,
   PlatformResolutionRequest,
   PublishInput,
+  SubmissionOverlay,
   WorkbookFileStore,
 } from './types';
 
@@ -238,6 +240,10 @@ function parseDraftValue(rawValue: string | null, valueType: string): CellValue 
 function factValue(value: string): CellValue {
   const number = Number(value);
   return Number.isFinite(number) ? number : { kind: 'error', code: '#NUM!' };
+}
+
+function numericOrNull(value: CellValue | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function asScalar(value: unknown): PlatformArg | undefined {
@@ -535,7 +541,7 @@ export class BindingService {
       scenarioId: input.scenarioId,
       watermark: input.watermark,
     });
-    const overlay = await this.repository.getSubmissionOverlay({
+    const overlay = input.submissionOverlay ?? await this.repository.getSubmissionOverlay({
       tvId: input.tvId,
       tenantId: version.tenantId,
       entityId: input.entityId,
@@ -612,6 +618,7 @@ export class BindingService {
         reasonByCell.set(cellKey(address), { reason: row.reason, valueNum: row.valueNum });
       }
     }
+    const resolvedInputs = new Map(inputs);
 
     const editable = new Set<string>();
     const approvalInputs = new Set<string>();
@@ -631,11 +638,34 @@ export class BindingService {
       }),
     }));
 
+    const draftByCell = new Map<string, SubmissionOverlay['cells'][number]>();
     for (const draft of overlay.cells) {
       const address = bindingAddress(draft);
       if (!address || !approvalInputs.has(cellKey(address))) continue;
-      inputs.set(cellKey(address), parseDraftValue(draft.rawValue, draft.valueType));
+      const key = cellKey(address);
+      draftByCell.set(key, draft);
+      inputs.set(key, parseDraftValue(draft.rawValue, draft.valueType));
     }
+
+    const adjustments = bindings
+      .filter((binding) => binding.direction === 'WRITE' && binding.sourceType === 'ADJUSTMENT')
+      .flatMap((binding): AdjustmentMaterialisation[] => {
+        const address = bindingAddress(binding);
+        if (!address) return [];
+        const key = cellKey(address);
+        const row = factRows.get(`${binding.bindingId}\u0000${[...(factCurrencies.get(binding.bindingId) ?? [])][0] ?? ''}`);
+        const draft = draftByCell.get(key);
+        return [{
+          bindingId: binding.bindingId,
+          sheetName: address.sheet,
+          cellRef: cellRef(address),
+          originalValue: numericOrNull(resolvedInputs.get(key)),
+          draftValue: draft ? numericOrNull(inputs.get(key)) : numericOrNull(resolvedInputs.get(key)),
+          draftReason: draft?.reason?.trim() || null,
+          priorFactReason: reasonByCell.get(key)?.reason ?? null,
+          hasPriorFact: row !== undefined,
+        }];
+      });
 
     const platformData = new Map<string, CellValue>();
     const requestsByFamily = new Map<PlatformFunctionName, PlatformResolutionRequest[]>();
@@ -740,6 +770,7 @@ export class BindingService {
       issues,
       currencyByCell,
       reasonByCell,
+      adjustments,
     };
   }
 }

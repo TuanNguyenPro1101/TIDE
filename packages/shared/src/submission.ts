@@ -71,6 +71,17 @@ export function isSubmissionCellEditable(state: SubmissionState): boolean {
   return state === 'DRAFT' || state === 'RETURNED';
 }
 
+/** D52 — a changed adjustment needs the unit's own reason, not the template's. */
+export function adjustmentReasonRequired(input: {
+  readonly originalValue: number | null;
+  readonly draftValue: number | null;
+  readonly draftReason: string | null;
+}): boolean {
+  const valueChanged = input.originalValue !== input.draftValue;
+  const reasonMissing = input.draftReason === null || input.draftReason.trim().length === 0;
+  return valueChanged && reasonMissing;
+}
+
 export function isNewVersionTransition(from: SubmissionState, to: SubmissionState): boolean {
   return getTransition(from, to)?.versionEffect === 'NEW_VERSION';
 }

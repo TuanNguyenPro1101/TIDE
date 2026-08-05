@@ -55,8 +55,29 @@ const STALE_REASON = {
   adjustmentFactId: '00000000-0000-4000-8000-00000000a930',
 };
 
+const SUBMIT_STALE_REASON = {
+  submissionId: '00000000-0000-4000-8000-00000000a906',
+  snapshotId: '00000000-0000-4000-8000-00000000a916',
+  inputFactId: '00000000-0000-4000-8000-00000000a931',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a932',
+};
+
+const UNIT_REASON = {
+  submissionId: '00000000-0000-4000-8000-00000000a907',
+  snapshotId: '00000000-0000-4000-8000-00000000a917',
+  inputFactId: '00000000-0000-4000-8000-00000000a933',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a934',
+};
+
+const BINDING_REASON = {
+  submissionId: '00000000-0000-4000-8000-00000000a908',
+  snapshotId: '00000000-0000-4000-8000-00000000a918',
+  inputFactId: '00000000-0000-4000-8000-00000000a935',
+};
+
 type ApprovalFixture =
-  | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON;
+  | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON
+  | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON;
 
 const workbook: WorkbookDef = {
   sheets: [{
@@ -104,10 +125,12 @@ class FixtureCalcEngine implements ICalcEngine {
     const active = this.active(session);
     const opening = active.values.get('Cash Flow!9:1');
     const adjustment = active.values.get('Cash Flow!10:1');
-    if (typeof opening !== 'number' || typeof adjustment !== 'number') {
+    const adjustmentValue = adjustment === null ? 0 : adjustment;
+    if (typeof opening !== 'number' || typeof adjustmentValue !== 'number') {
       throw new Error('Fixture workbook did not receive numeric inputs.');
     }
-    active.values.set('Cash Flow!13:1', opening + adjustment);
+    active.values.set('Cash Flow!10:1', adjustmentValue);
+    active.values.set('Cash Flow!13:1', opening + adjustmentValue);
     return new Map(active.values);
   }
 
@@ -136,7 +159,9 @@ function fixtureEntity(fixture: ApprovalFixture): string {
   if (fixture === PRIMARY) return SEED_IDS.unitA;
   if (fixture === CONCURRENT) return SEED_IDS.unitB;
   if (fixture === MULTI) return SEED_IDS.unitC;
-  if (fixture === STALE_REASON) return SEED_IDS.unitA;
+  if (fixture === STALE_REASON || fixture === SUBMIT_STALE_REASON || fixture === UNIT_REASON) {
+    return SEED_IDS.unitA;
+  }
   return SEED_IDS.parent;
 }
 
@@ -145,7 +170,67 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === CONCURRENT) return SEED_IDS.months[2];
   if (fixture === MULTI) return SEED_IDS.months[4];
   if (fixture === STALE_REASON) return SEED_IDS.months[5];
+  if (fixture === SUBMIT_STALE_REASON) return SEED_IDS.months[6];
+  if (fixture === UNIT_REASON) return SEED_IDS.months[7];
   return SEED_IDS.months[3];
+}
+
+async function insertBindingReasonFixture(database: TideDatabase): Promise<void> {
+  await sql`
+    INSERT INTO submission (
+      submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
+      state, due_at, submitted_at, created_at, kind, version_no, is_current
+    ) VALUES (
+      ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.months[8]}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+      'UNDER_REVIEW', TIMESTAMPTZ '2026-02-04 08:00:00+00',
+      TIMESTAMPTZ '2026-02-03 08:00:00+00', TIMESTAMPTZ '2026-02-03 08:00:00+00',
+      'UNIT', 1, TRUE
+    )
+  `.execute(database);
+  await sql`
+    INSERT INTO derivation_snapshot (
+      snapshot_id, tenant_id, submission_id, tv_id, fact_watermark, eval_context,
+      fx_rate_scenario, calendar_version, created_at
+    ) VALUES (
+      ${sql.raw(`'${BINDING_REASON.snapshotId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)},
+      TIMESTAMPTZ '2026-02-02 08:00:00+00', '{"today":"2026-02-02"}'::jsonb,
+      'PLAN-DEFAULT', '2026-DEMO', TIMESTAMPTZ '2026-02-02 08:00:00+00'
+    )
+  `.execute(database);
+  await sql`
+    UPDATE submission
+       SET snapshot_id = ${sql.raw(`'${BINDING_REASON.snapshotId}'::uuid`)}
+     WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
+  `.execute(database);
+  await sql`
+    INSERT INTO submission_cell_value (
+      submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
+      updated_by, updated_at, reason
+    ) VALUES
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Cash Flow', 'B10',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL),
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Cash Flow', 'B11',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL)
+  `.execute(database);
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES (
+      ${sql.raw(`'${BINDING_REASON.inputFactId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[8]}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.indicators.cashOpening}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'opening-balance',
+      123, 'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'fixture-owner',
+      ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, ${sql.raw(`'${BINDING_REASON.snapshotId}'::uuid`)}, NULL
+    )
+  `.execute(database);
 }
 
 async function insertApprovalFixture(
@@ -242,6 +327,26 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await insertApprovalFixture(database, CONCURRENT);
     await insertApprovalFixture(database, BUDGET);
     await insertApprovalFixture(database, MULTI);
+    await insertApprovalFixture(database, SUBMIT_STALE_REASON);
+    await insertApprovalFixture(database, UNIT_REASON);
+    await insertBindingReasonFixture(database);
+    await sql`
+      UPDATE submission
+         SET state = 'DRAFT', snapshot_id = NULL, submitted_at = NULL
+       WHERE submission_id = ${sql.raw(`'${SUBMIT_STALE_REASON.submissionId}'::uuid`)}
+    `.execute(database);
+    await sql`
+      UPDATE submission_cell_value
+         SET raw_value = '4242', reason = NULL
+       WHERE submission_id = ${sql.raw(`'${SUBMIT_STALE_REASON.submissionId}'::uuid`)}
+         AND cell_ref = 'B11'
+    `.execute(database);
+    await sql`
+      UPDATE submission_cell_value
+         SET raw_value = '4242', reason = 'Unit-specific explanation for the changed adjustment.'
+       WHERE submission_id = ${sql.raw(`'${UNIT_REASON.submissionId}'::uuid`)}
+         AND cell_ref = 'B11'
+    `.execute(database);
   }, 60_000);
 
   afterAll(async () => {
@@ -442,10 +547,9 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   });
 
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
-    // There is nowhere for a user-typed reason to go yet, so approval carries
-    // the stored one forward. Carrying it onto a *different* number produces a
-    // signed adjustment whose stated justification is about some other figure.
-    // Refusing is the only honest outcome until the draft store can hold one.
+    // This fixture deliberately leaves the unit reason null. Carrying the
+    // stored reason onto a *different* number would produce a signed
+    // adjustment whose stated justification is about some other figure.
     await insertApprovalFixture(database, STALE_REASON);
     await sql`
       UPDATE submission_cell_value
@@ -468,6 +572,60 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
        WHERE s.submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
     `.execute(database);
     expect(state).toEqual({ state: 'UNDER_REVIEW', fact_count: '0' });
+  });
+
+  it('uses the shared D52 predicate at submit and names the changed cell', async () => {
+    await expect(service().submit(SUBMIT_STALE_REASON.submissionId, {
+      userId: 'changed-adjustment-preparer',
+      entityId: SEED_IDS.unitA,
+    })).rejects.toMatchObject({
+      code: 'ADJUSTMENT_REASON_STALE',
+      message: expect.stringContaining('Cash Flow!B11'),
+    });
+
+    const { rows: [state] } = await sql<{ state: string }>`
+      SELECT state FROM submission
+       WHERE submission_id = ${sql.raw(`'${SUBMIT_STALE_REASON.submissionId}'::uuid`)}
+    `.execute(database);
+    expect(state!.state).toBe('DRAFT');
+  });
+
+  it('uses the unit reason for a changed adjustment at approval', async () => {
+    const result = await service().approve(UNIT_REASON.submissionId, {
+      userId: 'unit-reason-approver',
+      entityId: SEED_IDS.unitA,
+    });
+    expect(result.factsWritten).toBe(2);
+    const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
+      SELECT value_num::text, reason
+        FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${UNIT_REASON.submissionId}'::uuid`)}
+         AND created_by = 'unit-reason-approver'
+         AND source_type = 'ADJUSTMENT'
+    `.execute(database);
+    expect(fact).toEqual({
+      value_num: '4242.000000000',
+      reason: 'Unit-specific explanation for the changed adjustment.',
+    });
+  });
+
+  it('uses the binding reason when an unchanged adjustment has no prior fact', async () => {
+    const result = await service().approve(BINDING_REASON.submissionId, {
+      userId: 'binding-reason-approver',
+      entityId: SEED_IDS.unitA,
+    });
+    expect(result.factsWritten).toBe(2);
+    const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
+      SELECT value_num::text, reason
+        FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
+         AND created_by = 'binding-reason-approver'
+         AND source_type = 'ADJUSTMENT'
+    `.execute(database);
+    expect(fact).toEqual({
+      value_num: '0.000000000',
+      reason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
+    });
   });
 
   it('keeps approve to a fixed eleven-query budget', async () => {
