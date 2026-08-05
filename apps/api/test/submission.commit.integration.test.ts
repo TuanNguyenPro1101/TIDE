@@ -48,7 +48,15 @@ const MULTI = {
   adjustmentFactId: '00000000-0000-4000-8000-00000000a928',
 };
 
-type ApprovalFixture = typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI;
+const STALE_REASON = {
+  submissionId: '00000000-0000-4000-8000-00000000a905',
+  snapshotId: '00000000-0000-4000-8000-00000000a915',
+  inputFactId: '00000000-0000-4000-8000-00000000a929',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a930',
+};
+
+type ApprovalFixture =
+  | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON;
 
 const workbook: WorkbookDef = {
   sheets: [{
@@ -128,6 +136,7 @@ function fixtureEntity(fixture: ApprovalFixture): string {
   if (fixture === PRIMARY) return SEED_IDS.unitA;
   if (fixture === CONCURRENT) return SEED_IDS.unitB;
   if (fixture === MULTI) return SEED_IDS.unitC;
+  if (fixture === STALE_REASON) return SEED_IDS.unitA;
   return SEED_IDS.parent;
 }
 
@@ -135,6 +144,7 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === PRIMARY) return SEED_IDS.months[1];
   if (fixture === CONCURRENT) return SEED_IDS.months[2];
   if (fixture === MULTI) return SEED_IDS.months[4];
+  if (fixture === STALE_REASON) return SEED_IDS.months[5];
   return SEED_IDS.months[3];
 }
 
@@ -427,6 +437,35 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
                  AND created_by = 'multi-currency-approver') AS fact_count
         FROM submission s
        WHERE s.submission_id = ${sql.raw(`'${MULTI.submissionId}'::uuid`)}
+    `.execute(database);
+    expect(state).toEqual({ state: 'UNDER_REVIEW', fact_count: '0' });
+  });
+
+  it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
+    // There is nowhere for a user-typed reason to go yet, so approval carries
+    // the stored one forward. Carrying it onto a *different* number produces a
+    // signed adjustment whose stated justification is about some other figure.
+    // Refusing is the only honest outcome until the draft store can hold one.
+    await insertApprovalFixture(database, STALE_REASON);
+    await sql`
+      UPDATE submission_cell_value
+         SET raw_value = '4242'
+       WHERE submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
+         AND cell_ref = 'B11'
+    `.execute(database);
+
+    await expect(service().approve(STALE_REASON.submissionId, {
+      userId: 'stale-reason-approver',
+      entityId: SEED_IDS.unitA,
+    })).rejects.toMatchObject({ code: 'ADJUSTMENT_REASON_STALE' });
+
+    const { rows: [state] } = await sql<{ state: string; fact_count: string }>`
+      SELECT s.state,
+             (SELECT count(*) FROM fact_value
+               WHERE submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
+                 AND created_by = 'stale-reason-approver') AS fact_count
+        FROM submission s
+       WHERE s.submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
     `.execute(database);
     expect(state).toEqual({ state: 'UNDER_REVIEW', fact_count: '0' });
   });

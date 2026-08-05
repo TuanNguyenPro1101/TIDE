@@ -71,8 +71,16 @@ export interface MaterialisedWorkbook {
   readonly issues: readonly TemplateIssue[];
   /** Native currency provenance for values resolved from the fact store. */
   readonly currencyByCell: ReadonlyMap<string, string>;
-  /** Existing adjustment provenance; user-entered reason storage is out of scope. */
-  readonly reasonByCell: ReadonlyMap<string, string>;
+  /**
+   * The reason on the adjustment component that is already stored, **with the
+   * value it was written for**.
+   *
+   * The value is not decoration. There is nowhere for a user-typed reason to go
+   * yet, so approval carries this one forward — and a reason carried onto a
+   * *different* number is an explanation that no longer explains anything.
+   * Commit compares the two and refuses rather than signing that.
+   */
+  readonly reasonByCell: ReadonlyMap<string, { readonly reason: string; readonly valueNum: string }>;
 }
 
 export interface TemplateVersionRecord {

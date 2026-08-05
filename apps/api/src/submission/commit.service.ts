@@ -35,7 +35,8 @@ export class SubmissionCommitError extends Error {
       | 'MATERIALISE_FAILED'
       | 'VALUE_INVALID'
       | 'CURRENCY_UNRESOLVED'
-      | 'ADJUSTMENT_REASON_MISSING',
+      | 'ADJUSTMENT_REASON_MISSING'
+      | 'ADJUSTMENT_REASON_STALE',
     message: string,
   ) {
     super(message);
@@ -158,14 +159,29 @@ function factsFromCalculation(
 
     const valueNum = calculatedValue(engine, session, recalculated, binding);
     const address = addressFor(binding);
-    const reason = sourceType === 'ADJUSTMENT'
-      ? materialised.reasonByCell.get(cellKey(address)) ?? null
-      : null;
-    if (sourceType === 'ADJUSTMENT' && !reason) {
-      throw new SubmissionCommitError(
-        'ADJUSTMENT_REASON_MISSING',
-        `Adjustment binding ${binding.bindingId} has no persisted reason.`,
-      );
+    let reason: string | null = null;
+    if (sourceType === 'ADJUSTMENT') {
+      const carried = materialised.reasonByCell.get(cellKey(address));
+      if (!carried) {
+        throw new SubmissionCommitError(
+          'ADJUSTMENT_REASON_MISSING',
+          `Adjustment binding ${binding.bindingId} has no persisted reason.`,
+        );
+      }
+      // The reason belongs to the number it was written for. There is nowhere
+      // for a user-typed reason to go yet, so this one is carried forward —
+      // and carrying it onto a *different* value produces a signed adjustment
+      // whose stated justification is about some other figure. A stop is the
+      // only honest outcome until `submission_cell_value` can hold a reason.
+      if (Number(carried.valueNum) !== Number(valueNum)) {
+        throw new SubmissionCommitError(
+          'ADJUSTMENT_REASON_STALE',
+          `Adjustment binding ${binding.bindingId} changed from ${carried.valueNum} to ${valueNum}, `
+          + 'but the stored reason was written for the old value. A user-entered reason has nowhere '
+          + 'to be stored yet, so this approval is refused rather than signed with a stale explanation.',
+        );
+      }
+      reason = carried.reason;
     }
 
     facts.push({

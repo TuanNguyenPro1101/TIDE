@@ -262,7 +262,16 @@ act under R5. The form never claims a computed figure; the server produces it.
 
 ## Open after round 9
 
-- **A user-typed adjustment's `reason` has nowhere to go.** Unchanged from §1.
+- **A user-typed adjustment's `reason` has nowhere to go, and approval now
+  refuses because of it.** `submission_cell_value` has no `reason` column, so
+  `approve` carries forward the reason stored on the existing adjustment fact.
+  Carrying it onto a *changed* value would sign an adjustment whose stated
+  justification is about a different figure, so commit compares the two and
+  raises `ADJUSTMENT_REASON_STALE`.
+  **This makes the open question a working limitation rather than a theoretical
+  one: a unit cannot change an adjustment and get it approved.** The decision is
+  whether the reason lives on the binding (the template explains it), on
+  `submission_cell_value` (the user explains it), or both.
 - **A deferred platform call has no stored key.** `resolvePlatformCalls` now
   returns `deferred` for a call whose argument is a *binding-filled* cell —
   static under D40, but with no value until materialise. `platform_call.call_key`

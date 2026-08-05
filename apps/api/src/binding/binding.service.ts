@@ -583,7 +583,7 @@ export class BindingService {
     }
     const inputs = new Map<string, CellValue>();
     const currencyByCell = new Map<string, string>();
-    const reasonByCell = new Map<string, string>();
+    const reasonByCell = new Map<string, { reason: string; valueNum: string }>();
     for (const binding of bindings) {
       const key = bindingKey(binding);
       if (!key || !bindingByCell.has(key)) continue;
@@ -609,7 +609,7 @@ export class BindingService {
         currencyByCell.set(cellKey(address), currency);
       }
       if (row?.reason) {
-        reasonByCell.set(cellKey(address), row.reason);
+        reasonByCell.set(cellKey(address), { reason: row.reason, valueNum: row.valueNum });
       }
     }
 

@@ -299,6 +299,52 @@ export interface FactCellView {
   component_count: string | null;
 }
 
+export interface ApprovalTable {
+  approval_id: Generated<string>;
+  submission_id: string;
+  tenant_id: string;
+  step_no: number;
+  actor: string;
+  decision: string;
+  comment: string | null;
+  signature_ref: string | null;
+  at: DefaultedTimestamp;
+  /** D46 — the director may delegate, and the delegation is recorded, not hidden. */
+  on_behalf_of: string | null;
+}
+
+export interface SubmissionEventTable {
+  event_id: Generated<string>;
+  submission_id: string;
+  tenant_id: string;
+  from_state: string | null;
+  to_state: string;
+  actor: string;
+  comment: string | null;
+  at: DefaultedTimestamp;
+}
+
+/**
+ * D13 — INSERT only, and the three hash columns are **computed by a trigger**.
+ * They are typed as defaulted for that reason: whatever an application passes
+ * is overwritten. An application that computes its own hashes can be made to
+ * compute convenient ones, which is the whole point of doing it in the
+ * database. `bigserial` reads back as a string; do not parse it into a number.
+ */
+export interface AuditLogTable {
+  seq: Generated<string>;
+  tenant_id: string;
+  at: DefaultedTimestamp;
+  actor: string;
+  action: string;
+  object_type: string;
+  object_id: string;
+  payload: DefaultedJson;
+  payload_hash: Generated<string>;
+  prev_hash: Generated<string>;
+  entry_hash: Generated<string>;
+}
+
 export interface Database {
   tenant: TenantTable;
   entity: EntityTable;
@@ -317,6 +363,9 @@ export interface Database {
   submission_cell_value: SubmissionCellValueTable;
   derivation_snapshot: DerivationSnapshotTable;
   fact_value: FactValueTable;
+  approval: ApprovalTable;
+  submission_event: SubmissionEventTable;
+  audit_log: AuditLogTable;
   fact_current: FactCurrentView;
   fact_cell: FactCellView;
 }
@@ -326,5 +375,6 @@ export const DECLARED_RELATIONS = [
   'tenant', 'entity', 'period', 'indicator', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
   'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
+  'approval', 'submission_event', 'audit_log',
   'fact_current', 'fact_cell',
 ] as const satisfies readonly (keyof Database)[];
