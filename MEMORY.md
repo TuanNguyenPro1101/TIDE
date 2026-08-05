@@ -13,132 +13,123 @@ Read it at the start of a session. Update it at the end of one.
 1. **A lesson that hardens into a rule gets promoted and deleted from here.**
    Move it to `/AGENTS.md` (or the owning package's file) and drop the entry.
    Two places to look up one rule is the drift this project exists to prevent.
-2. **Nothing here that is visible in the code.** If `git log` or a test says it,
-   this file does not.
+2. **Nothing here that is visible in the code.** If `git log`, a test or a code
+   comment says it, this file does not.
 3. **Keep it under ~150 lines.** When it grows past that, promote or delete —
    never split into more memory files.
 4. **Delete what is no longer true.** A stale entry is worse than a missing one.
 
 ---
 
-## Where we are — 2026-08-04
+## Where we are — 2026-08-05
 
-**Pre-week 1 done. Gate 2 closed 2026-08-04.** The ERD is
-approved and implemented — `packages/db/ERD.md` plus migrations `0002`–`0009`,
-37 tables, verified against a real PostgreSQL. Decisions it produced: **D43**
-(interned `dim_tuple` coordinate), **D44** (DAY-grain facts for the opening
-balance), **D45** (`fact_value` is INSERT-only, no `valid_to`), **D46** (the
-submission state machine, with consolidation as its own approvable object).
+**Pre-week 1 and 2 done. Gate 2 closed.** Seven workspace packages. What exists:
 
-The API contract lives in `packages/shared` and `pnpm -F @tide/db seed` rebuilds
-a demo from a clean database with fixed ids, so two runs are diffable.
-
-| Workstream | State |
+| Layer | State |
 |---|---|
-| C — delivery | **Done.** k3d → registry → Helm → ingress proven end to end; CI reruns it every push |
-| A — corpus + runner | **Done.** 114 cases across 4 strata; runner emits console/JSON/HTML |
-| B — Univer spike | **Engine half passes.** 110 pass, 0 mismatch, 4 expected-unsupported, exit 0 |
+| `packages/db` | 37 tables, migrations `0001`–`0009`, 29 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/shared` | The API contract: submission state machine, request/response schemas, money and error shapes. Zod-first |
+| `packages/calc-engine` | `ICalcEngine` over Univer OSS. 114 fixtures, 110 pass / 0 mismatch / 4 expected-unsupported |
+| `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
+| `apps/web` | Design system, submission queue and detail, Vietnamese only. Data layer still a typed fixture — **no API yet** |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
-**Gate 1 still needs** three measurements: Node ≡ browser bit-parity ·
-Vietnamese locale and `Intl.Segmenter` · a linux/amd64 run. **All three are
-calc-engine work, not UI work** — an earlier note said they would fold into the
-first UI round, which was wrong. Bit-parity needs a browser test runner, which
-is a new dependency and therefore Ask first.
+**Decisions this phase produced:** D43 interned `dim_tuple` coordinate · D44
+DAY-grain facts · D45 `fact_value` is INSERT-only, no `valid_to` · D46 the
+submission state machine, consolidation as its own approvable object · D47
+Univer lives in exactly two named packages · D48 Playwright accepted.
 
-**OSS/Pro boundary: settled 2026-08.** Every `@univerjs-pro/*` package declares
-**no licence at all** — that is the line, and `dep-check` now bans the scope by
-prefix with a fixture. Everything TIDE needs is Apache-2.0. Detail and the
-Pro-package-to-our-answer mapping is in `packages/calc-engine/AGENTS.md`.
+**Gate 1 is the only thing still open**, and only its three measurements:
+Node ≡ browser bit-parity · Vietnamese locale and `Intl.Segmenter` ·
+a linux/amd64 fixture run. All three are calc-engine work, not UI work.
+**Round 8 is briefed and covers them**, plus two debts from round 7: grid
+numbers render unformatted (`1000000000`), and the built bundle is 9.5 MB
+across 80 chunks, 70 of them locale files for languages we do not ship.
 
-**Measured, on a dev M4 — not a gate number** (`CONVENTIONS`/§6 forbids M4 as
-the reference): cold load + calc at pilot size (36 sheets, 1,513 formula cells)
-= **221 ms**, against D28's 2–3 s revisit trigger. D28 is not under threat, but
-the number that counts must come from production-like infrastructure.
+**Measured, on a dev M4 — not a gate number:** cold load + calc at pilot size
+(36 sheets, 1,513 formula cells) = **221 ms**, against D28's 2–3 s revisit
+trigger. The number that counts must come from production-like infrastructure.
+
+**Next after Gate 1:** M1 — a real API replacing the web fixture, and the
+binding layer joining templates to the fact store.
 
 ## How we work — the round protocol
 
 Claude orchestrates and reviews; implementation goes to a cheaper agent to
-control token cost. One round = one brief + prompt → agent works in its own
+control token cost. One round = brief + prompt → agent works in its own
 worktree → session report → Claude verifies → merge.
 
 - **Max 2 round-trips per round.** If the second handback still misses, Claude
-  fixes inline rather than spending a third.
-- **Claude verifies by running, never by reading the report.** The report says
-  what the agent believes; the divergence between report and reality is the
-  most valuable signal about whether that agent can be trusted with the work.
+  fixes inline rather than spending a third. In practice most rounds have
+  landed on the first handback with two or three small inline fixes.
+- **Claude verifies by running, never by reading the report.** For a UI round
+  that means opening the app and clicking through it, not just running tests.
 - **Agents never commit to `main` and never merge.** Claude merges after
   verification.
-- When a round fails, record *why*: a weak brief or a task mis-scoped for that
-  agent. After a few rounds that tells you who to give what.
+
+**The brief is the failure mode, more often than the agent.** Round 6 shipped a
+polished shell in document-approval language because the brief said "submission
+list" and never said what TIDE calls the thing. Round 6 also asked for a
+bundled Inter, which is SIL OFL and violates the licence allowlist. Both were
+mine. When a handback is wrong in a *coherent* way, suspect the brief first.
+
+**The current dev agent stops and asks when a rule conflicts** — it refused to
+bundle an OFL font rather than quietly doing it. That is the behaviour worth
+protecting; write briefs that make conflicts findable.
 
 ## Lessons — each of these cost real time
 
-**A worktree only contains committed files.** An agent spawned into one before
-`AGENTS.md` was committed would have had no rules at all. `tools/agent/worktree.sh`
-now refuses to create one until the context files exist at HEAD.
+**A guard names one shape; the content moves to another.** Four times now: the
+leak check scanned for diacritics and a client sheet name had none; the licence
+gate was a blocklist and a package declared no licence at all; the licence gate
+was then an allowlist that walked `node_modules` and pnpm's store hid 200 of
+253 packages; the hardcoded-string lint reads JSX text and the English labels
+sat in an object literal. When adding a guard, ask what shape the same mistake
+takes next.
 
-**"Looks Vietnamese" is not a leak check — it failed twice.** First a
-`description` field built from the un-anonymised formula, then a real client
-sheet name carrying no diacritics at all, which sailed through a `[À-ỹ]`
-scan. The check is now a structural invariant: every sheet reference in every
-fixture must match `^S\d+$`. Prefer invariants over pattern-spotting.
-
-**Acceptance criteria must run the thing, not validate its config.**
-Round 1 accepted `docker compose config` as proof. It only parses YAML. The
-image built fine and the container died instantly on startup. Any container
-criterion now has to start it and call an endpoint.
-
-**A guard names one shape; the content moves to another.** Three times now:
-the leak check scanned for diacritics and a client sheet name had none; the
-licence gate was a blocklist and a package declared no licence; the
-hardcoded-string lint reads JSX text and the English labels sat in an object
-literal. When adding a guard, ask what shape the same mistake takes next.
-
-**A check nobody has watched fail is not a check.** Every guard in this repo has
-a negative fixture proving it fires: the Univer import boundary, the
-cross-package import boundary, the dependency allowlist, the container smoke
-test, the CI delivery test, and the `fact_value`/`audit_log` revocations. When
+**A check nobody has watched fail is not a check.** Every guard here has a
+negative fixture proving it fires — Univer and cross-package import boundaries,
+dependency allowlist, licence allowlist, design tokens, contrast, container
+smoke test, CI delivery test, the `fact_value`/`audit_log` revocations. When
 adding a guard, break something on purpose and watch it go red.
 
-**A role is cluster-wide; a migration is per-database.** `DROP ROLE` in a
-`-- down` fails the moment the role holds a privilege in another database on
-the same server — and one does, since docker-compose runs Keycloak against this
-PostgreSQL. Drop the grants, leave the role.
+**Acceptance criteria must run the thing, not validate its config.** Round 1
+accepted `docker compose config` as proof; it only parses YAML, and the image
+built fine then died on startup.
+
+**Measure before you conclude.** Two near-miss false findings: `$?` after a
+pipeline reads the last command in the pipe, not the one being tested; and
+reading the DOM immediately after `.click()` reads it before React re-renders.
+Both would have produced a confident, wrong bug report.
+
+**`pnpm licenses list`, never `license-checker`.** The latter walks
+`node_modules`; under pnpm's symlinked store it saw 42 of 253 production
+packages, and never saw `@univerjs/telemetry`, which ships in the browser
+bundle and declares no licence.
 
 **Beware identical formulas across fixture suites.** Arithmetic companions
-deliberately reuse stratum B formula shapes, so any test harness that looks a
-case up *by formula string* silently matches the wrong one. Key on case order
-or id. This produced 12 phantom failures and nearly caused a good round to be
-rejected.
+deliberately reuse stratum B formula shapes, so a harness that looks a case up
+*by formula string* silently matches the wrong one. Key on case order or id.
+This produced 12 phantom failures and nearly caused a good round to be rejected.
 
-**Univer integration gotchas** (all in `packages/calc-engine/src/univer-engine.ts`):
-`moduleResolution: Node` cannot read its `exports` map — the package is on
-`Node16`. Cell values must be read with their declared type or `TRUE` comes
-back as `1`. A registered function returns the error *string* (`'#N/A'`), not an
-error object. Leaving a platform function unregistered yields `#NAME?`, which
-the adapter turns into `UnsupportedFunctionError` — that is deliberate, it is
-how the unbuilt `AGG` family reports as a named gap.
-
-**`pnpm licenses list`, never `license-checker`.** license-checker walks
-`node_modules`; under pnpm's symlinked store it saw 42 of 253 production
-packages. `@univerjs/telemetry` ships in the bundle, declares no licence, and
-was invisible to two successive versions of the gate.
-
-**`protobufjs` arrives via `@univerjs/protocol`** (collaboration RPC). Its
-postinstall is denied in `pnpm-workspace.yaml` and everything still works. We do
-not do collaborative editing (D14) and we ship this image into the client's
-cluster.
+**Univer gotchas not visible from the code.** Cell values must be read with
+their declared type or `TRUE` returns as `1`. A registered function returns the
+error *string* (`'#N/A'`), never an error object. `protobufjs` arrives via
+`@univerjs/protocol` for collaboration RPC; its postinstall is denied in
+`pnpm-workspace.yaml` and nothing breaks, because D14 rules out collaborative
+editing.
 
 ## Open questions with the client
 
-None of these block pre-week 1. Ask when there is a channel:
-**O23** what the `*0.6` consolidation coefficient is · **O24** whether row 62 of
-`1.CQ TCT` really takes CHW2204's figure (almost certainly a copy-paste defect,
-and the strongest business evidence we have) · **O25** the daily cash-balance
-file `20251024.xls` · **O26** may TCT force a v2 on an already-approved unit
-submission · **O27** confirm the noun for a submission — we chose **"hồ sơ"**,
-recorded with the rest of the domain vocabulary in `apps/web/AGENTS.md` · plus
-the escalated infrastructure set O3b/O13/O15/O16/O17.
+None block the current phase. Ask when there is a channel:
+**O23** what the `*0.6` consolidation coefficient is · **O24** whether the
+duplicated consolidation row really takes the other project's figure (almost
+certainly a copy-paste defect, and the strongest business evidence we have) ·
+**O25** the daily cash-balance source file · **O26** may the parent force a v2
+on an already-approved unit submission · **O27** confirm the noun for a
+submission — we chose **"hồ sơ"**, with the rest of the domain vocabulary in
+`apps/web/AGENTS.md` · plus the escalated infrastructure set
+O3b/O13/O15/O16/O17.
 
 ## Note for Claude specifically
 
