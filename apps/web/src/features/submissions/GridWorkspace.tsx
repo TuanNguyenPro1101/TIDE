@@ -11,6 +11,8 @@ type GridWorkspaceProps = {
 
 type Translate = (key: string) => string;
 
+const AMOUNT_NUMBER_FORMAT = '#,##0';
+
 /**
  * Built from translations, not from literals.
  *
@@ -45,7 +47,12 @@ function gridWorkbook(t: Translate) {
             locked: true,
           },
           { addr: { sheet: 'S1', row: index + 1, col: 1 }, value: t(row.component), locked: true },
-          { addr: { sheet: 'S1', row: index + 1, col: 2 }, value: row.amount, locked: row.locked },
+          {
+            addr: { sheet: 'S1', row: index + 1, col: 2 },
+            value: row.amount,
+            locked: row.locked,
+            numberFormat: AMOUNT_NUMBER_FORMAT,
+          },
         ]),
       ],
     }],

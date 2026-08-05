@@ -61,6 +61,62 @@ jobs:
       - name: Check dependency allowlist
         run: pnpm dep-check
 
+  gate1:
+    name: Gate 1 fixture and browser parity
+    runs-on: ubuntu-24.04
+    needs: validate
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.18.0 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the complete fixture suite on native linux/amd64
+        run: pnpm -F @tide/calc-engine fixture-runner
+
+      - name: Install Chromium for Vitest Browser Mode
+        run: pnpm -F @tide/calc-engine exec playwright install --with-deps chromium
+
+      - name: Compare Node and real Chromium exactly
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pnpm -F @tide/calc-engine browser-parity 2>&1 | tee "$RUNNER_TEMP/gate1-browser-parity.log"
+          actual="$(sed -n 's/^fingerprint=//p' "$RUNNER_TEMP/gate1-browser-parity.log" | tail -n 1)"
+          expected="$(sed -n 's/^ARM64 fingerprint: //p' docs/gate-1-report.md | tail -n 1)"
+          test -n "$actual" || { echo "amd64 fingerprint was not produced" >&2; exit 1; }
+          test -n "$expected" || { echo "ARM64 reference fingerprint is missing" >&2; exit 1; }
+          test "$actual" = "$expected" || {
+            echo "fixture fingerprint differs from the ARM64 reference" >&2
+            echo "expected=$expected" >&2
+            echo "actual=$actual" >&2
+            exit 1
+          }
+          echo "linux/amd64 matches ARM64 fingerprint: $actual"
+
+      - name: Prove the fixture suite is locale-independent
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          env LANG=C TZ=UTC node packages/calc-engine/dist/gate1-fixture-cli.js > "$RUNNER_TEMP/fixture-suite-c.txt"
+          env LANG=vi_VN.UTF-8 TZ=Asia/Ho_Chi_Minh node packages/calc-engine/dist/gate1-fixture-cli.js > "$RUNNER_TEMP/fixture-suite-vi.txt"
+          diff -u "$RUNNER_TEMP/fixture-suite-c.txt" "$RUNNER_TEMP/fixture-suite-vi.txt"
+          echo "fixture suite output identical under both LANG/TZ settings"
+          env LANG=C TZ=UTC node packages/calc-engine/dist/locale-probe-cli.js
+          env LANG=vi_VN.UTF-8 TZ=Asia/Ho_Chi_Minh node packages/calc-engine/dist/locale-probe-cli.js
+
   images:
     runs-on: ubuntu-24.04
     needs: validate

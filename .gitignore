@@ -21,6 +21,7 @@ build/
 coverage/
 *.tsbuildinfo
 .pnpm-store/
+packages/calc-engine/test/.generated/
 
 # --- Secrets / local config -------------------------------------------------
 .env

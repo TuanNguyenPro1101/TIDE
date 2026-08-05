@@ -30,6 +30,17 @@ export interface CellError {
 export type CellValue = number | string | boolean | CellError | null;
 
 /**
+ * Normalize user-entered text at the engine boundary.
+ *
+ * Excel text functions count the code points they receive. NFC gives the
+ * server and browser one representation for Vietnamese text, so LEN/LEFT/
+ * RIGHT/MID cannot silently disagree just because an input arrived as NFD.
+ */
+export function normalizeCellValue(value: CellValue): CellValue {
+  return typeof value === 'string' ? value.normalize('NFC') : value;
+}
+
+/**
  * Zero-based sheet-relative coordinate.
  *
  * Deliberately not A1 notation: A1 is a presentation format, it is ambiguous
@@ -105,6 +116,8 @@ export interface CellDef {
    * binding layer; the engine only enforces it.
    */
   readonly locked?: boolean;
+  /** Excel number-format code, e.g. '#,##0'. Engine-neutral on purpose. */
+  readonly numberFormat?: string;
 }
 
 export interface SheetDef {
