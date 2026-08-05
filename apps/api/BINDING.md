@@ -245,6 +245,21 @@ users, on the day it matters most.
 
 ---
 
+## `commit` — two rules settled before it was written
+
+**The snapshot is pinned at submit, not at approval.** If approval pinned it,
+the figures could move between submit and approve without anyone editing
+anything, and the reviewer would approve a number the preparer never saw. A
+resubmit from `RETURNED` pins a fresh one, because the preparer changed the
+numbers and the watermark moves with them.
+
+**A computed cell is bound `READ` with `source_type = 'DERIVED'`,** and
+approval writes the `DERIVED` fact anyway (D51). Migration `0010` lets only a
+`WRITE` claim `INPUT` or `ADJUSTMENT`, which reads at first like a ban on
+storing computed figures. It is not: `direction` describes what the **template**
+does — nobody types a computed cell — while writing the fact is the **server's**
+act under R5. The form never claims a computed figure; the server produces it.
+
 ## Open after round 9
 
 - **A user-typed adjustment's `reason` has nowhere to go.** Unchanged from §1.
