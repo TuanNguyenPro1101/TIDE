@@ -330,19 +330,25 @@ export async function seedDemo(connectionString: string): Promise<void> {
     );
     // D50 — the opening balance occupies TWO bound cells, and that is the
     // point of the demo. B10 carries the figure loaded from the daily upstream
-    // file (D44), which the template may only read. B10A is the unverified
+    // file (D44), which the template may only read. B11 is the unverified
     // legacy coefficient the unit types, with its reason on screen (D38).
     // Their component keys match the facts seeded above, or the resolver would
     // read one component and write another.
+    //
+    // One component per ROW, and the addresses are ordinary A1. An earlier
+    // version of this seed put the adjustment at `B10A` to keep it beside its
+    // sibling; that is not an A1 address at all, and round 9 could not
+    // materialise it. Components are rows because that is how the grid shows
+    // them, and because a suffixed address is not an address.
     await client.query(
       `INSERT INTO cell_binding (
          binding_id, tv_id, tenant_id, sheet_name, cell_ref, direction, indicator_id,
          dim_tuple_id, period_offset, entity_scope, input_mode, source_type, component_key
        ) VALUES
-       ($1,  $2, $3, 'Cash Flow', 'B10',  'READ',  $4, $5, 0, 'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance'),
-       ($10, $2, $3, 'Cash Flow', 'B10A', 'WRITE', $4, $5, 0, 'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient'),
-       ($6,  $2, $3, 'Cash Flow', 'B11',  'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL),
-       ($8,  $2, $3, 'Cash Flow', 'B12',  'READ',  $9, $5, 0, 'PARENT',   'DERIVED_ONLY', NULL, NULL)`,
+       ($1,  $2, $3, 'Cash Flow', 'B10', 'READ',  $4, $5, 0,  'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance'),
+       ($10, $2, $3, 'Cash Flow', 'B11', 'WRITE', $4, $5, 0,  'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient'),
+       ($6,  $2, $3, 'Cash Flow', 'B12', 'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL),
+       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL)`,
       [
         SEED_IDS.bindings[0],
         SEED_IDS.templateVersion,

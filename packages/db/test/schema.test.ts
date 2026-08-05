@@ -601,6 +601,14 @@ describe('D50 — a bound cell addresses one component', () => {
     ).rejects.toThrow(/cell_binding_writable_source/);
   });
 
+  it('refuses a cell_ref that is not an address', async () => {
+    // `B10A` shipped in the seed and nothing rejected it until the binding
+    // layer could not parse it. The database rejects it now.
+    await expect(
+      bind({ cellRef: 'B10A', direction: 'WRITE', componentKey: '', sourceType: 'INPUT' }),
+    ).rejects.toThrow(/cell_binding_cell_ref_is_a1/);
+  });
+
   it('refuses half a component reference', async () => {
     await expect(bind({ cellRef: 'C8', direction: 'READ', componentKey: '' }))
       .rejects.toThrow(/cell_binding_component_pair/);

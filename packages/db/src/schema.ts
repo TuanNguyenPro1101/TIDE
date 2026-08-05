@@ -37,11 +37,23 @@ type DateColumn = ColumnType<string, Date | string, Date | string>;
 type Numeric = ColumnType<string, string | number, string | number>;
 type Json = ColumnType<unknown, string, string>;
 
+/**
+ * A column with a database default, spelled out rather than wrapped.
+ *
+ * `Generated<Timestamp>` does not do this: `Generated` only widens a *bare*
+ * type, so wrapping an alias that is already a `ColumnType` leaves the insert
+ * side as the whole `ColumnType` and every insert needs a cast. Round 9 hit
+ * exactly that and cast its way past it, which is how a type mirror stops
+ * being worth having.
+ */
+type DefaultedTimestamp = ColumnType<Date, Date | string | undefined, Date | string>;
+type DefaultedJson = ColumnType<unknown, string | undefined, string>;
+
 export interface TenantTable {
   tenant_id: Generated<string>;
   code: string;
   name: string;
-  created_at: Generated<Timestamp>;
+  created_at: DefaultedTimestamp;
 }
 
 export interface EntityTable {
@@ -52,7 +64,7 @@ export interface EntityTable {
   entity_type: string;
   valid_from: DateColumn;
   valid_to: DateColumn | null;
-  created_at: Generated<Timestamp>;
+  created_at: DefaultedTimestamp;
 }
 
 export interface PeriodTable {
@@ -171,8 +183,8 @@ export interface TemplateIssueTable {
   sheet_name: string | null;
   cell_ref: string | null;
   message_key: string;
-  params: Generated<Json>;
-  detected_at: Generated<Timestamp>;
+  params: DefaultedJson;
+  detected_at: DefaultedTimestamp;
 }
 
 export interface SubmissionTable {
@@ -188,7 +200,7 @@ export interface SubmissionTable {
   due_at: Timestamp | null;
   submitted_at: Timestamp | null;
   snapshot_id: string | null;
-  created_at: Generated<Timestamp>;
+  created_at: DefaultedTimestamp;
   kind: Generated<string>;
   version_no: Generated<number>;
   supersedes_id: string | null;
@@ -204,7 +216,7 @@ export interface SubmissionCellValueTable {
   raw_value: string | null;
   value_type: string;
   updated_by: string;
-  updated_at: Generated<Timestamp>;
+  updated_at: DefaultedTimestamp;
 }
 
 export interface DerivationSnapshotTable {
@@ -216,7 +228,7 @@ export interface DerivationSnapshotTable {
   eval_context: Json;
   fx_rate_scenario: Generated<string>;
   calendar_version: Generated<string>;
-  created_at: Generated<Timestamp>;
+  created_at: DefaultedTimestamp;
 }
 
 /**
@@ -239,7 +251,7 @@ export interface FactValueTable {
   component_key: Generated<string>;
   value_num: Numeric;
   currency_code: string;
-  valid_from: Generated<Timestamp>;
+  valid_from: DefaultedTimestamp;
   is_void: Generated<boolean>;
   created_by: string;
   submission_id: string | null;

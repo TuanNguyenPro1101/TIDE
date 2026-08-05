@@ -245,6 +245,18 @@ users, on the day it matters most.
 
 ---
 
+## Open after round 9
+
+- **A user-typed adjustment's `reason` has nowhere to go.** Unchanged from §1.
+- **A deferred platform call has no stored key.** `resolvePlatformCalls` now
+  returns `deferred` for a call whose argument is a *binding-filled* cell —
+  static under D40, but with no value until materialise. `platform_call.call_key`
+  is `NOT NULL`, so publish cannot store one. Either the column becomes
+  nullable, or it stores a key over the *unresolved* args and the dataset key is
+  computed separately at materialise. The second is probably right — they are
+  two different identities doing two different jobs — but it is a schema
+  question and it is not decided here.
+
 ## Not in this design
 
 Consolidation roll-up (`source_type = 'ROLLUP'`) is its own object with its own

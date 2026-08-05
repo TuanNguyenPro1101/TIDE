@@ -72,6 +72,19 @@ export type PlatformArgViolation =
       readonly ref: string;
     };
 
+export interface ResolveOptions {
+  /**
+   * Cells a binding fills, keyed by `cellKey`. D40 calls these static: their
+   * value is known before evaluation starts, which is the whole test — it is
+   * just known by the binding layer rather than by the workbook.
+   *
+   * At publish the value is not known yet, so pass `undefined` and the call
+   * comes back `deferred` rather than resolved. At materialise the binding has
+   * resolved, so pass the value and the call resolves like any literal.
+   */
+  readonly boundCells?: ReadonlyMap<string, PlatformArg | undefined>;
+}
+
 export interface ResolvedPlatformCall {
   readonly at: CellAddr;
   readonly fn: PlatformFunctionName;
@@ -194,14 +207,23 @@ function staticValues(def: WorkbookDef): Map<string, PlatformArg> {
 export function resolvePlatformCalls(
   def: WorkbookDef,
   calls: readonly ExtractedPlatformCall[] = extractPlatformCalls(def),
-): { readonly resolved: ResolvedPlatformCall[]; readonly violations: PlatformArgViolation[] } {
+  options: ResolveOptions = {},
+): {
+  readonly resolved: ResolvedPlatformCall[];
+  /** Valid under D40, but waiting on a binding before it has a key. */
+  readonly deferred: ExtractedPlatformCall[];
+  readonly violations: PlatformArgViolation[];
+} {
   const values = staticValues(def);
+  const boundCells = options.boundCells ?? new Map<string, PlatformArg | undefined>();
   const resolved: ResolvedPlatformCall[] = [];
+  const deferred: ExtractedPlatformCall[] = [];
   const violations: PlatformArgViolation[] = [];
 
   for (const call of calls) {
     const args: PlatformArg[] = [];
     let failed = false;
+    let waiting = false;
 
     call.args.forEach((arg, argIndex) => {
       if (arg.kind === 'literal') {
@@ -210,7 +232,19 @@ export function resolvePlatformCalls(
       }
       const ref = arg.ref.replace(/\$/g, '');
       const addr: CellAddr = { ...parseLocalRef(ref, call.at.sheet) };
-      const value = values.get(cellKey(addr));
+      const key = cellKey(addr);
+
+      if (boundCells.has(key)) {
+        const bound = boundCells.get(key);
+        if (bound === undefined) {
+          waiting = true;
+          return;
+        }
+        args.push(bound);
+        return;
+      }
+
+      const value = values.get(key);
       if (value === undefined) {
         failed = true;
         violations.push({
@@ -229,6 +263,10 @@ export function resolvePlatformCalls(
     });
 
     if (failed) continue;
+    if (waiting) {
+      deferred.push(call);
+      continue;
+    }
     resolved.push({
       at: call.at,
       fn: call.fn,
@@ -237,7 +275,7 @@ export function resolvePlatformCalls(
     });
   }
 
-  return { resolved, violations };
+  return { resolved, deferred, violations };
 }
 
 const LOCAL_REF = /^([A-Z]+)(\d+)$/;

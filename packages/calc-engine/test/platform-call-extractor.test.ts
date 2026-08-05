@@ -91,6 +91,38 @@ describe('D40 — an argument must be knowable at load', () => {
     expect(resolvePlatformCalls(def).violations).toHaveLength(2);
   });
 
+  it('accepts a cell filled by a binding, and defers it until the value is known', () => {
+    // D40 says "a literal, or a static cell — one holding a typed literal OR
+    // FILLED BY BINDING". A bound cell is empty in the workbook and static all
+    // the same: its value is known before evaluation starts, just by the
+    // binding layer rather than by the sheet.
+    const def = workbook([
+      { addr: { sheet: 'S1', row: 4, col: 0 }, value: null },
+      { addr: at, formula: 'AGG("PIPELINE","value","project",$A5)' },
+    ]);
+    const boundCells = new Map([['S1!4:0', undefined]]);
+
+    const atPublish = resolvePlatformCalls(def, undefined, { boundCells });
+    expect(atPublish.violations).toEqual([]);
+    expect(atPublish.resolved).toEqual([]);
+    expect(atPublish.deferred).toHaveLength(1);
+
+    const atMaterialise = resolvePlatformCalls(def, undefined, {
+      boundCells: new Map([['S1!4:0', 'PRJ_ALPHA']]),
+    });
+    expect(atMaterialise.deferred).toEqual([]);
+    expect(atMaterialise.resolved[0]?.args).toEqual(['PIPELINE', 'value', 'project', 'PRJ_ALPHA']);
+  });
+
+  it('still rejects a formula cell even when other cells are bound', () => {
+    const def = workbook([
+      { addr: { sheet: 'S1', row: 0, col: 0 }, formula: 'CONCAT("A","B")' },
+      { addr: { sheet: 'S1', row: 1, col: 0 }, formula: 'PRIOR(A1,1)' },
+    ]);
+    const result = resolvePlatformCalls(def, undefined, { boundCells: new Map([['S1!9:9', 'x']]) });
+    expect(result.violations[0]?.kind).toBe('NON_STATIC_ARGUMENT');
+  });
+
   it('derives callKey the same way the engine does', () => {
     const def = workbook([{ addr: at, formula: 'PRIOR("CASH_OPENING",1)' }]);
     const [call] = resolvePlatformCalls(def).resolved;

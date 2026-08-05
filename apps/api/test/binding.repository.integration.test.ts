@@ -4,22 +4,49 @@ import { describe, expect, it, afterAll, beforeAll } from 'vitest';
 import { sql } from 'kysely';
 import type { KyselyPlugin } from 'kysely';
 import { platformCallKey } from '@tide/calc-engine';
-import { createDatabase, SEED_IDS, type TideDatabase } from '@tide/db';
+import { createDatabase, runMigrations, seedDemo, SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 
-const connectionString = process.env.TIDE_BINDING_DATABASE_URL;
+/**
+ * These build their own database, the same way `packages/db`'s tests do.
+ *
+ * They used to skip unless `TIDE_BINDING_DATABASE_URL` was set, which nothing
+ * sets — so the query-count assertion, the one thing that stops an N+1 from
+ * reaching period close, was green by never running. A conditional skip on a
+ * bespoke variable is not a test; it is a test-shaped hole.
+ */
+const TEST_DATABASE = 'tide_api_test';
+const COMPOSE_DEFAULT = 'postgres://tide:tide_dev_password@127.0.0.1:5432/tide';
 
-describe.skipIf(!connectionString)('PostgresBindingRepository against seeded PostgreSQL', () => {
+function connectionFor(name: string): string {
+  const url = new URL(process.env.DATABASE_URL ?? COMPOSE_DEFAULT);
+  url.pathname = `/${name}`;
+  return url.toString();
+}
+
+describe('PostgresBindingRepository against seeded PostgreSQL', () => {
   let database: TideDatabase;
   let repository: PostgresBindingRepository;
 
-  beforeAll(() => {
-    database = createDatabase({ connectionString: connectionString! });
+  beforeAll(async () => {
+    const admin = createDatabase({ connectionString: connectionFor('postgres') });
+    try {
+      await sql.raw(`DROP DATABASE IF EXISTS ${TEST_DATABASE} WITH (FORCE)`).execute(admin);
+      await sql.raw(`CREATE DATABASE ${TEST_DATABASE}`).execute(admin);
+    } finally {
+      await admin.destroy();
+    }
+
+    const connectionString = connectionFor(TEST_DATABASE);
+    await runMigrations({ connectionString });
+    await seedDemo(connectionString);
+
+    database = createDatabase({ connectionString });
     repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await database?.destroy();
@@ -35,7 +62,7 @@ describe.skipIf(!connectionString)('PostgresBindingRepository against seeded Pos
         componentKey: 'opening-balance',
       }),
       expect.objectContaining({
-        cellRef: 'B10A',
+        cellRef: 'B11',
         direction: 'WRITE',
         sourceType: 'ADJUSTMENT',
         componentKey: 'legacy-coefficient',
@@ -97,9 +124,7 @@ describe.skipIf(!connectionString)('PostgresBindingRepository against seeded Pos
       component_key: 'opening-balance',
       value_num: '1100000000',
       currency_code: 'VND',
-      // The existing Generated<Timestamp> mirror is not insertable as a date
-      // expression; the database column itself remains the source of truth.
-      valid_from: sql<Date>`TIMESTAMPTZ '2026-02-01T08:00:00.000Z'` as never,
+      valid_from: new Date('2026-02-01T08:00:00.000Z'),
       is_void: false,
       created_by: 'binding-test',
       submission_id: null,
@@ -132,7 +157,7 @@ describe.skipIf(!connectionString)('PostgresBindingRepository against seeded Pos
       component_key: 'opening-balance',
       value_num: '900000',
       currency_code: 'USD',
-      valid_from: sql<Date>`TIMESTAMPTZ '2026-02-01T09:00:00.000Z'` as never,
+      valid_from: new Date('2026-02-01T09:00:00.000Z'),
       is_void: false,
       created_by: 'binding-test',
       submission_id: null,
