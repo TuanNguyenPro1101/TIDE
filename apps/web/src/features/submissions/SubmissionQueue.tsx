@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SubmissionState } from '@tide/shared';
+import type { SubmissionState, SubmissionSummary } from '@tide/shared';
 import { formatDate } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, EmptyState, Select, Table, TextInput, Checkbox } from '../../components/ui';
-import type { DemoSubmission } from './fixture';
 
 type QueueProps = {
-  submissions: DemoSubmission[];
-  selectedId: string;
+  submissions: SubmissionSummary[];
+  selectedId: string | null;
+  loading: boolean;
+  error: string | null;
   onSelect: (submissionId: string) => void;
   onOpen: (submissionId: string) => void;
   onRefresh: () => void;
@@ -24,11 +25,29 @@ const stateOptions: Array<SubmissionState | 'ALL'> = [
   'CANCELLED',
 ];
 
-function unitLabel(unitKey: DemoSubmission['unitKey'], t: (key: string) => string): string {
-  return t(`demo.units.${unitKey}`);
+function stageKey(state: SubmissionState): string {
+  return state === 'DRAFT'
+    ? 'draft'
+    : state === 'SUBMITTED'
+      ? 'submitted'
+      : state === 'UNDER_REVIEW'
+        ? 'underReview'
+        : state === 'RETURNED'
+          ? 'returned'
+          : state === 'APPROVED'
+            ? 'approved'
+            : 'cancelled';
 }
 
-export function SubmissionQueue({ submissions, selectedId, onSelect, onOpen, onRefresh }: QueueProps) {
+function unitLabel(submission: SubmissionSummary, t: (key: string, options?: Record<string, unknown>) => string): string {
+  return t('queue.unitFallback', { id: submission.entityId.slice(-4) });
+}
+
+function periodLabel(submission: SubmissionSummary, t: (key: string, options?: Record<string, unknown>) => string): string {
+  return t('queue.periodFallback', { id: submission.periodId.slice(-4) });
+}
+
+export function SubmissionQueue({ submissions, selectedId, loading, error, onSelect, onOpen, onRefresh }: QueueProps) {
   const { t } = useTranslation();
   const [stateFilter, setStateFilter] = useState<SubmissionState | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
@@ -36,17 +55,17 @@ export function SubmissionQueue({ submissions, selectedId, onSelect, onOpen, onR
   const filteredSubmissions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi-VN');
     return submissions.filter((submission) => {
-      const matchesState = stateFilter === 'ALL' || submission.summary.state === stateFilter;
+      const matchesState = stateFilter === 'ALL' || submission.state === stateFilter;
       const haystack = [
-        unitLabel(submission.unitKey, t),
-        t('demo.period'),
-        submission.summary.submissionId,
+        unitLabel(submission, t),
+        periodLabel(submission, t),
+        submission.submissionId,
       ].join(' ').toLocaleLowerCase('vi-VN');
       return matchesState && (!query || haystack.includes(query));
     });
   }, [search, stateFilter, submissions, t]);
 
-  const selected = submissions.find((submission) => submission.summary.submissionId === selectedId) ?? submissions[0];
+  const selected = submissions.find((submission) => submission.submissionId === selectedId) ?? filteredSubmissions[0];
 
   return (
     <div className="queue-layout">
@@ -86,7 +105,11 @@ export function SubmissionQueue({ submissions, selectedId, onSelect, onOpen, onR
           </div>
         </div>
 
-        {filteredSubmissions.length === 0 ? (
+        {loading ? (
+          <EmptyState title={t('queue.loadingTitle')} description={t('queue.loadingDescription')} />
+        ) : error ? (
+          <EmptyState title={t('queue.errorTitle')} description={error} icon="activity" />
+        ) : filteredSubmissions.length === 0 ? (
           <EmptyState title={t('common.noResults')} description={t('common.noResultsDescription')} icon="search" />
         ) : (
           <Table caption={t('queue.tableCaption')}>
@@ -103,27 +126,27 @@ export function SubmissionQueue({ submissions, selectedId, onSelect, onOpen, onR
             </thead>
             <tbody>
               {filteredSubmissions.map((submission) => {
-                const isSelected = submission.summary.submissionId === selectedId;
+                const isSelected = submission.submissionId === selectedId;
                 return (
-                  <tr className={isSelected ? 'is-selected' : ''} key={submission.summary.submissionId} onClick={() => onSelect(submission.summary.submissionId)}>
+                  <tr className={isSelected ? 'is-selected' : ''} key={submission.submissionId} onClick={() => onSelect(submission.submissionId)}>
                     <td className="table__select">
                       <Checkbox
-                        aria-label={t('queue.openDetail', { id: submission.summary.submissionId.slice(-4) })}
+                        aria-label={t('queue.openDetail', { id: submission.submissionId.slice(-4) })}
                         checked={isSelected}
-                        onChange={() => onSelect(submission.summary.submissionId)}
-                        label={<span className="sr-only">{t('queue.openDetail', { id: submission.summary.submissionId.slice(-4) })}</span>}
+                        onChange={() => onSelect(submission.submissionId)}
+                        label={<span className="sr-only">{t('queue.openDetail', { id: submission.submissionId.slice(-4) })}</span>}
                       />
                     </td>
                     <td>
-                      <div className="table-primary">{unitLabel(submission.unitKey, t)}</div>
-                      <div className="table-secondary numeric">{t('common.identifierValue', { id: submission.summary.submissionId.slice(-4) })}</div>
+                      <div className="table-primary">{unitLabel(submission, t)}</div>
+                      <div className="table-secondary numeric">{t('common.identifierValue', { id: submission.submissionId.slice(-4) })}</div>
                     </td>
-                    <td className="numeric">{t('demo.period')}</td>
-                    <td><Badge state={submission.summary.state}>{t(`states.${submission.summary.state}`)}</Badge></td>
-                    <td className="numeric-cell">{submission.summary.versionNo}</td>
-                    <td className="numeric-cell">{formatDate(submission.summary.dueAt)}</td>
+                    <td className="numeric">{periodLabel(submission, t)}</td>
+                    <td><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
+                    <td className="numeric-cell">{submission.versionNo}</td>
+                    <td className="numeric-cell">{formatDate(submission.dueAt)}</td>
                     <td className="table__action">
-                      <button className="row-action" onClick={(event) => { event.stopPropagation(); onOpen(submission.summary.submissionId); }} type="button">
+                      <button className="row-action" onClick={(event) => { event.stopPropagation(); onOpen(submission.submissionId); }} type="button">
                         <span>{t('common.viewDetail')}</span>
                         <Icon name="chevron-right" size={16} />
                       </button>
@@ -136,31 +159,31 @@ export function SubmissionQueue({ submissions, selectedId, onSelect, onOpen, onR
         )}
       </section>
 
-      {selected && (
+      {selected && !loading && !error && (
         <aside className="preview-panel" aria-labelledby="preview-heading">
           <div className="preview-panel__header">
             <div>
               <p className="section-kicker">{t('queue.preview')}</p>
-              <h2 id="preview-heading">{unitLabel(selected.unitKey, t)}</h2>
+              <h2 id="preview-heading">{unitLabel(selected, t)}</h2>
             </div>
-            <Badge state={selected.summary.state}>{t(`states.${selected.summary.state}`)}</Badge>
+            <Badge state={selected.state}>{t(`states.${selected.state}`)}</Badge>
           </div>
           <dl className="meta-list">
-            <div><dt>{t('queue.period')}</dt><dd>{t('demo.period')}</dd></div>
-            <div><dt>{t('queue.version')}</dt><dd className="numeric">{selected.summary.versionNo}</dd></div>
-            <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.summary.dueAt)}</dd></div>
-            <div><dt>{t('detail.currentStage')}</dt><dd>{t(`demo.stages.${selected.stageKey}`)}</dd></div>
+            <div><dt>{t('queue.period')}</dt><dd>{periodLabel(selected, t)}</dd></div>
+            <div><dt>{t('queue.version')}</dt><dd className="numeric">{selected.versionNo}</dd></div>
+            <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.dueAt)}</dd></div>
+            <div><dt>{t('detail.currentStage')}</dt><dd>{t(`stages.${stageKey(selected.state)}`)}</dd></div>
           </dl>
-          {selected.returnedReasonKey && (
+          {selected.state === 'RETURNED' && (
             <div className="preview-alert">
               <span className="preview-alert__dot" aria-hidden="true" />
               <div>
                 <strong>{t('detail.returnReason')}</strong>
-                <p>{t(selected.returnedReasonKey)}</p>
+                <p>{t('queue.returnedNotice')}</p>
               </div>
             </div>
           )}
-          <Button className="button--full" onClick={() => onOpen(selected.summary.submissionId)}>{t('common.viewDetail')}</Button>
+          <Button className="button--full" onClick={() => onOpen(selected.submissionId)}>{t('common.viewDetail')}</Button>
         </aside>
       )}
     </div>

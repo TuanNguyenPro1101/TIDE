@@ -16,6 +16,7 @@ import {
 import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
@@ -320,6 +321,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     testDatabase = await createTestDatabase();
     database = testDatabase.database;
     engine = new FixtureCalcEngine();
+    await publishDemoWorkbook(database, new InMemoryWorkbookFileStore());
     fileStore = new InMemoryWorkbookFileStore(new Map([
       ['seed-workbook-cashflow-v1', workbook],
     ]));

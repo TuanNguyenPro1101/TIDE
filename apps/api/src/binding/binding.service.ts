@@ -21,6 +21,7 @@ import {
   type TemplateIssue,
 } from '@tide/shared';
 
+import { BindingError } from './binding.errors';
 import { PublishedWorkbookCache } from './file-store';
 import type {
   AdjustmentMaterialisation,
@@ -519,10 +520,18 @@ export class BindingService {
     const evalContext = evalContextSchema.parse(input.evalContext);
     const version = await this.repository.getTemplateVersion(input.tvId);
     if (!version) {
-      throw new Error(`Template version not found: ${input.tvId}`);
+      throw new BindingError(
+        'TEMPLATE_VERSION_NOT_FOUND',
+        `Template version not found: ${input.tvId}`,
+        { tvId: input.tvId },
+      );
     }
     if (version.status !== 'PUBLISHED' || !version.workbookFileId) {
-      throw new Error('materialise requires a PUBLISHED template version with a workbook file.');
+      throw new BindingError(
+        'TEMPLATE_NOT_PUBLISHED',
+        'materialise requires a PUBLISHED template version with a workbook file.',
+        { tvId: input.tvId, status: version.status },
+      );
     }
 
     const cached = this.cache.get(version.workbookFileId);

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { canTransition, type SubmissionState } from '@tide/shared';
+import type { GetSubmissionResponse, SubmissionState, SubmissionSummary } from '@tide/shared';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
 import { TypographySpec } from './design/TypographySpec';
+import { approveSubmission, ApiRequestError, getSubmission, listSubmissions, submitSubmission } from './features/submissions/api';
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
-import { DEMO_SUBMISSIONS, findDemoSubmission, withSubmissionState } from './features/submissions/fixture';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import './i18n';
 import './design/tokens.css';
@@ -21,13 +21,67 @@ const navItems = [
   { key: 'reports', icon: 'activity' as const },
 ] as const;
 
+function displayError(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
+  if (error instanceof ApiRequestError) return t(error.messageKey, error.params);
+  return t('errors.unexpected');
+}
+
 export function App() {
   const { t } = useTranslation();
   const [view, setView] = useState<View>('queue');
   const [navCollapsed, setNavCollapsed] = useState(false);
-  const [selectedId, setSelectedId] = useState(DEMO_SUBMISSIONS[1]!.summary.submissionId);
-  const [submissions, setSubmissions] = useState(DEMO_SUBMISSIONS);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
+  const [detail, setDetail] = useState<GetSubmissionResponse | null>(null);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const loadQueue = useCallback(async () => {
+    setQueueLoading(true);
+    setQueueError(null);
+    try {
+      const result = await listSubmissions();
+      setSubmissions(result.items);
+      setSelectedId((current) => current && result.items.some((item) => item.submissionId === current)
+        ? current
+        : result.items.find((item) => item.state === 'RETURNED')?.submissionId
+          ?? result.items[0]?.submissionId
+          ?? null);
+    } catch (error) {
+      setQueueError(displayError(error, t));
+    } finally {
+      setQueueLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void loadQueue();
+  }, [loadQueue]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null);
+      return undefined;
+    }
+    let active = true;
+    setDetailLoading(true);
+    setDetailError(null);
+    void getSubmission(selectedId)
+      .then((result) => {
+        if (active) setDetail(result);
+      })
+      .catch((error: unknown) => {
+        if (active) setDetailError(displayError(error, t));
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => { active = false; };
+  }, [selectedId, t]);
 
   useEffect(() => {
     document.title = t('app.title');
@@ -37,9 +91,6 @@ export function App() {
     return <TypographySpec />;
   }
 
-  const selected = submissions.find((submission) => submission.summary.submissionId === selectedId)
-    ?? findDemoSubmission(selectedId);
-
   const showQueue = () => setView('queue');
 
   const openDetail = (submissionId: string) => {
@@ -47,24 +98,42 @@ export function App() {
     setView('detail');
   };
 
-  const handleTransition = (target: SubmissionState, comment: string) => {
-    const current = submissions.find((submission) => submission.summary.submissionId === selectedId);
-    if (!current || !canTransition(current.summary.state, target)) {
-      setToastVisible(true);
-      return;
+  const refreshAfterAction = async () => {
+    await loadQueue();
+    if (selectedId) {
+      const refreshed = await getSubmission(selectedId);
+      setDetail(refreshed);
     }
+  };
 
-    void comment;
-    const updated = withSubmissionState(current, target);
-    const nextSubmission = target === 'RETURNED'
-      ? { ...updated, returnedReasonKey: 'demo.returnReason' as const }
-      : target === 'SUBMITTED'
-        ? { ...updated, returnedReasonKey: undefined }
-        : updated;
-    setSubmissions((currentSubmissions) => currentSubmissions.map((submission) => (
-      submission.summary.submissionId === selectedId ? nextSubmission : submission
-    )));
-    setToastVisible(true);
+  const handleTransition = async (target: SubmissionState, comment: string) => {
+    if (!selectedId) return;
+    try {
+      if (target === 'SUBMITTED') {
+        await submitSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
+      } else if (target === 'APPROVED') {
+        await approveSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
+      } else {
+        throw new ApiRequestError('submission.error.transitionEndpointMissing', { state: target });
+      }
+      await refreshAfterAction();
+      setToastMessage(null);
+      setToastVisible(true);
+    } catch (error) {
+      setToastMessage(displayError(error, t));
+      setToastVisible(true);
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    try {
+      await refreshAfterAction();
+      setToastMessage(null);
+      setToastVisible(true);
+    } catch (error) {
+      setToastMessage(displayError(error, t));
+      setToastVisible(true);
+    }
   };
 
   return (
@@ -131,24 +200,34 @@ export function App() {
         <main className="app-content">
           {view === 'queue' ? (
             <SubmissionQueue
+              error={queueError}
+              loading={queueLoading}
               onOpen={openDetail}
-              onRefresh={() => setToastVisible(true)}
+              onRefresh={() => { void loadQueue().then(() => setToastVisible(true)); }}
               onSelect={setSelectedId}
               selectedId={selectedId}
               submissions={submissions}
             />
+          ) : detailLoading ? (
+            <section className="content-card grid-loading">{t('detail.gridLoading')}</section>
+          ) : detailError || !detail ? (
+            <section className="content-card"><p className="inline-error">{detailError ?? t('errors.unexpected')}</p><ButtonBack onBack={showQueue} label={t('common.back')} /></section>
           ) : (
             <SubmissionDetail
               onBack={showQueue}
-              onSaveDraft={() => setToastVisible(true)}
+              onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
-              submission={selected}
+              submission={detail}
             />
           )}
         </main>
       </div>
 
-      {toastVisible && <Toast closeLabel={t('common.dismiss')} onClose={() => setToastVisible(false)}>{t('detail.transitionComplete')}</Toast>}
+      {toastVisible && <Toast closeLabel={t('common.dismiss')} onClose={() => setToastVisible(false)}>{toastMessage ?? t('detail.transitionComplete')}</Toast>}
     </div>
   );
+}
+
+function ButtonBack({ onBack, label }: { onBack: () => void; label: string }) {
+  return <button className="button button--ghost" onClick={onBack} type="button">{label}</button>;
 }

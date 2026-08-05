@@ -34,7 +34,19 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         cells: [],
         overlay: { state: 'DRAFT', cells: [] },
       },
-      materialised: { editable: [{ sheet: 'S1', row: 0, col: 0 }] },
+      materialised: {
+        editable: [{ sheet: 'S1', row: 0, col: 0 }],
+        def: {
+          sheets: [{
+            name: 'S1',
+            cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value: 10, locked: false }],
+          }],
+        },
+        inputs: new Map([['S1!0:0', 10]]),
+        platformData: new Map(),
+        adjustments: [],
+        issues: [],
+      },
     }),
     patch: vi.fn().mockResolvedValue({
       submissionId,

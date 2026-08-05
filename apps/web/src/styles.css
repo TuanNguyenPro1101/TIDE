@@ -1212,6 +1212,22 @@ tbody tr:last-child td {
   font-size: var(--font-size-caption);
 }
 
+.grid-workspace__blocked,
+.grid-workspace__error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-status-warning-fg);
+  color: var(--color-status-warning-fg);
+  background: var(--color-status-warning-bg);
+  font-size: var(--font-size-label);
+}
+
+.grid-workspace__error {
+  border-left-color: var(--color-status-danger-fg);
+  color: var(--color-status-danger-fg);
+  background: var(--color-status-danger-bg);
+}
+
 .tide-grid {
   min-width: 0;
   overflow: hidden;
@@ -1220,9 +1236,68 @@ tbody tr:last-child td {
   background: var(--color-surface-panel);
 }
 
+.tide-grid__frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.42fr);
+  min-width: 0;
+}
+
 .tide-grid__canvas {
   min-height: 440px;
   height: 440px;
+}
+
+.tide-grid__reason-column {
+  min-width: 0;
+  border-left: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-subtle);
+}
+
+.tide-grid__reason-header {
+  min-height: 42px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tide-grid__reason-rows {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.tide-grid__reason-row {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.tide-grid__reason-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tide-grid__reason-row textarea {
+  width: 100%;
+  min-height: 68px;
+  resize: vertical;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  background: var(--color-surface-panel);
+  font: inherit;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-compact);
+}
+
+.tide-grid__reason-row textarea:disabled {
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  opacity: 1;
 }
 
 .grid-loading,

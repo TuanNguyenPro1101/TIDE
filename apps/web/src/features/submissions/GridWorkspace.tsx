@@ -1,77 +1,214 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isSubmissionCellEditable } from '@tide/shared';
-import { Grid, useSubmissionCellBatch, type GridProps } from '@tide/grid';
-import type { DemoSubmission } from './fixture';
+import {
+  adjustmentReasonRequired,
+  isSubmissionCellEditable,
+  type GetSubmissionResponse,
+} from '@tide/shared';
+import {
+  Grid,
+  useSubmissionCellBatch,
+  type CellEdit,
+  type GridProps,
+  type GridReasonRow,
+} from '@tide/grid';
+
+import { ApiRequestError, patchDraftCells } from './api';
 
 type GridWorkspaceProps = {
-  submission: DemoSubmission;
-  onRegisterFlush: (flush: () => void) => void;
+  submission: GetSubmissionResponse;
+  onRegisterFlush: (flush: () => Promise<void>) => void;
+  onValidationChange: (missingCells: readonly string[]) => void;
 };
 
-type Translate = (key: string) => string;
+type LocalAdjustment = {
+  value: number | null;
+  reason: string | null;
+};
 
-const AMOUNT_NUMBER_FORMAT = '#,##0';
-
-/**
- * Built from translations, not from literals.
- *
- * These headers and labels shipped as `INDICATOR`, `COMPONENT`, `VND`,
- * `CASH_OPENING`, `INPUT` — English identifiers rendered straight onto the
- * screen a finance department types into, two tabs away from the same figures
- * correctly labelled in Vietnamese. D29 forbids it, and
- * `tide/no-hardcoded-display-strings` did not catch it because the strings sat
- * as object property values rather than as JSX text. Every key used here
- * already existed; the grid simply was not reading them.
- */
-function gridWorkbook(t: Translate) {
-  const rows: readonly { indicator: string; component: string; amount: number; locked: boolean }[] = [
-    { indicator: 'CASH_OPENING', component: 'detail.componentInput', amount: 1_000_000_000, locked: false },
-    { indicator: 'CASH_OPENING', component: 'detail.componentAdjustment', amount: 600_000_000, locked: false },
-    { indicator: 'CASH_RECEIPTS', component: 'detail.componentInput', amount: 425_000_000, locked: false },
-    { indicator: 'CASH_PAYMENTS', component: 'detail.componentInput', amount: 220_000_000, locked: false },
-    { indicator: 'CASH_NET', component: 'detail.componentDerived', amount: 205_000_000, locked: true },
-  ];
-
-  return {
-    sheets: [{
-      name: 'S1',
-      cells: [
-        { addr: { sheet: 'S1', row: 0, col: 0 }, value: t('detail.indicator'), locked: true },
-        { addr: { sheet: 'S1', row: 0, col: 1 }, value: t('detail.component'), locked: true },
-        { addr: { sheet: 'S1', row: 0, col: 2 }, value: t('detail.amountVnd'), locked: true },
-        ...rows.flatMap((row, index) => [
-          {
-            addr: { sheet: 'S1', row: index + 1, col: 0 },
-            value: t(`detail.indicatorLabels.${row.indicator}`),
-            locked: true,
-          },
-          { addr: { sheet: 'S1', row: index + 1, col: 1 }, value: t(row.component), locked: true },
-          {
-            addr: { sheet: 'S1', row: index + 1, col: 2 },
-            value: row.amount,
-            locked: row.locked,
-            numberFormat: AMOUNT_NUMBER_FORMAT,
-          },
-        ]),
-      ],
-    }],
-  } satisfies GridProps['workbook'];
+function addressKey(addr: { readonly sheet: string; readonly row: number; readonly col: number }): string {
+  return `${addr.sheet}!${addr.row}:${addr.col}`;
 }
 
-export default function GridWorkspace({ submission, onRegisterFlush }: GridWorkspaceProps) {
+function cellRefToAddress(sheet: string, reference: string) {
+  const match = /^\$?([A-Z]+)\$?(\d+)$/.exec(reference.trim().toUpperCase());
+  if (!match) return undefined;
+  let col = 0;
+  for (const letter of match[1]!) {
+    col = col * 26 + letter.charCodeAt(0) - 64;
+  }
+  return { sheet, row: Number(match[2]) - 1, col: col - 1 };
+}
+
+function cellRefFromAddress(addr: { readonly row: number; readonly col: number }): string {
+  let value = addr.col + 1;
+  let result = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return `${result}${addr.row + 1}`;
+}
+
+function valueType(value: CellEdit['value']): 'NUMBER' | 'TEXT' | 'BOOLEAN' | 'EMPTY' {
+  if (value === null) return 'EMPTY';
+  if (typeof value === 'number') return 'NUMBER';
+  if (typeof value === 'boolean') return 'BOOLEAN';
+  return 'TEXT';
+}
+
+function rawValue(value: CellEdit['value']): string | null {
+  if (value === null) return null;
+  if (typeof value === 'object') return value.code;
+  return String(value);
+}
+
+function serverWorkbook(workbook: GetSubmissionResponse['workbook']): GridProps['workbook'] {
+  // This is a structural hand-off of the validated server materialisation.
+  // The browser does not add rows, formulas, values, or bindings here (R-4).
+  return {
+    sheets: workbook.sheets.map((sheet) => ({
+      name: sheet.name,
+      cells: sheet.cells.map((cell) => ({
+        addr: cell.addr,
+        ...(cell.formula === undefined ? {} : { formula: cell.formula }),
+        value: cell.value,
+        locked: cell.locked,
+        ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
+      })),
+    })),
+  };
+}
+
+export default function GridWorkspace({ submission, onRegisterFlush, onValidationChange }: GridWorkspaceProps) {
   const { t } = useTranslation();
   const [savedCells, setSavedCells] = useState(0);
-  const readOnly = !isSubmissionCellEditable(submission.summary.state);
-  const { push, flush } = useSubmissionCellBatch({
-    submissionId: submission.summary.submissionId,
-    onFlush: ({ cells }) => setSavedCells(cells.length),
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
+    () => new Map(submission.adjustments.map((adjustment) => [
+      `${adjustment.sheetName}!${adjustment.cellRef}`,
+      { value: adjustment.draftValue, reason: adjustment.draftReason },
+    ])),
+  );
+  const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
+  const readOnly = !isSubmissionCellEditable(submission.submission.state);
+  const workbook = useMemo(() => serverWorkbook(submission.workbook), [submission.workbook]);
+
+  const adjustmentByKey = useMemo(
+    () => new Map(submission.adjustments.map((adjustment) => [
+      `${adjustment.sheetName}!${adjustment.cellRef}`,
+      adjustment,
+    ])),
+    [submission.adjustments],
+  );
+
+  useEffect(() => {
+    setAdjustmentState(new Map(submission.adjustments.map((adjustment) => [
+      `${adjustment.sheetName}!${adjustment.cellRef}`,
+      { value: adjustment.draftValue, reason: adjustment.draftReason },
+    ])));
+    setSaveError(null);
+  }, [submission.submission.submissionId, submission.adjustments]);
+
+  const missingCells = useMemo(() => submission.adjustments
+    .filter((adjustment) => {
+      const current = adjustmentState.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
+        value: adjustment.draftValue,
+        reason: adjustment.draftReason,
+      };
+      return adjustmentReasonRequired({
+        originalValue: adjustment.originalValue,
+        draftValue: current.value,
+        draftReason: current.reason,
+      });
+    })
+    .map((adjustment) => `${adjustment.sheetName}!${adjustment.cellRef}`), [adjustmentState, submission.adjustments]);
+
+  useEffect(() => {
+    onValidationChange(missingCells);
+  }, [missingCells, onValidationChange]);
+
+  const { push, flush: flushBatch } = useSubmissionCellBatch({
+    submissionId: submission.submission.submissionId,
+    onFlush: ({ cells }) => {
+      const request = patchDraftCells({
+        submissionId: submission.submission.submissionId,
+        cells: cells.map((cell) => ({
+          sheetName: cell.addr.sheet,
+          cellRef: cellRefFromAddress(cell.addr),
+          rawValue: rawValue(cell.value),
+          valueType: valueType(cell.value),
+          reason: cell.reason?.trim() || null,
+        })),
+      })
+        .then((result) => {
+          setSavedCells(result.cells.length);
+          setSaveError(null);
+        })
+        .catch((error: unknown) => {
+          setSaveError(error instanceof ApiRequestError ? error.messageKey : 'api.error.internal');
+          throw error;
+        });
+      pendingSaveRef.current = request;
+      // Debounced saves must not create an unhandled rejection. An explicit
+      // submit still awaits the original promise stored above.
+      void request.catch(() => undefined);
+    },
   });
+
+  const handleCellsChanged = useCallback((cells: readonly CellEdit[]) => {
+    setAdjustmentState((current) => {
+      const next = new Map(current);
+      for (const cell of cells) {
+        const adjustment = adjustmentByKey.get(`${cell.addr.sheet}!${cellRefFromAddress(cell.addr)}`);
+        if (!adjustment) continue;
+        const existing = next.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
+          value: adjustment.draftValue,
+          reason: adjustment.draftReason,
+        };
+        next.set(`${adjustment.sheetName}!${adjustment.cellRef}`, {
+          value: typeof cell.value === 'number' && Number.isFinite(cell.value) ? cell.value : null,
+          reason: cell.reason === undefined ? existing.reason : cell.reason,
+        });
+      }
+      return next;
+    });
+    push(cells);
+  }, [adjustmentByKey, push]);
+
+  const flush = useCallback(() => {
+    flushBatch();
+    return pendingSaveRef.current;
+  }, [flushBatch]);
 
   useEffect(() => {
     onRegisterFlush(flush);
-    return () => onRegisterFlush(() => undefined);
+    return () => onRegisterFlush(() => Promise.resolve());
   }, [flush, onRegisterFlush]);
+
+  const editableKeys = useMemo(() => new Set(
+    workbook.sheets.flatMap((sheet) => sheet.cells
+      .filter((cell) => !cell.locked)
+      .map((cell) => addressKey(cell.addr))),
+  ), [workbook]);
+
+  const reasonRows = useMemo<readonly GridReasonRow[]>(() => submission.adjustments.flatMap((adjustment) => {
+    const addr = cellRefToAddress(adjustment.sheetName, adjustment.cellRef);
+    if (!addr) return [];
+    const current = adjustmentState.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
+      value: adjustment.draftValue,
+      reason: adjustment.draftReason,
+    };
+    return [{
+      addr,
+      value: current.value,
+      reason: current.reason,
+      editable: editableKeys.has(addressKey(addr)),
+      label: t('detail.adjustmentCellLabel', { cell: `${adjustment.sheetName}!${adjustment.cellRef}` }),
+      ariaLabel: t('detail.adjustmentReasonForCell', { cell: `${adjustment.sheetName}!${adjustment.cellRef}` }),
+    }];
+  }), [adjustmentState, editableKeys, submission.adjustments, t]);
 
   return (
     <section className="grid-workspace" aria-labelledby="grid-heading">
@@ -84,12 +221,20 @@ export default function GridWorkspace({ submission, onRegisterFlush }: GridWorks
           {t(readOnly ? 'detail.gridReadOnly' : 'detail.gridEditable')}
         </span>
       </div>
+      {missingCells.length > 0 && (
+        <p className="grid-workspace__blocked" role="status">
+          {t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}
+        </p>
+      )}
+      {saveError && <p className="grid-workspace__error" role="alert">{t(saveError)}</p>}
       {savedCells > 0 && <p className="grid-workspace__saved">{t('detail.savedCells', { count: savedCells })}</p>}
       <Grid
         locale="vi"
-        onCellsChanged={push}
+        onCellsChanged={handleCellsChanged}
         readOnly={readOnly}
-        workbook={gridWorkbook(t)}
+        reasonHeader={t('detail.adjustmentReason')}
+        reasonRows={reasonRows}
+        workbook={workbook}
       />
     </section>
   );

@@ -3,6 +3,7 @@ import { sql, type KyselyPlugin } from 'kysely';
 import { SEED_IDS } from '@tide/db';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
 import { RequestContextProvider } from '../src/http/request-context';
 import {
@@ -13,9 +14,12 @@ import { createTestDatabase, type TestDatabase } from './support/test-database';
 
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
+  let fileStore: InMemoryWorkbookFileStore;
 
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
+    fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(testDatabase.database, fileStore);
   }, 60_000);
 
   afterAll(async () => {
@@ -40,13 +44,35 @@ describe('submission detail query budget', () => {
         },
       }),
       new PostgresSubmissionRepositoryFactory(countedDatabase),
-      new InMemoryWorkbookFileStore(new Map([['seed-workbook-cashflow-v1', { sheets: [] }]])),
+      fileStore,
       () => { throw new Error('The detail path must not load the calc engine.'); },
     );
 
     const result = await application.detail(SEED_IDS.submissions.unitA);
     expect(result.detail.summary.submissionId).toBe(SEED_IDS.submissions.unitA);
+    expect(result.materialised.def.sheets[0]?.name).toBe('Cash Flow');
+    expect(result.materialised.adjustments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sheetName: 'Cash Flow', cellRef: 'B11' }),
+    ]));
     expect(queries).toBe(5);
+  });
+
+  it('does not invent monthly values when the seeded facts remain at DAY grain', async () => {
+    const application = new SubmissionApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: 'approved-reader', entityId: SEED_IDS.unitA },
+        },
+      }),
+      new PostgresSubmissionRepositoryFactory(testDatabase.database),
+      fileStore,
+      () => { throw new Error('The detail path must not load the calc engine.'); },
+    );
+
+    const result = await application.detail(SEED_IDS.submissions.unitC);
+    expect(result.materialised.inputs.get('Cash Flow!9:1')).toBeNull();
+    expect(result.materialised.inputs.get('Cash Flow!10:1')).toBeNull();
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {

@@ -1,59 +1,160 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { submissionSummarySchema } from '@tide/shared';
+
+vi.mock('@tide/grid', () => ({
+  Grid: ({ reasonRows = [], workbook }: {
+    reasonRows?: readonly { ariaLabel: string; label: string; reason: string | null; editable: boolean }[];
+    workbook?: { sheets: readonly { cells: readonly { value?: unknown }[] }[] };
+  }) => (
+    <div data-testid="mock-grid">
+      {workbook?.sheets.flatMap((sheet) => sheet.cells).map((cell, index) => <span key={index}>{typeof cell.value === 'string' ? cell.value : null}</span>)}
+      {reasonRows.map((row) => <div key={row.ariaLabel}><span>{row.label}</span><textarea aria-label={row.ariaLabel} disabled={!row.editable} value={row.reason ?? ''} readOnly /></div>)}
+    </div>
+  ),
+  useSubmissionCellBatch: () => ({
+    push: () => undefined,
+    flush: () => undefined,
+    clear: () => undefined,
+  }),
+}));
+
 import { App } from '../src/App';
+
+const IDs = {
+  tenant: '00000000-0000-4000-8000-000000000001',
+  tv: '00000000-0000-4000-8000-000000000802',
+  scenario: '00000000-0000-4000-8000-000000000601',
+  period: '00000000-0000-4000-8000-000000000321',
+  unitA: '00000000-0000-4000-8000-000000000102',
+  unitB: '00000000-0000-4000-8000-000000000103',
+  unitC: '00000000-0000-4000-8000-000000000104',
+  unitP: '00000000-0000-4000-8000-000000000101',
+} as const;
+
+const states = ['DRAFT', 'RETURNED', 'UNDER_REVIEW', 'APPROVED'] as const;
+const submissionIds = states.map((_, index) => `00000000-0000-4000-8000-00000000090${index + 1}`);
+
+function summary(index: number) {
+  return submissionSummarySchema.parse({
+    submissionId: submissionIds[index],
+    tenantId: IDs.tenant,
+    tvId: IDs.tv,
+    entityId: [IDs.unitA, IDs.unitB, IDs.unitC, IDs.unitP][index],
+    periodId: IDs.period,
+    scenarioId: IDs.scenario,
+    kind: 'UNIT',
+    state: states[index],
+    versionNo: 1,
+    supersedesId: null,
+    isCurrent: true,
+    dueAt: '2026-02-05T01:00:00.000Z',
+    submittedAt: index === 0 ? null : '2026-01-21T01:00:00.000Z',
+    createdAt: '2026-01-05T01:00:00.000Z',
+  });
+}
+
+function detail(index: number) {
+  const current = summary(index);
+  const editable = current.state === 'DRAFT' || current.state === 'RETURNED';
+  return {
+    submission: current,
+    cells: [],
+    legalNextStates: current.state === 'DRAFT'
+      ? ['SUBMITTED', 'CANCELLED']
+      : current.state === 'RETURNED'
+        ? ['SUBMITTED', 'CANCELLED']
+        : current.state === 'UNDER_REVIEW'
+          ? ['APPROVED', 'RETURNED', 'CANCELLED']
+          : current.state === 'APPROVED'
+            ? ['DRAFT']
+            : [],
+    canEditCells: editable,
+    workbook: {
+      sheets: [{
+        name: 'Cash Flow',
+        cells: [
+          { addr: { sheet: 'Cash Flow', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn', locked: true },
+          { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: 1_000_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Cash Flow', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh', locked: true },
+          { addr: { sheet: 'Cash Flow', row: 10, col: 1 }, value: 600_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Cash Flow', row: 13, col: 0 }, value: 'Biến động tiền thuần', locked: true },
+          { addr: { sheet: 'Cash Flow', row: 13, col: 1 }, formula: 'B10+B11', value: null, locked: true, numberFormat: '#,##0' },
+        ],
+      }],
+      values: [],
+      platformData: [],
+    },
+    adjustments: [{
+      sheetName: 'Cash Flow',
+      cellRef: 'B11',
+      originalValue: 600_000_000,
+      draftValue: 600_000_000,
+      draftReason: 'Giải trình của đơn vị.',
+    }],
+    issues: [],
+  };
+}
+
+const listPayload = {
+  items: states.map((_, index) => summary(index)),
+  page: 1,
+  pageSize: 200,
+  total: 4,
+  nextPage: null,
+};
+
+function response(body: unknown, status = 200): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/submissions?page=')) return response(listPayload);
+    const id = submissionIds.find((candidate) => url.includes(candidate));
+    if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, at: '2026-01-22T01:00:00.000Z' } });
+    return response(detail(Math.max(0, submissionIds.indexOf(id ?? submissionIds[0]!))));
+  }));
+});
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
-describe('App', () => {
-  it('renders the Vietnamese submission queue and returned preview', () => {
+describe('API-backed submission shell', () => {
+  it('renders the Vietnamese queue and returned preview from the API payload', async () => {
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
-    expect(screen.getByText('Hồ sơ cần bổ sung phần giải trình cho khoản điều chỉnh chưa xác minh.')).toBeTruthy();
-    expect(screen.getAllByText('Đơn vị B').length).toBeGreaterThan(0);
+    expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
+    expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
+    expect(screen.getByText('Hồ sơ đang chờ bổ sung giải trình cho một khoản điều chỉnh.')).toBeTruthy();
   });
 
-  it('derives returned actions from the shared state machine without offering DRAFT', () => {
+  it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
     render(<App />);
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
-
-    expect(screen.getByRole('heading', { name: 'Đơn vị B' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Tạo bản sửa mới' })).toBeNull();
-    expect(screen.queryByRole('textbox', { name: 'Nhận xét cho bước chuyển' })).toBeNull();
-  });
-
-  it('requires a comment for UNDER_REVIEW to RETURNED', () => {
-    render(<App />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0104' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
-
-    const commentBox = screen.getByRole('textbox', { name: 'Nhận xét cho bước chuyển' });
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
     expect(screen.getByText('Vui lòng nhập nhận xét trước khi trả lại hồ sơ.')).toBeTruthy();
-
-    fireEvent.change(commentBox, { target: { value: 'Đề nghị bổ sung giải trình.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
-    expect(screen.getByText('Hồ sơ cần bổ sung phần giải trình cho khoản điều chỉnh chưa xác minh.')).toBeTruthy();
   });
 
-  it('shows the seeded cash-flow indicators and the visible opening-balance adjustment', () => {
+  it('renders the server workbook beside the visible adjustment reason and locks approved data', async () => {
     render(<App />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
-
-    expect(screen.getByRole('heading', { name: 'Các chỉ tiêu dòng tiền' })).toBeTruthy();
-    expect(screen.getByText('CASH_OPENING')).toBeTruthy();
-    expect(screen.getByText('CASH_RECEIPTS')).toBeTruthy();
-    expect(screen.getByText('CASH_PAYMENTS')).toBeTruthy();
-    expect(screen.getByText('CASH_NET')).toBeTruthy();
-    expect(screen.getByText('Chưa xác minh: hệ số kế thừa; ý nghĩa nguồn chưa rõ.')).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'Tài liệu đính kèm' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Biểu mẫu số liệu' })).toBeTruthy();
+    expect(screen.getByText('Ô Cash Flow!B11')).toBeTruthy();
+    expect((screen.getByDisplayValue('Giải trình của đơn vị.') as HTMLTextAreaElement).disabled).toBe(true);
+    expect(screen.getByText('Số dư đầu kỳ · số liệu nguồn')).toBeTruthy();
+    expect(screen.getByText('Số dư đầu kỳ · điều chỉnh')).toBeTruthy();
   });
 });
