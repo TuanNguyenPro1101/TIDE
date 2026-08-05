@@ -63,8 +63,6 @@ export function legalNextStates(from: SubmissionState): SubmissionState[] {
     .map((transition) => transition.to);
 }
 
-export const getLegalNextStates = legalNextStates;
-
 export function transitionRequiresComment(from: SubmissionState, to: SubmissionState): boolean {
   return getTransition(from, to)?.commentRequired ?? false;
 }
@@ -72,8 +70,6 @@ export function transitionRequiresComment(from: SubmissionState, to: SubmissionS
 export function isSubmissionCellEditable(state: SubmissionState): boolean {
   return state === 'DRAFT' || state === 'RETURNED';
 }
-
-export const canEditSubmissionCells = isSubmissionCellEditable;
 
 export function isNewVersionTransition(from: SubmissionState, to: SubmissionState): boolean {
   return getTransition(from, to)?.versionEffect === 'NEW_VERSION';
