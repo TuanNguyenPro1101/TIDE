@@ -262,16 +262,26 @@ act under R5. The form never claims a computed figure; the server produces it.
 
 ## Open after round 9
 
-- **A user-typed adjustment's `reason` has nowhere to go, and approval now
-  refuses because of it.** `submission_cell_value` has no `reason` column, so
-  `approve` carries forward the reason stored on the existing adjustment fact.
-  Carrying it onto a *changed* value would sign an adjustment whose stated
-  justification is about a different figure, so commit compares the two and
-  raises `ADJUSTMENT_REASON_STALE`.
-  **This makes the open question a working limitation rather than a theoretical
-  one: a unit cannot change an adjustment and get it approved.** The decision is
-  whether the reason lives on the binding (the template explains it), on
-  `submission_cell_value` (the user explains it), or both.
+- ~~A user-typed adjustment's `reason` has nowhere to go.~~ **Settled as D52,
+  migration `0012`.** Two columns: `cell_binding.adjustment_reason` is the
+  template's standing explanation, `submission_cell_value.reason` is the unit's
+  own words. The rule is **the reason must belong to the number it explains**,
+  so a changed value requires the unit's own. The schema is in; the resolution
+  order below and the grid surface are the next round.
+
+  Resolution order at approval, most specific first:
+
+  1. the unit's `submission_cell_value.reason` — always valid, it was written
+     about what they typed
+  2. otherwise the reason on the prior adjustment fact, **only if the value is
+     unchanged**
+  3. otherwise `cell_binding.adjustment_reason`, **only if the value is
+     unchanged** or there is no prior fact
+  4. otherwise refuse — `ADJUSTMENT_REASON_STALE`
+
+  And the stop belongs at typing time, not approval: changing an adjustment
+  without a reason must fail to submit. The predicate goes in `@tide/shared` so
+  the SPA and the API cannot disagree about it.
 - **A deferred platform call has no stored key.** `resolvePlatformCalls` now
   returns `deferred` for a call whose argument is a *binding-filled* cell —
   static under D40, but with no value until materialise. `platform_call.call_key`

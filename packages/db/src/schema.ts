@@ -161,6 +161,8 @@ export interface CellBindingTable {
   input_mode: string;
   component_key: string | null;
   source_type: string | null;
+  /** D52 — the template's standing explanation. Only on an ADJUSTMENT binding. */
+  adjustment_reason: string | null;
 }
 
 export interface PlatformCallTable {
@@ -217,6 +219,8 @@ export interface SubmissionCellValueTable {
   value_type: string;
   updated_by: string;
   updated_at: DefaultedTimestamp;
+  /** D52 — the unit's own words for an adjustment they changed. */
+  reason: string | null;
 }
 
 export interface DerivationSnapshotTable {

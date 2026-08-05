@@ -168,6 +168,16 @@ to the server recalculation (D51) and `ROLLUP` to consolidation (D46). A
 formula cell holding the total, which is what makes the adjustment and its
 reason visible to a reviewer instead of buried in a formula.
 
+**An adjustment's reason has two sources, and only one of them is the user's
+(D52).** `cell_binding.adjustment_reason` is the template's standing
+explanation — it covers an inherited coefficient that genuinely is the same
+sentence for every unit. `submission_cell_value.reason` is the unit's own
+words. **The reason must belong to the number it explains:** a unit that
+changes an adjustment must write its own, because the template default was
+written about a different figure. A single shared sentence on every unit's
+adjustment satisfies the constraint and destroys what the constraint is for —
+the reviewer stops reading a column that always says the same thing.
+
 ## L4 — Submission and workflow
 
 **Draft and truth are different spaces.** `submission_cell_value` is the grid

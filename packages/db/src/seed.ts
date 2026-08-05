@@ -344,13 +344,19 @@ export async function seedDemo(connectionString: string): Promise<void> {
     await client.query(
       `INSERT INTO cell_binding (
          binding_id, tv_id, tenant_id, sheet_name, cell_ref, direction, indicator_id,
-         dim_tuple_id, period_offset, entity_scope, input_mode, source_type, component_key
+         dim_tuple_id, period_offset, entity_scope, input_mode, source_type, component_key,
+         adjustment_reason
        ) VALUES
-       ($1,  $2, $3, 'Cash Flow', 'B10', 'READ',  $4, $5, 0,  'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance'),
-       ($10, $2, $3, 'Cash Flow', 'B11', 'WRITE', $4, $5, 0,  'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient'),
-       ($6,  $2, $3, 'Cash Flow', 'B12', 'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL),
-       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL),
-       ($11, $2, $3, 'Cash Flow', 'B14', 'READ',  $9, $5, 0,  'SELF',     'CALCULATED',  'DERIVED',    'net-movement')`,
+       ($1,  $2, $3, 'Cash Flow', 'B10', 'READ',  $4, $5, 0,  'SELF',     'DERIVED_ONLY', 'INPUT',      'opening-balance', NULL),
+       -- D52 — the template's standing explanation. This row is the one case
+       -- where a shared sentence is honest: the coefficient is inherited and
+       -- unsourced for every unit alike. A unit that CHANGES the number must
+       -- write its own; the template default does not cover a new decision.
+       ($10, $2, $3, 'Cash Flow', 'B11', 'WRITE', $4, $5, 0,  'SELF',     'INPUT_ONLY',   'ADJUSTMENT', 'legacy-coefficient',
+        'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.'),
+       ($6,  $2, $3, 'Cash Flow', 'B12', 'READ',  $7, $5, -1, 'CHILDREN', 'DERIVED_ONLY', NULL, NULL, NULL),
+       ($8,  $2, $3, 'Cash Flow', 'B13', 'READ',  $9, $5, 0,  'PARENT',   'DERIVED_ONLY', NULL, NULL, NULL),
+       ($11, $2, $3, 'Cash Flow', 'B14', 'READ',  $9, $5, 0,  'SELF',     'CALCULATED',  'DERIVED',    'net-movement', NULL)`,
       [
         SEED_IDS.bindings[0],
         SEED_IDS.templateVersion,

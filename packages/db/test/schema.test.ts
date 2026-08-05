@@ -601,6 +601,18 @@ describe('D50 — a bound cell addresses one component', () => {
     ).rejects.toThrow(/cell_binding_writable_source/);
   });
 
+  it('refuses a template reason on a binding that is not an adjustment (D52)', async () => {
+    await expect(
+      pool.query(
+        `INSERT INTO cell_binding (
+           tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
+           input_mode, component_key, source_type, adjustment_reason
+         ) VALUES ($1, $2, 'S1', 'D1', 'WRITE', $3, $4, 'INPUT_ONLY', '', 'INPUT', 'why')`,
+        [seeded.tenantId, tvId, seeded.indicatorId, seeded.tupleId],
+      ),
+    ).rejects.toThrow(/cell_binding_reason_only_on_adjustment/);
+  });
+
   it('refuses a cell_ref that is not an address', async () => {
     // `B10A` shipped in the seed and nothing rejected it until the binding
     // layer could not parse it. The database rejects it now.
