@@ -16,7 +16,11 @@ import { CellValueType, LocaleType, Univer, UniverInstanceType } from '@univerjs
 import { FUniver } from '@univerjs/core/facade';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
-import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
+import {
+  FormulaCalculationSessionController,
+  TriggerCalculationController,
+  UniverSheetsFormulaPlugin,
+} from '@univerjs/sheets-formula';
 import '@univerjs/sheets/facade';
 import '@univerjs/sheets-formula/facade';
 
@@ -34,6 +38,7 @@ import {
   type CellValue,
   type CellValueMap,
   type WorkbookDef,
+  normalizeCellValue,
 } from './types';
 
 const CALCULATION_TIMEOUT_MS = 30_000;
@@ -72,7 +77,7 @@ function toCellValue(raw: unknown, type?: unknown): CellValue {
     return Boolean(raw);
   }
   if (typeof raw === 'number' || typeof raw === 'boolean' || typeof raw === 'string') {
-    return raw;
+    return normalizeCellValue(raw);
   }
   return null;
 }
@@ -105,10 +110,10 @@ export class UniverCalcEngine implements ICalcEngine {
       for (const cell of sheet.cells) {
         const row = (cellData[cell.addr.row] ??= {});
         if (cell.formula !== undefined) {
-          row[cell.addr.col] = { f: `=${cell.formula}` };
+          row[cell.addr.col] = { f: `=${cell.formula.normalize('NFC')}` };
         } else {
           const supplied = inputs.get(cellKey(cell.addr));
-          const value = supplied === undefined ? cell.value : supplied;
+          const value = normalizeCellValue(supplied === undefined ? (cell.value ?? null) : supplied);
           row[cell.addr.col] = value === null || value === undefined ? {} : { v: value };
         }
         maxColumns = Math.max(maxColumns, cell.addr.col + 1);
@@ -128,6 +133,14 @@ export class UniverCalcEngine implements ICalcEngine {
       sheetOrder: sheetNames,
       sheets,
     });
+
+    // Univer normally touches these controllers from the rendered lifecycle.
+    // The calculation engine intentionally has no UI plugin, so that lifecycle
+    // does not run in Chromium. Force the same formula controllers here; this
+    // keeps browser evaluation real rather than treating a calculation timeout
+    // as a successful parity result.
+    univer.__getInjector().get(TriggerCalculationController);
+    univer.__getInjector().get(FormulaCalculationSessionController);
 
     const api = FUniver.newAPI(univer);
     registerPlatformFunctions(api, options.platformData);
@@ -154,7 +167,8 @@ export class UniverCalcEngine implements ICalcEngine {
       throw new Error(`Unknown sheet ${addr.sheet}`);
     }
     const before = this.getValue(handle, addr);
-    sheet.getRange(addr.row, addr.col).setValue(value === null ? '' : (value as never));
+    const normalized = normalizeCellValue(value);
+    sheet.getRange(addr.row, addr.col).setValue(normalized === null ? '' : (normalized as never));
     await active.api.getFormula().onCalculationResultApplied(CALCULATION_TIMEOUT_MS);
     const after = this.getValue(handle, addr);
     return before === after ? [] : [{ addr, before, after }];
@@ -261,7 +275,7 @@ function registerPlatformFunctions(
         if (hit === undefined || (hit !== null && typeof hit === 'object' && 'kind' in hit)) {
           return '#N/A';
         }
-        return hit as never;
+        return normalizeCellValue(hit as CellValue) as never;
       },
       `TIDE platform function ${name}`,
     );

@@ -1,11 +1,11 @@
 import { FUniver } from '@univerjs/core/facade';
-import { LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { HorizontalAlign, InterceptorEffectEnum, LocaleType, numfmt, Univer, UniverInstanceType } from '@univerjs/core';
 import viDesign from '@univerjs/design/locale/vi-VN';
 import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import viDocsUi from '@univerjs/docs-ui/locale/vi-VN';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
-import { UniverSheetsPlugin } from '@univerjs/sheets';
+import { INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
 import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
 import { UniverUIPlugin } from '@univerjs/ui';
@@ -13,7 +13,11 @@ import viUi from '@univerjs/ui/locale/vi-VN';
 import type { CellValue, WorkbookDef } from '@tide/calc-engine';
 import type { CellEdit, GridInstance } from './types';
 
-type StoredCell = { v?: unknown; f?: string };
+type StoredCell = { v?: unknown; f?: string; s?: string; displayV?: string };
+
+type StoredStyle = { n: { pattern: string }; ht: HorizontalAlign };
+
+const GRID_NUMBER_LOCALE = 'vi';
 
 function toStoredValue(value: CellValue): unknown {
   if (value && typeof value === 'object' && 'code' in value) {
@@ -29,22 +33,64 @@ function toCellValue(value: unknown): CellValue {
   return null;
 }
 
-function toWorkbookData(workbook: WorkbookDef) {
+function formattedValue(value: unknown, numberFormat: string | undefined): string | undefined {
+  if (typeof value !== 'number' || numberFormat === undefined) {
+    return undefined;
+  }
+  return numfmt.format(numberFormat, value, { locale: GRID_NUMBER_LOCALE, throws: false });
+}
+
+function contentWidth(value: unknown): number {
+  const text = typeof value === 'string'
+    ? value
+    : value && typeof value === 'object' && 'code' in value
+      ? String(value.code)
+      : String(value ?? '');
+  return Math.min(420, Math.max(96, text.length * 9 + 32));
+}
+
+export function toWorkbookData(workbook: WorkbookDef) {
   const sheets: Record<string, unknown> = {};
+  const styles: Record<string, StoredStyle> = {};
 
   for (const sheet of workbook.sheets) {
     const cellData: Record<number, Record<number, StoredCell>> = {};
+    const columnWidths: Record<number, { w: number }> = {};
     for (const cell of sheet.cells) {
       const row = (cellData[cell.addr.row] ??= {});
-      row[cell.addr.col] = cell.formula === undefined
-        ? { v: toStoredValue(cell.value ?? null) }
+      const storedValue = toStoredValue(cell.value ?? null);
+      const styleId = cell.numberFormat === undefined
+        ? undefined
+        : `tide-number-format-${cell.numberFormat}`;
+      if (styleId !== undefined) {
+        // `ht` is not decoration. The render interceptor below replaces the
+        // numeric `v` with a formatted string, and Univer left-aligns strings
+        // — so formatting a money column silently unaligns it. A finance
+        // reader scans a column by its right edge; losing that is how an
+        // order-of-magnitude error stops being visible.
+        styles[styleId] ??= { n: { pattern: cell.numberFormat! }, ht: HorizontalAlign.RIGHT };
+      }
+      const storedCell: StoredCell = cell.formula === undefined
+        ? { v: storedValue }
         : { f: `=${cell.formula}` };
+      if (styleId !== undefined) {
+        storedCell.s = styleId;
+      }
+      const displayValue = formattedValue(storedValue, cell.numberFormat);
+      if (displayValue !== undefined) {
+        storedCell.displayV = displayValue;
+      }
+      row[cell.addr.col] = storedCell;
+      columnWidths[cell.addr.col] = {
+        w: Math.max(columnWidths[cell.addr.col]?.w ?? 0, contentWidth(displayValue ?? storedValue)),
+      };
     }
     sheets[sheet.name] = {
       id: sheet.name,
       name: sheet.name,
       rowCount: Math.max(24, ...sheet.cells.map((cell) => cell.addr.row + 8)),
       columnCount: Math.max(8, ...sheet.cells.map((cell) => cell.addr.col + 4)),
+      columnData: columnWidths,
       cellData,
     };
   }
@@ -52,8 +98,32 @@ function toWorkbookData(workbook: WorkbookDef) {
   return {
     id: 'tide-grid',
     sheetOrder: workbook.sheets.map((sheet) => sheet.name),
+    styles,
     sheets,
   };
+}
+
+function installNumberFormatInterceptor(univer: Univer) {
+  const sheetInterceptorService = univer.__getInjector().get(SheetInterceptorService);
+  return sheetInterceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+    priority: 12,
+    effect: InterceptorEffectEnum.Style,
+    handler: (cell, context, next) => {
+      if (!cell || typeof cell.v !== 'number') {
+        return next(cell);
+      }
+      const pattern = context.workbook.getStyles().getStyleByCell(cell)?.n?.pattern;
+      if (pattern === undefined) {
+        return next(cell);
+      }
+      return next({
+        ...cell,
+        // Univer 0.25.1's sheet renderer reads cell.v directly; keep raw
+        // numeric values for getValue(), and format only the render view.
+        v: numfmt.format(pattern, cell.v, { locale: GRID_NUMBER_LOCALE, throws: false }),
+      });
+    },
+  });
 }
 
 function valueAt(api: ReturnType<typeof FUniver.newAPI>, sheetName: string, row: number, col: number): CellValue {
@@ -74,6 +144,7 @@ function sameValue(left: CellValue, right: CellValue): boolean {
 export function createNativeGridInstance(): GridInstance {
   let univer: Univer | undefined;
   let commandListener: { dispose(): void } | undefined;
+  let numberFormatInterceptor: { dispose(): void } | undefined;
   let mountedHost: HTMLElement | undefined;
   let disposed = false;
 
@@ -122,6 +193,7 @@ export function createNativeGridInstance(): GridInstance {
         disableAutoFocus: true,
       });
       univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbook) as never);
+      numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
       const api = FUniver.newAPI(univer);
       const previous = new Map<string, CellValue>();
@@ -154,6 +226,8 @@ export function createNativeGridInstance(): GridInstance {
       disposed = true;
       commandListener?.dispose();
       commandListener = undefined;
+      numberFormatInterceptor?.dispose();
+      numberFormatInterceptor = undefined;
       univer?.dispose();
       univer = undefined;
       mountedHost = undefined;

@@ -30,8 +30,28 @@ function resolveWorkspaceTypeScriptExtensions(): Plugin {
   };
 }
 
+function stripUnusedHyphenationLocales(): Plugin {
+  return {
+    name: 'tide-strip-unused-hyphenation-locales',
+    transform(code, id) {
+      if (!id.split('?')[0]?.endsWith('/@univerjs/engine-render/lib/es/index.js')) {
+        return null;
+      }
+
+      const loaderBlock = /const PATTERN_LOADERS = \{[\s\S]*?\n\};/;
+      if (!loaderBlock.test(code)) {
+        throw new Error('Expected Univer hyphenation loader block was not found');
+      }
+      return {
+        code: code.replace(loaderBlock, 'const PATTERN_LOADERS = {};'),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [resolveWorkspaceTypeScriptExtensions(), react()],
+  plugins: [resolveWorkspaceTypeScriptExtensions(), stripUnusedHyphenationLocales(), react()],
   resolve: {
     alias: {
       '@tide/grid': path.resolve(__dirname, '../../packages/grid/src/index.ts'),

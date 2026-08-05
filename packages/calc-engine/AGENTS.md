@@ -2,9 +2,11 @@
 
 Adds to `/AGENTS.md`. Never overrides it.
 
-**This is the only package allowed to import `@univerjs/*`.** ESLint enforces
-it and `tools/eslint-tests/check-univer-boundary.mjs` proves the rule fires.
-If you find yourself wanting the engine somewhere else, the answer is to widen
+**This package and `packages/grid/` are the only two allowed to import
+`@univerjs/*`** (D47) — the engine through `ICalcEngine`, the grid UI through
+`@tide/grid`, and never a third. ESLint enforces it and
+`tools/eslint-tests/check-univer-boundary.mjs` proves the rule fires. If you
+find yourself wanting the engine somewhere else, the answer is to widen
 `ICalcEngine`, not to widen the import.
 
 ## What belongs here
@@ -51,6 +53,14 @@ to make sense, it belongs in the API instead.
   ends up maintaining a formula engine.
 - **A missing platform value is `#N/A`, never `0`.** A silent zero in a
   forecast is the exact failure this architecture exists to prevent.
+- **Text is normalised to NFC at the engine boundary** (D49), in
+  `normalizeCellValue`. Vietnamese arrives composed or decomposed depending on
+  the keyboard, the paste source and the OS; without this, `LEN`, `LEFT`,
+  `RIGHT` and `MID` return different answers for text that looks identical, and
+  the server and the browser can disagree about a figure a user approved. The
+  cost is a deliberate divergence from Excel, which counts NFD `ệ` as three
+  characters — determinism between our own two runtimes is worth more than
+  matching Excel on an input Excel itself rarely receives.
 - `@univerjs/*` versions are pinned exactly, no caret. Upgrades are a
   deliberate quarterly exercise, never automatic — the library is pre-1.0.
 
@@ -77,9 +87,10 @@ Settled by inspecting published packages, not documentation.
 
 **Every `@univerjs-pro/*` package ships with no `license` field at all.** That
 is the boundary: not a different licence, an absent one. `dep-check` now bans
-the whole scope by prefix, with a fixture proving it fires. `licence-check`
-does *not* catch it — that check fails on named copyleft licences, and a
-missing licence is not one of them.
+the whole scope by prefix, with a fixture proving it fires. `licence-check` is
+an allowlist and would also reject an absent licence, but only once the package
+is installed; `dep-check` refuses it at the `package.json`, before anyone runs
+`pnpm install`.
 
 Everything TIDE needs is Apache-2.0 under `@univerjs/*`: `core`,
 `engine-formula`, `engine-render`, `sheets`, `sheets-formula`, `sheets-ui`,

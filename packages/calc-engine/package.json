@@ -9,7 +9,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "fixture-runner": "pnpm build && node dist/fixture-runner-cli.js"
+    "fixture-runner": "pnpm build && node dist/gate1-fixture-cli.js",
+    "browser-parity": "pnpm build && node dist/fixture-parity-cli.js && vitest run --config vitest.browser.config.ts",
+    "locale-probe": "pnpm build && node dist/locale-probe-cli.js"
   },
   "dependencies": {
     "@univerjs/core": "0.25.1",
@@ -20,6 +22,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
+    "@vitest/browser": "3.2.7",
+    "playwright": "1.62.1",
     "vitest": "^3.0.9"
   }
 }

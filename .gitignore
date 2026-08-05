@@ -21,6 +21,7 @@ build/
 coverage/
 *.tsbuildinfo
 .pnpm-store/
+packages/calc-engine/test/.generated/
 
 # --- Secrets / local config -------------------------------------------------
 .env
@@ -29,3 +30,4 @@ coverage/
 *.pem
 *.key
 kubeconfig
+packages/calc-engine/test/__screenshots__/
