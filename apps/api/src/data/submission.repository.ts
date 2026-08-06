@@ -12,7 +12,11 @@ import {
 
 import { PostgresBindingRepository } from './binding.repository';
 import { DraftPatchError } from '../submission/draft.errors';
+import { SubmissionCommitError } from '../submission/commit.service';
 import type {
+  ConsolidationIncludedRecord,
+  ConsolidationMissingRecord,
+  ConsolidationStateRecord,
   DerivationSnapshotRecord,
   FactWrite,
   DraftCellPatchInput,
@@ -68,6 +72,33 @@ interface SubmissionEventRow {
   actor: string;
   comment: string | null;
   at: Date;
+}
+
+interface ConsolidationStateRow {
+  submission_id: string;
+  entity_id: string;
+  hierarchy_version_id: string;
+  state: string;
+  status_type: string | null;
+  child_submission_id: string | null;
+  child_entity_id: string | null;
+  entity_code: string | null;
+  child_state: string | null;
+  version_no: number | null;
+  is_current: boolean | null;
+  has_successor: boolean | null;
+}
+
+interface ConsolidationParentRow {
+  submission_id: string;
+  tenant_id: string;
+  entity_id: string;
+  tv_id: string;
+  period_id: string;
+  scenario_id: string;
+  kind: string;
+  state: string;
+  hv_id: string | null;
 }
 
 interface PatchedCellRow {
@@ -327,6 +358,9 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
     if (!first) return undefined;
     const latestEvent = await this.getLatestSubmissionEvent(submissionId);
     const submission = rowToSubmission(first);
+    const consolidation = submission.kind === 'CONSOLIDATED'
+      ? await this.getConsolidationState(submissionId)
+      : null;
     const cells = result.rows
       .filter((row) => (
         row.cell_sheet_name !== null
@@ -348,6 +382,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       fiscalYear: submission.fiscalYear,
       snapshot: submission.snapshot,
       latestEvent,
+      consolidation,
       cells,
       overlay: {
         state: submission.state,
@@ -361,6 +396,167 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
             reason: row.cell_reason,
           })),
       },
+    };
+  }
+
+  async getConsolidationState(submissionId: string): Promise<ConsolidationStateRecord | null> {
+    const result = await sql<ConsolidationStateRow>`
+      WITH parent AS (
+        SELECT s.submission_id, s.tenant_id, s.entity_id, s.period_id,
+               s.tv_id, s.scenario_id, s.kind, s.state, s.hv_id
+          FROM submission s
+         WHERE s.submission_id = ${uuid(submissionId)}
+           AND s.tenant_id = ${uuid(this.tenantId)}
+           AND s.kind = 'CONSOLIDATED'
+      ),
+      eligible AS (
+        SELECT edge.child_entity_id AS entity_id,
+               child_entity.code AS entity_code,
+               current_submission.submission_id AS current_submission_id,
+               current_submission.state AS current_state,
+               current_submission.version_no AS current_version_no
+          FROM parent
+          JOIN entity_edge edge
+            ON edge.hv_id = parent.hv_id
+           AND edge.parent_entity_id = parent.entity_id
+           AND edge.tenant_id = parent.tenant_id
+          JOIN entity child_entity
+            ON child_entity.entity_id = edge.child_entity_id
+           AND child_entity.tenant_id = parent.tenant_id
+          LEFT JOIN LATERAL (
+            SELECT s.submission_id, s.state, s.version_no
+              FROM submission s
+             WHERE s.tenant_id = parent.tenant_id
+               AND s.tv_id = parent.tv_id
+               AND s.entity_id = edge.child_entity_id
+               AND s.period_id = parent.period_id
+               AND s.scenario_id = parent.scenario_id
+               AND s.kind = 'UNIT'
+               AND s.is_current = TRUE
+             ORDER BY s.version_no DESC, s.submission_id ASC
+             LIMIT 1
+          ) current_submission ON TRUE
+      ),
+      pinned AS (
+        SELECT child.submission_id AS child_submission_id,
+               child.entity_id,
+               child_entity.code AS entity_code,
+               child.version_no,
+               child.state AS child_state,
+               child.is_current,
+               EXISTS (
+                 SELECT 1
+                   FROM submission successor
+                  WHERE successor.tenant_id = child.tenant_id
+                    AND successor.supersedes_id = child.submission_id
+                    AND successor.is_current = TRUE
+               ) AS has_successor
+          FROM parent
+          JOIN consolidation_input input
+            ON input.consolidated_submission_id = parent.submission_id
+           AND input.tenant_id = parent.tenant_id
+          JOIN submission child
+            ON child.submission_id = input.child_submission_id
+           AND child.tenant_id = input.tenant_id
+          JOIN entity child_entity
+            ON child_entity.entity_id = child.entity_id
+           AND child_entity.tenant_id = child.tenant_id
+      ),
+      status_rows AS (
+        SELECT 'INCLUDED'::text AS status_type,
+               pinned.child_submission_id,
+               pinned.entity_id AS child_entity_id,
+               pinned.entity_code,
+               pinned.child_state,
+               pinned.version_no,
+               pinned.is_current,
+               pinned.has_successor
+          FROM pinned
+        UNION ALL
+        SELECT 'MISSING'::text AS status_type,
+               eligible.current_submission_id AS child_submission_id,
+               eligible.entity_id AS child_entity_id,
+               eligible.entity_code,
+               eligible.current_state AS child_state,
+               eligible.current_version_no AS version_no,
+               NULL::boolean AS is_current,
+               NULL::boolean AS has_successor
+          FROM eligible
+         WHERE NOT EXISTS (
+           SELECT 1
+             FROM pinned
+            WHERE pinned.entity_id = eligible.entity_id
+         )
+      )
+      SELECT parent.submission_id,
+             parent.entity_id,
+             parent.hv_id AS hierarchy_version_id,
+             parent.state,
+             status.status_type,
+             status.child_submission_id,
+             status.child_entity_id,
+             status.entity_code,
+             status.child_state,
+             status.version_no,
+             status.is_current,
+             status.has_successor
+        FROM parent
+        LEFT JOIN status_rows status ON TRUE
+       ORDER BY CASE WHEN status.status_type = 'INCLUDED' THEN 0 ELSE 1 END,
+                status.entity_code ASC NULLS LAST,
+                status.version_no ASC NULLS LAST,
+                status.child_submission_id ASC NULLS LAST
+    `.execute(this.db);
+    const first = result.rows[0];
+    if (!first) return null;
+    const state = submissionStateSchema.parse(first.state);
+    const included: ConsolidationIncludedRecord[] = [];
+    const missing: ConsolidationMissingRecord[] = [];
+    for (const row of result.rows) {
+      if (row.status_type === null) continue;
+      if (row.status_type === 'INCLUDED') {
+        if (
+          row.child_submission_id === null
+          || row.child_entity_id === null
+          || row.entity_code === null
+          || row.child_state === null
+          || row.version_no === null
+          || row.is_current === null
+          || row.has_successor === null
+        ) {
+          throw new Error(`Consolidation ${submissionId} has an incomplete included child row.`);
+        }
+        included.push({
+          childSubmissionId: row.child_submission_id,
+          entityId: row.child_entity_id,
+          entityCode: row.entity_code,
+          versionNo: row.version_no,
+          state: submissionStateSchema.parse(row.child_state),
+          isCurrent: row.is_current,
+          stale: !row.is_current || row.has_successor,
+        });
+        continue;
+      }
+      if (row.status_type !== 'MISSING' || row.child_entity_id === null || row.entity_code === null) {
+        throw new Error(`Consolidation ${submissionId} has an unknown child status row.`);
+      }
+      missing.push({
+        entityId: row.child_entity_id,
+        entityCode: row.entity_code,
+        currentSubmissionId: row.child_submission_id,
+        currentState: row.child_state === null ? null : submissionStateSchema.parse(row.child_state),
+        currentVersionNo: row.version_no,
+      });
+    }
+    return {
+      submissionId: first.submission_id,
+      entityId: first.entity_id,
+      hierarchyVersionId: first.hierarchy_version_id,
+      state,
+      canRefresh: isSubmissionCellEditable(state),
+      stale: included.some((child) => child.stale),
+      included,
+      missing,
     };
   }
 
@@ -449,6 +645,83 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     `.execute(this.db);
     const row = result.rows[0];
     return row ? rowToSubmission(row) : undefined;
+  }
+
+  async refreshConsolidationInputs(input: {
+    readonly submissionId: string;
+    readonly actor: { readonly entityId: string };
+  }): Promise<void> {
+    const result = await sql<ConsolidationParentRow>`
+      SELECT submission_id, tenant_id, entity_id, tv_id, period_id, scenario_id,
+             kind, state, hv_id
+        FROM submission
+       WHERE submission_id = ${uuid(input.submissionId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+       FOR UPDATE
+    `.execute(this.db);
+    const parent = result.rows[0];
+    if (!parent) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId: input.submissionId });
+    }
+    if (parent.entity_id !== input.actor.entityId) {
+      throw new SubmissionCommitError(
+        'UNAUTHORISED',
+        'The actor entity does not own this submission.',
+        { submissionId: input.submissionId },
+      );
+    }
+    if (parent.kind !== 'CONSOLIDATED' || parent.hv_id === null) {
+      throw new SubmissionCommitError(
+        'ILLEGAL_TRANSITION',
+        'Only a consolidated submission can refresh consolidation inputs.',
+        { submissionId: input.submissionId },
+      );
+    }
+    const state = submissionStateSchema.parse(parent.state);
+    if (state === 'APPROVED') {
+      throw new SubmissionCommitError(
+        'ILLEGAL_TRANSITION',
+        'Approved consolidation inputs are immutable.',
+        { submissionId: input.submissionId },
+      );
+    }
+    if (!isSubmissionCellEditable(state)) {
+      throw new SubmissionCommitError(
+        'ILLEGAL_TRANSITION',
+        'Consolidation inputs can only be refreshed while the form is editable.',
+        { submissionId: input.submissionId, state },
+      );
+    }
+
+    await sql`
+      DELETE FROM consolidation_input
+       WHERE consolidated_submission_id = ${uuid(input.submissionId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+    `.execute(this.db);
+    await sql`
+      INSERT INTO consolidation_input (
+        consolidated_submission_id, child_submission_id, tenant_id
+      )
+      SELECT parent.submission_id, child.submission_id, parent.tenant_id
+        FROM submission parent
+        JOIN entity_edge edge
+          ON edge.hv_id = parent.hv_id
+         AND edge.parent_entity_id = parent.entity_id
+         AND edge.tenant_id = parent.tenant_id
+        JOIN submission child
+          ON child.tenant_id = parent.tenant_id
+         AND child.tv_id = parent.tv_id
+         AND child.entity_id = edge.child_entity_id
+         AND child.period_id = parent.period_id
+         AND child.scenario_id = parent.scenario_id
+         AND child.kind = 'UNIT'
+         AND child.state = 'APPROVED'
+         AND child.is_current = TRUE
+       WHERE parent.submission_id = ${uuid(input.submissionId)}
+         AND parent.tenant_id = ${uuid(this.tenantId)}
+         AND parent.kind = 'CONSOLIDATED'
+         AND parent.hv_id = ${uuid(parent.hv_id)}
+    `.execute(this.db);
   }
 
   async compareAndSetState(input: {

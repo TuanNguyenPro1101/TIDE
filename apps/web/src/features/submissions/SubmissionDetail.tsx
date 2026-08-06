@@ -56,8 +56,11 @@ type DetailProps = {
   submission: GetSubmissionResponse;
   onBack: () => void;
   onHistoryOpen: () => void;
+  onRefreshConsolidation: () => Promise<void>;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
   onSaveDraft: () => Promise<void>;
+  consolidationError: string | null;
+  consolidationRefreshing: boolean;
   historyError: string | null;
   historyEvents: readonly SubmissionEvent[];
   historyLoading: boolean;
@@ -68,8 +71,11 @@ export function SubmissionDetail({
   submission,
   onBack,
   onHistoryOpen,
+  onRefreshConsolidation,
   onTransition,
   onSaveDraft,
+  consolidationError,
+  consolidationRefreshing,
   historyError,
   historyEvents,
   historyLoading,
@@ -196,6 +202,71 @@ export function SubmissionDetail({
           <div><span>{t('detail.currentStage')}</span><strong>{t(`stages.${stageKey(currentState)}`)}</strong></div>
           <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
         </div>
+
+        {submission.consolidation && (
+          <section className="content-card consolidation-card" aria-labelledby="consolidation-heading">
+            <div className="content-card__heading">
+              <div>
+                <h2 id="consolidation-heading">{t('detail.consolidationTitle')}</h2>
+                <p>{t('detail.consolidationDescription')}</p>
+              </div>
+              <strong>{submission.consolidation.stale
+                ? t('detail.consolidationStale')
+                : t('detail.consolidationCurrent')}</strong>
+            </div>
+            <div className="consolidation-card__lists">
+              <div>
+                <h3>{t('detail.consolidationIncluded')}</h3>
+                {submission.consolidation.included.length === 0 ? (
+                  <p>{t('detail.consolidationIncludedEmpty')}</p>
+                ) : (
+                  <ul>
+                    {submission.consolidation.included.map((child) => (
+                      <li key={child.childSubmissionId}>
+                        {t(child.stale
+                          ? 'detail.consolidationIncludedStaleRow'
+                          : 'detail.consolidationIncludedRow', {
+                          code: child.entityCode,
+                          version: child.versionNo,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <h3>{t('detail.consolidationMissing')}</h3>
+                {submission.consolidation.missing.length === 0 ? (
+                  <p>{t('detail.consolidationMissingEmpty')}</p>
+                ) : (
+                  <ul>
+                    {submission.consolidation.missing.map((child) => (
+                      <li key={child.entityId}>
+                        {child.currentState
+                          ? t('detail.consolidationMissingRow', {
+                            code: child.entityCode,
+                            state: t(`states.${child.currentState}`),
+                          })
+                          : t('detail.consolidationMissingNoSubmission', { code: child.entityCode })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            {consolidationError && <InlineError>{consolidationError}</InlineError>}
+            <Button
+              className="button--full"
+              disabled={!submission.consolidation.canRefresh || consolidationRefreshing}
+              onClick={() => { void onRefreshConsolidation(); }}
+              variant="secondary"
+            >
+              {consolidationRefreshing
+                ? t('detail.consolidationRefreshing')
+                : t('detail.consolidationRefresh')}
+            </Button>
+          </section>
+        )}
 
         <div className="detail-tabs" role="tablist" aria-label={t('detail.overviewTab')}>
           {(['overview', 'content', 'history'] as const).map((tab) => (

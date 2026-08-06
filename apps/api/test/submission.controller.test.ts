@@ -32,6 +32,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         fiscalYear: 2026,
         snapshot: null,
         latestEvent: null,
+        consolidation: null,
         cells: [],
         overlay: { state: 'DRAFT', cells: [] },
       },
@@ -98,6 +99,18 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
       },
     }),
     events: vi.fn().mockResolvedValue({ submissionId, events: [] }),
+    refreshConsolidationInputs: vi.fn().mockResolvedValue({
+      consolidation: {
+        submissionId,
+        entityId: summary.entityId,
+        hierarchyVersionId: '00000000-0000-4000-8000-00000000b910',
+        state: 'DRAFT' as const,
+        canRefresh: true,
+        stale: false,
+        included: [],
+        missing: [],
+      },
+    }),
   };
 }
 
@@ -120,6 +133,9 @@ describe('SubmissionController contract boundary', () => {
     await expect(current.events(submissionId)).resolves.toEqual({
       submissionId,
       events: [],
+    });
+    await expect(current.refreshConsolidationInputs(submissionId, { submissionId })).resolves.toEqual({
+      consolidation: expect.objectContaining({ submissionId, canRefresh: true }),
     });
     await expect(current.patch(submissionId, {
       submissionId,

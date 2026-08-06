@@ -106,6 +106,7 @@ function detail(index: number) {
         at: '2026-01-21T08:00:00.000Z',
       }
       : null,
+    consolidation: null,
   };
 }
 
@@ -116,6 +117,49 @@ const listPayload = {
   total: 4,
   nextPage: null,
 };
+
+const parentSummary = submissionSummarySchema.parse({
+  ...summary(3),
+  kind: 'CONSOLIDATED',
+  state: 'DRAFT',
+  submittedAt: null,
+});
+
+function parentConsolidation(stale = false) {
+  return {
+    submissionId: parentSummary.submissionId,
+    entityId: parentSummary.entityId,
+    hierarchyVersionId: '00000000-0000-4000-8000-000000000201',
+    state: parentSummary.state,
+    canRefresh: true,
+    stale,
+    included: [{
+      childSubmissionId: submissionIds[2],
+      entityId: IDs.unitC,
+      entityCode: 'UNIT_C',
+      versionNo: 1,
+      state: 'APPROVED' as const,
+      isCurrent: !stale,
+      stale,
+    }],
+    missing: [
+      {
+        entityId: IDs.unitA,
+        entityCode: 'UNIT_A',
+        currentSubmissionId: submissionIds[0],
+        currentState: 'DRAFT' as const,
+        currentVersionNo: 1,
+      },
+      {
+        entityId: IDs.unitB,
+        entityCode: 'UNIT_B',
+        currentSubmissionId: submissionIds[1],
+        currentState: 'RETURNED' as const,
+        currentVersionNo: 1,
+      },
+    ],
+  };
+}
 
 function response(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
@@ -253,5 +297,50 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Người thực hiện: seed-approver')).toBeTruthy();
     expect(screen.getByText(`Nhận xét: ${historyComment}`)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/submissions/00000000-0000-4000-8000-000000000902/events', expect.anything());
+  });
+
+  it('shows pinned and missing children, then renders stale state after refresh', async () => {
+    let current = {
+      ...detail(3),
+      submission: parentSummary,
+      legalNextStates: ['SUBMITTED', 'CANCELLED'] as const,
+      canEditCells: true,
+      consolidation: parentConsolidation(),
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) {
+        return response({ ...listPayload, items: [parentSummary], total: 1 });
+      }
+      if (init?.method === 'POST' && url.endsWith('/consolidation/refresh')) {
+        current = { ...current, consolidation: parentConsolidation(true) };
+        return response({ consolidation: current.consolidation });
+      }
+      return response(current);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+
+    expect(await screen.findByText('Đang giữ phiên bản đã pin')).toBeTruthy();
+    expect(screen.getByText('UNIT_C · phiên bản 1')).toBeTruthy();
+    expect(screen.getByText('UNIT_A · Bản nháp')).toBeTruthy();
+    expect(screen.getByText('UNIT_B · Đã trả lại')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới dữ liệu hợp nhất' }));
+
+    expect(await screen.findByText('Hồ sơ hợp nhất đã cũ')).toBeTruthy();
+    const consolidationCard = screen.getByRole('region', { name: 'Dữ liệu hợp nhất' });
+    expect(consolidationCard.textContent).toContain('đã có phiên bản mới hơn');
+    expect(consolidationCard.textContent).toContain('UNIT_C · phiên bản 1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/submissions/00000000-0000-4000-8000-000000000904/consolidation/refresh',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ submissionId: submissionIds[3] }),
+      }),
+    );
   });
 });

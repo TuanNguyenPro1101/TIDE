@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getSubmissionEvents, patchDraftCells, transitionSubmission } from '../src/features/submissions/api';
+import {
+  getSubmissionEvents,
+  patchDraftCells,
+  refreshConsolidationInputs,
+  transitionSubmission,
+} from '../src/features/submissions/api';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
@@ -142,5 +147,32 @@ describe('submission API client', () => {
 
     expect(result.events[0]?.actor).toBe('seed-approver');
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/events`);
+  });
+
+  it('refreshes consolidation inputs through the explicit endpoint', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        consolidation: {
+          submissionId,
+          entityId: '00000000-0000-4000-8000-000000000904',
+          hierarchyVersionId: '00000000-0000-4000-8000-000000000201',
+          state: 'DRAFT',
+          canRefresh: true,
+          stale: false,
+          included: [],
+          missing: [],
+        },
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await refreshConsolidationInputs({ submissionId });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/consolidation/refresh`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ submissionId });
   });
 });

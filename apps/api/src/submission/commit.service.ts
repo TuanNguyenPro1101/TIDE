@@ -234,6 +234,15 @@ function factsFromCalculation(
     );
   }
 
+  // A consolidated submission is an approved, pinned roll-up object. Its
+  // CHILDREN values are recalculated from consolidation_input above, but the
+  // parent has no owning unit components to write into fact_value. Treating
+  // its empty WRITE/DERIVED layout cells as unit facts would both fail with
+  // VALUE_INVALID and create a second, unpinned source of truth.
+  if (submission.kind === 'CONSOLIDATED') {
+    return [];
+  }
+
   const facts: FactWrite[] = [];
   for (const binding of materialised.bindings) {
     let sourceType: FactWrite['sourceType'] | undefined;
@@ -350,6 +359,9 @@ export class SubmissionCommitService {
         scenarioId: submission.scenarioId,
         watermark: new Date(),
         evalContext: { today: new Date().toISOString().slice(0, 10) },
+        ...(submission.kind === 'CONSOLIDATED'
+          ? { consolidatedSubmissionId: submission.submissionId }
+          : {}),
       });
       assertMaterialisationSucceeded(materialised);
       assertAdjustmentReasons(materialised);
@@ -425,6 +437,9 @@ export class SubmissionCommitService {
         scenarioId: submission.scenarioId,
         watermark: submission.snapshot.factWatermark,
         evalContext: submission.snapshot.evalContext,
+        ...(submission.kind === 'CONSOLIDATED'
+          ? { consolidatedSubmissionId: submission.submissionId }
+          : {}),
       });
       assertMaterialisationSucceeded(materialised);
       assertAdjustmentReasons(materialised);

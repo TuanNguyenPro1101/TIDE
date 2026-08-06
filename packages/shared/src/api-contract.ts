@@ -98,6 +98,40 @@ export const submissionEventSchema = z.object({
 });
 export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
 
+const entityCodeSchema = z.string().trim().min(1).max(255);
+
+export const consolidationIncludedSchema = z.object({
+  childSubmissionId: submissionIdSchema,
+  entityId: entityIdSchema,
+  entityCode: entityCodeSchema,
+  versionNo: z.number().int().positive().safe(),
+  state: submissionStateSchema,
+  isCurrent: z.boolean(),
+  stale: z.boolean(),
+});
+export type ConsolidationIncluded = z.infer<typeof consolidationIncludedSchema>;
+
+export const consolidationMissingSchema = z.object({
+  entityId: entityIdSchema,
+  entityCode: entityCodeSchema,
+  currentSubmissionId: submissionIdSchema.nullable(),
+  currentState: submissionStateSchema.nullable(),
+  currentVersionNo: z.number().int().positive().safe().nullable(),
+});
+export type ConsolidationMissing = z.infer<typeof consolidationMissingSchema>;
+
+export const consolidationStateSchema = z.object({
+  submissionId: submissionIdSchema,
+  entityId: entityIdSchema,
+  hierarchyVersionId: z.string().uuid(),
+  state: submissionStateSchema,
+  canRefresh: z.boolean(),
+  stale: z.boolean(),
+  included: z.array(consolidationIncludedSchema),
+  missing: z.array(consolidationMissingSchema),
+});
+export type ConsolidationState = z.infer<typeof consolidationStateSchema>;
+
 export const submissionDetailSchema = z.object({
   submission: submissionSummarySchema,
   cells: z.array(submissionCellSchema),
@@ -105,6 +139,7 @@ export const submissionDetailSchema = z.object({
   canEditCells: z.boolean(),
   /** The latest persisted event is needed for the first-paint return notice. */
   latestEvent: submissionEventSchema.nullable(),
+  consolidation: consolidationStateSchema.nullable(),
   /** The server's materialisation. The browser renders it and never rebuilds it (R-4). */
   workbook: materialisedWorkbookSchema,
   /** D52 — what the SPA needs to stop a changed adjustment before submit. */
@@ -224,6 +259,16 @@ export const submissionEventsResponseSchema = z.object({
   submissionId: submissionIdSchema,
   events: z.array(submissionEventSchema),
 });
+
+export const refreshConsolidationInputsRequestSchema = z.object({
+  submissionId: submissionIdSchema,
+});
+export type RefreshConsolidationInputsRequest = z.infer<typeof refreshConsolidationInputsRequestSchema>;
+
+export const refreshConsolidationInputsResponseSchema = z.object({
+  consolidation: consolidationStateSchema,
+});
+export type RefreshConsolidationInputsResponse = z.infer<typeof refreshConsolidationInputsResponseSchema>;
 
 export type SubmissionActionResponse = z.infer<typeof submissionActionResponseSchema>;
 export type SubmitSubmissionResponse = z.infer<typeof submitSubmissionResponseSchema>;

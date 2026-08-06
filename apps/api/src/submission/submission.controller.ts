@@ -20,6 +20,8 @@ import {
   submitSubmissionRequestSchema,
   submitSubmissionResponseSchema,
   submissionEventsResponseSchema,
+  refreshConsolidationInputsRequestSchema,
+  refreshConsolidationInputsResponseSchema,
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
   legalNextStates,
@@ -188,6 +190,7 @@ export class SubmissionController {
         legalNextStates: legalNextStates(result.detail.summary.state),
         canEditCells: result.materialised.editable.length > 0,
         latestEvent: eventResponse(result.detail.latestEvent),
+        consolidation: consolidationResponse(result.detail.consolidation),
         workbook: materialisedWorkbookResponse(result.materialised),
         adjustments: result.materialised.adjustments.map((adjustment) => ({
           sheetName: adjustment.sheetName,
@@ -197,6 +200,21 @@ export class SubmissionController {
           draftReason: adjustment.draftReason,
         })),
         issues: result.materialised.issues.map(issueResponse),
+      });
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Post(':submissionId/consolidation/refresh')
+  async refreshConsolidationInputs(@Param('submissionId') submissionId: string, @Body() body: unknown) {
+    try {
+      const path = parseContract(getSubmissionRequestSchema, { submissionId });
+      const input = parseContract(refreshConsolidationInputsRequestSchema, body);
+      samePathId(path.submissionId, input.submissionId);
+      const result = await this.application.refreshConsolidationInputs(input.submissionId);
+      return refreshConsolidationInputsResponseSchema.parse({
+        consolidation: consolidationResponse(result.consolidation),
       });
     } catch (error) {
       throw mapApiError(error);
@@ -294,5 +312,42 @@ function eventResponse(event: {
     actor: event.actor,
     comment: event.comment,
     at: iso(event.at)!,
+  };
+}
+
+function consolidationResponse(consolidation: {
+  readonly submissionId: string;
+  readonly entityId: string;
+  readonly hierarchyVersionId: string;
+  readonly state: SubmissionSummary['state'];
+  readonly canRefresh: boolean;
+  readonly stale: boolean;
+  readonly included: readonly {
+    readonly childSubmissionId: string;
+    readonly entityId: string;
+    readonly entityCode: string;
+    readonly versionNo: number;
+    readonly state: SubmissionSummary['state'];
+    readonly isCurrent: boolean;
+    readonly stale: boolean;
+  }[];
+  readonly missing: readonly {
+    readonly entityId: string;
+    readonly entityCode: string;
+    readonly currentSubmissionId: string | null;
+    readonly currentState: SubmissionSummary['state'] | null;
+    readonly currentVersionNo: number | null;
+  }[];
+} | null) {
+  if (consolidation === null) return null;
+  return {
+    submissionId: consolidation.submissionId,
+    entityId: consolidation.entityId,
+    hierarchyVersionId: consolidation.hierarchyVersionId,
+    state: consolidation.state,
+    canRefresh: consolidation.canRefresh,
+    stale: consolidation.stale,
+    included: consolidation.included.map((child) => ({ ...child })),
+    missing: consolidation.missing.map((child) => ({ ...child })),
   };
 }

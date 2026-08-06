@@ -153,6 +153,20 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       valueNum: '475000000.000000000',
     })]);
 
+    const pinnedChildren = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.parent,
+      periodId: SEED_IDS.months[0],
+      bindings: [childrenBinding!],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+      consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
+    });
+    expect(pinnedChildren).toEqual([expect.objectContaining({
+      bindingId: SEED_IDS.bindings[5],
+      valueNum: '425000000.000000000',
+    })]);
+
     const parentSelf = await repository.resolveFacts({
       tenantId: SEED_IDS.tenant,
       entityId: SEED_IDS.parent,
