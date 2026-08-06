@@ -12,6 +12,11 @@ import {
 import { DraftPatchError } from '../src/submission/draft.errors';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
+const OTHER_TENANT = '00000000-0000-4000-8000-00000000e901';
+const CROSS_TENANT_EVENT = '00000000-0000-4000-8000-00000000e902';
+const ORDERED_EVENT_LOW = '00000000-0000-4000-8000-00000000e903';
+const ORDERED_EVENT_HIGH = '00000000-0000-4000-8000-00000000e904';
+
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
   let fileStore: InMemoryWorkbookFileStore;
@@ -20,13 +25,47 @@ describe('submission detail query budget', () => {
     testDatabase = await createTestDatabase();
     fileStore = new InMemoryWorkbookFileStore();
     await publishDemoWorkbook(testDatabase.database, fileStore);
+    await sql`
+      INSERT INTO tenant (tenant_id, code, name)
+      VALUES (${sql.raw(`'${OTHER_TENANT}'::uuid`)}, 'OTHER', 'Other Tenant')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO submission_event (
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+      ) VALUES (
+        ${sql.raw(`'${CROSS_TENANT_EVENT}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.submissions.unitB}'::uuid`)},
+        ${sql.raw(`'${OTHER_TENANT}'::uuid`)},
+        'SUBMITTED', 'UNDER_REVIEW', 'other-tenant-user', 'Must not leak.',
+        TIMESTAMPTZ '2026-01-23 08:00:00+00'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO submission_event (
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+      ) VALUES
+        (
+          ${sql.raw(`'${ORDERED_EVENT_HIGH}'::uuid`)},
+          ${sql.raw(`'${SEED_IDS.submissions.unitA}'::uuid`)},
+          ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+          'DRAFT', 'SUBMITTED', 'ordered-user-high', NULL,
+          TIMESTAMPTZ '2026-01-24 08:00:00+00'
+        ),
+        (
+          ${sql.raw(`'${ORDERED_EVENT_LOW}'::uuid`)},
+          ${sql.raw(`'${SEED_IDS.submissions.unitA}'::uuid`)},
+          ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+          'SUBMITTED', 'UNDER_REVIEW', 'ordered-user-low', NULL,
+          TIMESTAMPTZ '2026-01-24 08:00:00+00'
+        )
+    `.execute(testDatabase.database);
   }, 60_000);
 
   afterAll(async () => {
     await testDatabase?.cleanup();
   });
 
-  it('keeps GET detail at one detail query plus the four materialise batches', async () => {
+  it('keeps GET detail at one detail query, one latest-event query, and four materialise batches', async () => {
     let queries = 0;
     const counter: KyselyPlugin = {
       transformQuery: ({ node }) => node,
@@ -54,7 +93,30 @@ describe('submission detail query budget', () => {
     expect(result.materialised.adjustments).toEqual(expect.arrayContaining([
       expect.objectContaining({ sheetName: 'Cash Flow', cellRef: 'B11' }),
     ]));
-    expect(queries).toBe(5);
+    expect(queries).toBe(6);
+  });
+
+  it('reads the latest event and orders history by timestamp and event id within the tenant', async () => {
+    const repository = new PostgresSubmissionRepositoryFactory(testDatabase.database)
+      .forTenant(SEED_IDS.tenant);
+
+    const returned = await repository.getSubmissionDetail(SEED_IDS.submissions.unitB);
+    expect(returned?.latestEvent).toMatchObject({
+      fromState: 'UNDER_REVIEW',
+      toState: 'RETURNED',
+      actor: 'seed-approver',
+      comment: 'Unverified coefficient needs confirmation before resubmission.',
+    });
+
+    const ordered = await repository.getSubmissionEvents(SEED_IDS.submissions.unitA);
+    expect(ordered.map((event) => event.eventId)).toEqual([
+      ORDERED_EVENT_LOW,
+      ORDERED_EVENT_HIGH,
+    ]);
+
+    const unitBEvents = await repository.getSubmissionEvents(SEED_IDS.submissions.unitB);
+    expect(unitBEvents).toHaveLength(1);
+    expect(unitBEvents[0]?.comment).toBe('Unverified coefficient needs confirmation before resubmission.');
   });
 
   it('materialises the seeded monthly values from DAY-grain facts', async () => {

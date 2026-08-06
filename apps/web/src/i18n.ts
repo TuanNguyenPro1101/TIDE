@@ -64,11 +64,6 @@ export const resources = {
         loadingTitle: 'Đang tải danh sách',
         loadingDescription: 'Đang đọc dữ liệu hồ sơ từ máy chủ.',
         errorTitle: 'Không tải được danh sách',
-        // Not the reviewer's sentence. The real one is written to
-        // `submission_event` on return and the read API does not return it
-        // yet, so this must not be phrased as though it were the reason — a
-        // unit would act on words nobody wrote.
-        returnedNotice: 'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
       },
       detail: {
         description: 'Thông tin, lịch sử và bước xử lý tiếp theo.',
@@ -116,6 +111,14 @@ export const resources = {
         gridLoading: 'Đang tải biểu mẫu số liệu…',
         savedCells: 'Đã xếp {{count}} ô vào một lần lưu.',
         historyDescription: 'Các sự kiện chuyển trạng thái được ghi theo hồ sơ và không sửa trực tiếp tại màn hình này.',
+        historyLoading: 'Đang tải lịch sử xử lý.',
+        historyEmpty: 'Hồ sơ chưa có sự kiện chuyển trạng thái nào.',
+        historyEvents: 'Danh sách sự kiện chuyển trạng thái',
+        initialEvent: 'Khởi tạo hồ sơ',
+        historyTransition: '{{from}} → {{to}}',
+        historyActor: 'Người thực hiện: {{actor}}',
+        historyAt: 'Thời gian: {{at}}',
+        historyComment: 'Nhận xét: {{comment}}',
         indicatorLabels: {
           CASH_OPENING: 'Số dư tiền đầu kỳ',
           CASH_RECEIPTS: 'Tiền thu trong kỳ',
@@ -259,6 +262,18 @@ export function formatNumber(value: number): string {
 
 export function formatDate(value: string | null): string {
   return value ? vietnameseDate.format(new Date(value)) : i18n.t('common.notAvailable');
+}
+
+const vietnameseDateTime = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function formatDateTime(value: string): string {
+  return vietnameseDateTime.format(new Date(value));
 }
 
 export function formatMoney(value: number, currencyCode: string): string {

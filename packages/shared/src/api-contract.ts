@@ -87,11 +87,24 @@ export const submissionCellSchema = z.object({
 });
 export type SubmissionCell = z.infer<typeof submissionCellSchema>;
 
+export const submissionEventSchema = z.object({
+  eventId: z.string().uuid(),
+  submissionId: submissionIdSchema,
+  fromState: submissionStateSchema.nullable(),
+  toState: submissionStateSchema,
+  actor: actorSchema,
+  comment: z.string().nullable(),
+  at: z.string().datetime({ offset: true }),
+});
+export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
+
 export const submissionDetailSchema = z.object({
   submission: submissionSummarySchema,
   cells: z.array(submissionCellSchema),
   legalNextStates: z.array(submissionStateSchema),
   canEditCells: z.boolean(),
+  /** The latest persisted event is needed for the first-paint return notice. */
+  latestEvent: submissionEventSchema.nullable(),
   /** The server's materialisation. The browser renders it and never rebuilds it (R-4). */
   workbook: materialisedWorkbookSchema,
   /** D52 — what the SPA needs to stop a changed adjustment before submit. */
@@ -197,16 +210,6 @@ export const transitionSubmissionRequestSchema = z.object({
 });
 export type TransitionSubmissionRequest = z.infer<typeof transitionSubmissionRequestSchema>;
 
-export const submissionEventSchema = z.object({
-  eventId: z.string().uuid(),
-  submissionId: submissionIdSchema,
-  fromState: submissionStateSchema.nullable(),
-  toState: submissionStateSchema,
-  actor: actorSchema,
-  comment: z.string().nullable(),
-  at: z.string().datetime({ offset: true }),
-});
-
 export const submissionActionResponseSchema = z.object({
   submission: submissionSummarySchema,
   event: submissionEventSchema,
@@ -217,8 +220,14 @@ export const approveSubmissionResponseSchema = submissionActionResponseSchema;
 export const returnSubmissionResponseSchema = submissionActionResponseSchema;
 export const transitionSubmissionResponseSchema = submissionActionResponseSchema;
 
+export const submissionEventsResponseSchema = z.object({
+  submissionId: submissionIdSchema,
+  events: z.array(submissionEventSchema),
+});
+
 export type SubmissionActionResponse = z.infer<typeof submissionActionResponseSchema>;
 export type SubmitSubmissionResponse = z.infer<typeof submitSubmissionResponseSchema>;
 export type ApproveSubmissionResponse = z.infer<typeof approveSubmissionResponseSchema>;
 export type ReturnSubmissionResponse = z.infer<typeof returnSubmissionResponseSchema>;
 export type TransitionSubmissionResponse = z.infer<typeof transitionSubmissionResponseSchema>;
+export type SubmissionEventsResponse = z.infer<typeof submissionEventsResponseSchema>;

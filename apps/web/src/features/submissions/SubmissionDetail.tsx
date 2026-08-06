@@ -5,9 +5,10 @@ import {
   legalNextStates,
   transitionRequiresComment,
   type GetSubmissionResponse,
+  type SubmissionEvent,
   type SubmissionState,
 } from '@tide/shared';
-import { formatDate } from '../../i18n';
+import { formatDate, formatDateTime } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, TextArea } from '../../components/ui';
 
@@ -54,12 +55,26 @@ function stageKey(state: SubmissionState): string {
 type DetailProps = {
   submission: GetSubmissionResponse;
   onBack: () => void;
+  onHistoryOpen: () => void;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
   onSaveDraft: () => Promise<void>;
+  historyError: string | null;
+  historyEvents: readonly SubmissionEvent[];
+  historyLoading: boolean;
   returnComment: string | null;
 };
 
-export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft, returnComment }: DetailProps) {
+export function SubmissionDetail({
+  submission,
+  onBack,
+  onHistoryOpen,
+  onTransition,
+  onSaveDraft,
+  historyError,
+  historyEvents,
+  historyLoading,
+  returnComment,
+}: DetailProps) {
   const { t } = useTranslation();
   const [pendingTarget, setPendingTarget] = useState<SubmissionState | null>(null);
   const [comment, setComment] = useState('');
@@ -73,6 +88,10 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const nextStates = submission.legalNextStates;
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+  const persistedReturnComment = currentState === 'RETURNED' && submission.latestEvent?.toState === 'RETURNED'
+    ? submission.latestEvent.comment
+    : null;
+  const visibleReturnComment = returnComment ?? persistedReturnComment;
 
   const isDisabledTarget = (target: SubmissionState): boolean => (
     (target === 'SUBMITTED' && submitBlocked)
@@ -133,6 +152,11 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
     void transition('CANCELLED', '');
   };
 
+  const selectTab = (tab: 'overview' | 'content' | 'history') => {
+    setActiveTab(tab);
+    if (tab === 'history') onHistoryOpen();
+  };
+
   const unitLabel = t('queue.unitFallback', { id: submission.submission.entityId.slice(-4) });
   const periodLabel = t('queue.periodFallback', { id: submission.submission.periodId.slice(-4) });
 
@@ -179,7 +203,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
               aria-selected={activeTab === tab}
               className={activeTab === tab ? 'is-active' : ''}
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => selectTab(tab)}
               role="tab"
               type="button"
             >
@@ -196,7 +220,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
                 <h2 id="returned-heading">{t('detail.returnReason')}</h2>
                 <Badge state="RETURNED">{t('states.RETURNED')}</Badge>
               </div>
-              <p className="returned-panel__reason">{returnComment ?? t('queue.returnedNotice')}</p>
+              {visibleReturnComment && <p className="returned-panel__reason">{visibleReturnComment}</p>}
               <p className="returned-panel__instruction">{t('detail.returnInstruction')}</p>
             </div>
           </section>
@@ -206,10 +230,28 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
           <section className="content-card history-card" aria-labelledby="history-heading">
             <h2 id="history-heading">{t('detail.historyTab')}</h2>
             <p>{t('detail.historyDescription')}</p>
-            <div className="history-card__current">
-              <span>{t('detail.currentStage')}</span>
-              <strong>{t(`states.${currentState}`)}</strong>
-            </div>
+            {historyLoading && <p>{t('detail.historyLoading')}</p>}
+            {historyError && <InlineError>{historyError}</InlineError>}
+            {!historyLoading && !historyError && historyEvents.length === 0 && (
+              <p>{t('detail.historyEmpty')}</p>
+            )}
+            {!historyLoading && !historyError && historyEvents.length > 0 && (
+              <ol aria-label={t('detail.historyEvents')} className="history-card__events">
+                {historyEvents.map((event) => {
+                  const from = event.fromState === null
+                    ? t('detail.initialEvent')
+                    : t(`states.${event.fromState}`);
+                  return (
+                    <li className="history-card__current" key={event.eventId}>
+                      <strong>{t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong>
+                      <span>{t('detail.historyActor', { actor: event.actor })}</span>
+                      <span>{t('detail.historyAt', { at: formatDateTime(event.at) })}</span>
+                      {event.comment && <p>{t('detail.historyComment', { comment: event.comment })}</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </section>
         ) : (
           <Suspense fallback={<div className="content-card grid-loading">{t('detail.gridLoading')}</div>}>

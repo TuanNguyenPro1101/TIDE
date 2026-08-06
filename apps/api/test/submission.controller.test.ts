@@ -31,6 +31,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         summary,
         fiscalYear: 2026,
         snapshot: null,
+        latestEvent: null,
         cells: [],
         overlay: { state: 'DRAFT', cells: [] },
       },
@@ -96,6 +97,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
+    events: vi.fn().mockResolvedValue({ submissionId, events: [] }),
   };
 }
 
@@ -104,7 +106,7 @@ function controller() {
 }
 
 describe('SubmissionController contract boundary', () => {
-  it('validates and serialises list, detail, patch, submit, approve, and a generic transition', async () => {
+  it('validates and serialises list, detail, events, patch, submit, approve, and a generic transition', async () => {
     const current = controller();
     await expect(current.list({ page: '1', pageSize: '50' })).resolves.toMatchObject({
       page: 1,
@@ -114,6 +116,10 @@ describe('SubmissionController contract boundary', () => {
     await expect(current.detail(submissionId)).resolves.toMatchObject({
       submission: { submissionId },
       legalNextStates: ['SUBMITTED', 'CANCELLED'],
+    });
+    await expect(current.events(submissionId)).resolves.toEqual({
+      submissionId,
+      events: [],
     });
     await expect(current.patch(submissionId, {
       submissionId,

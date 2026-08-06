@@ -174,15 +174,6 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
             <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.dueAt)}</dd></div>
             <div><dt>{t('detail.currentStage')}</dt><dd>{t(`stages.${stageKey(selected.state)}`)}</dd></div>
           </dl>
-          {selected.state === 'RETURNED' && (
-            <div className="preview-alert">
-              <span className="preview-alert__dot" aria-hidden="true" />
-              <div>
-                <strong>{t('detail.returnReason')}</strong>
-                <p>{t('queue.returnedNotice')}</p>
-              </div>
-            </div>
-          )}
           <Button className="button--full" onClick={() => onOpen(selected.submissionId)}>{t('common.viewDetail')}</Button>
         </aside>
       )}

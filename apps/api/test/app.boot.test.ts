@@ -48,6 +48,7 @@ describe('the application boots with its routes mounted', () => {
       'GET /healthz',
       'GET /submissions',
       'GET /submissions/:submissionId',
+      'GET /submissions/:submissionId/events',
       'PATCH /submissions/:submissionId/cells',
       'POST /submissions/:submissionId/submit',
       'POST /submissions/:submissionId/approve',

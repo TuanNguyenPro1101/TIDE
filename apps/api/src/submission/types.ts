@@ -52,6 +52,7 @@ export interface SubmissionDetailRecord {
   readonly summary: SubmissionSummaryRecord;
   readonly fiscalYear: number;
   readonly snapshot: DerivationSnapshotRecord | null;
+  readonly latestEvent: SubmissionEventRecord | null;
   readonly cells: readonly SubmissionCellRecord[];
   readonly overlay: SubmissionOverlay;
 }
@@ -73,6 +74,7 @@ export interface SubmissionReadRepository {
   listSubmissions(input: ListSubmissionsRequest): Promise<SubmissionListResult>;
   getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined>;
   getSubmissionDetail(submissionId: string): Promise<SubmissionDetailRecord | undefined>;
+  getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]>;
 }
 
 export interface DerivationSnapshotRecord {
