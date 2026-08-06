@@ -7,9 +7,30 @@ import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import type { BindingRecord } from '../src/binding/types';
 import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+function readBinding(overrides: Partial<BindingRecord>): BindingRecord {
+  return {
+    bindingId: randomUUID(),
+    tvId: SEED_IDS.templateVersion,
+    tenantId: SEED_IDS.tenant,
+    sheetName: 'S1',
+    cellRef: 'A1',
+    direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashReceipts,
+    dimTupleId: SEED_IDS.emptyTuple,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    inputMode: 'INPUT_ONLY',
+    sourceType: null,
+    componentKey: null,
+    valueType: 'MONEY',
+    ...overrides,
+  };
+}
 
 /**
  * These build their own database, the same way `packages/db`'s tests do.
@@ -65,6 +86,33 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const byBindingBefore = new Map(beforeCorrection.map((row) => [row.bindingId, row.valueNum]));
     expect(byBindingBefore.get(SEED_IDS.bindings[0])).toBe('1000000000.000000000');
     expect(byBindingBefore.get(SEED_IDS.bindings[3])).toBe('600000000.000000000');
+
+    const monthlyOpening = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.months[0],
+      bindings: bindings.filter((binding) => binding.bindingId === SEED_IDS.bindings[0]
+        || binding.bindingId === SEED_IDS.bindings[3]),
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-01-31T09:00:00.000Z'),
+    });
+    const monthlyOpeningByBinding = new Map(monthlyOpening.map((row) => [row.bindingId, row.valueNum]));
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).toBe('1000000000.000000000');
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).not.toBe('1350000000.000000000');
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[3])).toBe('600000000.000000000');
+
+    const monthlyReceipts = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.months[0],
+      bindings: [readBinding({ indicatorId: SEED_IDS.indicators.cashReceipts, cellRef: 'A2' })],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+    });
+    expect(monthlyReceipts).toEqual([expect.objectContaining({
+      currencyCode: 'VND',
+      valueNum: '475000000.000000000',
+    })]);
 
     const wholeCell = {
       bindingId: randomUUID(),
@@ -159,6 +207,127 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       watermark: new Date('2026-02-02T09:00:00.000Z'),
     });
     expect(currencies.map((row) => row.currencyCode).sort()).toEqual(['USD', 'VND']);
+  });
+
+  it('maps AVG, LAST and NONE after live-row selection, and rejects a coarser fact explicitly', async () => {
+    const avgIndicator = randomUUID();
+    const lastIndicator = randomUUID();
+    const noneIndicator = randomUUID();
+    const coarseIndicator = randomUUID();
+    await database.insertInto('indicator').values([
+      {
+        indicator_id: avgIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_AVG_${avgIndicator.slice(0, 8)}`,
+        name: 'Test average',
+        parent_id: null,
+        agg_method: 'AVG',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+      {
+        indicator_id: lastIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_LAST_${lastIndicator.slice(0, 8)}`,
+        name: 'Test last',
+        parent_id: null,
+        agg_method: 'LAST',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+      {
+        indicator_id: noneIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_NONE_${noneIndicator.slice(0, 8)}`,
+        name: 'Test none',
+        parent_id: null,
+        agg_method: 'NONE',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+      {
+        indicator_id: coarseIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_COARSE_${coarseIndicator.slice(0, 8)}`,
+        name: 'Test coarser fact',
+        parent_id: null,
+        agg_method: 'SUM',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+    ]).execute();
+
+    const fact = (input: {
+      readonly indicatorId: string;
+      readonly periodId: string;
+      readonly value: string;
+      readonly validFrom: string;
+    }) => ({
+      fact_id: randomUUID(),
+      tenant_id: SEED_IDS.tenant,
+      entity_id: SEED_IDS.unitC,
+      period_id: input.periodId,
+      indicator_id: input.indicatorId,
+      scenario_id: SEED_IDS.scenarioPlan,
+      dim_tuple_id: SEED_IDS.emptyTuple,
+      fiscal_year: 2026,
+      source_type: 'INPUT',
+      component_key: 'test-value',
+      value_num: input.value,
+      currency_code: 'VND',
+      valid_from: new Date(input.validFrom),
+      is_void: false,
+      created_by: 'binding-rollup-test',
+      submission_id: null,
+      snapshot_id: null,
+      reason: null,
+    });
+
+    await database.insertInto('fact_value').values([
+      fact({ indicatorId: avgIndicator, periodId: SEED_IDS.januaryDays[0], value: '10', validFrom: '2026-02-04T08:00:00.000Z' }),
+      fact({ indicatorId: avgIndicator, periodId: SEED_IDS.januaryDays[14], value: '20', validFrom: '2026-02-04T08:00:00.000Z' }),
+      fact({ indicatorId: lastIndicator, periodId: SEED_IDS.januaryDays[0], value: '10', validFrom: '2026-02-04T08:00:00.000Z' }),
+      fact({ indicatorId: lastIndicator, periodId: SEED_IDS.januaryDays[14], value: '20', validFrom: '2026-02-01T08:00:00.000Z' }),
+      fact({ indicatorId: noneIndicator, periodId: SEED_IDS.januaryDays[0], value: '7', validFrom: '2026-02-04T08:00:00.000Z' }),
+      fact({ indicatorId: coarseIndicator, periodId: SEED_IDS.months[0], value: '900', validFrom: '2026-02-04T08:00:00.000Z' }),
+    ]).execute();
+
+    const avgBinding = readBinding({ indicatorId: avgIndicator, cellRef: 'A3' });
+    const lastBinding = readBinding({ indicatorId: lastIndicator, cellRef: 'A4' });
+    const noneBinding = readBinding({ indicatorId: noneIndicator, cellRef: 'A5' });
+    const rows = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.months[0],
+      bindings: [avgBinding, lastBinding, noneBinding],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+    });
+    const values = new Map(rows.map((row) => [row.bindingId, row]));
+    expect(values.get(avgBinding.bindingId)?.valueNum).toBe('15.0000000000000000');
+    expect(values.get(lastBinding.bindingId)?.valueNum).toBe('20.000000000');
+    expect(values.has(noneBinding.bindingId)).toBe(false);
+
+    const coarse = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.januaryDays[0],
+      bindings: [readBinding({ indicatorId: coarseIndicator, cellRef: 'A6' })],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+    });
+    expect(coarse).toEqual([expect.objectContaining({
+      errorCode: '#N/A',
+      valueNum: '',
+    })]);
   });
 
   it('surfaces an unresolved AGG lookup as #N/A instead of zero', async () => {

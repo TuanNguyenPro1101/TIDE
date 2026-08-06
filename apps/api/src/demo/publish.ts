@@ -20,7 +20,11 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Cash Flow', row: 0, col: 0 }, value: 'Dòng tiền' },
         { addr: { sheet: 'Cash Flow', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn' },
         { addr: { sheet: 'Cash Flow', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
-        { addr: { sheet: 'Cash Flow', row: 11, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
+        // The label states whose figure this is, and it must agree with the
+        // binding below. B12 reads SELF at offset 0, so "đơn vị con" would tell
+        // a finance reader the number was consolidated from subsidiaries when
+        // it is the unit's own. Change the two together or not at all.
+        { addr: { sheet: 'Cash Flow', row: 11, col: 0 }, value: 'Tiền thu trong kỳ' },
         { addr: { sheet: 'Cash Flow', row: 12, col: 0 }, value: 'Biến động tiền thuần · cấp trên' },
         { addr: { sheet: 'Cash Flow', row: 13, col: 0 }, value: 'Biến động tiền thuần' },
         { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: null },
@@ -33,6 +37,10 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
   },
   bindings: [
     {
+      // B10 reads the INPUT component of a DERIVED_PLUS_ADJUSTMENT indicator.
+      // The mode describes the indicator's two-component contract, not whether
+      // this particular READ cell is editable. This is why it intentionally
+      // differs from the old seed row's DERIVED_ONLY declaration.
       bindingId: SEED_IDS.bindings[0],
       sheetName: 'Cash Flow',
       cellRef: 'B10',
@@ -61,14 +69,20 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       adjustmentReason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
     },
     {
+      // B12 reads the CASH_RECEIPTS indicator, whose facts are unit inputs.
+      // INPUT_ONLY is therefore the indicator contract; the old seed's
+      // DERIVED_ONLY value was an undocumented mismatch.
+      // The demo facts belong to unitC in the form's current month. SELF and
+      // offset 0 keep that fixture visible; the old CHILDREN/-1 placeholder
+      // pointed at no rows and made the roll-up look broken in the demo.
       bindingId: SEED_IDS.bindings[1],
       sheetName: 'Cash Flow',
       cellRef: 'B12',
       direction: 'READ',
       indicatorId: SEED_IDS.indicators.cashReceipts,
       dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: -1,
-      entityScope: 'CHILDREN',
+      periodOffset: 0,
+      entityScope: 'SELF',
       inputMode: 'INPUT_ONLY',
       sourceType: null,
       componentKey: null,
@@ -87,6 +101,9 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       componentKey: null,
     },
     {
+      // B14 reads a server-produced CASH_NET component. DERIVED_ONLY keeps the
+      // cell locked and matches the indicator; CALCULATED described the old
+      // DTO declaration rather than the fact source that owns this value.
       bindingId: SEED_IDS.bindings[4],
       sheetName: 'Cash Flow',
       cellRef: 'B14',

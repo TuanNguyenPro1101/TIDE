@@ -57,7 +57,7 @@ describe('submission detail query budget', () => {
     expect(queries).toBe(5);
   });
 
-  it('does not invent monthly values when the seeded facts remain at DAY grain', async () => {
+  it('materialises the seeded monthly values from DAY-grain facts', async () => {
     const application = new SubmissionApplicationService(
       new RequestContextProvider({
         tideContext: {
@@ -71,8 +71,12 @@ describe('submission detail query budget', () => {
     );
 
     const result = await application.detail(SEED_IDS.submissions.unitC);
-    expect(result.materialised.inputs.get('Cash Flow!9:1')).toBeNull();
-    expect(result.materialised.inputs.get('Cash Flow!10:1')).toBeNull();
+    expect(result.materialised.inputs.get('Cash Flow!9:1')).toBe(1000000000);
+    expect(result.materialised.inputs.get('Cash Flow!10:1')).toBe(600000000);
+    // The approved snapshot is pinned at 2026-01-31, before the 300m
+    // correction became valid.  The live post-correction value is 475m; this
+    // form correctly shows 250m + 175m = 425m at its pinned watermark.
+    expect(result.materialised.inputs.get('Cash Flow!11:1')).toBe(425000000);
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {
