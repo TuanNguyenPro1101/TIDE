@@ -48,11 +48,41 @@ export interface SubmissionEventRecord {
   readonly at: Date;
 }
 
+export interface ConsolidationIncludedRecord {
+  readonly childSubmissionId: string;
+  readonly entityId: string;
+  readonly entityCode: string;
+  readonly versionNo: number;
+  readonly state: SubmissionState;
+  readonly isCurrent: boolean;
+  readonly stale: boolean;
+}
+
+export interface ConsolidationMissingRecord {
+  readonly entityId: string;
+  readonly entityCode: string;
+  readonly currentSubmissionId: string | null;
+  readonly currentState: SubmissionState | null;
+  readonly currentVersionNo: number | null;
+}
+
+export interface ConsolidationStateRecord {
+  readonly submissionId: string;
+  readonly entityId: string;
+  readonly hierarchyVersionId: string;
+  readonly state: SubmissionState;
+  readonly canRefresh: boolean;
+  readonly stale: boolean;
+  readonly included: readonly ConsolidationIncludedRecord[];
+  readonly missing: readonly ConsolidationMissingRecord[];
+}
+
 export interface SubmissionDetailRecord {
   readonly summary: SubmissionSummaryRecord;
   readonly fiscalYear: number;
   readonly snapshot: DerivationSnapshotRecord | null;
   readonly latestEvent: SubmissionEventRecord | null;
+  readonly consolidation: ConsolidationStateRecord | null;
   readonly cells: readonly SubmissionCellRecord[];
   readonly overlay: SubmissionOverlay;
 }
@@ -75,6 +105,7 @@ export interface SubmissionReadRepository {
   getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined>;
   getSubmissionDetail(submissionId: string): Promise<SubmissionDetailRecord | undefined>;
   getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]>;
+  getConsolidationState(submissionId: string): Promise<ConsolidationStateRecord | null>;
 }
 
 export interface DerivationSnapshotRecord {
@@ -161,6 +192,10 @@ export interface SubmissionTransactionRepository {
     readonly actor: SubmissionActor;
     readonly cells: readonly DraftCellPatchInput[];
   }): Promise<readonly SubmissionCellRecord[]>;
+  refreshConsolidationInputs(input: {
+    readonly submissionId: string;
+    readonly actor: SubmissionActor;
+  }): Promise<void>;
 }
 
 export interface SubmissionRepository {

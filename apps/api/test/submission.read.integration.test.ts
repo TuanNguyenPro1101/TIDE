@@ -141,10 +141,10 @@ describe('submission detail query budget', () => {
     expect(result.materialised.inputs.get('Cash Flow!11:1')).toBe(425000000);
 
     const consolidated = await application.detail(SEED_IDS.submissions.consolidated);
-    // The parent has no SELF facts. Its CHILDREN rows reach unitC through the
-    // active hierarchy: current January receipts are 475m after correction,
-    // while the -1 binding reaches the seeded December 2025 fact.
-    expect(consolidated.materialised.inputs.get('Cash Flow!14:1')).toBe(475000000);
+    // The parent has no SELF facts. Its CHILDREN rows use the child submission
+    // pinned in consolidation_input, so the January receipt remains 425m
+    // despite the later live correction. The -1 binding reaches December 2025.
+    expect(consolidated.materialised.inputs.get('Cash Flow!14:1')).toBe(425000000);
     expect(consolidated.materialised.inputs.get('Cash Flow!15:1')).toBe(900000000);
   });
 

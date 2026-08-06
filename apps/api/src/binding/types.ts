@@ -63,6 +63,8 @@ export interface MaterialiseInput {
   readonly scenarioId: string;
   readonly watermark: Date;
   readonly evalContext: EvalContext;
+  /** Set only for a consolidated submission; CHILDREN then uses its pins. */
+  readonly consolidatedSubmissionId?: string;
   /** GET detail can supply the already-fetched overlay and keep the budget at five queries. */
   readonly submissionOverlay?: SubmissionOverlay;
 }
@@ -194,6 +196,8 @@ export interface BindingRepository {
     readonly bindings: readonly BindingRecord[];
     readonly scenarioId: string;
     readonly watermark: Date;
+    /** When set, CHILDREN is resolved from this consolidation's pins. */
+    readonly consolidatedSubmissionId?: string;
   }): Promise<readonly FactBindingValue[]>;
   resolvePlatformFamily(
     family: PlatformFunctionName,

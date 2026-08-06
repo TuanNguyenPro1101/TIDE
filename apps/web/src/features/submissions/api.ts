@@ -4,6 +4,8 @@ import {
   listSubmissionsResponseSchema,
   patchDraftCellsRequestSchema,
   patchDraftCellsResponseSchema,
+  refreshConsolidationInputsRequestSchema,
+  refreshConsolidationInputsResponseSchema,
   submissionEventsResponseSchema,
   submitSubmissionResponseSchema,
   transitionSubmissionRequestSchema,
@@ -12,6 +14,8 @@ import {
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
   type PatchDraftCellsRequest,
+  type RefreshConsolidationInputsRequest,
+  type RefreshConsolidationInputsResponse,
   type SubmissionEventsResponse,
   type SubmitSubmissionRequest,
   type TransitionSubmissionRequest,
@@ -76,6 +80,17 @@ export function getSubmission(submissionId: string): Promise<GetSubmissionRespon
 
 export function getSubmissionEvents(submissionId: string): Promise<SubmissionEventsResponse> {
   return request(`/submissions/${encodeURIComponent(submissionId)}/events`, submissionEventsResponseSchema);
+}
+
+export function refreshConsolidationInputs(
+  input: RefreshConsolidationInputsRequest,
+): Promise<RefreshConsolidationInputsResponse> {
+  const parsed = refreshConsolidationInputsRequestSchema.parse(input);
+  return request(
+    `/submissions/${encodeURIComponent(parsed.submissionId)}/consolidation/refresh`,
+    refreshConsolidationInputsResponseSchema,
+    { method: 'POST', body: JSON.stringify(parsed) },
+  );
 }
 
 export function patchDraftCells(input: PatchDraftCellsRequest) {

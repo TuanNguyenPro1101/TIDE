@@ -274,6 +274,7 @@ export class PostgresBindingRepository implements BindingRepository {
     readonly bindings: readonly BindingRecord[];
     readonly scenarioId: string;
     readonly watermark: Date;
+    readonly consolidatedSubmissionId?: string;
   }): Promise<readonly FactBindingValue[]> {
     if (input.bindings.length === 0) {
       return [];
@@ -351,6 +352,20 @@ export class PostgresBindingRepository implements BindingRepository {
           AND hv.status = 'ACTIVE'
         ORDER BY hv.tenant_id, hv.valid_from DESC, hv.hv_id DESC
       ),
+      pinned_children AS (
+        SELECT child.entity_id, child_snapshot.fact_watermark
+        FROM consolidation_input input_row
+        JOIN submission child
+          ON child.submission_id = input_row.child_submission_id
+         AND child.tenant_id = input_row.tenant_id
+         AND child.kind = 'UNIT'
+         AND child.state = 'APPROVED'
+        JOIN derivation_snapshot child_snapshot
+          ON child_snapshot.snapshot_id = child.snapshot_id
+         AND child_snapshot.tenant_id = child.tenant_id
+        WHERE input_row.consolidated_submission_id = ${input.consolidatedSubmissionId ?? null}::uuid
+          AND input_row.tenant_id = ${input.tenantId}::uuid
+      ),
       subtree(binding_id, entity_id) AS (
         SELECT r.binding_id, ${input.entityId}::uuid
         FROM request_methods r
@@ -365,11 +380,12 @@ export class PostgresBindingRepository implements BindingRepository {
          AND edge.parent_entity_id = s.entity_id
       ),
       entity_scope AS (
-        SELECT r.binding_id, ${input.entityId}::uuid AS entity_id
+        SELECT r.binding_id, ${input.entityId}::uuid AS entity_id,
+               ${input.watermark}::timestamptz AS fact_watermark
         FROM request_methods r
         WHERE r.entity_scope = 'SELF'
         UNION
-        SELECT r.binding_id, edge.parent_entity_id
+        SELECT r.binding_id, edge.parent_entity_id, ${input.watermark}::timestamptz AS fact_watermark
         FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
@@ -378,7 +394,7 @@ export class PostgresBindingRepository implements BindingRepository {
          AND edge.child_entity_id = ${input.entityId}::uuid
         WHERE r.entity_scope = 'PARENT'
         UNION
-        SELECT r.binding_id, edge.child_entity_id
+        SELECT r.binding_id, edge.child_entity_id, ${input.watermark}::timestamptz AS fact_watermark
         FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
@@ -386,8 +402,15 @@ export class PostgresBindingRepository implements BindingRepository {
          AND edge.tenant_id = ${input.tenantId}::uuid
          AND edge.parent_entity_id = ${input.entityId}::uuid
         WHERE r.entity_scope = 'CHILDREN'
+          AND ${input.consolidatedSubmissionId ?? null}::uuid IS NULL
         UNION
-        SELECT binding_id, entity_id FROM subtree
+        SELECT r.binding_id, pinned.entity_id, pinned.fact_watermark
+        FROM request_methods r
+        JOIN pinned_children pinned ON TRUE
+        WHERE r.entity_scope = 'CHILDREN'
+          AND ${input.consolidatedSubmissionId ?? null}::uuid IS NOT NULL
+        UNION
+        SELECT binding_id, entity_id, ${input.watermark}::timestamptz AS fact_watermark FROM subtree
       ),
       candidates AS (
         SELECT r.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
@@ -417,7 +440,7 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
-         AND fv.valid_from <= ${input.watermark}
+         AND fv.valid_from <= es.fact_watermark
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
@@ -503,7 +526,7 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
-         AND fv.valid_from <= ${input.watermark}
+         AND fv.valid_from <= es.fact_watermark
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)

@@ -567,6 +567,7 @@ export class BindingService {
       bindings,
       scenarioId: input.scenarioId,
       watermark: input.watermark,
+      consolidatedSubmissionId: input.consolidatedSubmissionId,
     });
     const overlay = input.submissionOverlay ?? await this.repository.getSubmissionOverlay({
       tvId: input.tvId,

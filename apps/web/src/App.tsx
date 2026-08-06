@@ -10,6 +10,7 @@ import {
   getSubmission,
   getSubmissionEvents,
   listSubmissions,
+  refreshConsolidationInputs,
   submitSubmission,
   transitionSubmission,
 } from './features/submissions/api';
@@ -44,6 +45,8 @@ export function App() {
   const [historyEvents, setHistoryEvents] = useState<readonly SubmissionEvent[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [consolidationRefreshing, setConsolidationRefreshing] = useState(false);
+  const [consolidationError, setConsolidationError] = useState<string | null>(null);
   const [queueLoading, setQueueLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -74,6 +77,7 @@ export function App() {
     setReturnComment(null);
     setHistoryEvents(null);
     setHistoryError(null);
+    setConsolidationError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -136,6 +140,25 @@ export function App() {
       setHistoryError(displayError(error, t));
     } finally {
       setHistoryLoading(false);
+    }
+  };
+
+  const handleRefreshConsolidation = async () => {
+    if (!selectedId) return;
+    setConsolidationRefreshing(true);
+    setConsolidationError(null);
+    try {
+      await refreshConsolidationInputs({ submissionId: selectedId });
+      await refreshAfterAction();
+      setToastMessage(null);
+      setToastVisible(true);
+    } catch (error) {
+      const message = displayError(error, t);
+      setConsolidationError(message);
+      setToastMessage(message);
+      setToastVisible(true);
+    } finally {
+      setConsolidationRefreshing(false);
     }
   };
 
@@ -255,8 +278,11 @@ export function App() {
             <SubmissionDetail
               onBack={showQueue}
               onHistoryOpen={() => { void loadHistory(); }}
+              onRefreshConsolidation={handleRefreshConsolidation}
               onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
+              consolidationError={consolidationError}
+              consolidationRefreshing={consolidationRefreshing}
               historyError={historyError}
               historyEvents={historyEvents ?? []}
               historyLoading={historyLoading}

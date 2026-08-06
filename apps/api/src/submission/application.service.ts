@@ -93,9 +93,26 @@ export class SubmissionApplicationService {
       scenarioId: detail.summary.scenarioId,
       watermark: snapshot?.factWatermark ?? new Date(),
       evalContext: snapshot?.evalContext ?? currentEvalContext(),
+      ...(detail.summary.kind === 'CONSOLIDATED'
+        ? { consolidatedSubmissionId: detail.summary.submissionId }
+        : {}),
       submissionOverlay: detail.overlay,
     });
     return { detail, materialised };
+  }
+
+  async refreshConsolidationInputs(submissionId: string) {
+    const context = this.context();
+    const repository = this.repository();
+    await repository.withTransaction((transaction) => transaction.refreshConsolidationInputs({
+      submissionId,
+      actor: context.actor,
+    }));
+    const consolidation = await repository.getConsolidationState(submissionId);
+    if (!consolidation) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
+    }
+    return { consolidation };
   }
 
   async events(submissionId: string) {
