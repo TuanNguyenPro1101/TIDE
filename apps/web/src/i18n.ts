@@ -104,7 +104,7 @@ export const resources = {
         serverCalculationNotice: 'Số liệu hiển thị để tham chiếu; máy chủ sẽ tính lại trước khi phê duyệt.',
         gridTitle: 'Biểu mẫu số liệu',
         gridDescription: 'Chỉnh sửa ô đang mở để ghi nhận số liệu cho hồ sơ này.',
-        gridReadOnlyDescription: 'Hồ sơ đã phê duyệt; biểu mẫu chỉ được mở để xem số liệu, không chỉnh sửa.',
+        gridReadOnlyDescription: 'Hồ sơ hiện không cho phép chỉnh sửa; biểu mẫu chỉ được mở để xem số liệu.',
         gridEditable: 'Cho phép chỉnh sửa',
         gridReadOnly: 'Chỉ xem',
         reasonPanelOpen: 'Mở cột lý do',
@@ -131,6 +131,7 @@ export const resources = {
         cancelDescription: 'Hồ sơ sẽ được đánh dấu là đã hủy và không thể tiếp tục xử lý.',
         cancelConfirm: 'Hủy hồ sơ',
         editRevision: 'Tạo bản sửa mới',
+        approvedRevisionUnavailable: 'Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.',
       },
       action: {
         SUBMITTED: 'Gửi duyệt',
@@ -205,7 +206,7 @@ export const resources = {
           adjustmentReasonMissing: 'Khoản điều chỉnh chưa có lý do.',
           adjustmentReasonStale: 'Khoản điều chỉnh đã thay đổi nhưng chưa có lý do riêng của đơn vị.',
           draftCellInvalid: 'Không thể lưu ô số liệu này.',
-          transitionEndpointMissing: 'Bước chuyển này chưa được cung cấp trên API.',
+          commentRequired: 'Bước trả lại hồ sơ bắt buộc phải có nhận xét.',
         },
       },
       binding: {

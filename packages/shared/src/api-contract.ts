@@ -184,6 +184,19 @@ export const returnSubmissionRequestSchema = z.object({
 });
 export type ReturnSubmissionRequest = z.infer<typeof returnSubmissionRequestSchema>;
 
+/**
+ * State-only transitions use one endpoint. SUBMITTED and APPROVED remain
+ * accepted targets in the wire contract because they are legal map entries,
+ * but the API reserves those targets for the submit and approve endpoints
+ * whose domain rules do more than change state.
+ */
+export const transitionSubmissionRequestSchema = z.object({
+  submissionId: submissionIdSchema,
+  target: submissionStateSchema,
+  comment: commentSchema.optional(),
+});
+export type TransitionSubmissionRequest = z.infer<typeof transitionSubmissionRequestSchema>;
+
 export const submissionEventSchema = z.object({
   eventId: z.string().uuid(),
   submissionId: submissionIdSchema,
@@ -202,8 +215,10 @@ export const submissionActionResponseSchema = z.object({
 export const submitSubmissionResponseSchema = submissionActionResponseSchema;
 export const approveSubmissionResponseSchema = submissionActionResponseSchema;
 export const returnSubmissionResponseSchema = submissionActionResponseSchema;
+export const transitionSubmissionResponseSchema = submissionActionResponseSchema;
 
 export type SubmissionActionResponse = z.infer<typeof submissionActionResponseSchema>;
 export type SubmitSubmissionResponse = z.infer<typeof submitSubmissionResponseSchema>;
 export type ApproveSubmissionResponse = z.infer<typeof approveSubmissionResponseSchema>;
 export type ReturnSubmissionResponse = z.infer<typeof returnSubmissionResponseSchema>;
+export type TransitionSubmissionResponse = z.infer<typeof transitionSubmissionResponseSchema>;

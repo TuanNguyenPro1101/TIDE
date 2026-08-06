@@ -4,6 +4,7 @@ import {
   type ListSubmissionsRequest,
   type PatchDraftCellsRequest,
   type SubmitSubmissionRequest,
+  type TransitionSubmissionRequest,
 } from '@tide/shared';
 import type { ICalcEngine } from '@tide/calc-engine';
 
@@ -146,6 +147,18 @@ export class SubmissionApplicationService {
       signatureRef: input.signatureRef,
     });
     return this.action(repository, input.submissionId, result.event);
+  }
+
+  async transition(input: TransitionSubmissionRequest): Promise<SubmissionActionRecord> {
+    const context = this.context();
+    const repository = this.repository();
+    const event = await new SubmissionCommitService(
+      repository,
+      this.fileStore,
+      this.engineFactory,
+      this.cache,
+    ).transition(input.submissionId, context.actor, input.target, input.comment);
+    return this.action(repository, input.submissionId, event);
   }
 
   private async action(

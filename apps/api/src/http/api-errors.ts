@@ -21,6 +21,7 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
   CURRENCY_UNRESOLVED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.currencyUnresolved' },
   ADJUSTMENT_REASON_MISSING: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonMissing' },
   ADJUSTMENT_REASON_STALE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonStale' },
+  COMMENT_REQUIRED: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.commentRequired' },
 };
 
 const BINDING_ERROR_DEFINITIONS: Readonly<Record<BindingError['code'], ErrorDefinition>> = {

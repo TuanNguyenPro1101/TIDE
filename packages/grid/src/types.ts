@@ -27,6 +27,8 @@ export interface GridInstance {
     readOnly: boolean,
     onCellsChanged: (cells: CellEdit[]) => void,
   ): void | Promise<void>;
+  /** Resize the existing engine surface without rebuilding its workbook. */
+  resize(): void;
   dispose(): void;
 }
 

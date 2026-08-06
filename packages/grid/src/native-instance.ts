@@ -2,13 +2,13 @@ import { FUniver } from '@univerjs/core/facade';
 import { HorizontalAlign, InterceptorEffectEnum, LocaleType, numfmt, Univer, UniverInstanceType } from '@univerjs/core';
 import viDesign from '@univerjs/design/locale/vi-VN';
 import { UniverDocsPlugin } from '@univerjs/docs';
-import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
+import { RichTextEditor, UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import viDocsUi from '@univerjs/docs-ui/locale/vi-VN';
-import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
+import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
-import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
-import { UniverUIPlugin } from '@univerjs/ui';
+import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
 import viUi from '@univerjs/ui/locale/vi-VN';
 import type { CellValue, WorkbookDef } from '@tide/calc-engine';
 import type { CellEdit, GridInstance } from './types';
@@ -31,6 +31,14 @@ function toCellValue(value: unknown): CellValue {
     return value ?? null;
   }
   return null;
+}
+
+function numericCellValue(value: CellValue): CellValue {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return value;
+  }
+  const number = Number(value.trim());
+  return Number.isFinite(number) ? number : value;
 }
 
 function formattedValue(value: unknown, numberFormat: string | undefined): string | undefined {
@@ -58,7 +66,9 @@ export function toWorkbookData(workbook: WorkbookDef) {
     const columnWidths: Record<number, { w: number }> = {};
     for (const cell of sheet.cells) {
       const row = (cellData[cell.addr.row] ??= {});
-      const storedValue = toStoredValue(cell.value ?? null);
+      const storedValue = cell.numberFormat === undefined
+        ? toStoredValue(cell.value ?? null)
+        : numericCellValue(toCellValue(toStoredValue(cell.value ?? null)));
       const styleId = cell.numberFormat === undefined
         ? undefined
         : `tide-number-format-${cell.numberFormat}`;
@@ -126,9 +136,16 @@ function installNumberFormatInterceptor(univer: Univer) {
   });
 }
 
-function valueAt(api: ReturnType<typeof FUniver.newAPI>, sheetName: string, row: number, col: number): CellValue {
+function valueAt(
+  api: ReturnType<typeof FUniver.newAPI>,
+  sheetName: string,
+  row: number,
+  col: number,
+  numericCells: ReadonlySet<string>,
+): CellValue {
   const sheet = api.getActiveWorkbook()?.getSheetByName(sheetName);
-  return toCellValue(sheet?.getRange(row, col).getValue());
+  const value = toCellValue(sheet?.getRange(row, col).getValue());
+  return numericCells.has(`${sheetName}:${row}:${col}`) ? numericCellValue(value) : value;
 }
 
 function sameValue(left: CellValue, right: CellValue): boolean {
@@ -145,8 +162,8 @@ export function createNativeGridInstance(): GridInstance {
   let univer: Univer | undefined;
   let commandListener: { dispose(): void } | undefined;
   let numberFormatInterceptor: { dispose(): void } | undefined;
-  let mountedHost: HTMLElement | undefined;
   let disposed = false;
+  let unitId: string | undefined;
 
   return {
     async mount(host, workbook, readOnly, onCellsChanged) {
@@ -160,7 +177,6 @@ export function createNativeGridInstance(): GridInstance {
       if (disposed) {
         return;
       }
-      mountedHost = host;
       const locales = {
         [LocaleType.VI_VN]: {
           ...viDesign,
@@ -192,14 +208,24 @@ export function createNativeGridInstance(): GridInstance {
         footer: false,
         disableAutoFocus: true,
       });
+      univer.__getInjector().get(ComponentManager).register(EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, RichTextEditor);
       univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbook) as never);
+      unitId = FUniver.newAPI(univer).getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
       const api = FUniver.newAPI(univer);
+      const numericCells = new Set(
+        workbook.sheets.flatMap((sheet) => sheet.cells
+          .filter((cell) => cell.numberFormat !== undefined)
+          .map((cell) => `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`)),
+      );
       const previous = new Map<string, CellValue>();
       for (const sheet of workbook.sheets) {
         for (const cell of sheet.cells) {
-          previous.set(`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`, valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col));
+          previous.set(
+            `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`,
+            valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericCells),
+          );
         }
       }
 
@@ -210,7 +236,7 @@ export function createNativeGridInstance(): GridInstance {
           for (const cell of sheet.cells) {
             const key = `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`;
             const before = previous.get(key) ?? null;
-            const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col);
+            const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericCells);
             if (!sameValue(before, after)) {
               previous.set(key, after);
               changed.push({ addr: cell.addr, value: after });
@@ -222,6 +248,13 @@ export function createNativeGridInstance(): GridInstance {
         }
       });
     },
+    resize() {
+      if (!univer || !unitId) return;
+      const renderer = univer.__getInjector()
+        .get(IRenderManagerService)
+        .getRenderUnitById(unitId);
+      renderer?.engine.resize();
+    },
     dispose() {
       disposed = true;
       commandListener?.dispose();
@@ -230,7 +263,7 @@ export function createNativeGridInstance(): GridInstance {
       numberFormatInterceptor = undefined;
       univer?.dispose();
       univer = undefined;
-      mountedHost = undefined;
+      unitId = undefined;
     },
   };
 }

@@ -51,6 +51,7 @@ describe('the application boots with its routes mounted', () => {
       'PATCH /submissions/:submissionId/cells',
       'POST /submissions/:submissionId/submit',
       'POST /submissions/:submissionId/approve',
+      'POST /submissions/:submissionId/transition',
     ]));
   }, 30_000);
 

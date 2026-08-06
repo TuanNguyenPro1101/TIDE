@@ -5,11 +5,14 @@ import {
   patchDraftCellsRequestSchema,
   patchDraftCellsResponseSchema,
   submitSubmissionResponseSchema,
+  transitionSubmissionRequestSchema,
+  transitionSubmissionResponseSchema,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
   type PatchDraftCellsRequest,
   type SubmitSubmissionRequest,
+  type TransitionSubmissionRequest,
 } from '@tide/shared';
 
 interface ParseSchema<T> {
@@ -91,5 +94,14 @@ export function approveSubmission(input: ApproveSubmissionRequest) {
     `/submissions/${encodeURIComponent(input.submissionId)}/approve`,
     approveSubmissionResponseSchema,
     { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function transitionSubmission(input: TransitionSubmissionRequest) {
+  const parsed = transitionSubmissionRequestSchema.parse(input);
+  return request(
+    `/submissions/${encodeURIComponent(parsed.submissionId)}/transition`,
+    transitionSubmissionResponseSchema,
+    { method: 'POST', body: JSON.stringify(parsed) },
   );
 }

@@ -9,6 +9,8 @@ import {
 import {
   adjustmentReasonRequired,
   canTransition,
+  getTransition,
+  isNewVersionTransition,
   type SubmissionState,
 } from '@tide/shared';
 
@@ -52,7 +54,8 @@ export class SubmissionCommitError extends Error {
       | 'VALUE_INVALID'
       | 'CURRENCY_UNRESOLVED'
       | 'ADJUSTMENT_REASON_MISSING'
-      | 'ADJUSTMENT_REASON_STALE',
+      | 'ADJUSTMENT_REASON_STALE'
+      | 'COMMENT_REQUIRED',
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
@@ -95,6 +98,43 @@ function assertTransition(submission: SubmissionRecord, target: SubmissionState)
       `Cannot move submission from ${submission.state} to ${target}.`,
     );
   }
+}
+
+function assertStateOnlyTransition(
+  submission: SubmissionRecord,
+  target: SubmissionState,
+): NonNullable<ReturnType<typeof getTransition>> {
+  const transition = getTransition(submission.state, target);
+  // SUBMITTED and APPROVED are deliberately not reachable through the
+  // generic endpoint. Their dedicated endpoints run D52 and server-side
+  // recalculation/fact writes respectively. NEW_VERSION is also intentionally
+  // held back until the version model and snapshot pinning decision is made.
+  if (
+    transition === undefined
+    || target === 'SUBMITTED'
+    || target === 'APPROVED'
+    || isNewVersionTransition(submission.state, target)
+  ) {
+    throw new SubmissionCommitError(
+      'ILLEGAL_TRANSITION',
+      `Cannot move submission from ${submission.state} to ${target}.`,
+    );
+  }
+  return transition;
+}
+
+function transitionComment(
+  transition: NonNullable<ReturnType<typeof getTransition>>,
+  commentInput?: string,
+): string | null {
+  const comment = commentInput?.trim() || null;
+  if (transition.commentRequired && comment === null) {
+    throw new SubmissionCommitError(
+      'COMMENT_REQUIRED',
+      'This submission transition requires a comment.',
+    );
+  }
+  return comment;
 }
 
 function numericValue(value: CellValue, binding: BindingRecord): string {
@@ -439,6 +479,45 @@ export class SubmissionCommitService {
           engine.dispose(session);
         }
       }
+    });
+  }
+
+  /**
+   * Apply a state-only transition from the shared map. Submit and approve are
+   * intentionally not delegated here because they also enforce D52 or write
+   * server-recalculated facts.
+   */
+  async transition(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    target: SubmissionState,
+    commentInput?: string,
+  ): Promise<SubmissionEventRecord> {
+    const actor = actorValue(actorInput);
+    return this.repository.withTransaction(async (transaction) => {
+      const submission = await transaction.getSubmission(submissionId);
+      if (!submission) {
+        throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
+      }
+      assertActorOwnsSubmission(submission, actor);
+      const transition = assertStateOnlyTransition(submission, target);
+      const comment = transitionComment(transition, commentInput);
+
+      if (!await transaction.compareAndSetState({
+        submissionId,
+        from: submission.state,
+        to: target,
+      })) {
+        throw new SubmissionCommitError('CONFLICT', 'The submission changed before its transition completed.');
+      }
+
+      return transaction.insertSubmissionEvent({
+        submissionId,
+        from: submission.state,
+        to: target,
+        actor: actor.userId,
+        comment,
+      });
     });
   }
 }

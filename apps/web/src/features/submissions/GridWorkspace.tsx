@@ -26,6 +26,31 @@ type LocalAdjustment = {
   reason: string | null;
 };
 
+function initialAdjustment(
+  submission: GetSubmissionResponse,
+  adjustment: GetSubmissionResponse['adjustments'][number],
+): LocalAdjustment {
+  const materialisedCell = submission.workbook.sheets
+    .flatMap((sheet) => sheet.cells)
+    .find((cell) => (
+      cell.addr.sheet === adjustment.sheetName
+      && cell.addr.row === cellRefToAddress(adjustment.sheetName, adjustment.cellRef)?.row
+      && cell.addr.col === cellRefToAddress(adjustment.sheetName, adjustment.cellRef)?.col
+    ));
+  const materialisedValue = materialisedCell?.value;
+  const numericValue = typeof materialisedValue === 'number'
+    ? materialisedValue
+    : typeof materialisedValue === 'string' && materialisedValue.trim() !== ''
+      ? Number(materialisedValue.trim())
+      : null;
+  return {
+    value: typeof numericValue === 'number' && Number.isFinite(numericValue)
+      ? numericValue
+      : adjustment.draftValue,
+    reason: adjustment.draftReason,
+  };
+}
+
 function addressKey(addr: { readonly sheet: string; readonly row: number; readonly col: number }): string {
   return `${addr.sheet}!${addr.row}:${addr.col}`;
 }
@@ -89,7 +114,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
     () => new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
-      { value: adjustment.draftValue, reason: adjustment.draftReason },
+      initialAdjustment(submission, adjustment),
     ])),
   );
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
@@ -107,7 +132,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   useEffect(() => {
     setAdjustmentState(new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
-      { value: adjustment.draftValue, reason: adjustment.draftReason },
+      initialAdjustment(submission, adjustment),
     ])));
     setSaveError(null);
     setReasonPanelOpen(false);
@@ -116,8 +141,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const missingCells = useMemo(() => submission.adjustments
     .filter((adjustment) => {
       const current = adjustmentState.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
-        value: adjustment.draftValue,
-        reason: adjustment.draftReason,
+        ...initialAdjustment(submission, adjustment),
       };
       return adjustmentReasonRequired({
         originalValue: adjustment.originalValue,
@@ -172,8 +196,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         const adjustment = adjustmentByKey.get(`${cell.addr.sheet}!${cellRefFromAddress(cell.addr)}`);
         if (!adjustment) continue;
         const existing = next.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
-          value: adjustment.draftValue,
-          reason: adjustment.draftReason,
+          ...initialAdjustment(submission, adjustment),
         };
         next.set(`${adjustment.sheetName}!${adjustment.cellRef}`, {
           value: typeof cell.value === 'number' && Number.isFinite(cell.value) ? cell.value : null,
@@ -205,8 +228,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     const addr = cellRefToAddress(adjustment.sheetName, adjustment.cellRef);
     if (!addr) return [];
     const current = adjustmentState.get(`${adjustment.sheetName}!${adjustment.cellRef}`) ?? {
-      value: adjustment.draftValue,
-      reason: adjustment.draftReason,
+      ...initialAdjustment(submission, adjustment),
     };
     return [{
       addr,

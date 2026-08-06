@@ -23,10 +23,15 @@ function fakeFactory(instances: FakeInstance[]) {
 
 class FakeInstance implements GridInstance {
   mountCount = 0;
+  resizeCount = 0;
   disposeCount = 0;
 
   mount(): void {
     this.mountCount += 1;
+  }
+
+  resize(): void {
+    this.resizeCount += 1;
   }
 
   dispose(): void {
@@ -111,7 +116,7 @@ describe('Grid lifecycle', () => {
     view.unmount();
   });
 
-  it('re-mounts the engine adapter when the canvas width changes', async () => {
+  it('resizes the existing engine adapter without remounting per event', async () => {
     const previous = globalThis.ResizeObserver;
     Object.defineProperty(globalThis, 'ResizeObserver', {
       configurable: true,
@@ -121,13 +126,14 @@ describe('Grid lifecycle', () => {
       const instances: FakeInstance[] = [];
       const view = render(<Grid {...props(fakeFactory(instances))} />);
 
-      expect(view.container.querySelector('.tide-grid')?.getAttribute('data-resize-version')).toBe('0');
       await act(async () => {
         TestResizeObserver.current?.emit(880);
+        TestResizeObserver.current?.emit(900);
+        TestResizeObserver.current?.emit(920);
       });
 
-      expect(instances).toHaveLength(2);
-      expect(view.container.querySelector('.tide-grid')?.getAttribute('data-resize-version')).toBe('1');
+      expect(instances).toHaveLength(1);
+      expect(instances[0]?.resizeCount).toBe(3);
       view.unmount();
     } finally {
       Object.defineProperty(globalThis, 'ResizeObserver', {
