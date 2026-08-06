@@ -23,8 +23,14 @@ client-heavy spreadsheet and costs complexity in an on-premise deployment.
 - Vietnamese number and date formatting comes from the i18n layer, never from
   hand-rolled string manipulation. Thousands separators differ from the
   en-US default and getting this wrong in a financial form is not cosmetic.
-- Configuration reaches the SPA at build time through `VITE_*` variables. No
-  runtime config fetch on boot — the image must be self-contained (R3).
+- Configuration reaches the SPA **at runtime, from its own origin** — the web
+  container writes a small JSON from its environment and the SPA reads it before
+  it boots (D54). One image runs in every environment, so the artifact we test is
+  the artifact we ship (R1).
+- R3 still holds and is **not** relaxed by that: no package install at runtime,
+  no font or CDN fetch, **no call that leaves the pod on boot**. Same-origin
+  configuration written by the container is self-contained. This rule used to say
+  "no runtime config fetch", which read R3 wider than R3 is written.
 
 ## Vietnamese domain vocabulary
 
