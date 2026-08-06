@@ -28,6 +28,7 @@ import type {
   BindingDeclaration,
   BindingRecord,
   BindingRepository,
+  IndicatorAggMethod,
   IndicatorRecord,
   MaterialiseInput,
   MaterialisedWorkbook,
@@ -47,6 +48,13 @@ const NUMBER_FORMATS: Readonly<Record<IndicatorRecord['valueType'], string>> = {
 };
 
 const PLATFORM_FUNCTION_SET = new Set<PlatformFunctionName>(PHASE_1_PLATFORM_FUNCTIONS);
+const IMPLEMENTED_AGG_METHODS: ReadonlySet<IndicatorAggMethod> = new Set([
+  'SUM',
+  'AVG',
+  'FIRST',
+  'LAST',
+  'NONE',
+]);
 
 export class PublishValidationError extends Error {
   constructor(readonly issues: readonly TemplateIssue[]) {
@@ -338,6 +346,16 @@ export class BindingService {
         continue;
       }
 
+      if (!IMPLEMENTED_AGG_METHODS.has(indicator.aggMethod)) {
+        issues.push(issue({
+          code: 'BINDING_AGG_METHOD_UNSUPPORTED',
+          messageKey: 'binding.publish.aggMethodUnsupported',
+          ...location,
+          params: { aggMethod: indicator.aggMethod, indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+
       if (declaration.direction === 'WRITE' && indicator.parentId !== null) {
         issues.push(issue({
           code: 'BINDING_WRITE_SYSTEM_INDICATOR',
@@ -619,6 +637,19 @@ export class BindingService {
       }
       const currency = [...currencies][0];
       const row = currency ? factRows.get(`${binding.bindingId}\u0000${currency}`) : undefined;
+      if (row?.errorCode === 'AGG_METHOD_UNSUPPORTED') {
+        inputs.set(cellKey(address), { kind: 'error', code: '#N/A' });
+        issues.push(issue({
+          severity: 'ERROR',
+          code: 'AGG_METHOD_UNSUPPORTED',
+          messageKey: 'binding.materialise.aggMethodUnsupported',
+          sheetName: address.sheet,
+          cellRef: cellRef(address),
+          params: { aggMethod: row.errorDetail ?? 'unknown' },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
       if (row?.errorCode) {
         inputs.set(cellKey(address), { kind: 'error', code: row.errorCode });
         issues.push(issue({

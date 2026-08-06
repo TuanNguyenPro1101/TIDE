@@ -80,6 +80,8 @@ export const resources = {
         actionTitle: 'Thao tác',
         nextActions: 'Thao tác khả dụng',
         actionHint: 'Chọn một bước tiếp theo để cập nhật trạng thái.',
+        actionRailOpen: 'Mở bảng thao tác',
+        actionRailClose: 'Thu gọn bảng thao tác',
         workflow: 'Tiến trình xử lý',
         overviewTab: 'Thông tin chung',
         contentTab: 'Nội dung hồ sơ',

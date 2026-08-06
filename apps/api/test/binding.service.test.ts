@@ -36,6 +36,7 @@ const IDS = {
   childIndicator: '00000000-0000-4000-8000-000000000008',
   readBinding: '00000000-0000-4000-8000-000000000009',
   adjustmentBinding: '00000000-0000-4000-8000-000000000010',
+  weightedIndicator: '00000000-0000-4000-8000-000000000011',
 } as const;
 
 const evalContext: EvalContext = { today: '2026-01-31' };
@@ -94,14 +95,24 @@ const indicators: readonly IndicatorRecord[] = [
   {
     indicatorId: IDS.indicator,
     parentId: null,
+    aggMethod: 'FIRST',
     inputMode: 'DERIVED_PLUS_ADJUSTMENT',
     valueType: 'MONEY',
   },
   {
     indicatorId: IDS.childIndicator,
     parentId: IDS.indicator,
+    aggMethod: 'SUM',
     inputMode: 'DERIVED_ONLY',
     valueType: 'RATIO',
+  },
+  {
+    indicatorId: IDS.weightedIndicator,
+    parentId: null,
+    aggMethod: 'WEIGHTED',
+    inputMode: 'INPUT_ONLY',
+    valueType: 'MONEY',
+    unit: 'VND',
   },
 ];
 
@@ -130,6 +141,7 @@ class CountingRepository implements BindingRepository {
   publishedBindings: readonly BindingRecord[] = [];
   platformResults: readonly PlatformResolution[] = [];
   multiCurrency = false;
+  unsupportedAggMethod: string | null = null;
   correctionAt = new Date('2026-01-15T00:00:00.000Z');
   queryCounts = {
     templateVersion: 0,
@@ -183,6 +195,15 @@ class CountingRepository implements BindingRepository {
     }));
     if (this.multiCurrency) {
       rows.push({ bindingId: IDS.readBinding, currencyCode: 'USD', valueNum: '9' });
+    }
+    if (this.unsupportedAggMethod) {
+      rows.push({
+        bindingId: IDS.readBinding,
+        currencyCode: 'VND',
+        valueNum: '',
+        errorCode: 'AGG_METHOD_UNSUPPORTED',
+        errorDetail: this.unsupportedAggMethod,
+      });
     }
     return rows;
   }
@@ -311,6 +332,34 @@ describe('BindingService', () => {
     ]));
   });
 
+  it('blocks WEIGHTED at publish before a template can be used', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await expect(service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [{
+        ...declarations[0]!,
+        indicatorId: IDS.weightedIndicator,
+        inputMode: 'INPUT_ONLY',
+        sourceType: null,
+        componentKey: null,
+      }],
+      publishedBy: 'author-1',
+    })).rejects.toBeInstanceOf(PublishValidationError);
+
+    expect(repository.version.status).toBe('DRAFT');
+    expect(repository.issues).toEqual([
+      expect.objectContaining({
+        code: 'BINDING_AGG_METHOD_UNSUPPORTED',
+        messageKey: 'binding.publish.aggMethodUnsupported',
+        params: expect.objectContaining({ aggMethod: 'WEIGHTED' }),
+      }),
+    ]);
+  });
+
   it('materialises facts, applies the submission overlay, and locks by state', async () => {
     const repository = new CountingRepository();
     repository.overlay = {
@@ -387,6 +436,26 @@ describe('BindingService', () => {
       expect.objectContaining({
         code: 'FACT_MULTIPLE_CURRENCIES',
         messageKey: 'binding.materialise.multipleCurrencies',
+      }),
+    ]));
+  });
+
+  it('does not turn an agg method changed after publish into an empty cell', async () => {
+    const repository = new CountingRepository();
+    repository.unsupportedAggMethod = 'WEIGHTED';
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['published-s1', workbook()]])),
+    );
+
+    const materialised = await service.materialise(materialiseInput());
+
+    expect(materialised.inputs.get('S1!9:1')).toEqual({ kind: 'error', code: '#N/A' });
+    expect(materialised.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'AGG_METHOD_UNSUPPORTED',
+        messageKey: 'binding.materialise.aggMethodUnsupported',
+        params: expect.objectContaining({ aggMethod: 'WEIGHTED' }),
       }),
     ]));
   });

@@ -89,6 +89,12 @@ const workbook: WorkbookDef = {
       { addr: { sheet: 'Cash Flow', row: 11, col: 1 }, value: null },
       { addr: { sheet: 'Cash Flow', row: 12, col: 1 }, value: null },
       { addr: { sheet: 'Cash Flow', row: 13, col: 1 }, formula: 'B10+B11' },
+      // The published demo now carries explicit CHILDREN rows for hierarchy
+      // and prior-period coverage. This fixture workbook must include them so
+      // materialisation can validate every published binding before the
+      // calculation engine runs.
+      { addr: { sheet: 'Cash Flow', row: 14, col: 1 }, value: null },
+      { addr: { sheet: 'Cash Flow', row: 15, col: 1 }, value: null },
     ],
   }],
 };

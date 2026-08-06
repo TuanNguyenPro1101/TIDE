@@ -114,6 +114,68 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       valueNum: '475000000.000000000',
     })]);
 
+    const childrenBinding = bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[5]);
+    const priorChildrenBinding = bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[6]);
+    expect(childrenBinding).toEqual(expect.objectContaining({
+      cellRef: 'B15',
+      entityScope: 'CHILDREN',
+      periodOffset: 0,
+    }));
+    expect(priorChildrenBinding).toEqual(expect.objectContaining({
+      cellRef: 'B16',
+      entityScope: 'CHILDREN',
+      periodOffset: -1,
+    }));
+
+    const childrenBeforeCorrection = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.parent,
+      periodId: SEED_IDS.months[0],
+      bindings: [childrenBinding!],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-01-31T09:00:00.000Z'),
+    });
+    expect(childrenBeforeCorrection).toEqual([expect.objectContaining({
+      bindingId: SEED_IDS.bindings[5],
+      valueNum: '425000000.000000000',
+    })]);
+
+    const childrenAfterCorrection = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.parent,
+      periodId: SEED_IDS.months[0],
+      bindings: [childrenBinding!],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+    });
+    expect(childrenAfterCorrection).toEqual([expect.objectContaining({
+      bindingId: SEED_IDS.bindings[5],
+      valueNum: '475000000.000000000',
+    })]);
+
+    const parentSelf = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.parent,
+      periodId: SEED_IDS.months[0],
+      bindings: [readBinding({ entityScope: 'SELF', cellRef: 'A7' })],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-05T09:00:00.000Z'),
+    });
+    expect(parentSelf).toEqual([]);
+
+    const priorChildren = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.parent,
+      periodId: SEED_IDS.months[0],
+      bindings: [priorChildrenBinding!],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-01-31T09:00:00.000Z'),
+    });
+    expect(priorChildren).toEqual([expect.objectContaining({
+      bindingId: SEED_IDS.bindings[6],
+      valueNum: '900000000.000000000',
+    })]);
+
     const wholeCell = {
       bindingId: randomUUID(),
       tvId: SEED_IDS.templateVersion,
@@ -214,6 +276,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const lastIndicator = randomUUID();
     const noneIndicator = randomUUID();
     const coarseIndicator = randomUUID();
+    const weightedIndicator = randomUUID();
     await database.insertInto('indicator').values([
       {
         indicator_id: avgIndicator,
@@ -263,6 +326,18 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
         unit: 'VND',
         sign_convention: 'NATURAL',
       },
+      {
+        indicator_id: weightedIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_WEIGHTED_${weightedIndicator.slice(0, 8)}`,
+        name: 'Test weighted',
+        parent_id: null,
+        agg_method: 'WEIGHTED',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
     ]).execute();
 
     const fact = (input: {
@@ -303,11 +378,12 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const avgBinding = readBinding({ indicatorId: avgIndicator, cellRef: 'A3' });
     const lastBinding = readBinding({ indicatorId: lastIndicator, cellRef: 'A4' });
     const noneBinding = readBinding({ indicatorId: noneIndicator, cellRef: 'A5' });
+    const weightedBinding = readBinding({ indicatorId: weightedIndicator, cellRef: 'A7' });
     const rows = await repository.resolveFacts({
       tenantId: SEED_IDS.tenant,
       entityId: SEED_IDS.unitC,
       periodId: SEED_IDS.months[0],
-      bindings: [avgBinding, lastBinding, noneBinding],
+      bindings: [avgBinding, lastBinding, noneBinding, weightedBinding],
       scenarioId: SEED_IDS.scenarioPlan,
       watermark: new Date('2026-02-05T09:00:00.000Z'),
     });
@@ -315,6 +391,11 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     expect(values.get(avgBinding.bindingId)?.valueNum).toBe('15.0000000000000000');
     expect(values.get(lastBinding.bindingId)?.valueNum).toBe('20.000000000');
     expect(values.has(noneBinding.bindingId)).toBe(false);
+    expect(values.get(weightedBinding.bindingId)).toEqual(expect.objectContaining({
+      errorCode: 'AGG_METHOD_UNSUPPORTED',
+      errorDetail: 'WEIGHTED',
+      valueNum: '',
+    }));
 
     const coarse = await repository.resolveFacts({
       tenantId: SEED_IDS.tenant,

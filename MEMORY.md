@@ -184,6 +184,13 @@ submission — we chose **"hồ sơ"**, with the rest of the domain vocabulary i
 `apps/web/AGENTS.md` · plus the escalated infrastructure set
 O3b/O13/O15/O16/O17.
 
+**O28** decide what `AVG` means with missing child facts: present-facts
+denominator (10 and 20 => 15), which fits sparse flow/rate indicators, or
+calendar-range denominator, which fits average-balance and daily-stock metrics
+but still needs a client decision on zero, carry-forward, or invalid gap. The
+seeded indicators use `FIRST` or `SUM`, so neither changes until an `AVG`
+indicator is introduced.
+
 ## Note for Claude specifically
 
 Claude Code also keeps a private memory at

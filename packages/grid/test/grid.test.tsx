@@ -34,6 +34,22 @@ class FakeInstance implements GridInstance {
   }
 }
 
+class TestResizeObserver {
+  static current: TestResizeObserver | undefined;
+
+  constructor(private readonly callback: ResizeObserverCallback) {
+    TestResizeObserver.current = this;
+  }
+
+  observe(): void {}
+
+  disconnect(): void {}
+
+  emit(width: number): void {
+    this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+  }
+}
+
 function props(instanceFactory: GridProps['instanceFactory']): GridProps {
   return {
     workbook,
@@ -93,5 +109,32 @@ describe('Grid lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide reasons' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     view.unmount();
+  });
+
+  it('re-mounts the engine adapter when the canvas width changes', async () => {
+    const previous = globalThis.ResizeObserver;
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true,
+      value: TestResizeObserver,
+    });
+    try {
+      const instances: FakeInstance[] = [];
+      const view = render(<Grid {...props(fakeFactory(instances))} />);
+
+      expect(view.container.querySelector('.tide-grid')?.getAttribute('data-resize-version')).toBe('0');
+      await act(async () => {
+        TestResizeObserver.current?.emit(880);
+      });
+
+      expect(instances).toHaveLength(2);
+      expect(view.container.querySelector('.tide-grid')?.getAttribute('data-resize-version')).toBe('1');
+      view.unmount();
+    } finally {
+      Object.defineProperty(globalThis, 'ResizeObserver', {
+        configurable: true,
+        value: previous,
+      });
+      TestResizeObserver.current = undefined;
+    }
   });
 });
