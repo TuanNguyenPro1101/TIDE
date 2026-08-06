@@ -29,6 +29,13 @@ export const ALLOWED_LICENCES = new Set([
   '0BSD',
   'ISC',
   'MPL-2.0',
+  // Added 2026-08-06, on its own merits, not to unblock a build (D55). Blue Oak
+  // 1.0.0 is OSI-approved, permissive, and carries an explicit patent grant —
+  // strictly friendlier to us than MIT, which has none. It arrived via `sax`
+  // under the MinIO SDK, and the alternative client cost 150 MB in an image we
+  // copy to an on-premise DC; the size was the reason to look, the licence text
+  // was the reason to accept.
+  'BlueOak-1.0.0',
 ]);
 
 /**

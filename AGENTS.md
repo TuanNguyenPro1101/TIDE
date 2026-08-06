@@ -38,12 +38,19 @@ judgement about the future. Actuals belong to the source systems.
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |
 | Logs | JSON to stdout. No SaaS agents |
 
-Licences: **MIT / Apache-2.0 / BSD-2/3-Clause / 0BSD / ISC / MPL-2.0** only —
-an allowlist, so anything else fails whether or not we predicted it. The list
-lives in `tools/licence-check.mjs`; **adding to it is Ask first**, never a way
-to unblock a red build. Note this excludes **SIL OFL**, which is the licence of
+Licences: **MIT / Apache-2.0 / BSD-2/3-Clause / 0BSD / ISC / MPL-2.0 /
+BlueOak-1.0.0** only — an allowlist, so anything else fails whether or not we
+predicted it. The list lives in `tools/licence-check.mjs`; **adding to it is Ask
+first**, never a way to unblock a red build — Blue Oak was added on its own
+merits, in its own decision, with the dependency that raised it deferred to the
+next round (D55). Note this excludes **SIL OFL**, which is the licence of
 almost every open font (Inter, Noto, Liberation) — so fonts are a decision, not
 a detail, on the SPA and in the PDF export image alike.
+
+The checker reads SPDX **expressions**, not bare identifiers: a disjunction
+(`(MIT OR CC0-1.0)`) passes if any term is allowed, a conjunction if every term
+is, and anything it cannot parse is rejected. It matched literal strings until
+2026-08 — and that false red is what pinned `pg-boss` five major versions back.
 
 **Read `/MEMORY.md` before starting.** It carries working state and the lessons
 that cost us time — the things a compacted chat session loses. It is not a
