@@ -20,7 +20,11 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Cash Flow', row: 0, col: 0 }, value: 'Dòng tiền' },
         { addr: { sheet: 'Cash Flow', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn' },
         { addr: { sheet: 'Cash Flow', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
-        { addr: { sheet: 'Cash Flow', row: 11, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
+        // The label states whose figure this is, and it must agree with the
+        // binding below. B12 reads SELF at offset 0, so "đơn vị con" would tell
+        // a finance reader the number was consolidated from subsidiaries when
+        // it is the unit's own. Change the two together or not at all.
+        { addr: { sheet: 'Cash Flow', row: 11, col: 0 }, value: 'Tiền thu trong kỳ' },
         { addr: { sheet: 'Cash Flow', row: 12, col: 0 }, value: 'Biến động tiền thuần · cấp trên' },
         { addr: { sheet: 'Cash Flow', row: 13, col: 0 }, value: 'Biến động tiền thuần' },
         { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: null },
