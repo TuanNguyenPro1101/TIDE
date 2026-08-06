@@ -34,7 +34,7 @@ packages. What exists:
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
 | `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history. Keycloak in production, header context in development only |
-| `apps/web` | Design system, queue and detail, Vietnamese only. Reads the real API; both the unit's and the parent's demo forms show real figures |
+| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api` |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
 **The demo needs three commands, not two** — `migrate`, `seed`, then
@@ -54,21 +54,23 @@ comes from production-like infrastructure. And Univer logs **"column width is
 less than 0" at error level six times per form load**; six console errors a page
 will drown a real one.
 
-**CI is green on all four jobs** as of round 19 — the first green delivery path
-since round 8. Keycloak verifies tokens locally against JWKS; `app_user` maps
-subject → tenant, entity, role, and **no token claim is ever consulted**, so the
-org structure stays in the model that owns it. Consolidation pins each child by
-submission id *and* by that child's own snapshot watermark, so a later
-correction cannot move an already-signed group figure.
+**Two properties worth more than the rounds that produced them.** No token claim
+is ever consulted for tenant, entity or role — they come from `app_user`, so the
+org structure stays in the model that owns it. And a consolidated figure is
+pinned by each child's **own snapshot watermark**, not just its submission id;
+pinning the id alone would not hold, because facts are INSERT-only and a later
+correction at the same coordinate wins `ordinal = 1`.
 
-**The SPA still has no login.** It works in development because the header
-context is still allowed there; against a production API every request is 401.
-That is the next round, and it is the last thing between here and a demo on real
-infrastructure.
+**CI is green on all four jobs**, confirmed on `00894df`, with `images` back to
+1m42s from a 21-minute hang. Round 19 first cleared the delivery path after
+eight rounds of it being dead; round 20 broke the smoke test and it was fixed
+the same day.
 
-**After that:** export. One nit worth its own code: any failure of the
+**Next:** export. Two nits, each worth its own round-corner: any failure of the
 `app_user` lookup is reported as `AUTH_UNAVAILABLE`, so an unmigrated database
-points the operator at Keycloak — it cost twenty minutes once already.
+points the operator at Keycloak; and Keycloak's realm, issuer and demo users are
+now a delivery concern — production needs a browser-reachable issuer that is
+*also* what the API validates.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -103,6 +105,15 @@ and a finance reader has no way to catch it. When a binding's scope changes,
 the label is part of the change. And when a fixture "points at nothing", seed
 the missing data; retargeting it at data that already exists deletes the
 coverage that made the fixture worth having.
+
+**Run the command the gate runs, not a command like it.** Round 20's web
+entrypoint ended in a hardcoded `exec nginx` with no `CMD`, so the image
+swallowed its own command line. `docker compose up` was fine — it uses the
+default — and every local check passed. CI's smoke test runs
+`docker run --rm tide-web sh -c '…'`, which started a web server instead of the
+check and sat for twenty-five minutes looking like slowness. An entrypoint that
+ignores its arguments is a trap; end it with `exec "$@"`. And a guard that hangs
+is not reporting — bound it in minutes so a stall reads as a failure.
 
 **A guard names one shape; the content moves to another.** Five times now — a
 leak check scanning for diacritics against a name that had none, a licence
