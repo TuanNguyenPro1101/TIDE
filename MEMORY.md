@@ -41,19 +41,11 @@ This phase produced **D43–D53**; they live in
 `founder docs/ENGINEERING-DECISIONS.md` and are not restated here, because a
 second copy of a decision is a second copy to keep true.
 
-**Time roll-up landed (round 13).** A MONTH cell expands through
-`period.parent_period_id` inside the one existing statement, picks the live row
-per period under the watermark, then applies `SUM/AVG/FIRST/LAST/NONE`. A fact
-coarser than the cell asking for it returns `#N/A`. The demo needs **three**
-commands, not two — `migrate`, `seed`, then `pnpm -F api publish:demo`; the seed
-leaves the template `DRAFT` because the publisher owns bindings now.
-
-**Round 14 restored what round 13 traded away.** `CHILDREN` and
-`periodOffset <> 0` are exercised again — by December 2025 and two new demo
-rows, not by retargeting. The parent's form shows a figure for both and the
-unit's form shows none, which is what makes the two scopes distinguishable. An
-`agg_method` with no implementation now blocks publish and resolves to `#N/A`
-with an ERROR issue instead of a blank cell.
+**The demo needs three commands, not two** — `migrate`, `seed`, then
+`pnpm -F api publish:demo`. The seed leaves the template `DRAFT` on purpose
+because the publisher owns bindings now, so a merely-seeded database answers
+409 when you open a submission. Everything else about rounds 13–16 is in the
+merge commits.
 
 **Gate 1 closed on CI, native amd64** — no laptop run counts as gate evidence.
 Full result table in `founder docs/ROADMAP.md`, including the two things
@@ -63,14 +55,19 @@ carried rather than rounded up: Stratum C has **no fixtures**, and B2 is 10/14.
 on first load — round 8's −47 % was `dist` size, and those chunks were lazy ones
 a Vietnamese user never fetched. Cold load + calc at pilot size is **221 ms** on
 a dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
-that one comes from production-like infrastructure. `lets one concurrent
-approval win` is **flaky** — one failure in eighteen full-suite runs, none when
-`apps/api` runs alone, cause unknown; a flaky test guarding the approval race
-gets loosened, then deleted. And the grid **remounts the whole Univer engine
-per resize event, undebounced.**
+that one comes from production-like infrastructure. And Univer logs **"column
+width is less than 0" at error level, six times per form load** — nothing
+visibly breaks, but six console errors a page will drown a real one.
 
-**Next:** those two, then `RETURNED`/`CANCELLED`/revise, consolidation,
-Keycloak, export. The sheet now gets 72 % of a 1440 px viewport, up from 41 %.
+**CI is RED and the reason is true.** The API image sets `NODE_ENV=production`
+and round 11's own guard refuses to boot without an auth adapter, so the
+container smoke test and the k3d delivery test both fail. `validate` and Gate 1
+are green — only delivery is dead. Do not soften the guard; installing Keycloak
+is what clears it.
+
+**Next:** Keycloak (round 17 — `jose`, and an `app_user` table so Keycloak says
+*who* while TIDE says *what you may touch*), then consolidation as a pinned
+object rather than a live `CHILDREN` query, then export.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -141,9 +138,13 @@ dependency allowlist, licence allowlist, design tokens, contrast, container
 smoke test, CI delivery test, the `fact_value`/`audit_log` revocations. When
 adding a guard, break something on purpose and watch it go red.
 
-**Acceptance criteria must run the thing, not validate its config.** Round 1
-accepted `docker compose config` as proof; it only parses YAML, and the image
-built fine then died on startup.
+**Run the thing — and a gate nobody runs is not a gate.** Round 1 accepted
+`docker compose config` as proof; it only parses YAML, and the image built fine
+then died on startup. Worse, rounds 9–16 were merged on local ARM64 evidence
+with no push, so the container smoke test never ran — and the API had been
+refusing to boot under `NODE_ENV=production` since round 11's own guard landed.
+Eight rounds of "verified by opening the app" against a delivery path that was
+dead. Opening the app is necessary and is not sufficient; **push, and read CI**.
 
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Three near-miss false findings: `$?` after a pipeline
