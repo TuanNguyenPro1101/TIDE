@@ -56,6 +56,42 @@ also runs after a failed step.
 bash deploy/delivery-test.sh
 ```
 
+## Local authenticated demo
+
+The Compose Keycloak service imports `deploy/keycloak/tide-realm.json` on its
+first start. The realm contains the `tide-api` public client and four demo
+users whose subjects are also seeded into `app_user`. The demo password is
+`tide-demo-password` for each user.
+
+After the three database/bootstrap commands documented in `/AGENTS.md`, start
+the stack and obtain a token for the parent user:
+
+```bash
+export DATABASE_URL=postgres://tide:tide_dev_password@127.0.0.1:5432/tide
+mkdir -p var/workbooks
+docker compose up -d
+pnpm -F @tide/db migrate
+pnpm -F @tide/db seed
+NODE_ENV=development PORT=3117 \
+  DATABASE_URL="$DATABASE_URL" \
+  KEYCLOAK_ISSUER_URL=http://localhost:8081/realms/tide \
+  KEYCLOAK_AUDIENCE=tide-api \
+  WORKBOOK_DIRECTORY="$PWD/var/workbooks" \
+  pnpm -F api publish:demo
+
+TOKEN="$(curl -fsS -X POST http://127.0.0.1:8081/realms/tide/protocol/openid-connect/token \
+  -d client_id=tide-api \
+  -d grant_type=password \
+  -d username=parent-demo \
+  -d password=tide-demo-password | node -e "let s='';process.stdin.on('data',c=>s+=c).on('end',()=>process.stdout.write(JSON.parse(s).access_token))")"
+curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3000/submissions
+```
+
+The API does not contact Keycloak while booting. `/healthz` is unauthenticated;
+the first bearer request fetches and caches the realm JWKS. If that fetch is
+unavailable, authenticated routes return `503` while the process remains
+healthy.
+
 Use `TIDE_KEEP_CLUSTER=1` to retain the cluster and registry for debugging;
 the Helm release and test namespace are still removed. The main knobs are
 `TIDE_CLUSTER_NAME`, `TIDE_REGISTRY_NAME`, `TIDE_REGISTRY_PORT`,

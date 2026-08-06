@@ -12,6 +12,7 @@ api:
     type: ClusterIP
     port: 80
   keycloakIssuerUrl: http://keycloak:8080/realms/tide
+  keycloakAudience: tide-api
   resources:
     requests:
       cpu: 100m

@@ -67,6 +67,15 @@ export interface EntityTable {
   created_at: DefaultedTimestamp;
 }
 
+export interface AppUserTable {
+  user_id: Generated<string>;
+  tenant_id: string;
+  external_subject: string;
+  entity_id: string;
+  role_code: string;
+  is_active: Generated<boolean>;
+}
+
 export interface PeriodTable {
   period_id: Generated<string>;
   tenant_id: string;
@@ -352,6 +361,7 @@ export interface AuditLogTable {
 export interface Database {
   tenant: TenantTable;
   entity: EntityTable;
+  app_user: AppUserTable;
   period: PeriodTable;
   indicator: IndicatorTable;
   scenario: ScenarioTable;
@@ -376,7 +386,7 @@ export interface Database {
 
 /** Names of everything declared above, for the drift test to iterate. */
 export const DECLARED_RELATIONS = [
-  'tenant', 'entity', 'period', 'indicator', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
+  'tenant', 'entity', 'app_user', 'period', 'indicator', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
   'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
   'approval', 'submission_event', 'audit_log',

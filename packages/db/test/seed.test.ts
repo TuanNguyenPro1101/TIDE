@@ -33,6 +33,7 @@ async function captureSeedSnapshot(pool: Pool) {
      UNION ALL SELECT 'template', template_id::text FROM template
      UNION ALL SELECT 'template_version', tv_id::text FROM template_version
      UNION ALL SELECT 'submission', submission_id::text FROM submission
+     UNION ALL SELECT 'app_user', user_id::text FROM app_user
      UNION ALL SELECT 'fact_value', fact_id::text FROM fact_value
      ORDER BY table_name, object_id`,
   );
@@ -41,6 +42,7 @@ async function captureSeedSnapshot(pool: Pool) {
     'tenant',
     'currency',
     'entity',
+    'app_user',
     'hierarchy_version',
     'entity_edge',
     'period',
@@ -206,6 +208,45 @@ describe('deterministic demo seed', () => {
       { submission_id: SEED_IDS.submissions.unitC, state: 'APPROVED' },
       { submission_id: SEED_IDS.submissions.consolidated, state: 'DRAFT' },
     ]);
+
+    const { rows: users } = await pool.query<{
+      external_subject: string;
+      entity_id: string;
+      role_code: string;
+      is_active: boolean;
+    }>(
+      `SELECT external_subject, entity_id, role_code, is_active
+         FROM app_user
+        WHERE tenant_id = $1
+        ORDER BY external_subject`,
+      [SEED_IDS.tenant],
+    );
+    expect(users).toEqual([
+      {
+        external_subject: SEED_IDS.users.parent.subject,
+        entity_id: SEED_IDS.parent,
+        role_code: 'PARENT_APPROVER',
+        is_active: true,
+      },
+      {
+        external_subject: SEED_IDS.users.unitA.subject,
+        entity_id: SEED_IDS.unitA,
+        role_code: 'UNIT_APPROVER',
+        is_active: true,
+      },
+      {
+        external_subject: SEED_IDS.users.unitB.subject,
+        entity_id: SEED_IDS.unitB,
+        role_code: 'UNIT_APPROVER',
+        is_active: true,
+      },
+      {
+        external_subject: SEED_IDS.users.unitC.subject,
+        entity_id: SEED_IDS.unitC,
+        role_code: 'UNIT_APPROVER',
+        is_active: true,
+      },
+    ]);
   });
 
   it('populates tenant_id on every seeded table', async () => {
@@ -213,6 +254,7 @@ describe('deterministic demo seed', () => {
       'tenant',
       'currency',
       'entity',
+      'app_user',
       'hierarchy_version',
       'entity_edge',
       'period',

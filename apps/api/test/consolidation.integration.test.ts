@@ -37,6 +37,7 @@ describe('consolidation inputs', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'consolidation-parent', entityId },
+          roleCode: 'TEST',
         },
       }),
       new PostgresSubmissionRepositoryFactory(database),

@@ -20,7 +20,9 @@ FROM node:22.18.0-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     DATABASE_URL=postgresql://localhost:5432/tide \
-    KEYCLOAK_ISSUER_URL=http://localhost:8080/realms/tide
+    KEYCLOAK_ISSUER_URL=http://localhost:8080/realms/tide \
+    KEYCLOAK_AUDIENCE=tide-api \
+    WORKBOOK_DIRECTORY=/app/var/workbooks
 WORKDIR /app
 
 RUN groupadd --system --gid 10001 tide \

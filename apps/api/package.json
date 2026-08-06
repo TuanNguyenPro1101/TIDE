@@ -18,6 +18,7 @@
     "@tide/calc-engine": "workspace:*",
     "@tide/db": "workspace:*",
     "@tide/shared": "workspace:*",
+    "jose": "^5.10.0",
     "kysely": "^0.27.6",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
