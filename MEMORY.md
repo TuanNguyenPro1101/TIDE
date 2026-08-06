@@ -15,8 +15,9 @@ Read it at the start of a session. Update it at the end of one.
    Two places to look up one rule is the drift this project exists to prevent.
 2. **Nothing here that is visible in the code.** If `git log`, a test or a code
    comment says it, this file does not.
-3. **Keep it under ~150 lines.** When it grows past that, promote or delete —
-   never split into more memory files.
+3. **Keep it under ~200 lines.** When it grows past that, promote or delete —
+   never split into more memory files. The cap was 150 until 2026-08-06; it
+   moved once, deliberately, and moving it is not the way to fit new content.
 4. **Delete what is no longer true.** A stale entry is worse than a missing one.
 
 ---
