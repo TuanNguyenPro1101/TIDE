@@ -181,7 +181,6 @@ docker build --platform "$BUILD_PLATFORM" \
 
 echo "[delivery-test] step 1/7: build web image (platform=$BUILD_PLATFORM)"
 docker build --platform "$BUILD_PLATFORM" \
-  --build-arg VITE_API_BASE_URL=/api \
   --file "$REPOSITORY_ROOT/apps/web/Dockerfile" \
   --tag "$WEB_IMAGE" \
   "$REPOSITORY_ROOT"
@@ -200,7 +199,6 @@ if [ "$DOCKER_ARCH" = "aarch64" ] || [ "$DOCKER_ARCH" = "arm64" ]; then
 
   echo "[delivery-test] step 1/7: build web compatibility image (platform=linux/arm64)"
   docker build --platform linux/arm64 \
-    --build-arg VITE_API_BASE_URL=/api \
     --file "$REPOSITORY_ROOT/apps/web/Dockerfile" \
     --tag "$WEB_ARM64_IMAGE" \
     "$REPOSITORY_ROOT"

@@ -38,6 +38,9 @@ web:
     tag: "0.1.0"
     pullPolicy: IfNotPresent
   port: 8080
+  apiBaseUrl: /api
+  keycloakIssuerUrl: http://keycloak:8080/realms/tide
+  keycloakClientId: tide-web
   service:
     type: ClusterIP
     port: 80

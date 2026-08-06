@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
+import { AuthProvider, type AuthContextValue, useAuth } from './auth';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
 import { TypographySpec } from './design/TypographySpec';
@@ -13,12 +14,14 @@ import {
   refreshConsolidationInputs,
   submitSubmission,
   transitionSubmission,
+  configureApiClient,
 } from './features/submissions/api';
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import './i18n';
 import './design/tokens.css';
 import './styles.css';
+import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 
 type View = 'queue' | 'detail';
 
@@ -35,7 +38,61 @@ function displayError(error: unknown, t: (key: string, options?: Record<string, 
   return t('errors.unexpected');
 }
 
-export function App() {
+export interface AppProps {
+  runtimeConfig?: RuntimeConfig;
+  /** Test seam; production entrypoints always use AuthProvider. */
+  authOverride?: AuthContextValue;
+}
+
+export function App({ runtimeConfig = defaultRuntimeConfig, authOverride }: AppProps = {}) {
+  if (authOverride) return <AppShell auth={authOverride} />;
+  return (
+    <AuthProvider config={runtimeConfig}>
+      <ProtectedApp />
+    </AuthProvider>
+  );
+}
+
+function ProtectedApp() {
+  const auth = useAuth();
+  if (auth.status !== 'authenticated') return <AuthenticationScreen auth={auth} />;
+  return <AppShell auth={auth} />;
+}
+
+function AuthenticationScreen({ auth }: { auth: AuthContextValue }) {
+  const { t } = useTranslation();
+  const unavailable = auth.status === 'unavailable';
+  const busy = auth.status === 'checking';
+
+  return (
+    <main className="auth-screen">
+      <section className="auth-card" aria-labelledby="auth-heading">
+        <div className="brand-lockup auth-card__brand">
+          <span className="brand-mark" aria-hidden="true">{t('app.logoMark')}</span>
+          <span className="brand-word">{t('app.title')}</span>
+        </div>
+        <p className="section-kicker">{t('app.productName')}</p>
+        <h1 id="auth-heading">{t('auth.signInTitle')}</h1>
+        <p>{t('auth.signInDescription')}</p>
+        {(auth.errorKey || unavailable) && (
+          <p className="auth-card__error" role="alert">
+            {t(auth.errorKey ?? 'auth.unavailable')}
+          </p>
+        )}
+        <button
+          className="button button--primary button--full"
+          disabled={busy}
+          onClick={unavailable ? () => { void auth.retryAuthAvailability(); } : auth.login}
+          type="button"
+        >
+          {busy ? t('auth.signingIn') : unavailable ? t('auth.retry') : t('auth.signIn')}
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function AppShell({ auth }: { auth: AuthContextValue }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>('queue');
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -54,6 +111,15 @@ export function App() {
   const [returnComment, setReturnComment] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    configureApiClient({
+      baseUrl: auth.apiBaseUrl,
+      getAccessToken: auth.getAccessToken,
+      onUnauthorized: auth.expireSession,
+      onAuthUnavailable: auth.markAuthUnavailable,
+    });
+  }, [auth.apiBaseUrl, auth.expireSession, auth.getAccessToken, auth.markAuthUnavailable]);
 
   const loadQueue = useCallback(async () => {
     setQueueLoading(true);
@@ -198,6 +264,15 @@ export function App() {
     }
   };
 
+  const retryAuthentication = async () => {
+    try {
+      await auth.retryAuthAvailability();
+      await loadQueue();
+    } catch {
+      setQueueError(t('auth.unavailable'));
+    }
+  };
+
   return (
     <div className={`app-frame ${navCollapsed ? 'is-nav-collapsed' : ''}`}>
       <aside className="side-nav" aria-label={t('app.productName')}>
@@ -255,9 +330,18 @@ export function App() {
           </div>
           <div className="topbar__actions">
             <span className="environment-chip"><span className="environment-chip__dot" aria-hidden="true" />{t('app.workspace')}</span>
-            <button className="avatar-button" aria-label={t('demo.creator')} type="button">{t('demo.avatar')}</button>
+            <button className="avatar-button" aria-label={t('auth.logout')} onClick={auth.logout} type="button">{t('auth.avatar')}</button>
           </div>
         </header>
+
+        {auth.serviceUnavailable && (
+          <div className="auth-service-banner" role="alert">
+            <span>{t('auth.unavailable')}</span>
+            <button className="button button--ghost" onClick={() => { void retryAuthentication(); }} type="button">
+              {t('auth.retry')}
+            </button>
+          </div>
+        )}
 
         <main className="app-content">
           {view === 'queue' ? (

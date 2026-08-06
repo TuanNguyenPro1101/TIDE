@@ -1,8 +1,6 @@
 FROM node:22.18.0-bookworm-slim AS build
 
-ARG VITE_API_BASE_URL=/api
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 WORKDIR /app
 
 COPY . .
@@ -21,8 +19,11 @@ RUN addgroup -S tide \
 
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/nginx.conf
+COPY apps/web/entrypoint.sh /usr/local/bin/tide-web-entrypoint.sh
+
+RUN chmod 755 /usr/local/bin/tide-web-entrypoint.sh
 
 USER tide
 
 EXPOSE 8080
-CMD ["nginx", "-g", "daemon off;"]
+ENTRYPOINT ["/usr/local/bin/tide-web-entrypoint.sh"]

@@ -59,9 +59,12 @@ bash deploy/delivery-test.sh
 ## Local authenticated demo
 
 The Compose Keycloak service imports `deploy/keycloak/tide-realm.json` on its
-first start. The realm contains the `tide-api` public client and four demo
-users whose subjects are also seeded into `app_user`. The demo password is
-`tide-demo-password` for each user.
+first start. The realm contains the `tide-api` public client, the public
+`tide-web` code-plus-PKCE client, and four demo users whose subjects are also
+seeded into `app_user`. The demo password is `tide-demo-password` for each
+user. Compose publishes Keycloak as `keycloak.localhost:8081`: browsers resolve
+the `.localhost` name to the host, while Docker resolves the same name to the
+Keycloak service, so the token issuer stays identical on both sides.
 
 After the three database/bootstrap commands documented in `/AGENTS.md`, start
 the stack and obtain a token for the parent user:
@@ -74,12 +77,12 @@ pnpm -F @tide/db migrate
 pnpm -F @tide/db seed
 NODE_ENV=development PORT=3117 \
   DATABASE_URL="$DATABASE_URL" \
-  KEYCLOAK_ISSUER_URL=http://localhost:8081/realms/tide \
+  KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide \
   KEYCLOAK_AUDIENCE=tide-api \
   WORKBOOK_DIRECTORY="$PWD/var/workbooks" \
   pnpm -F api publish:demo
 
-TOKEN="$(curl -fsS -X POST http://127.0.0.1:8081/realms/tide/protocol/openid-connect/token \
+TOKEN="$(curl -fsS -X POST http://keycloak.localhost:8081/realms/tide/protocol/openid-connect/token \
   -d client_id=tide-api \
   -d grant_type=password \
   -d username=parent-demo \
