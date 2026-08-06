@@ -27,3 +27,4 @@ USER tide
 
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/tide-web-entrypoint.sh"]
+CMD ["nginx", "-c", "/tmp/tide-nginx.conf", "-g", "daemon off;"]

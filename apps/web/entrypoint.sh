@@ -20,4 +20,9 @@ printf '{"apiBaseUrl":"%s","keycloak":{"issuerUrl":"%s","clientId":"%s"}}\n' \
 
 sed "s|__TIDE_API_PROXY_TARGET__|$api_proxy_target|g" /etc/nginx/nginx.conf > /tmp/tide-nginx.conf
 
-exec nginx -c /tmp/tide-nginx.conf -g 'daemon off;'
+# Hand over to whatever was asked for, which is nginx by default via CMD.
+# Ending this script with a hardcoded `exec nginx` instead swallows the command
+# line, so `docker run --rm tide-web sh -c '...'` starts a web server rather
+# than running the check — the CI smoke test hung there for twenty-five minutes
+# instead of failing. An entrypoint that ignores its arguments is a trap.
+exec "$@"
