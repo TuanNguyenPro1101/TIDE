@@ -30,20 +30,16 @@ packages. What exists:
 | Layer | State |
 |---|---|
 | `packages/db` | 37 tables, migrations `0001`–`0013`, 59 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
-| `packages/shared` | The API contract: state machine, request/response schemas, money and error shapes, and the D52 reason predicate both sides call. Zod-first |
-| `packages/calc-engine` | `ICalcEngine` over Univer OSS + `createCalcEngine()`. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
+| `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
+| `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
 | `apps/api` | publish · materialise · draft · submit · approve, five routes mounted and serving. Time roll-up in `data/period-rollup.ts`. Dev request context refuses to boot in production |
-| `apps/web` | Design system, queue and detail, Vietnamese only. **Reads the real API; the approved demo form shows real figures** |
+| `apps/web` | Design system, queue and detail, Vietnamese only. Reads the real API; both the unit's and the parent's demo forms show real figures |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
-**Decisions this phase produced:** D43 interned `dim_tuple` coordinate · D44
-DAY-grain facts · D45 `fact_value` is INSERT-only, no `valid_to` · D46 the
-submission state machine, consolidation as its own approvable object · D47
-Univer lives in exactly two named packages · D48 Playwright accepted · D49 NFC
-at the engine boundary · D50 a bound cell addresses one component · D51
-approved `DERIVED` figures are written as facts · D52 an adjustment's reason
-belongs to the number it explains · D53 an opening balance rolls up `FIRST`.
+This phase produced **D43–D53**; they live in
+`founder docs/ENGINEERING-DECISIONS.md` and are not restated here, because a
+second copy of a decision is a second copy to keep true.
 
 **Time roll-up landed (round 13).** A MONTH cell expands through
 `period.parent_period_id` inside the one existing statement, picks the live row
@@ -52,42 +48,44 @@ coarser than the cell asking for it returns `#N/A`. The demo needs **three**
 commands, not two — `migrate`, `seed`, then `pnpm -F api publish:demo`; the seed
 leaves the template `DRAFT` because the publisher owns bindings now.
 
-**Four things round 13 left open, none visible from the code:**
-`entityScope: CHILDREN` and `periodOffset <> 0` lost their only exerciser when
-the B12 demo binding was retargeted to make a number appear — restoring them
-needs a December 2025 period and a child-entity fact, which is why that binding
-pointed at nothing to begin with · an `agg_method` with no implementation
-(`WEIGHTED`) resolves to blank instead of raising · `AVG` divides by facts
-present, not days in the period, and nobody has asked the client which is meant ·
-the grid canvas does not re-measure on viewport resize, so a dragged window
-leaves a half-width sheet.
+**Round 14 restored what round 13 traded away.** `CHILDREN` and
+`periodOffset <> 0` are exercised again — by December 2025 and two new demo
+rows, not by retargeting. The parent's form shows a figure for both and the
+unit's form shows none, which is what makes the two scopes distinguishable. An
+`agg_method` with no implementation now blocks publish and resolves to `#N/A`
+with an ERROR issue instead of a blank cell.
 
 **Gate 1 closed on CI, native amd64** — no laptop run counts as gate evidence.
 Full result table in `founder docs/ROADMAP.md`, including the two things
 carried rather than rounded up: Stratum C has **no fixtures**, and B2 is 10/14.
 
-**Live debts, neither recorded elsewhere.** The grid screen is **1,415 kB
-gzip** on first load — round 8's −47 % was `dist` size, and those chunks were
-lazy ones a Vietnamese user never fetched. And cold load + calc at pilot size
-is **221 ms** on a dev M4 against D28's 2–3 s trigger, which is comfortable and
-is **not a gate number** — the one that counts comes from production-like
-infrastructure.
+**Live debts, none recorded elsewhere.** The grid screen is **1,415 kB gzip**
+on first load — round 8's −47 % was `dist` size, and those chunks were lazy ones
+a Vietnamese user never fetched. Cold load + calc at pilot size is **221 ms** on
+a dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
+that one comes from production-like infrastructure. `lets one concurrent
+approval win` is **flaky** — one failure in eighteen full-suite runs, none when
+`apps/api` runs alone, cause unknown; a flaky test guarding the approval race
+gets loosened, then deleted. And the grid **remounts the whole Univer engine
+per resize event, undebounced.**
 
-**Next:** the four open items above, then `RETURNED`/`CANCELLED`/revise,
-consolidation, Keycloak, export. The spreadsheet still gets only 41 % of a
-1440 px screen — the reason panel no longer steals width, the page layout does.
+**Next:** those two, then `RETURNED`/`CANCELLED`/revise, consolidation,
+Keycloak, export. The sheet now gets 72 % of a 1440 px viewport, up from 41 %.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
 **The brief is the failure mode, more often than the agent.** Round 6 shipped a
-polished shell in document-approval language because the brief said "submission
-list" and never said what TIDE calls the thing. Round 6 also asked for a
-bundled Inter, which is SIL OFL and violates the licence allowlist. Both were
-mine. When a handback is wrong in a *coherent* way, suspect the brief first.
+polished shell in document-approval language because the brief never said what
+TIDE calls the thing, and asked for a bundled Inter, which is SIL OFL. Round 14's
+brief asserted a 2025 fact would land in the default partition; migration 0003
+declares `fact_value_2025`. All mine. When a handback is wrong in a *coherent*
+way, suspect the brief first.
 
-**The current dev agent stops and asks when a rule conflicts** — it refused to
-bundle an OFL font rather than quietly doing it. That is the behaviour worth
-protecting; write briefs that make conflicts findable.
+**The dev agent checks the repo instead of trusting the brief, and stops when a
+rule conflicts** — it refused the OFL font, and it contradicted the partition
+claim with the migration rather than working around it. That is the behaviour
+worth protecting; write briefs that make conflicts findable, and say thank you
+in the review when it happens.
 
 ## Lessons — each of these cost real time
 
@@ -147,20 +145,25 @@ adding a guard, break something on purpose and watch it go red.
 accepted `docker compose config` as proof; it only parses YAML, and the image
 built fine then died on startup.
 
-**Measure before you conclude.** Two near-miss false findings: `$?` after a
-pipeline reads the last command in the pipe, not the one being tested; and
-reading the DOM immediately after `.click()` reads it before React re-renders.
-Both would have produced a confident, wrong bug report.
+**Measure before you conclude — and when the measurement contradicts the code,
+measure the instrument.** Three near-miss false findings: `$?` after a pipeline
+reads the last command in the pipe, not the one being tested; reading the DOM
+immediately after `.click()` reads it before React re-renders; and a round-14
+`ResizeObserver` that never fired while the observed node demonstrably changed
+width. The third was the *hidden browser pane*, which does not run the
+rendering steps that deliver resize callbacks — proved by attaching a control
+observer to the same node and watching it not fire either. A control costs one
+tool call and is the difference between a finding and a libel.
 
 **`pnpm licenses list`, never `license-checker`.** The latter walks
 `node_modules`; under pnpm's symlinked store it saw 42 of 253 production
-packages, and never saw `@univerjs/telemetry`, which ships in the browser
-bundle and declares no licence.
+packages, and never `@univerjs/telemetry`, which ships in the browser bundle
+and declares no licence.
 
 **Beware identical formulas across fixture suites.** Arithmetic companions
-deliberately reuse stratum B formula shapes, so a harness that looks a case up
-*by formula string* silently matches the wrong one. Key on case order or id.
-This produced 12 phantom failures and nearly caused a good round to be rejected.
+reuse stratum B formula shapes, so a harness looking a case up *by formula
+string* silently matches the wrong one — key on case order or id. Twelve
+phantom failures, and a good round nearly rejected.
 
 **Univer gotchas not visible from the code.** Cell values must be read with
 their declared type or `TRUE` returns as `1`. A registered function returns the
@@ -184,16 +187,15 @@ submission — we chose **"hồ sơ"**, with the rest of the domain vocabulary i
 `apps/web/AGENTS.md` · plus the escalated infrastructure set
 O3b/O13/O15/O16/O17.
 
-**O28** decide what `AVG` means with missing child facts: present-facts
-denominator (10 and 20 => 15), which fits sparse flow/rate indicators, or
-calendar-range denominator, which fits average-balance and daily-stock metrics
-but still needs a client decision on zero, carry-forward, or invalid gap. The
-seeded indicators use `FIRST` or `SUM`, so neither changes until an `AVG`
-indicator is introduced.
+**O28** what `AVG` divides by when child facts are missing: the facts present
+(10 and 20 → 15), which suits sparse flow indicators, or the calendar range,
+which suits average-balance ones and then needs a further answer on zero versus
+carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes
+until an `AVG` indicator exists.
 
 ## Note for Claude specifically
 
-Claude Code also keeps a private memory at
-`~/.claude/projects/-Users-zik-TIDE/memory/`. That is for facts about the user
-and the working relationship. **Project state and lessons belong here**, in the
-repository, because Codex, Grok, Kiro and DeepSeek cannot read that directory.
+Claude Code's private memory at `~/.claude/projects/-Users-zik-TIDE/memory/` is
+for facts about the user and the working relationship. **Project state and
+lessons belong here**, in the repository — Codex, Grok, Kiro and DeepSeek cannot
+read that directory.
