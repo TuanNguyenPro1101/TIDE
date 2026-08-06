@@ -37,18 +37,14 @@ packages. What exists:
 | `apps/web` | Design system, queue and detail, Vietnamese only. Reads the real API; both the unit's and the parent's demo forms show real figures |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
-This phase produced **D43–D53**; they live in
-`founder docs/ENGINEERING-DECISIONS.md` and are not restated here, because a
-second copy of a decision is a second copy to keep true.
-
 **The demo needs three commands, not two** — `migrate`, `seed`, then
 `pnpm -F api publish:demo`. The seed leaves the template `DRAFT` on purpose
 because the publisher owns bindings, so a merely-seeded database answers 409
 when you open a submission.
 
-**Gate 1 closed on CI, native amd64.** Full table in `founder docs/ROADMAP.md`,
-including the two things carried rather than rounded up: Stratum C has **no
-fixtures**, and B2 is 10/14.
+**Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
+things were carried rather than rounded up: Stratum C has **no fixtures**, and
+B2 is 10/14.
 
 **Live debts, none recorded elsewhere.** The grid screen is **1,415 kB gzip** on
 first load — round 8's −47 % was `dist` size, and those chunks were lazy ones a
@@ -76,18 +72,17 @@ points the operator at Keycloak — it cost twenty minutes once already.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
-**The brief is the failure mode, more often than the agent.** Round 6 shipped a
-polished shell in document-approval language because the brief never said what
-TIDE calls the thing, and asked for a bundled Inter, which is SIL OFL. Round 14's
-brief asserted a 2025 fact would land in the default partition; migration 0003
-declares `fact_value_2025`. All mine. When a handback is wrong in a *coherent*
-way, suspect the brief first.
+**The brief is the failure mode, more often than the agent.** Round 6's shell
+spoke document-approval language because the brief never said what TIDE calls
+the thing, and asked for a bundled Inter, which is SIL OFL. Round 14's brief
+claimed a 2025 fact lands in the default partition; migration 0003 declares
+`fact_value_2025`. All mine. When a handback is wrong in a *coherent* way,
+suspect the brief first.
 
-**The dev agent checks the repo instead of trusting the brief, and stops when a
-rule conflicts** — it refused the OFL font, and it contradicted the partition
-claim with the migration rather than working around it. That is the behaviour
-worth protecting; write briefs that make conflicts findable, and say thank you
-in the review when it happens.
+**The dev agent checks the repo rather than trusting the brief, and stops when a
+rule conflicts** — it refused the OFL font, and answered the partition claim with
+the migration instead of working around it. Protect that: write briefs that make
+conflicts findable, and say thank you in the review when it happens.
 
 ## Lessons — each of these cost real time
 
@@ -99,13 +94,6 @@ boots the real module graph and asks the router what it mapped. Related, and
 the reason the API's constructors name their tokens: `emitDecoratorMetadata` is
 a `tsc` feature and esbuild does not implement it, so an inferred parameter is
 `undefined` under `tsx` while `tsc`-built tests stay green.
-
-**A fixture that cannot tell the right answer from the wrong one is not a
-fixture.** The seed held one daily balance, so `FIRST` and `LAST` returned the
-same number and nothing could reveal that `CASH_OPENING` was labelled `LAST` —
-wrong by an entire period (D53). It now holds two, on different days, with
-different values. Ask of any fixture: *what wrong answer would this still
-accept?*
 
 **Code can be right while the sentence beside it lies.** Round 13 retargeted a
 demo binding from `CHILDREN`/-1 to `SELF`/0 so the roll-up would have data to
@@ -135,20 +123,6 @@ it fails on a laptop too.
 so display formatting means handing it a *string* — and Univer left-aligns
 strings. A money column silently lost its right edge, which is exactly how a
 reader spots an order-of-magnitude error. Only visible by opening the app.
-
-**A check nobody has watched fail is not a check.** Every guard here has a
-negative fixture proving it fires — Univer and cross-package import boundaries,
-dependency allowlist, licence allowlist, design tokens, contrast, container
-smoke test, CI delivery test, the `fact_value`/`audit_log` revocations. When
-adding a guard, break something on purpose and watch it go red.
-
-**Run the thing — and a gate nobody runs is not a gate.** Round 1 accepted
-`docker compose config` as proof; it only parses YAML, and the image built fine
-then died on startup. Worse, rounds 9–16 were merged on local ARM64 evidence
-with no push, so the container smoke test never ran — and the API had been
-refusing to boot under `NODE_ENV=production` since round 11's own guard landed.
-Eight rounds of "verified by opening the app" against a delivery path that was
-dead. Opening the app is necessary and is not sufficient; **push, and read CI**.
 
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Three near-miss false findings: `$?` after a pipeline

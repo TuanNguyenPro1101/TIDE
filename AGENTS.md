@@ -159,6 +159,16 @@ no unapproved dependency · no file touched outside scope · report what changed
 which rule IDs it relies on, and **what you could not do**. Never report success
 for work that is partly done.
 
+Two rules about evidence, both learned the expensive way:
+
+- **A fixture that cannot tell the right answer from the wrong one is not a
+  fixture.** Ask of every one you write: *what wrong answer would this still
+  accept?* A seed holding one daily balance made `FIRST` and `LAST` return the
+  same number, and hid an indicator that was wrong by a whole period.
+- **A green suite is not evidence for the delivery path.** Open the app, and
+  push and read CI. Eight rounds were merged on a laptop while the API could not
+  start in a container at all.
+
 ## Machine-enforced
 
 Prose does not survive five agents. A lint rule costs no tokens and cannot be
@@ -176,6 +186,10 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13 |
 | composite foreign keys carrying `tenant_id` on `fact_value` and `record` | #2 — a cross-tenant fact is rejected by the database |
 | *(pending)* a linter for `-- up`/`-- down` symmetry | migrations now roll back in CI, but nothing checks the pairing statically |
+
+**Every guard ships with a negative fixture that has been watched to fail.** A
+check nobody has seen go red is not a check — break it on purpose, watch it, then
+commit the fixture beside it. Every row above has one.
 
 If a rule here could be checked mechanically but isn't, say so — that is worth
 more than the feature you were asked for.
