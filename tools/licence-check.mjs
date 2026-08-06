@@ -63,12 +63,52 @@ export function parseLicenceReport(report) {
   return packages;
 }
 
+/**
+ * SPDX licence *expressions*, not just bare identifiers.
+ *
+ * The fourth time this guard named one shape and reality had another. A
+ * package may declare `(MIT OR CC0-1.0)` — a disjunction, meaning we may take
+ * it under either, so MIT alone satisfies us. Literal string matching rejected
+ * it, and that false red cost a real decision: round 21 pinned `pg-boss` five
+ * major versions back to avoid a transitive `type-fest`, when nothing was
+ * wrong with the licence at all.
+ *
+ * Conjunctions are the opposite: `(MIT AND CC-BY-4.0)` binds us to both, so
+ * every term must be allowlisted. Anything this cannot parse confidently —
+ * nested parentheses, `WITH` exception clauses — is rejected, because the
+ * failure direction of a licence check must be to stop the build, not to
+ * wave a licence through on a guess.
+ */
+export function isLicenceAllowed(expression, allowed = ALLOWED_LICENCES) {
+  if (typeof expression !== 'string') return false;
+
+  const trimmed = expression.trim();
+  if (allowed.has(trimmed)) return true;
+
+  const inner = /^\((.*)\)$/s.exec(trimmed)?.[1]?.trim() ?? trimmed;
+  if (inner.includes('(') || inner.includes(')')) return false;
+  if (/\bWITH\b/.test(inner)) return false;
+
+  const hasOr = /\bOR\b/.test(inner);
+  const hasAnd = /\bAND\b/.test(inner);
+  // Mixing the two needs precedence rules we deliberately do not implement.
+  if (hasOr && hasAnd) return false;
+
+  if (hasOr) {
+    return inner.split(/\bOR\b/).some((term) => allowed.has(term.trim()));
+  }
+  if (hasAnd) {
+    return inner.split(/\bAND\b/).every((term) => allowed.has(term.trim()));
+  }
+  return false;
+}
+
 export function findViolations(packages, allowed = ALLOWED_LICENCES) {
   return packages.filter(({ name, licence }) => {
-    if (allowed.has(licence)) return false;
+    if (isLicenceAllowed(licence, allowed)) return false;
 
     const evidenced = UNDECLARED_BUT_EVIDENCED.get(name);
-    if (evidenced && allowed.has(evidenced.licence)) return false;
+    if (evidenced && isLicenceAllowed(evidenced.licence, allowed)) return false;
 
     return true;
   });
