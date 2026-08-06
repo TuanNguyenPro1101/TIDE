@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { legalNextStates, transitionRequiresComment, type GetSubmissionResponse, type SubmissionState } from '@tide/shared';
 import { formatDate } from '../../i18n';
@@ -58,6 +58,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [actionRailOpen, setActionRailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'history'>('overview');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -65,6 +66,10 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const nextStates = submission.legalNextStates;
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+
+  useEffect(() => {
+    setActionRailOpen(false);
+  }, [submission.submission.submissionId]);
 
   const registerGridFlush = useCallback((flush: () => Promise<void>) => {
     gridFlushRef.current = flush;
@@ -120,11 +125,20 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const periodLabel = t('queue.periodFallback', { id: submission.submission.periodId.slice(-4) });
 
   return (
-    <div className="detail-layout">
+    <div className={`detail-layout ${actionRailOpen ? '' : 'is-actions-collapsed'}`}>
       <section className="workspace-panel detail-panel" aria-labelledby="detail-heading">
         <div className="detail-topbar">
           <Button icon="arrow-left" variant="ghost" onClick={onBack}>{t('common.back')}</Button>
           <div className="detail-topbar__actions">
+            <button
+              aria-controls="actions-panel"
+              aria-expanded={actionRailOpen}
+              className="action-rail-toggle"
+              onClick={() => setActionRailOpen((open) => !open)}
+              type="button"
+            >
+              {t(actionRailOpen ? 'detail.actionRailClose' : 'detail.actionRailOpen')}
+            </button>
             <Badge state={currentState}>{t(`states.${currentState}`)}</Badge>
             <span className="detail-topbar__separator" aria-hidden="true" />
             <span>{t('detail.version')} <strong className="numeric">{submission.submission.versionNo}</strong></span>
@@ -196,7 +210,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
         )}
       </section>
 
-      <aside className="action-rail" aria-labelledby="actions-heading">
+      <aside className="action-rail" aria-labelledby="actions-heading" id="actions-panel">
         <section className="action-card">
           <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2><span className="action-card__count numeric">{nextStates.length}</span></div>
           <p className="action-card__hint">{t('detail.actionHint')}</p>

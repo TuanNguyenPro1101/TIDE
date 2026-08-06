@@ -77,6 +77,13 @@ describe('submission detail query budget', () => {
     // correction became valid.  The live post-correction value is 475m; this
     // form correctly shows 250m + 175m = 425m at its pinned watermark.
     expect(result.materialised.inputs.get('Cash Flow!11:1')).toBe(425000000);
+
+    const consolidated = await application.detail(SEED_IDS.submissions.consolidated);
+    // The parent has no SELF facts. Its CHILDREN rows reach unitC through the
+    // active hierarchy: current January receipts are 475m after correction,
+    // while the -1 binding reaches the seeded December 2025 fact.
+    expect(consolidated.materialised.inputs.get('Cash Flow!14:1')).toBe(475000000);
+    expect(consolidated.materialised.inputs.get('Cash Flow!15:1')).toBe(900000000);
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {

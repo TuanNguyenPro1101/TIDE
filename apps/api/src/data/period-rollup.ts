@@ -85,7 +85,6 @@ export function periodAggregateSql(input: {
       WHEN 'FIRST' THEN MAX(${input.value}) FILTER (WHERE ${input.firstOrdinal} = 1)
       WHEN 'LAST' THEN MAX(${input.value}) FILTER (WHERE ${input.lastOrdinal} = 1)
       WHEN 'NONE' THEN MAX(${input.value}) FILTER (WHERE ${input.firstOrdinal} = 1)
-      ELSE NULL
     END
   `;
 }

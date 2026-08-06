@@ -118,7 +118,7 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     const rows = await this.db
       .selectFrom('indicator')
-      .select(['indicator_id', 'parent_id', 'input_mode', 'value_type', 'unit'])
+      .select(['indicator_id', 'parent_id', 'agg_method', 'input_mode', 'value_type', 'unit'])
       .where('tenant_id', '=', tenantId)
       .where('indicator_id', 'in', [...indicatorIds])
       .execute();
@@ -126,6 +126,7 @@ export class PostgresBindingRepository implements BindingRepository {
     return rows.map((row) => ({
       indicatorId: row.indicator_id,
       parentId: row.parent_id,
+      aggMethod: row.agg_method as IndicatorRecord['aggMethod'],
       inputMode: row.input_mode as IndicatorRecord['inputMode'],
       valueType: row.value_type as IndicatorRecord['valueType'],
       unit: row.unit,
@@ -295,6 +296,7 @@ export class PostgresBindingRepository implements BindingRepository {
       value_num: string | null;
       reason: string | null;
       error_code: string | null;
+      error_detail: string | null;
     }>`
       WITH RECURSIVE requests AS (
         SELECT *
@@ -303,7 +305,7 @@ export class PostgresBindingRepository implements BindingRepository {
               period_offset integer, entity_scope text, source_type text, component_key text)
       ),
       request_methods AS (
-        SELECT r.*, i.agg_method
+        SELECT r.*, i.agg_method, i.unit AS indicator_unit
         FROM requests r
         JOIN indicator i
           ON i.tenant_id = r.tenant_id
@@ -337,6 +339,11 @@ export class PostgresBindingRepository implements BindingRepository {
                         bp.agg_method
         FROM binding_period bp
       `)},
+      unsupported_values AS (
+        SELECT DISTINCT r.binding_id, r.indicator_unit, r.agg_method
+        FROM request_methods r
+        WHERE r.agg_method NOT IN ('SUM', 'AVG', 'FIRST', 'LAST', 'NONE')
+      ),
       active_hierarchy AS (
         SELECT DISTINCT ON (hv.tenant_id) hv.hv_id, hv.tenant_id
         FROM hierarchy_version hv
@@ -511,19 +518,34 @@ export class PostgresBindingRepository implements BindingRepository {
              resolved.currency_code,
              resolved.value_num,
              resolved.reason,
-             NULL::text AS error_code
+             NULL::text AS error_code,
+             NULL::text AS error_detail
       FROM resolved_values resolved
+      UNION ALL
+      SELECT unsupported.binding_id,
+             COALESCE(unsupported.indicator_unit, '') AS currency_code,
+             NULL::text AS value_num,
+             NULL::text AS reason,
+             'AGG_METHOD_UNSUPPORTED'::text AS error_code,
+             unsupported.agg_method AS error_detail
+      FROM unsupported_values unsupported
       UNION ALL
       SELECT coarse.binding_id,
              coarse.currency_code,
              NULL::text AS value_num,
              NULL::text AS reason,
-             '#N/A'::text AS error_code
+             '#N/A'::text AS error_code,
+             NULL::text AS error_detail
       FROM coarse_values coarse
       WHERE NOT EXISTS (
         SELECT 1
         FROM resolved_values resolved
         WHERE resolved.binding_id = coarse.binding_id
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM unsupported_values unsupported
+        WHERE unsupported.binding_id = coarse.binding_id
       )
     `;
 
@@ -533,7 +555,10 @@ export class PostgresBindingRepository implements BindingRepository {
       currencyCode: row.currency_code,
       valueNum: row.value_num ?? '',
       reason: row.reason,
-      errorCode: row.error_code === '#N/A' ? '#N/A' : undefined,
+      errorCode: row.error_code === '#N/A' || row.error_code === 'AGG_METHOD_UNSUPPORTED'
+        ? row.error_code
+        : undefined,
+      errorDetail: row.error_detail,
     }));
   }
 

@@ -31,6 +31,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000331',
     '00000000-0000-4000-8000-000000000332',
   ],
+  priorMonth: '00000000-0000-4000-8000-000000000333',
   januaryDays: [
     '00000000-0000-4000-8000-000000000401',
     '00000000-0000-4000-8000-000000000402',
@@ -80,6 +81,8 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000813',
     '00000000-0000-4000-8000-000000000814',
     '00000000-0000-4000-8000-000000000815',
+    '00000000-0000-4000-8000-000000000816',
+    '00000000-0000-4000-8000-000000000817',
   ],
   submissions: {
     unitA: '00000000-0000-4000-8000-000000000901',
@@ -97,6 +100,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001006',
     '00000000-0000-4000-8000-000000001007',
     '00000000-0000-4000-8000-000000001008',
+    '00000000-0000-4000-8000-000000001009',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -133,6 +137,12 @@ function isWeekend(date: string): boolean {
 }
 
 async function insertPeriods(client: PoolClient): Promise<void> {
+  await client.query(
+    `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+     VALUES ($1, $2, 'MONTH', '2025-12', DATE '2025-12-01', DATE '2025-12-31', 2025, NULL, TRUE)`,
+    [SEED_IDS.priorMonth, SEED_IDS.tenant],
+  );
+
   await client.query(
     `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
      VALUES ($1, $2, 'YEAR', '2026', DATE '2026-01-01', DATE '2026-12-31', 2026, NULL, FALSE)`,
@@ -313,6 +323,32 @@ async function insertFacts(client: PoolClient): Promise<void> {
       SEED_IDS.submissions.unitC,
       SEED_IDS.snapshot,
       'Corrected after reconciliation with the source statement.',
+    ],
+  );
+
+  // The prior-month fixture deliberately stays at MONTH grain. It proves that
+  // periodOffset composes with the existing roll-up query without adding 31
+  // December DAY rows. The checked-in migration routes fiscal year 2025 to its
+  // explicit fact_value_2025 partition.
+  await client.query(
+    `INSERT INTO fact_value (
+       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+       fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+       created_by, submission_id, snapshot_id, reason
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2025, 'INPUT', 'receipts-prior-month', '900000000',
+               'VND', $8, $9, $10, $11, NULL)`,
+    [
+      SEED_IDS.facts[8],
+      SEED_IDS.tenant,
+      SEED_IDS.unitC,
+      SEED_IDS.priorMonth,
+      SEED_IDS.indicators.cashReceipts,
+      SEED_IDS.scenarioPlan,
+      SEED_IDS.emptyTuple,
+      PUBLISHED_AT,
+      'seed-demo',
+      SEED_IDS.submissions.unitC,
+      SEED_IDS.snapshot,
     ],
   );
 }

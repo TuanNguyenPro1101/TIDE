@@ -18,6 +18,7 @@ export function Grid({
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [resizeVersion, setResizeVersion] = useState(0);
   const [internalReasonPanelOpen, setInternalReasonPanelOpen] = useState(reasonRows.length > 0);
   const isReasonPanelOpen = reasonPanelOpen ?? internalReasonPanelOpen;
   const onCellsChangedRef = useRef(onCellsChanged);
@@ -43,6 +44,27 @@ export function Grid({
     }
   }, [reasonPanelOpen, reasonRows.length]);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    let observedWidth = Math.round(host.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const nextWidth = Math.round(entry.contentRect.width);
+      if (nextWidth === observedWidth) return;
+      observedWidth = nextWidth;
+      // Univer sizes its render surface during mount. Re-mounting the same
+      // stateless adapter on a real container resize makes the engine consume
+      // the new width instead of leaving a stale half-width canvas.
+      setResizeVersion((current) => current + 1);
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
+
   const setReasonPanelOpen = useCallback((open: boolean) => {
     setInternalReasonPanelOpen(open);
     onReasonPanelOpenChange?.(open);
@@ -67,10 +89,10 @@ export function Grid({
       active = false;
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellsChanged, instanceFactory, locale, readOnly, workbook]);
+  }, [emitCellsChanged, instanceFactory, locale, readOnly, resizeVersion, workbook]);
 
   return (
-    <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
+    <div className="tide-grid" data-locale={locale} data-read-only={readOnly} data-resize-version={resizeVersion}>
       <div className="tide-grid__frame">
         <div className="tide-grid__canvas" ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (

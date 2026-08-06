@@ -20,6 +20,7 @@ export type BindingInputMode =
   | 'DERIVED_ONLY'
   | 'DERIVED_PLUS_ADJUSTMENT'
   | 'CALCULATED';
+export type IndicatorAggMethod = 'SUM' | 'AVG' | 'FIRST' | 'LAST' | 'WEIGHTED' | 'NONE';
 export type BindingSourceType = 'INPUT' | 'DERIVED' | 'ADJUSTMENT' | 'ROLLUP';
 
 export interface BindingDeclaration {
@@ -110,6 +111,7 @@ export interface TemplateVersionRecord {
 export interface IndicatorRecord {
   readonly indicatorId: string;
   readonly parentId: string | null;
+  readonly aggMethod: IndicatorAggMethod;
   readonly inputMode: BindingInputMode;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
   readonly unit?: string | null;
@@ -145,7 +147,8 @@ export interface FactBindingValue {
   readonly valueNum: string;
   readonly reason?: string | null;
   /** A coarser fact is explicit #N/A, never a silently repeated value. */
-  readonly errorCode?: '#N/A';
+  readonly errorCode?: '#N/A' | 'AGG_METHOD_UNSUPPORTED';
+  readonly errorDetail?: string | null;
 }
 
 export interface SubmissionOverlay {

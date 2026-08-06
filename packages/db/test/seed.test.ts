@@ -174,10 +174,21 @@ describe('deterministic demo seed', () => {
     );
     expect(periods).toEqual([
       { grain: 'DAY', count: '31' },
-      { grain: 'MONTH', count: '12' },
+      { grain: 'MONTH', count: '13' },
       { grain: 'QUARTER', count: '4' },
       { grain: 'YEAR', count: '1' },
     ]);
+
+    const { rows: [priorFact] } = await pool.query<{ partition_name: string; value_num: string }>(
+      `SELECT tableoid::regclass::text AS partition_name, value_num::text
+         FROM fact_value
+        WHERE fact_id = $1`,
+      [SEED_IDS.facts[8]],
+    );
+    // The checked-in 0003 migration has an explicit 2025 partition. This
+    // assertion keeps the seed honest about the actual partition map instead
+    // of encoding the brief's stale DEFAULT-partition assumption.
+    expect(priorFact).toEqual({ partition_name: 'fact_value_2025', value_num: '900000000.000000000' });
 
     const { rows: [tet] } = await pool.query<{ count: string }>(
       `SELECT count(*) FROM working_calendar WHERE tenant_id = $1 AND day_type = 'TET'`,
