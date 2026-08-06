@@ -21,7 +21,7 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-05
+## Where we are — 2026-08-06
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
@@ -32,8 +32,8 @@ packages. What exists:
 | `packages/shared` | The API contract: state machine, request/response schemas, money and error shapes, and the D52 reason predicate both sides call. Zod-first |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS + `createCalcEngine()`. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | publish · materialise · draft · submit · approve, five routes **mounted and serving**. Dev request context refuses to boot in production |
-| `apps/web` | Design system, queue and detail, Vietnamese only. **Still a typed fixture — round 12 is wiring it** |
+| `apps/api` | publish · materialise · draft · submit · approve, five routes mounted and serving. Time roll-up in `data/period-rollup.ts`. Dev request context refuses to boot in production |
+| `apps/web` | Design system, queue and detail, Vietnamese only. **Reads the real API; the approved demo form shows real figures** |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push |
 
 **Decisions this phase produced:** D43 interned `dim_tuple` coordinate · D44
@@ -44,9 +44,22 @@ at the engine boundary · D50 a bound cell addresses one component · D51
 approved `DERIVED` figures are written as facts · D52 an adjustment's reason
 belongs to the number it explains · D53 an opening balance rolls up `FIRST`.
 
-**The one capability that does not exist yet: time roll-up.** A monthly form
-reading a DAY-grain fact resolves nothing, so the demo form shows no figures.
-It is the danger zone `/AGENTS.md` names, and it is the next round.
+**Time roll-up landed (round 13).** A MONTH cell expands through
+`period.parent_period_id` inside the one existing statement, picks the live row
+per period under the watermark, then applies `SUM/AVG/FIRST/LAST/NONE`. A fact
+coarser than the cell asking for it returns `#N/A`. The demo needs **three**
+commands, not two — `migrate`, `seed`, then `pnpm -F api publish:demo`; the seed
+leaves the template `DRAFT` because the publisher owns bindings now.
+
+**Four things round 13 left open, none visible from the code:**
+`entityScope: CHILDREN` and `periodOffset <> 0` lost their only exerciser when
+the B12 demo binding was retargeted to make a number appear — restoring them
+needs a December 2025 period and a child-entity fact, which is why that binding
+pointed at nothing to begin with · an `agg_method` with no implementation
+(`WEIGHTED`) resolves to blank instead of raising · `AVG` divides by facts
+present, not days in the period, and nobody has asked the client which is meant ·
+the grid canvas does not re-measure on viewport resize, so a dragged window
+leaves a half-width sheet.
 
 **Gate 1 closed on CI, native amd64** — no laptop run counts as gate evidence.
 Full result table in `founder docs/ROADMAP.md`, including the two things
@@ -59,8 +72,9 @@ is **221 ms** on a dev M4 against D28's 2–3 s trigger, which is comfortable an
 is **not a gate number** — the one that counts comes from production-like
 infrastructure.
 
-**Next:** time roll-up, then finish round 12 (the SPA on the real API). After
-that: `RETURNED`/`CANCELLED`/revise, consolidation, Keycloak, export.
+**Next:** the four open items above, then `RETURNED`/`CANCELLED`/revise,
+consolidation, Keycloak, export. The spreadsheet still gets only 41 % of a
+1440 px screen — the reason panel no longer steals width, the page layout does.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -91,6 +105,15 @@ same number and nothing could reveal that `CASH_OPENING` was labelled `LAST` —
 wrong by an entire period (D53). It now holds two, on different days, with
 different values. Ask of any fixture: *what wrong answer would this still
 accept?*
+
+**Code can be right while the sentence beside it lies.** Round 13 retargeted a
+demo binding from `CHILDREN`/-1 to `SELF`/0 so the roll-up would have data to
+show, and left the row label reading "đơn vị con". The form then presented a
+unit's own figure as one consolidated from subsidiaries — no test could fail,
+and a finance reader has no way to catch it. When a binding's scope changes,
+the label is part of the change. And when a fixture "points at nothing", seed
+the missing data; retargeting it at data that already exists deletes the
+coverage that made the fixture worth having.
 
 **A guard names one shape; the content moves to another.** Five times now: the
 leak check scanned for diacritics and a client sheet name had none; the licence
