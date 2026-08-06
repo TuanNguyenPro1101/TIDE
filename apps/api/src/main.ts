@@ -4,6 +4,7 @@ import { AppModule } from './app.module';
 import { loadEnvironment } from './config';
 import { requestContextAdapterName } from './http/keycloak-context.middleware';
 import { JsonLogger } from './json.logger';
+import { ExportQueueService } from './export/queue.service';
 
 async function bootstrap(): Promise<void> {
   const environment = loadEnvironment();
@@ -15,6 +16,9 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   await app.listen(environment.PORT, '0.0.0.0');
+  // Health is available before this optional queue connection is ready. A
+  // queue outage therefore does not turn a live API into a dead container.
+  void app.get(ExportQueueService).start();
 }
 
 void bootstrap().catch((error: unknown) => {

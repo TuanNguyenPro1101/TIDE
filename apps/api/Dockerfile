@@ -22,7 +22,8 @@ ENV NODE_ENV=production \
     DATABASE_URL=postgresql://localhost:5432/tide \
     KEYCLOAK_ISSUER_URL=http://localhost:8080/realms/tide \
     KEYCLOAK_AUDIENCE=tide-api \
-    WORKBOOK_DIRECTORY=/app/var/workbooks
+    WORKBOOK_DIRECTORY=/app/var/workbooks \
+    EXPORT_DIRECTORY=/tmp/tide-exports
 WORKDIR /app
 
 RUN groupadd --system --gid 10001 tide \

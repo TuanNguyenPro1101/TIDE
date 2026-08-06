@@ -4,6 +4,7 @@ import {
   isNewVersionTransition,
   legalNextStates,
   transitionRequiresComment,
+  type ExportState,
   type GetSubmissionResponse,
   type SubmissionEvent,
   type SubmissionState,
@@ -55,6 +56,7 @@ function stageKey(state: SubmissionState): string {
 type DetailProps = {
   submission: GetSubmissionResponse;
   onBack: () => void;
+  onExport: () => Promise<void>;
   onHistoryOpen: () => void;
   onRefreshConsolidation: () => Promise<void>;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
@@ -65,11 +67,14 @@ type DetailProps = {
   historyEvents: readonly SubmissionEvent[];
   historyLoading: boolean;
   returnComment: string | null;
+  exportError: string | null;
+  exportState: ExportState | null;
 };
 
 export function SubmissionDetail({
   submission,
   onBack,
+  onExport,
   onHistoryOpen,
   onRefreshConsolidation,
   onTransition,
@@ -80,6 +85,8 @@ export function SubmissionDetail({
   historyEvents,
   historyLoading,
   returnComment,
+  exportError,
+  exportState,
 }: DetailProps) {
   const { t } = useTranslation();
   const [pendingTarget, setPendingTarget] = useState<SubmissionState | null>(null);
@@ -94,6 +101,10 @@ export function SubmissionDetail({
   const nextStates = submission.legalNextStates;
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+  const exportPending = exportState === 'QUEUED' || exportState === 'RUNNING';
+  // A draft has no derivation snapshot, so an export of one can only fail with
+  // SNAPSHOT_MISSING. A button that can only fail is worse than no button.
+  const exportUnpinned = currentState === 'DRAFT';
   const persistedReturnComment = currentState === 'RETURNED' && submission.latestEvent?.toState === 'RETURNED'
     ? submission.latestEvent.comment
     : null;
@@ -376,6 +387,23 @@ export function SubmissionDetail({
             </div>
           )}
           {submission.canEditCells && <Button className="button--full" onClick={() => { void saveDraft(); }} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
+          <section className="export-action" aria-labelledby="export-heading">
+            <h3 id="export-heading">{t('export.xlsx')}</h3>
+            <Button
+              className="button--full"
+              disabled={exportPending || exportUnpinned}
+              onClick={() => { void onExport(); }}
+              variant="ghost"
+            >
+              {exportState === 'QUEUED'
+                ? t('export.requesting')
+                : exportState === 'RUNNING'
+                  ? t('export.running')
+                  : t('export.request')}
+            </Button>
+            {exportUnpinned && <p className="action-card__hint">{t('export.draftUnavailable')}</p>}
+            {exportError && <InlineError>{exportError}</InlineError>}
+          </section>
         </section>
 
         <section className="workflow-card" aria-labelledby="workflow-heading">

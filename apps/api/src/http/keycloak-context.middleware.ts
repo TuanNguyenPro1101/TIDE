@@ -6,7 +6,11 @@ import {
   type JSONWebKeySet,
 } from 'jose';
 
-import type { AppUserRecord, AppUserRepository } from '../data/app-user.repository';
+import {
+  AppUserLookupUnavailableError,
+  type AppUserRecord,
+  type AppUserRepository,
+} from '../data/app-user.repository';
 import type { IncomingRequestLike, RequestContext } from './request-context';
 
 const JWKS_CACHE_MAX_AGE_MS = 5 * 60 * 1_000;
@@ -39,6 +43,13 @@ export class AuthenticationUnavailableError extends Error {
   constructor() {
     super('The authentication provider is temporarily unavailable.');
     this.name = 'AuthenticationUnavailableError';
+  }
+}
+
+export class DatabaseUnavailableError extends Error {
+  constructor() {
+    super('The application data store is temporarily unavailable.');
+    this.name = 'DatabaseUnavailableError';
   }
 }
 
@@ -228,8 +239,11 @@ export class KeycloakContextAdapter {
     let appUser: AppUserRecord | undefined;
     try {
       appUser = await this.appUsers.findActiveByExternalSubject(verified.subject);
-    } catch {
-      throw new AuthenticationUnavailableError();
+    } catch (error) {
+      if (error instanceof AppUserLookupUnavailableError) {
+        throw new DatabaseUnavailableError();
+      }
+      throw error;
     }
     if (!appUser) throw new InvalidAuthenticationError();
 
@@ -258,15 +272,29 @@ export function keycloakContextMiddleware(adapter: KeycloakContextAdapter): Keyc
         await adapter.authenticate(authorization);
       next();
     } catch (error) {
-      const unavailable = error instanceof AuthenticationUnavailableError;
-      const status = unavailable ? 503 : 401;
+      const authUnavailable = error instanceof AuthenticationUnavailableError;
+      const databaseUnavailable = error instanceof DatabaseUnavailableError;
+      const invalid = error instanceof InvalidAuthenticationError;
+      const status = authUnavailable || databaseUnavailable ? 503 : invalid ? 401 : 500;
       response.statusCode = status;
       response.setHeader('content-type', 'application/json');
-      if (unavailable) response.setHeader('retry-after', '5');
+      if (authUnavailable || databaseUnavailable) response.setHeader('retry-after', '5');
       response.end(JSON.stringify({
         error: {
-          code: unavailable ? 'AUTH_UNAVAILABLE' : 'REQUEST_CONTEXT_INVALID',
-          messageKey: unavailable ? 'api.error.authUnavailable' : 'api.error.requestContextInvalid',
+          code: authUnavailable
+            ? 'AUTH_UNAVAILABLE'
+            : databaseUnavailable
+              ? 'DATABASE_UNAVAILABLE'
+              : invalid
+                ? 'REQUEST_CONTEXT_INVALID'
+                : 'INTERNAL_ERROR',
+          messageKey: authUnavailable
+            ? 'api.error.authUnavailable'
+            : databaseUnavailable
+              ? 'api.error.databaseUnavailable'
+              : invalid
+                ? 'api.error.requestContextInvalid'
+                : 'api.error.internal',
           params: {},
         },
       }));

@@ -276,3 +276,36 @@ export type ApproveSubmissionResponse = z.infer<typeof approveSubmissionResponse
 export type ReturnSubmissionResponse = z.infer<typeof returnSubmissionResponseSchema>;
 export type TransitionSubmissionResponse = z.infer<typeof transitionSubmissionResponseSchema>;
 export type SubmissionEventsResponse = z.infer<typeof submissionEventsResponseSchema>;
+
+/**
+ * Exports are deliberately a small async contract. The browser sends a
+ * submission id and a format only; values are reconstructed from the pinned
+ * fact/snapshot path on the server (R5, D18, D19).
+ */
+export const exportFormatSchema = z.literal('XLSX');
+export type ExportFormat = z.infer<typeof exportFormatSchema>;
+
+export const exportIdSchema = z.string().uuid();
+
+export const exportStateSchema = z.enum(['QUEUED', 'RUNNING', 'DONE', 'FAILED']);
+export type ExportState = z.infer<typeof exportStateSchema>;
+
+export const createExportRequestSchema = z.object({
+  format: exportFormatSchema,
+});
+export type CreateExportRequest = z.infer<typeof createExportRequestSchema>;
+
+export const createExportResponseSchema = z.object({
+  exportId: exportIdSchema,
+  state: exportStateSchema,
+});
+export type CreateExportResponse = z.infer<typeof createExportResponseSchema>;
+
+export const exportStatusResponseSchema = z.object({
+  exportId: exportIdSchema,
+  submissionId: submissionIdSchema,
+  format: exportFormatSchema,
+  state: exportStateSchema,
+  error: z.string().nullable(),
+});
+export type ExportStatusResponse = z.infer<typeof exportStatusResponseSchema>;

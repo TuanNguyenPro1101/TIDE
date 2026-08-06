@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   configureApiClient,
+  createExport,
+  downloadExportFile,
+  getExportStatus,
   getSubmissionEvents,
   listSubmissions,
   patchDraftCells,
@@ -243,5 +246,52 @@ describe('submission API client', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/consolidation/refresh`);
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ submissionId });
+  });
+
+  it('queues, polls and downloads an export through the same bearer boundary', async () => {
+    const exportId = '00000000-0000-0000-0000-000000000903';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({ exportId, state: 'QUEUED' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          exportId,
+          submissionId,
+          format: 'XLSX',
+          state: 'DONE',
+          error: null,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        blob: async () => new Blob(['xlsx']),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => 'memory-only-token',
+      onUnauthorized: vi.fn(),
+      onAuthUnavailable: vi.fn(),
+    });
+
+    const created = await createExport(submissionId, { format: 'XLSX' });
+    const status = await getExportStatus(created.exportId);
+    const file = await downloadExportFile(status.exportId);
+
+    expect(status.state).toBe('DONE');
+    expect(await file.text()).toBe('xlsx');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetchMock.mock.calls as [string, RequestInit][]) {
+      expect(new Headers(init.headers).get('Authorization')).toBe('Bearer memory-only-token');
+    }
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/export`);
+    expect(JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))).toEqual({ format: 'XLSX' });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`/api/exports/${exportId}/file`);
   });
 });

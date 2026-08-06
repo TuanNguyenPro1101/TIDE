@@ -24,6 +24,7 @@ const environment = {
   KEYCLOAK_ISSUER_URL: 'http://localhost:8080/realms/tide',
   KEYCLOAK_AUDIENCE: 'tide-api',
   WORKBOOK_DIRECTORY: './var/workbooks',
+  EXPORT_DIRECTORY: './var/exports',
 } as const;
 
 let app: INestApplication | undefined;
@@ -55,6 +56,9 @@ describe('the application boots with its routes mounted', () => {
       'POST /submissions/:submissionId/submit',
       'POST /submissions/:submissionId/approve',
       'POST /submissions/:submissionId/transition',
+      'POST /submissions/:submissionId/export',
+      'GET /exports/:exportId',
+      'GET /exports/:exportId/file',
     ]));
   }, 30_000);
 

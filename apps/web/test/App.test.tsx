@@ -357,4 +357,53 @@ describe('API-backed submission shell', () => {
       }),
     );
   });
+
+  it('shows the typed export failure returned by the queue', async () => {
+    const exportId = '00000000-0000-0000-0000-000000000997';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (init?.method === 'POST' && url.endsWith('/export')) {
+        return response({ exportId, state: 'QUEUED' }, 202);
+      }
+      if (url === `/api/exports/${exportId}`) {
+        return response({
+          exportId,
+          submissionId: submissionIds[2],
+          format: 'XLSX',
+          state: 'FAILED',
+          error: 'SNAPSHOT_MISSING',
+        });
+      }
+      return response(detail(2));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xuất hồ sơ ra Excel' }));
+
+    expect((await screen.findAllByText('Hồ sơ chưa có dữ liệu được chốt để xuất.')).length).toBeGreaterThan(0);
+  });
+
+  // A draft has no derivation snapshot, so the export can only ever fail. The
+  // button must say so rather than queue a request that is certain to be lost.
+  it('offers no export on a draft, and explains why', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+
+    const exportButton = await screen.findByRole('button', { name: 'Xuất hồ sơ ra Excel' });
+    expect((exportButton as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findAllByText(/chưa có số liệu được chốt/)).length).toBeGreaterThan(0);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/export'))).toBe(false);
+  });
 });

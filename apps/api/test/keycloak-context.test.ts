@@ -8,6 +8,7 @@ import {
   type KeycloakContextRequest,
   type KeycloakContextResponse,
 } from '../src/http/keycloak-context.middleware';
+import { AppUserLookupUnavailableError } from '../src/data/app-user.repository';
 
 const ISSUER = 'http://keycloak.test/realms/tide';
 const AUDIENCE = 'tide-api';
@@ -230,5 +231,31 @@ describe('Keycloak request context', () => {
     expect(healthResult.nextCalls).toBe(1);
     expect(healthResult.currentResponse.statusCode).toBeUndefined();
     expect(calls).toBe(1);
+  });
+
+  it('returns a distinct 503 when the app_user store is unavailable', async () => {
+    const material = await signingMaterial();
+    const fetcher = jwksFetcher(material.publicJwk);
+    const signed = await token(material.privateKey);
+    const unavailable = new KeycloakContextAdapter(
+      new KeycloakJwtVerifier({ issuer: ISSUER, audience: AUDIENCE, fetcher: fetcher.fetcher }),
+      {
+        async findActiveByExternalSubject() {
+          throw new AppUserLookupUnavailableError();
+        },
+      },
+    );
+
+    const result = await run(keycloakContextMiddleware(unavailable), request(`Bearer ${signed}`));
+
+    expect(result.nextCalls).toBe(0);
+    expect(result.currentResponse.statusCode).toBe(503);
+    expect(JSON.parse(result.currentResponse.body)).toEqual({
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        messageKey: 'api.error.databaseUnavailable',
+        params: {},
+      },
+    });
   });
 });
