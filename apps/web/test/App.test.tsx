@@ -357,4 +357,33 @@ describe('API-backed submission shell', () => {
       }),
     );
   });
+
+  it('shows the typed export failure returned by the queue', async () => {
+    const exportId = '00000000-0000-0000-0000-000000000997';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (init?.method === 'POST' && url.endsWith('/export')) {
+        return response({ exportId, state: 'QUEUED' }, 202);
+      }
+      if (url === `/api/exports/${exportId}`) {
+        return response({
+          exportId,
+          submissionId: submissionIds[0],
+          format: 'XLSX',
+          state: 'FAILED',
+          error: 'SNAPSHOT_MISSING',
+        });
+      }
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xuất hồ sơ ra Excel' }));
+
+    expect((await screen.findAllByText('Hồ sơ chưa có dữ liệu được chốt để xuất.')).length).toBeGreaterThan(0);
+  });
 });

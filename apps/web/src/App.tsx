@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
+import type { ExportState, GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
 import { AuthProvider, type AuthContextValue, useAuth } from './auth';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
@@ -8,6 +8,9 @@ import { TypographySpec } from './design/TypographySpec';
 import {
   approveSubmission,
   ApiRequestError,
+  createExport,
+  downloadExportFile,
+  getExportStatus,
   getSubmission,
   getSubmissionEvents,
   listSubmissions,
@@ -36,6 +39,19 @@ const navItems = [
 function displayError(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
   if (error instanceof ApiRequestError) return t(error.messageKey, error.params);
   return t('errors.unexpected');
+}
+
+function exportFailureMessageKey(code: string | null): string {
+  switch (code) {
+    case 'NOT_FOUND': return 'export.error.notFound';
+    case 'NOT_READY': return 'export.error.notReady';
+    case 'FILE_NOT_FOUND': return 'export.error.fileNotFound';
+    case 'SNAPSHOT_MISSING': return 'export.error.snapshotMissing';
+    case 'MATERIALISE_FAILED': return 'export.error.materialiseFailed';
+    case 'CURRENCY_UNRESOLVED': return 'export.error.currencyUnresolved';
+    case 'GENERATION_FAILED': return 'export.error.failed';
+    default: return 'export.error.failed';
+  }
 }
 
 export interface AppProps {
@@ -111,6 +127,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const [returnComment, setReturnComment] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [exportState, setExportState] = useState<ExportState | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     configureApiClient({
@@ -144,6 +162,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     setHistoryEvents(null);
     setHistoryError(null);
     setConsolidationError(null);
+    setExportState(null);
+    setExportError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -264,6 +284,45 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     }
   };
 
+  const handleExport = async () => {
+    if (!selectedId || exportState === 'QUEUED' || exportState === 'RUNNING') return;
+    setExportState('QUEUED');
+    setExportError(null);
+    try {
+      const created = await createExport(selectedId, { format: 'XLSX' });
+      let status = await getExportStatus(created.exportId);
+      setExportState(status.state);
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        if (status.state === 'DONE') {
+          const file = await downloadExportFile(status.exportId);
+          const url = URL.createObjectURL(file);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `tide-${status.exportId}.xlsx`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setExportState('DONE');
+          setToastMessage(t('export.done'));
+          setToastVisible(true);
+          return;
+        }
+        if (status.state === 'FAILED') {
+          throw new ApiRequestError(exportFailureMessageKey(status.error), {}, 500, status.error);
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
+        status = await getExportStatus(created.exportId);
+        setExportState(status.state);
+      }
+      throw new ApiRequestError('export.timeout');
+    } catch (error) {
+      const message = displayError(error, t);
+      setExportState('FAILED');
+      setExportError(message);
+      setToastMessage(message);
+      setToastVisible(true);
+    }
+  };
+
   const retryAuthentication = async () => {
     try {
       await auth.retryAuthAvailability();
@@ -361,6 +420,9 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           ) : (
             <SubmissionDetail
               onBack={showQueue}
+              exportError={exportError}
+              exportState={exportState}
+              onExport={handleExport}
               onHistoryOpen={() => { void loadHistory(); }}
               onRefreshConsolidation={handleRefreshConsolidation}
               onSaveDraft={handleSaveDraft}

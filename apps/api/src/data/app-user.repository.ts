@@ -12,23 +12,36 @@ export interface AppUserRepository {
   findActiveByExternalSubject(externalSubject: string): Promise<AppUserRecord | undefined>;
 }
 
+/** The identity lookup failed; an absent user is a normal invalid-token result. */
+export class AppUserLookupUnavailableError extends Error {
+  constructor(cause?: unknown) {
+    super('The application-user store is temporarily unavailable.', { cause });
+    this.name = 'AppUserLookupUnavailableError';
+  }
+}
+
 /** The only request-edge lookup from a Keycloak subject into TIDE identity. */
 export class PostgresAppUserRepository implements AppUserRepository {
   constructor(private readonly database: TideDatabase) {}
 
   async findActiveByExternalSubject(externalSubject: string): Promise<AppUserRecord | undefined> {
-    const row = await this.database
-      .selectFrom('app_user')
-      .select([
-        'user_id',
-        'tenant_id',
-        'external_subject',
-        'entity_id',
-        'role_code',
-      ])
-      .where('external_subject', '=', externalSubject)
-      .where('is_active', '=', true)
-      .executeTakeFirst();
+    let row;
+    try {
+      row = await this.database
+        .selectFrom('app_user')
+        .select([
+          'user_id',
+          'tenant_id',
+          'external_subject',
+          'entity_id',
+          'role_code',
+        ])
+        .where('external_subject', '=', externalSubject)
+        .where('is_active', '=', true)
+        .executeTakeFirst();
+    } catch (error) {
+      throw new AppUserLookupUnavailableError(error);
+    }
 
     return row === undefined
       ? undefined

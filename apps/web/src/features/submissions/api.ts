@@ -1,5 +1,8 @@
 import {
   approveSubmissionResponseSchema,
+  createExportRequestSchema,
+  createExportResponseSchema,
+  exportStatusResponseSchema,
   getSubmissionResponseSchema,
   listSubmissionsResponseSchema,
   patchDraftCellsRequestSchema,
@@ -19,6 +22,8 @@ import {
   type SubmissionEventsResponse,
   type SubmitSubmissionRequest,
   type TransitionSubmissionRequest,
+  type CreateExportRequest,
+  type ExportStatusResponse,
 } from '@tide/shared';
 
 interface ParseSchema<T> {
@@ -74,16 +79,11 @@ async function request<T>(
   init?: RequestInit,
 ): Promise<T> {
   let response: Response;
-  const headers = new Headers(init?.headers);
-  headers.set('Accept', 'application/json');
-  if (init?.body !== undefined) headers.set('Content-Type', 'application/json');
-  const accessToken = clientConfig.getAccessToken();
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
   try {
     response = await fetch(requestUrl(path), {
       ...init,
-      headers,
+      headers: requestHeaders(init),
     });
   } catch {
     throw new ApiRequestError('api.error.unavailable');
@@ -91,21 +91,51 @@ async function request<T>(
 
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = typeof payload === 'object' && payload !== null
-      ? (payload as { error?: { code?: unknown; messageKey?: unknown; params?: unknown } }).error
-      : undefined;
-    const code = typeof error?.code === 'string' ? error.code : null;
-    if (response.status === 401) clientConfig.onUnauthorized();
-    if (response.status === 503 || code === 'AUTH_UNAVAILABLE') clientConfig.onAuthUnavailable();
-    throw new ApiRequestError(
-      typeof error?.messageKey === 'string' ? error.messageKey : 'api.error.internal',
-      typeof error?.params === 'object' && error.params !== null ? error.params as Record<string, unknown> : {},
-      response.status,
-      code,
-    );
+    throw errorFromResponse(response, payload);
   }
 
   return schema.parse(payload);
+}
+
+function requestHeaders(init?: RequestInit): Headers {
+  const headers = new Headers(init?.headers);
+  headers.set('Accept', 'application/json');
+  if (init?.body !== undefined) headers.set('Content-Type', 'application/json');
+  const accessToken = clientConfig.getAccessToken();
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  return headers;
+}
+
+function errorFromResponse(response: Response, payload: unknown): ApiRequestError {
+  const error = typeof payload === 'object' && payload !== null
+    ? (payload as { error?: { code?: unknown; messageKey?: unknown; params?: unknown } }).error
+    : undefined;
+  const code = typeof error?.code === 'string' ? error.code : null;
+  if (response.status === 401) clientConfig.onUnauthorized();
+  if (code === 'AUTH_UNAVAILABLE') clientConfig.onAuthUnavailable();
+  return new ApiRequestError(
+    typeof error?.messageKey === 'string' ? error.messageKey : 'api.error.internal',
+    typeof error?.params === 'object' && error.params !== null ? error.params as Record<string, unknown> : {},
+    response.status,
+    code,
+  );
+}
+
+async function requestFile(path: string, init?: RequestInit): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(requestUrl(path), {
+      ...init,
+      headers: requestHeaders(init),
+    });
+  } catch {
+    throw new ApiRequestError('api.error.unavailable');
+  }
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null);
+    throw errorFromResponse(response, payload);
+  }
+  return response.blob();
 }
 
 export function listSubmissions(): Promise<ListSubmissionsResponse> {
@@ -163,4 +193,21 @@ export function transitionSubmission(input: TransitionSubmissionRequest) {
     transitionSubmissionResponseSchema,
     { method: 'POST', body: JSON.stringify(parsed) },
   );
+}
+
+export function createExport(submissionId: string, input: CreateExportRequest) {
+  const parsed = createExportRequestSchema.parse(input);
+  return request(
+    `/submissions/${encodeURIComponent(submissionId)}/export`,
+    createExportResponseSchema,
+    { method: 'POST', body: JSON.stringify(parsed) },
+  );
+}
+
+export function getExportStatus(exportId: string): Promise<ExportStatusResponse> {
+  return request(`/exports/${encodeURIComponent(exportId)}`, exportStatusResponseSchema);
+}
+
+export function downloadExportFile(exportId: string): Promise<Blob> {
+  return requestFile(`/exports/${encodeURIComponent(exportId)}/file`);
 }

@@ -22,6 +22,8 @@ export const apiEnvironmentSchema = z.object({
   KEYCLOAK_AUDIENCE: z.string().min(1),
   /** Where published workbook JSON lives until the IFileStore MinIO adapter exists. */
   WORKBOOK_DIRECTORY: z.string().min(1).default('./var/workbooks'),
+  /** Separate writable seam for generated files; never shares published workbooks. */
+  EXPORT_DIRECTORY: z.string().min(1).default('./var/exports'),
 });
 
 export type ApiEnvironment = z.infer<typeof apiEnvironmentSchema>;

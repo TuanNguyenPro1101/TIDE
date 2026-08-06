@@ -6,7 +6,10 @@ import type { ApiEnvironment } from '@tide/shared';
 import { AppController } from './app.controller';
 import { FilesystemWorkbookFileStore } from './binding/file-store';
 import { PostgresAppUserRepository } from './data/app-user.repository';
+import { PostgresExportRepositoryFactory } from './data/export.repository';
 import { PostgresSubmissionRepositoryFactory } from './data/submission.repository';
+import { ExportModule } from './export/export.module';
+import { FilesystemExportFileStore } from './export/file-store';
 import {
   assertDevelopmentContextAllowed,
   developmentContextMiddleware,
@@ -18,6 +21,7 @@ import {
   type KeycloakContextMiddleware,
 } from './http/keycloak-context.middleware';
 import type { RequestContext } from './http/request-context';
+import { JsonLogger } from './json.logger';
 import { SubmissionModule } from './submission/submission.module';
 
 export const REQUEST_CONTEXT_MIDDLEWARE = Symbol('REQUEST_CONTEXT_MIDDLEWARE');
@@ -50,6 +54,8 @@ export class AppModule implements NestModule {
    */
   static forEnvironment(environment: ApiEnvironment): DynamicModule {
     const database = createDatabase({ connectionString: environment.DATABASE_URL });
+    const submissionRepositoryFactory = new PostgresSubmissionRepositoryFactory(database);
+    const workbookFileStore = new FilesystemWorkbookFileStore(environment.WORKBOOK_DIRECTORY);
     const requestContextMiddleware = environment.NODE_ENV === 'production'
       ? keycloakContextMiddleware(new KeycloakContextAdapter(
         new KeycloakJwtVerifier({
@@ -69,10 +75,19 @@ export class AppModule implements NestModule {
       providers: [{ provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware }],
       imports: [
         SubmissionModule.forRoot({
-          repositoryFactory: new PostgresSubmissionRepositoryFactory(database),
-          fileStore: new FilesystemWorkbookFileStore(environment.WORKBOOK_DIRECTORY),
+          repositoryFactory: submissionRepositoryFactory,
+          fileStore: workbookFileStore,
           // One engine per use, disposed by the service (D16). Never a singleton.
           engineFactory: createCalcEngine,
+        }),
+        ExportModule.forRoot({
+          repositoryFactory: new PostgresExportRepositoryFactory(database),
+          submissionRepositoryFactory,
+          workbookFileStore,
+          exportFileStore: new FilesystemExportFileStore(environment.EXPORT_DIRECTORY),
+          engineFactory: createCalcEngine,
+          databaseUrl: environment.DATABASE_URL,
+          logger: new JsonLogger(),
         }),
       ],
     };
