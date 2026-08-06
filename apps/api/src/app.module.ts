@@ -1,17 +1,26 @@
-import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { Inject, Module, type DynamicModule, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { createCalcEngine } from '@tide/calc-engine';
 import { createDatabase } from '@tide/db';
 import type { ApiEnvironment } from '@tide/shared';
 
 import { AppController } from './app.controller';
 import { FilesystemWorkbookFileStore } from './binding/file-store';
+import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresSubmissionRepositoryFactory } from './data/submission.repository';
 import {
   assertDevelopmentContextAllowed,
   developmentContextMiddleware,
 } from './http/development-context.middleware';
+import {
+  KeycloakContextAdapter,
+  KeycloakJwtVerifier,
+  keycloakContextMiddleware,
+  type KeycloakContextMiddleware,
+} from './http/keycloak-context.middleware';
 import type { RequestContext } from './http/request-context';
 import { SubmissionModule } from './submission/submission.module';
+
+export const REQUEST_CONTEXT_MIDDLEWARE = Symbol('REQUEST_CONTEXT_MIDDLEWARE');
 
 /**
  * The demo tenant and actor the development middleware falls back to. Real
@@ -23,28 +32,41 @@ const DEVELOPMENT_CONTEXT: RequestContext = {
     userId: 'dev-user',
     entityId: '00000000-0000-4000-8000-000000000102',
   },
+  roleCode: 'DEVELOPMENT',
 };
 
 @Module({ controllers: [AppController] })
 export class AppModule implements NestModule {
-  private static developmentContext = false;
+  constructor(
+    @Inject(REQUEST_CONTEXT_MIDDLEWARE)
+    private readonly requestContextMiddleware: KeycloakContextMiddleware,
+  ) {}
 
   /**
    * Round 11 built the five routes and left them unmounted, so the product
-   * still answered only `/healthz`. They are mounted here, behind a request
-   * context that **refuses to boot in production** — the alternative to
-   * trusting a header is not serving nothing, it is serving something that
-   * cannot reach production by accident.
+   * still answered only `/healthz`. They are mounted here behind one
+   * environment-selected request-context adapter: the development header
+   * adapter or the production Keycloak JWKS adapter.
    */
   static forEnvironment(environment: ApiEnvironment): DynamicModule {
-    assertDevelopmentContextAllowed(environment);
-    AppModule.developmentContext = true;
-
     const database = createDatabase({ connectionString: environment.DATABASE_URL });
+    const requestContextMiddleware = environment.NODE_ENV === 'production'
+      ? keycloakContextMiddleware(new KeycloakContextAdapter(
+        new KeycloakJwtVerifier({
+          issuer: environment.KEYCLOAK_ISSUER_URL,
+          audience: environment.KEYCLOAK_AUDIENCE,
+        }),
+        new PostgresAppUserRepository(database),
+      ))
+      : (() => {
+        assertDevelopmentContextAllowed(environment);
+        return developmentContextMiddleware(DEVELOPMENT_CONTEXT);
+      })();
 
     return {
       module: AppModule,
       controllers: [AppController],
+      providers: [{ provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware }],
       imports: [
         SubmissionModule.forRoot({
           repositoryFactory: new PostgresSubmissionRepositoryFactory(database),
@@ -57,7 +79,6 @@ export class AppModule implements NestModule {
   }
 
   configure(consumer: MiddlewareConsumer): void {
-    if (!AppModule.developmentContext) return;
-    consumer.apply(developmentContextMiddleware(DEVELOPMENT_CONTEXT)).forRoutes('*');
+    consumer.apply(this.requestContextMiddleware).forRoutes('*');
   }
 }

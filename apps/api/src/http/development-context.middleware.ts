@@ -45,6 +45,7 @@ export function developmentContextMiddleware(fallback: RequestContext) {
         userId: header(DEVELOPMENT_CONTEXT_HEADERS.user) ?? fallback.actor.userId,
         entityId: header(DEVELOPMENT_CONTEXT_HEADERS.entity) ?? fallback.actor.entityId,
       },
+      roleCode: fallback.roleCode,
     };
     next();
   };

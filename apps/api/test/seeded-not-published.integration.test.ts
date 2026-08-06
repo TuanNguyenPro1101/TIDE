@@ -37,6 +37,7 @@ describe('a seeded database whose template has not been published', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'first-run-reader', entityId: SEED_IDS.unitA },
+          roleCode: 'TEST',
         },
       }),
       new PostgresSubmissionRepositoryFactory(testDatabase.database),

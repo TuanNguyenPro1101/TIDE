@@ -22,6 +22,7 @@ const environment = {
   PORT: 0,
   DATABASE_URL: 'postgres://tide:tide_dev_password@127.0.0.1:5432/tide_boot_check',
   KEYCLOAK_ISSUER_URL: 'http://localhost:8080/realms/tide',
+  KEYCLOAK_AUDIENCE: 'tide-api',
   WORKBOOK_DIRECTORY: './var/workbooks',
 } as const;
 

@@ -1,0 +1,94 @@
+{
+  "realm": "tide",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "roles": {
+    "client": {
+      "tide-api": [
+        {
+          "name": "tide-user",
+          "description": "Demo access role; TIDE resolves permissions from app_user.",
+          "composite": false,
+          "clientRole": true
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "tide-api",
+      "name": "tide-api",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "clientAuthenticatorType": "none",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins"],
+      "protocolMappers": [
+        {
+          "name": "tide-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "tide-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000961",
+      "username": "parent-demo",
+      "firstName": "Demo",
+      "lastName": "Parent",
+      "email": "parent-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000962",
+      "username": "unit-a-demo",
+      "firstName": "Demo",
+      "lastName": "Unit A",
+      "email": "unit-a-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000963",
+      "username": "unit-b-demo",
+      "firstName": "Demo",
+      "lastName": "Unit B",
+      "email": "unit-b-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000964",
+      "username": "unit-c-demo",
+      "firstName": "Demo",
+      "lastName": "Unit C",
+      "email": "unit-c-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    }
+  ]
+}

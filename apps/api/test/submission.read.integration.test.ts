@@ -80,6 +80,7 @@ describe('submission detail query budget', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'detail-reader', entityId: SEED_IDS.unitA },
+          roleCode: 'TEST',
         },
       }),
       new PostgresSubmissionRepositoryFactory(countedDatabase),
@@ -125,6 +126,7 @@ describe('submission detail query budget', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'approved-reader', entityId: SEED_IDS.unitA },
+          roleCode: 'TEST',
         },
       }),
       new PostgresSubmissionRepositoryFactory(testDatabase.database),
@@ -154,6 +156,7 @@ describe('submission detail query budget', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'draft-owner', entityId: SEED_IDS.unitA },
+          roleCode: 'TEST',
         },
       }),
       new PostgresSubmissionRepositoryFactory(testDatabase.database),

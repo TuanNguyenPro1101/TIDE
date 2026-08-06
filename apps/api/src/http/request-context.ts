@@ -11,6 +11,8 @@ export interface IncomingRequestLike {
 export interface RequestContext {
   readonly tenantId: string;
   readonly actor: SubmissionActor;
+  /** Stored from app_user; permissions remain TIDE-owned and are not inferred from JWT roles. */
+  readonly roleCode: string;
 }
 
 export class RequestContextError extends Error {

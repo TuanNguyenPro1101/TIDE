@@ -11,5 +11,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Migration 0008 creates the cluster-wide tide_app role. API integration
+    // files own separate databases, but they cannot create that role in
+    // parallel without a race at the PostgreSQL cluster boundary.
+    fileParallelism: false,
   },
 });

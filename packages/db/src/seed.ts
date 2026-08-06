@@ -9,6 +9,24 @@ export const SEED_IDS = {
   unitA: '00000000-0000-4000-8000-000000000102',
   unitB: '00000000-0000-4000-8000-000000000103',
   unitC: '00000000-0000-4000-8000-000000000104',
+  users: {
+    parent: {
+      userId: '00000000-0000-4000-8000-000000000951',
+      subject: '00000000-0000-4000-8000-000000000961',
+    },
+    unitA: {
+      userId: '00000000-0000-4000-8000-000000000952',
+      subject: '00000000-0000-4000-8000-000000000962',
+    },
+    unitB: {
+      userId: '00000000-0000-4000-8000-000000000953',
+      subject: '00000000-0000-4000-8000-000000000963',
+    },
+    unitC: {
+      userId: '00000000-0000-4000-8000-000000000954',
+      subject: '00000000-0000-4000-8000-000000000964',
+    },
+  },
   hierarchy: '00000000-0000-4000-8000-000000000201',
   year: '00000000-0000-4000-8000-000000000301',
   quarters: [
@@ -199,6 +217,32 @@ async function insertCalendar(client: PoolClient): Promise<void> {
       [SEED_IDS.tenant, date, isWorkingDay, dayType, isWorkingDay ? '08:00' : null, isWorkingDay ? '17:00' : null],
     );
   }
+}
+
+async function insertAppUsers(client: PoolClient): Promise<void> {
+  await client.query(
+    `INSERT INTO app_user (user_id, tenant_id, external_subject, entity_id, role_code)
+     VALUES
+       ($1, $2, $3, $4, 'PARENT_APPROVER'),
+       ($5, $2, $6, $7, 'UNIT_APPROVER'),
+       ($8, $2, $9, $10, 'UNIT_APPROVER'),
+       ($11, $2, $12, $13, 'UNIT_APPROVER')`,
+    [
+      SEED_IDS.users.parent.userId,
+      SEED_IDS.tenant,
+      SEED_IDS.users.parent.subject,
+      SEED_IDS.parent,
+      SEED_IDS.users.unitA.userId,
+      SEED_IDS.users.unitA.subject,
+      SEED_IDS.unitA,
+      SEED_IDS.users.unitB.userId,
+      SEED_IDS.users.unitB.subject,
+      SEED_IDS.unitB,
+      SEED_IDS.users.unitC.userId,
+      SEED_IDS.users.unitC.subject,
+      SEED_IDS.unitC,
+    ],
+  );
 }
 
 async function insertFacts(client: PoolClient): Promise<void> {
@@ -425,6 +469,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
       [SEED_IDS.emptyTuple, SEED_IDS.tenant],
     );
     await insertCalendar(client);
+    await insertAppUsers(client);
 
     await client.query(
       `INSERT INTO template (template_id, tenant_id, code, name)

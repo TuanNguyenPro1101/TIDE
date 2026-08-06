@@ -7,3 +7,4 @@ metadata:
 data:
   PORT: {{ .Values.api.port | quote }}
   KEYCLOAK_ISSUER_URL: {{ .Values.api.keycloakIssuerUrl | quote }}
+  KEYCLOAK_AUDIENCE: {{ .Values.api.keycloakAudience | quote }}

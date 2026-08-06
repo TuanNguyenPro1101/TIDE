@@ -2,12 +2,15 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { loadEnvironment } from './config';
+import { requestContextAdapterName } from './http/keycloak-context.middleware';
 import { JsonLogger } from './json.logger';
 
 async function bootstrap(): Promise<void> {
   const environment = loadEnvironment();
+  const logger = new JsonLogger();
+  logger.log({ event: 'request_context_adapter', adapter: requestContextAdapterName(environment.NODE_ENV) }, 'Bootstrap');
   const app = await NestFactory.create(AppModule.forEnvironment(environment), {
-    logger: new JsonLogger(),
+    logger,
   });
 
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
