@@ -64,7 +64,11 @@ export const resources = {
         loadingTitle: 'Đang tải danh sách',
         loadingDescription: 'Đang đọc dữ liệu hồ sơ từ máy chủ.',
         errorTitle: 'Không tải được danh sách',
-        returnedNotice: 'Hồ sơ đang chờ bổ sung giải trình cho một khoản điều chỉnh.',
+        // Not the reviewer's sentence. The real one is written to
+        // `submission_event` on return and the read API does not return it
+        // yet, so this must not be phrased as though it were the reason — a
+        // unit would act on words nobody wrote.
+        returnedNotice: 'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
       },
       detail: {
         description: 'Thông tin, lịch sử và bước xử lý tiếp theo.',

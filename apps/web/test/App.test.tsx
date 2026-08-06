@@ -131,7 +131,11 @@ describe('API-backed submission shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
     expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
-    expect(screen.getByText('Hồ sơ đang chờ bổ sung giải trình cho một khoản điều chỉnh.')).toBeTruthy();
+    // The notice says a reason exists and is not shown yet. It must not read
+    // as the reviewer's own sentence until the event read path returns it.
+    expect(screen.getByText(
+      'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
+    )).toBeTruthy();
   });
 
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
