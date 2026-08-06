@@ -95,6 +95,17 @@ function detail(index: number) {
       draftReason: 'Giải trình của đơn vị.',
     }],
     issues: [],
+    latestEvent: current.state === 'RETURNED'
+      ? {
+        eventId: '00000000-0000-4000-8000-000000000999',
+        submissionId: current.submissionId,
+        fromState: 'UNDER_REVIEW',
+        toState: 'RETURNED',
+        actor: 'seed-approver',
+        comment: 'Unverified coefficient needs confirmation before resubmission.',
+        at: '2026-01-21T08:00:00.000Z',
+      }
+      : null,
   };
 }
 
@@ -115,6 +126,7 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
+    if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
     if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, at: '2026-01-22T01:00:00.000Z' } });
     return response(detail(Math.max(0, submissionIds.indexOf(id ?? submissionIds[0]!))));
   }));
@@ -126,16 +138,14 @@ afterEach(() => {
 });
 
 describe('API-backed submission shell', () => {
-  it('renders the Vietnamese queue and returned preview from the API payload', async () => {
+  it('renders the Vietnamese queue and persisted return comment from the API payload', async () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
     expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
-    // The notice says a reason exists and is not shown yet. It must not read
-    // as the reviewer's own sentence until the event read path returns it.
-    expect(screen.getByText(
-      'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
-    )).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0103' })).toBeTruthy();
+    expect(screen.getByText('Unverified coefficient needs confirmation before resubmission.')).toBeTruthy();
   });
 
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
@@ -208,5 +218,40 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
 
     expect(await screen.findByText(reviewerComment)).toBeTruthy();
+  });
+
+  it('loads event history when the history tab opens', async () => {
+    const historyComment = 'The reviewer returned this form for one more check.';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/events')) {
+        return response({
+          submissionId: submissionIds[1],
+          events: [{
+            eventId: '00000000-0000-4000-8000-000000000998',
+            submissionId: submissionIds[1],
+            fromState: 'UNDER_REVIEW',
+            toState: 'RETURNED',
+            actor: 'seed-approver',
+            comment: historyComment,
+            at: '2026-01-21T08:00:00.000Z',
+          }],
+        });
+      }
+      return response(detail(1));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0103' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
+
+    expect(await screen.findByText('Đang xử lý → Đã trả lại')).toBeTruthy();
+    expect(screen.getByText('Người thực hiện: seed-approver')).toBeTruthy();
+    expect(screen.getByText(`Nhận xét: ${historyComment}`)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/submissions/00000000-0000-4000-8000-000000000902/events', expect.anything());
   });
 });

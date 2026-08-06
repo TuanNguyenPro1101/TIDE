@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GetSubmissionResponse, SubmissionState, SubmissionSummary } from '@tide/shared';
+import type { GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
 import { TypographySpec } from './design/TypographySpec';
@@ -8,6 +8,7 @@ import {
   approveSubmission,
   ApiRequestError,
   getSubmission,
+  getSubmissionEvents,
   listSubmissions,
   submitSubmission,
   transitionSubmission,
@@ -40,6 +41,9 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
   const [detail, setDetail] = useState<GetSubmissionResponse | null>(null);
+  const [historyEvents, setHistoryEvents] = useState<readonly SubmissionEvent[] | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [queueLoading, setQueueLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -68,6 +72,8 @@ export function App() {
 
   useEffect(() => {
     setReturnComment(null);
+    setHistoryEvents(null);
+    setHistoryError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -115,6 +121,21 @@ export function App() {
     if (selectedId) {
       const refreshed = await getSubmission(selectedId);
       setDetail(refreshed);
+    }
+    setHistoryEvents(null);
+  };
+
+  const loadHistory = async () => {
+    if (!selectedId || historyEvents !== null || historyLoading) return;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const result = await getSubmissionEvents(selectedId);
+      setHistoryEvents(result.events);
+    } catch (error) {
+      setHistoryError(displayError(error, t));
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -233,8 +254,12 @@ export function App() {
           ) : (
             <SubmissionDetail
               onBack={showQueue}
+              onHistoryOpen={() => { void loadHistory(); }}
               onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
+              historyError={historyError}
+              historyEvents={historyEvents ?? []}
+              historyLoading={historyLoading}
               returnComment={returnComment}
               submission={detail}
             />

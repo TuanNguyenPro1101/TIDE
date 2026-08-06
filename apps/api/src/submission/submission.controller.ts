@@ -19,6 +19,7 @@ import {
   patchDraftCellsResponseSchema,
   submitSubmissionRequestSchema,
   submitSubmissionResponseSchema,
+  submissionEventsResponseSchema,
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
   legalNextStates,
@@ -155,6 +156,20 @@ export class SubmissionController {
     }
   }
 
+  @Get(':submissionId/events')
+  async events(@Param('submissionId') submissionId: string) {
+    try {
+      const path = parseContract(getSubmissionRequestSchema, { submissionId });
+      const result = await this.application.events(path.submissionId);
+      return submissionEventsResponseSchema.parse({
+        submissionId: result.submissionId,
+        events: result.events.map(eventResponse),
+      });
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
   @Get(':submissionId')
   async detail(@Param('submissionId') submissionId: string) {
     try {
@@ -172,6 +187,7 @@ export class SubmissionController {
         })),
         legalNextStates: legalNextStates(result.detail.summary.state),
         canEditCells: result.materialised.editable.length > 0,
+        latestEvent: eventResponse(result.detail.latestEvent),
         workbook: materialisedWorkbookResponse(result.materialised),
         adjustments: result.materialised.adjustments.map((adjustment) => ({
           sheetName: adjustment.sheetName,
@@ -268,7 +284,8 @@ function eventResponse(event: {
   readonly actor: string;
   readonly comment: string | null;
   readonly at: Date | string;
-}) {
+} | null) {
+  if (event === null) return null;
   return {
     eventId: event.eventId,
     submissionId: event.submissionId,

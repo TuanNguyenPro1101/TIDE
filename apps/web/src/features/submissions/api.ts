@@ -4,6 +4,7 @@ import {
   listSubmissionsResponseSchema,
   patchDraftCellsRequestSchema,
   patchDraftCellsResponseSchema,
+  submissionEventsResponseSchema,
   submitSubmissionResponseSchema,
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
@@ -11,6 +12,7 @@ import {
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
   type PatchDraftCellsRequest,
+  type SubmissionEventsResponse,
   type SubmitSubmissionRequest,
   type TransitionSubmissionRequest,
 } from '@tide/shared';
@@ -70,6 +72,10 @@ export function listSubmissions(): Promise<ListSubmissionsResponse> {
 
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {
   return request(`/submissions/${encodeURIComponent(submissionId)}`, getSubmissionResponseSchema);
+}
+
+export function getSubmissionEvents(submissionId: string): Promise<SubmissionEventsResponse> {
+  return request(`/submissions/${encodeURIComponent(submissionId)}/events`, submissionEventsResponseSchema);
 }
 
 export function patchDraftCells(input: PatchDraftCellsRequest) {

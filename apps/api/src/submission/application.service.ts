@@ -98,6 +98,18 @@ export class SubmissionApplicationService {
     return { detail, materialised };
   }
 
+  async events(submissionId: string) {
+    const repository = this.repository();
+    const submission = await repository.getSubmissionSummary(submissionId);
+    if (!submission) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
+    }
+    return {
+      submissionId,
+      events: await repository.getSubmissionEvents(submissionId),
+    };
+  }
+
   async patch(input: PatchDraftCellsRequest) {
     const context = this.context();
     const repository = this.repository();

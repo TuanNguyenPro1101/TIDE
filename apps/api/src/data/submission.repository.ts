@@ -325,6 +325,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
     `.execute(this.db);
     const first = result.rows[0];
     if (!first) return undefined;
+    const latestEvent = await this.getLatestSubmissionEvent(submissionId);
     const submission = rowToSubmission(first);
     const cells = result.rows
       .filter((row) => (
@@ -346,6 +347,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       summary: summaryFromRow(first),
       fiscalYear: submission.fiscalYear,
       snapshot: submission.snapshot,
+      latestEvent,
       cells,
       overlay: {
         state: submission.state,
@@ -360,6 +362,30 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
           })),
       },
     };
+  }
+
+  async getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]> {
+    const result = await sql<SubmissionEventRow>`
+      SELECT event_id, submission_id, from_state, to_state, actor, comment, at
+        FROM submission_event
+       WHERE submission_id = ${uuid(submissionId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+       ORDER BY at ASC, event_id ASC
+    `.execute(this.db);
+    return result.rows.map(eventFromRow);
+  }
+
+  private async getLatestSubmissionEvent(submissionId: string): Promise<SubmissionEventRecord | null> {
+    const result = await sql<SubmissionEventRow>`
+      SELECT event_id, submission_id, from_state, to_state, actor, comment, at
+        FROM submission_event
+       WHERE submission_id = ${uuid(submissionId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+       ORDER BY at DESC, event_id DESC
+       LIMIT 1
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row ? eventFromRow(row) : null;
   }
 
   async withTransaction<T>(

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { patchDraftCells, transitionSubmission } from '../src/features/submissions/api';
+import { getSubmissionEvents, patchDraftCells, transitionSubmission } from '../src/features/submissions/api';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
@@ -117,5 +117,30 @@ describe('submission API client', () => {
       target: 'RETURNED',
       comment: 'Please explain the changed coefficient.',
     });
+  });
+
+  it('reads submission events through the history endpoint', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        submissionId,
+        events: [{
+          eventId: '00000000-0000-4000-8000-000000000902',
+          submissionId,
+          fromState: 'UNDER_REVIEW',
+          toState: 'RETURNED',
+          actor: 'seed-approver',
+          comment: 'Unverified coefficient needs confirmation before resubmission.',
+          at: '2026-01-21T08:00:00.000Z',
+        }],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getSubmissionEvents(submissionId);
+
+    expect(result.events[0]?.actor).toBe('seed-approver');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/events`);
   });
 });
