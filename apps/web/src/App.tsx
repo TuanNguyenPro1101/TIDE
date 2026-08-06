@@ -4,7 +4,14 @@ import type { GetSubmissionResponse, SubmissionState, SubmissionSummary } from '
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
 import { TypographySpec } from './design/TypographySpec';
-import { approveSubmission, ApiRequestError, getSubmission, listSubmissions, submitSubmission } from './features/submissions/api';
+import {
+  approveSubmission,
+  ApiRequestError,
+  getSubmission,
+  listSubmissions,
+  submitSubmission,
+  transitionSubmission,
+} from './features/submissions/api';
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import './i18n';
@@ -37,6 +44,7 @@ export function App() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [returnComment, setReturnComment] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -57,6 +65,10 @@ export function App() {
       setQueueLoading(false);
     }
   }, [t]);
+
+  useEffect(() => {
+    setReturnComment(null);
+  }, [selectedId]);
 
   useEffect(() => {
     void loadQueue();
@@ -109,14 +121,20 @@ export function App() {
   const handleTransition = async (target: SubmissionState, comment: string) => {
     if (!selectedId) return;
     try {
+      let action;
       if (target === 'SUBMITTED') {
-        await submitSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
+        action = await submitSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
       } else if (target === 'APPROVED') {
-        await approveSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
+        action = await approveSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
       } else {
-        throw new ApiRequestError('submission.error.transitionEndpointMissing', { state: target });
+        action = await transitionSubmission({
+          submissionId: selectedId,
+          target,
+          ...(comment ? { comment } : {}),
+        });
       }
       await refreshAfterAction();
+      setReturnComment(target === 'RETURNED' ? action.event.comment : null);
       setToastMessage(null);
       setToastVisible(true);
     } catch (error) {
@@ -217,6 +235,7 @@ export function App() {
               onBack={showQueue}
               onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
+              returnComment={returnComment}
               submission={detail}
             />
           )}

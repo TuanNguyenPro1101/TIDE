@@ -131,7 +131,11 @@ describe('API-backed submission shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
     expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
-    expect(screen.getByText('Hồ sơ đang chờ bổ sung giải trình cho một khoản điều chỉnh.')).toBeTruthy();
+    // The notice says a reason exists and is not shown yet. It must not read
+    // as the reviewer's own sentence until the event read path returns it.
+    expect(screen.getByText(
+      'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
+    )).toBeTruthy();
   });
 
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
@@ -156,5 +160,53 @@ describe('API-backed submission shell', () => {
     expect((screen.getByDisplayValue('Giải trình của đơn vị.') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByText('Số dư đầu kỳ · số liệu nguồn')).toBeTruthy();
     expect(screen.getByText('Số dư đầu kỳ · điều chỉnh')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Tạo bản sửa mới' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.')).toBeTruthy();
+  });
+
+  it('shows the reviewer sentence returned by the transition response', async () => {
+    let state: 'UNDER_REVIEW' | 'RETURNED' = 'UNDER_REVIEW';
+    const reviewerComment = 'Vui lòng đối chiếu lại hệ số đã thay đổi.';
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) {
+        const items = listPayload.items.map((item, index) => index === 2
+          ? { ...item, state }
+          : item);
+        return response({ ...listPayload, items });
+      }
+      const id = submissionIds.find((candidate) => url.includes(candidate));
+      if (init?.method === 'POST' && url.endsWith('/transition')) {
+        state = 'RETURNED';
+        return response({
+          submission: { ...summary(2), state: 'RETURNED' },
+          event: {
+            eventId: '00000000-0000-4000-8000-000000000999',
+            submissionId: submissionIds[2],
+            fromState: 'UNDER_REVIEW',
+            toState: 'RETURNED',
+            actor: 'reviewer',
+            comment: reviewerComment,
+            at: '2026-01-22T01:00:00.000Z',
+          },
+        });
+      }
+      const index = submissionIds.indexOf(id ?? submissionIds[0]!);
+      return response(state === 'RETURNED' && index === 2
+        ? { ...detail(2), submission: { ...summary(2), state: 'RETURNED' }, legalNextStates: ['SUBMITTED', 'CANCELLED'], canEditCells: true }
+        : detail(Math.max(0, index)));
+    }));
+
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0104' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nhận xét cho bước chuyển' }), {
+      target: { value: reviewerComment },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    expect(await screen.findByText(reviewerComment)).toBeTruthy();
   });
 });

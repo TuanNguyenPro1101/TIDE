@@ -64,7 +64,11 @@ export const resources = {
         loadingTitle: 'Đang tải danh sách',
         loadingDescription: 'Đang đọc dữ liệu hồ sơ từ máy chủ.',
         errorTitle: 'Không tải được danh sách',
-        returnedNotice: 'Hồ sơ đang chờ bổ sung giải trình cho một khoản điều chỉnh.',
+        // Not the reviewer's sentence. The real one is written to
+        // `submission_event` on return and the read API does not return it
+        // yet, so this must not be phrased as though it were the reason — a
+        // unit would act on words nobody wrote.
+        returnedNotice: 'Người duyệt đã ghi lý do khi trả lại hồ sơ. Màn hình này chưa hiển thị được nội dung đó.',
       },
       detail: {
         description: 'Thông tin, lịch sử và bước xử lý tiếp theo.',
@@ -104,7 +108,7 @@ export const resources = {
         serverCalculationNotice: 'Số liệu hiển thị để tham chiếu; máy chủ sẽ tính lại trước khi phê duyệt.',
         gridTitle: 'Biểu mẫu số liệu',
         gridDescription: 'Chỉnh sửa ô đang mở để ghi nhận số liệu cho hồ sơ này.',
-        gridReadOnlyDescription: 'Hồ sơ đã phê duyệt; biểu mẫu chỉ được mở để xem số liệu, không chỉnh sửa.',
+        gridReadOnlyDescription: 'Hồ sơ hiện không cho phép chỉnh sửa; biểu mẫu chỉ được mở để xem số liệu.',
         gridEditable: 'Cho phép chỉnh sửa',
         gridReadOnly: 'Chỉ xem',
         reasonPanelOpen: 'Mở cột lý do',
@@ -131,6 +135,7 @@ export const resources = {
         cancelDescription: 'Hồ sơ sẽ được đánh dấu là đã hủy và không thể tiếp tục xử lý.',
         cancelConfirm: 'Hủy hồ sơ',
         editRevision: 'Tạo bản sửa mới',
+        approvedRevisionUnavailable: 'Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.',
       },
       action: {
         SUBMITTED: 'Gửi duyệt',
@@ -205,7 +210,7 @@ export const resources = {
           adjustmentReasonMissing: 'Khoản điều chỉnh chưa có lý do.',
           adjustmentReasonStale: 'Khoản điều chỉnh đã thay đổi nhưng chưa có lý do riêng của đơn vị.',
           draftCellInvalid: 'Không thể lưu ô số liệu này.',
-          transitionEndpointMissing: 'Bước chuyển này chưa được cung cấp trên API.',
+          commentRequired: 'Bước trả lại hồ sơ bắt buộc phải có nhận xét.',
         },
       },
       binding: {

@@ -11,6 +11,7 @@ import {
   nextVersionNo,
   patchDraftCellsRequestSchema,
   returnSubmissionRequestSchema,
+  transitionSubmissionRequestSchema,
   submissionTransitionMap,
   transitionRequiresComment,
   materialisedWorkbookSchema,
@@ -68,6 +69,15 @@ describe('shared submission contract', () => {
     expect(duplicate.success).toBe(false);
     expect(returnSubmissionRequestSchema.safeParse({ submissionId, comment: '' }).success).toBe(false);
     expect(returnSubmissionRequestSchema.safeParse({ submissionId, comment: 'Needs review.' }).success).toBe(true);
+    expect(transitionSubmissionRequestSchema.safeParse({
+      submissionId,
+      target: 'UNDER_REVIEW',
+    }).success).toBe(true);
+    expect(transitionSubmissionRequestSchema.safeParse({
+      submissionId,
+      target: 'RETURNED',
+      comment: 'Please explain the changed coefficient.',
+    }).success).toBe(true);
   });
 
   it('makes currency explicit and discriminates non-money indicator values', () => {

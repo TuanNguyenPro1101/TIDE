@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { patchDraftCells } from '../src/features/submissions/api';
+import { patchDraftCells, transitionSubmission } from '../src/features/submissions/api';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
@@ -66,6 +66,56 @@ describe('submission API client', () => {
           reason: 'Đơn vị đã đối chiếu số liệu.',
         },
       ],
+    });
+  });
+
+  it('uses the single state-only transition endpoint', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        submission: {
+          submissionId,
+          tenantId: '00000000-0000-4000-8000-000000000001',
+          tvId: '00000000-0000-4000-8000-000000000802',
+          entityId: '00000000-0000-4000-8000-000000000102',
+          periodId: '00000000-0000-4000-8000-000000000321',
+          scenarioId: '00000000-0000-4000-8000-000000000601',
+          kind: 'UNIT',
+          state: 'RETURNED',
+          versionNo: 1,
+          supersedesId: null,
+          isCurrent: true,
+          dueAt: null,
+          submittedAt: '2026-01-31T08:00:00.000Z',
+          createdAt: '2026-01-05T08:00:00.000Z',
+        },
+        event: {
+          eventId: '00000000-0000-4000-8000-000000000902',
+          submissionId,
+          fromState: 'UNDER_REVIEW',
+          toState: 'RETURNED',
+          actor: 'reviewer',
+          comment: 'Please explain the changed coefficient.',
+          at: '2026-01-31T08:00:00.000Z',
+        },
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await transitionSubmission({
+      submissionId,
+      target: 'RETURNED',
+      comment: 'Please explain the changed coefficient.',
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/transition`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      submissionId,
+      target: 'RETURNED',
+      comment: 'Please explain the changed coefficient.',
     });
   });
 });

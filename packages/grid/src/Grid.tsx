@@ -18,7 +18,7 @@ export function Grid({
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [resizeVersion, setResizeVersion] = useState(0);
+  const instanceRef = useRef<ReturnType<NonNullable<GridProps['instanceFactory']>> | null>(null);
   const [internalReasonPanelOpen, setInternalReasonPanelOpen] = useState(reasonRows.length > 0);
   const isReasonPanelOpen = reasonPanelOpen ?? internalReasonPanelOpen;
   const onCellsChangedRef = useRef(onCellsChanged);
@@ -56,10 +56,10 @@ export function Grid({
       const nextWidth = Math.round(entry.contentRect.width);
       if (nextWidth === observedWidth) return;
       observedWidth = nextWidth;
-      // Univer sizes its render surface during mount. Re-mounting the same
-      // stateless adapter on a real container resize makes the engine consume
-      // the new width instead of leaving a stale half-width canvas.
-      setResizeVersion((current) => current + 1);
+      // The native adapter delegates to Univer's public Engine.resize().
+      // Keep the existing workbook alive so scroll position and selection are
+      // not discarded while a window is being dragged.
+      instanceRef.current?.resize();
     });
     observer.observe(host);
     return () => observer.disconnect();
@@ -77,6 +77,7 @@ export function Grid({
     }
 
     const instance = instanceFactory();
+    instanceRef.current = instance;
     let active = true;
     void Promise.resolve(instance.mount(host, workbook, readOnly, emitCellsChanged))
       .catch((error: unknown) => {
@@ -87,12 +88,15 @@ export function Grid({
       });
     return () => {
       active = false;
+      if (instanceRef.current === instance) {
+        instanceRef.current = null;
+      }
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellsChanged, instanceFactory, locale, readOnly, resizeVersion, workbook]);
+  }, [emitCellsChanged, instanceFactory, locale, readOnly, workbook]);
 
   return (
-    <div className="tide-grid" data-locale={locale} data-read-only={readOnly} data-resize-version={resizeVersion}>
+    <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
       <div className="tide-grid__frame">
         <div className="tide-grid__canvas" ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (

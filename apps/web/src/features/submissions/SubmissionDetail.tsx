@@ -1,6 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { legalNextStates, transitionRequiresComment, type GetSubmissionResponse, type SubmissionState } from '@tide/shared';
+import {
+  isNewVersionTransition,
+  legalNextStates,
+  transitionRequiresComment,
+  type GetSubmissionResponse,
+  type SubmissionState,
+} from '@tide/shared';
 import { formatDate } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, TextArea } from '../../components/ui';
@@ -50,9 +56,10 @@ type DetailProps = {
   onBack: () => void;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
   onSaveDraft: () => Promise<void>;
+  returnComment: string | null;
 };
 
-export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft }: DetailProps) {
+export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft, returnComment }: DetailProps) {
   const { t } = useTranslation();
   const [pendingTarget, setPendingTarget] = useState<SubmissionState | null>(null);
   const [comment, setComment] = useState('');
@@ -66,6 +73,11 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   const nextStates = submission.legalNextStates;
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+
+  const isDisabledTarget = (target: SubmissionState): boolean => (
+    (target === 'SUBMITTED' && submitBlocked)
+    || isNewVersionTransition(currentState, target)
+  );
 
   useEffect(() => {
     setActionRailOpen(false);
@@ -91,7 +103,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
   };
 
   const beginTransition = (target: SubmissionState) => {
-    if (target === 'SUBMITTED' && submitBlocked) return;
+    if (isDisabledTarget(target)) return;
     if (target === 'CANCELLED') {
       setCancelOpen(true);
       return;
@@ -184,7 +196,7 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
                 <h2 id="returned-heading">{t('detail.returnReason')}</h2>
                 <Badge state="RETURNED">{t('states.RETURNED')}</Badge>
               </div>
-              <p className="returned-panel__reason">{t('queue.returnedNotice')}</p>
+              <p className="returned-panel__reason">{returnComment ?? t('queue.returnedNotice')}</p>
               <p className="returned-panel__instruction">{t('detail.returnInstruction')}</p>
             </div>
           </section>
@@ -217,9 +229,11 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
           <div className="action-list">
             {nextStates.map((target) => (
               <Button
-                aria-describedby={target === 'SUBMITTED' && submitBlocked ? 'submit-blocked' : undefined}
+                aria-describedby={target === 'SUBMITTED' && submitBlocked
+                  ? 'submit-blocked'
+                  : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
                 className="button--full"
-                disabled={target === 'SUBMITTED' && submitBlocked}
+                disabled={isDisabledTarget(target)}
                 key={target}
                 onClick={() => beginTransition(target)}
                 variant={target === 'CANCELLED' || target === 'RETURNED' ? 'danger' : target === 'APPROVED' ? 'primary' : 'secondary'}
@@ -229,6 +243,9 @@ export function SubmissionDetail({ submission, onBack, onTransition, onSaveDraft
             ))}
           </div>
           {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
+          {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
+            <InlineError id="approved-revision-blocked">{t('detail.approvedRevisionUnavailable')}</InlineError>
+          )}
           {needsComment && (
             <div className="comment-composer">
               <div className="field-heading"><label htmlFor="transition-comment">{t('detail.commentLabel')}</label><span>{t('common.required')}</span></div>

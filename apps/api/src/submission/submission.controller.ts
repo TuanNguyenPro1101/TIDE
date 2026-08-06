@@ -19,6 +19,8 @@ import {
   patchDraftCellsResponseSchema,
   submitSubmissionRequestSchema,
   submitSubmissionResponseSchema,
+  transitionSubmissionRequestSchema,
+  transitionSubmissionResponseSchema,
   legalNextStates,
   type SubmissionSummary,
 } from '@tide/shared';
@@ -233,6 +235,22 @@ export class SubmissionController {
       samePathId(path.submissionId, input.submissionId);
       const result = await this.application.approve(input);
       return approveSubmissionResponseSchema.parse({
+        submission: summaryResponse(result.submission),
+        event: eventResponse(result.event),
+      });
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Post(':submissionId/transition')
+  async transition(@Param('submissionId') submissionId: string, @Body() body: unknown) {
+    try {
+      const path = parseContract(getSubmissionRequestSchema, { submissionId });
+      const input = parseContract(transitionSubmissionRequestSchema, body);
+      samePathId(path.submissionId, input.submissionId);
+      const result = await this.application.transition(input);
+      return transitionSubmissionResponseSchema.parse({
         submission: summaryResponse(result.submission),
         event: eventResponse(result.event),
       });

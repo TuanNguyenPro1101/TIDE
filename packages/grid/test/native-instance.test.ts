@@ -10,6 +10,7 @@ describe('native grid workbook adapter', () => {
         cells: [
           { addr: { sheet: 'S1', row: 0, col: 0 }, value: 'Chỉ tiêu' },
           { addr: { sheet: 'S1', row: 0, col: 1 }, value: 1_000_000_000, numberFormat: '#,##0' },
+          { addr: { sheet: 'S1', row: 1, col: 0 }, value: '12', numberFormat: '#,##0' },
         ],
       }],
     });
@@ -21,6 +22,11 @@ describe('native grid workbook adapter', () => {
     expect(sheet.cellData[0]?.[1]).toMatchObject({
       v: 1_000_000_000,
       displayV: '1.000.000.000',
+      s: 'tide-number-format-#,##0',
+    });
+    expect(sheet.cellData[1]?.[0]).toMatchObject({
+      v: 12,
+      displayV: '12',
       s: 'tide-number-format-#,##0',
     });
     expect(sheet.columnData[0]?.w).toBeGreaterThan(96);

@@ -19,6 +19,7 @@ import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
+import type { SubmissionRepository, SubmissionTransactionRepository } from '../src/submission/types';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
 const PRIMARY = {
@@ -76,9 +77,16 @@ const BINDING_REASON = {
   inputFactId: '00000000-0000-4000-8000-00000000a935',
 };
 
+const RETURN_LOOP = {
+  submissionId: '00000000-0000-4000-8000-00000000a909',
+  snapshotId: '00000000-0000-4000-8000-00000000a919',
+  inputFactId: '00000000-0000-4000-8000-00000000a936',
+  adjustmentFactId: '00000000-0000-4000-8000-00000000a937',
+};
+
 type ApprovalFixture =
   | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON
-  | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON;
+  | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP;
 
 const workbook: WorkbookDef = {
   sheets: [{
@@ -166,7 +174,12 @@ function fixtureEntity(fixture: ApprovalFixture): string {
   if (fixture === PRIMARY) return SEED_IDS.unitA;
   if (fixture === CONCURRENT) return SEED_IDS.unitB;
   if (fixture === MULTI) return SEED_IDS.unitC;
-  if (fixture === STALE_REASON || fixture === SUBMIT_STALE_REASON || fixture === UNIT_REASON) {
+  if (
+    fixture === STALE_REASON
+    || fixture === SUBMIT_STALE_REASON
+    || fixture === UNIT_REASON
+    || fixture === RETURN_LOOP
+  ) {
     return SEED_IDS.unitA;
   }
   return SEED_IDS.parent;
@@ -179,6 +192,7 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === STALE_REASON) return SEED_IDS.months[5];
   if (fixture === SUBMIT_STALE_REASON) return SEED_IDS.months[6];
   if (fixture === UNIT_REASON) return SEED_IDS.months[7];
+  if (fixture === RETURN_LOOP) return SEED_IDS.months[9];
   return SEED_IDS.months[3];
 }
 
@@ -315,12 +329,41 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   let engine: FixtureCalcEngine;
   let fileStore: InMemoryWorkbookFileStore;
 
-  function service(databaseForService = database, engineForService = engine): SubmissionCommitService {
+  function service(
+    databaseForService = database,
+    engineForService = engine,
+    repositoryForService?: SubmissionRepository,
+  ): SubmissionCommitService {
     return new SubmissionCommitService(
-      new PostgresSubmissionRepository(databaseForService, SEED_IDS.tenant),
+      repositoryForService ?? new PostgresSubmissionRepository(databaseForService, SEED_IDS.tenant),
       fileStore,
       () => engineForService,
     );
+  }
+
+  function approvalBarrierRepository(): SubmissionRepository {
+    const repository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    let arrivals = 0;
+    let release!: () => void;
+    const bothApprovalsAtCas = new Promise<void>((resolve) => { release = resolve; });
+
+    return {
+      withTransaction<T>(callback: (transaction: SubmissionTransactionRepository) => Promise<T>): Promise<T> {
+        return repository.withTransaction((transaction) => callback(new Proxy(transaction, {
+          get(target, property, receiver) {
+            if (property !== 'compareAndSetState') {
+              return Reflect.get(target, property, receiver);
+            }
+            return async (input: Parameters<SubmissionTransactionRepository['compareAndSetState']>[0]) => {
+              arrivals += 1;
+              if (arrivals === 2) release();
+              await bothApprovalsAtCas;
+              return target.compareAndSetState(input);
+            };
+          },
+        }) as SubmissionTransactionRepository));
+      },
+    };
   }
 
   beforeAll(async () => {
@@ -337,6 +380,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await insertApprovalFixture(database, MULTI);
     await insertApprovalFixture(database, SUBMIT_STALE_REASON);
     await insertApprovalFixture(database, UNIT_REASON);
+    await insertApprovalFixture(database, RETURN_LOOP);
     await insertBindingReasonFixture(database);
     await sql`
       UPDATE submission
@@ -474,12 +518,13 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   });
 
   it('lets one concurrent approval win and refuses the second and every later retry', async () => {
+    const barrier = approvalBarrierRepository();
     const results = await Promise.allSettled([
-      service().approve(CONCURRENT.submissionId, {
+      service(database, engine, barrier).approve(CONCURRENT.submissionId, {
         userId: 'concurrent-approver-a',
         entityId: SEED_IDS.unitB,
       }),
-      service().approve(CONCURRENT.submissionId, {
+      service(database, engine, barrier).approve(CONCURRENT.submissionId, {
         userId: 'concurrent-approver-b',
         entityId: SEED_IDS.unitB,
       }),
@@ -634,6 +679,65 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       value_num: '0.000000000',
       reason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
     });
+  });
+
+  it('drives the returned loop without changing version or bypassing submit/approve rules', async () => {
+    const actor = { userId: 'return-loop-actor', entityId: SEED_IDS.unitA };
+
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'RETURNED'))
+      .rejects.toMatchObject({ code: 'COMMENT_REQUIRED' });
+
+    const returned = await service().transition(
+      RETURN_LOOP.submissionId,
+      actor,
+      'RETURNED',
+      'Please explain the changed coefficient.',
+    );
+    expect(returned).toMatchObject({
+      fromState: 'UNDER_REVIEW',
+      toState: 'RETURNED',
+      comment: 'Please explain the changed coefficient.',
+    });
+
+    const repository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    const changed = await repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: RETURN_LOOP.submissionId,
+      actor,
+      cells: [{
+        sheetName: 'Cash Flow',
+        cellRef: 'B11',
+        rawValue: '9',
+        valueType: 'NUMBER',
+        reason: 'Unit-specific explanation for the revised coefficient.',
+      }],
+    }));
+    expect(changed[0]).toMatchObject({ sheetName: 'Cash Flow', cellRef: 'B11', rawValue: '9' });
+
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED'))
+      .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+    const submitted = await service().submit(RETURN_LOOP.submissionId, actor);
+    expect(submitted.event).toMatchObject({ fromState: 'RETURNED', toState: 'SUBMITTED' });
+
+    const underReview = await service().transition(
+      RETURN_LOOP.submissionId,
+      actor,
+      'UNDER_REVIEW',
+    );
+    expect(underReview).toMatchObject({ fromState: 'SUBMITTED', toState: 'UNDER_REVIEW' });
+
+    const approved = await service().approve(RETURN_LOOP.submissionId, actor);
+    expect(approved.event).toMatchObject({ fromState: 'UNDER_REVIEW', toState: 'APPROVED' });
+
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'DRAFT'))
+      .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+
+    const { rows: [state] } = await sql<{ state: string; version_no: number; event_count: string }>`
+      SELECT state, version_no,
+             (SELECT count(*) FROM submission_event e WHERE e.submission_id = s.submission_id) AS event_count
+        FROM submission s
+       WHERE s.submission_id = ${sql.raw(`'${RETURN_LOOP.submissionId}'::uuid`)}
+    `.execute(database);
+    expect(state).toEqual({ state: 'APPROVED', version_no: 1, event_count: '4' });
   });
 
   it('keeps approve to a fixed eleven-query budget', async () => {

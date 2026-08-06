@@ -84,6 +84,18 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
+    transition: vi.fn().mockResolvedValue({
+      submission: { ...summary, state: 'UNDER_REVIEW' as const },
+      event: {
+        eventId: '00000000-0000-4000-8000-00000000b909',
+        submissionId,
+        fromState: 'SUBMITTED' as const,
+        toState: 'UNDER_REVIEW' as const,
+        actor: 'actor',
+        comment: null,
+        at: new Date('2026-01-05T00:00:00.000Z'),
+      },
+    }),
   };
 }
 
@@ -92,7 +104,7 @@ function controller() {
 }
 
 describe('SubmissionController contract boundary', () => {
-  it('validates and serialises list, detail, patch, submit, and approve', async () => {
+  it('validates and serialises list, detail, patch, submit, approve, and a generic transition', async () => {
     const current = controller();
     await expect(current.list({ page: '1', pageSize: '50' })).resolves.toMatchObject({
       page: 1,
@@ -112,6 +124,12 @@ describe('SubmissionController contract boundary', () => {
     });
     await expect(current.approve(submissionId, { submissionId })).resolves.toMatchObject({
       event: { toState: 'APPROVED' },
+    });
+    await expect(current.transition(submissionId, {
+      submissionId,
+      target: 'UNDER_REVIEW',
+    })).resolves.toMatchObject({
+      event: { toState: 'UNDER_REVIEW' },
     });
   });
 
@@ -161,6 +179,29 @@ describe('SubmissionController contract boundary', () => {
       error: {
         code: 'CONFLICT',
         messageKey: 'submission.error.conflict',
+        params: {},
+      },
+    });
+  });
+
+  it('validates a required return comment at the contract boundary', async () => {
+    const current = new SubmissionController({
+      ...application(),
+      transition: vi.fn().mockRejectedValue(new SubmissionCommitError(
+        'COMMENT_REQUIRED',
+        'internal comment requirement',
+      )),
+    } as unknown as SubmissionApplicationService);
+    const error = await current.transition(submissionId, {
+      submissionId,
+      target: 'RETURNED',
+    }).catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(409);
+    expect((error as HttpException).getResponse()).toEqual({
+      error: {
+        code: 'COMMENT_REQUIRED',
+        messageKey: 'submission.error.commentRequired',
         params: {},
       },
     });
