@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  configureApiClient,
   getSubmissionEvents,
+  listSubmissions,
   patchDraftCells,
   refreshConsolidationInputs,
+  resetApiClient,
   transitionSubmission,
 } from '../src/features/submissions/api';
 
@@ -12,6 +15,72 @@ const submissionId = '00000000-0000-4000-8000-000000000901';
 describe('submission API client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    resetApiClient();
+  });
+
+  it('adds the in-memory access token at the single API boundary', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ items: [], page: 1, pageSize: 200, total: 0, nextPage: null }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => 'memory-only-token',
+      onUnauthorized: vi.fn(),
+      onAuthUnavailable: vi.fn(),
+    });
+
+    await listSubmissions();
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer memory-only-token');
+  });
+
+  it('clears the session on 401 without retrying the expired request', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({
+        error: { code: 'REQUEST_CONTEXT_INVALID', messageKey: 'api.error.requestContextInvalid', params: {} },
+      }),
+    }));
+    const onUnauthorized = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => 'expired-token',
+      onUnauthorized,
+      onAuthUnavailable: vi.fn(),
+    });
+
+    await expect(listSubmissions()).rejects.toMatchObject({ status: 401, code: 'REQUEST_CONTEXT_INVALID' });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session on AUTH_UNAVAILABLE and exposes an explicit retry signal', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({
+        error: { code: 'AUTH_UNAVAILABLE', messageKey: 'api.error.authUnavailable', params: {} },
+      }),
+    }));
+    const onUnauthorized = vi.fn();
+    const onAuthUnavailable = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => 'still-valid-in-memory-token',
+      onUnauthorized,
+      onAuthUnavailable,
+    });
+
+    await expect(listSubmissions()).rejects.toMatchObject({ status: 503, code: 'AUTH_UNAVAILABLE' });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(onAuthUnavailable).toHaveBeenCalledTimes(1);
   });
 
   it('sends many edited cells and their reasons in one request', async () => {

@@ -22,6 +22,20 @@ vi.mock('@tide/grid', () => ({
 }));
 
 import { App } from '../src/App';
+import type { AuthContextValue } from '../src/auth';
+
+const testAuth: AuthContextValue = {
+  status: 'authenticated',
+  errorKey: null,
+  serviceUnavailable: false,
+  apiBaseUrl: '/api',
+  getAccessToken: () => 'test-access-token',
+  expireSession: vi.fn(),
+  markAuthUnavailable: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  retryAuthAvailability: vi.fn(async () => undefined),
+};
 
 const IDs = {
   tenant: '00000000-0000-4000-8000-000000000001',
@@ -183,7 +197,7 @@ afterEach(() => {
 
 describe('API-backed submission shell', () => {
   it('renders the Vietnamese queue and persisted return comment from the API payload', async () => {
-    render(<App />);
+    render(<App authOverride={testAuth} />);
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
     expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
@@ -193,7 +207,7 @@ describe('API-backed submission shell', () => {
   });
 
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
-    render(<App />);
+    render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
@@ -205,7 +219,7 @@ describe('API-backed submission shell', () => {
   });
 
   it('renders the server workbook beside the visible adjustment reason and locks approved data', async () => {
-    render(<App />);
+    render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
 
@@ -251,7 +265,7 @@ describe('API-backed submission shell', () => {
         : detail(Math.max(0, index)));
     }));
 
-    render(<App />);
+    render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị · 0104' })).toBeTruthy();
@@ -287,7 +301,7 @@ describe('API-backed submission shell', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<App />);
+    render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị · 0103' })).toBeTruthy();
@@ -320,7 +334,7 @@ describe('API-backed submission shell', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<App />);
+    render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
 

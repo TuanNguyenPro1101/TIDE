@@ -27,6 +27,15 @@ spec:
           imagePullPolicy: {{ .Values.web.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.web.securityContext | nindent 12 }}
+          env:
+            - name: TIDE_API_BASE_URL
+              value: {{ .Values.web.apiBaseUrl | quote }}
+            - name: TIDE_API_PROXY_TARGET
+              value: {{ printf "http://%s-api:%v/" (include "tide.fullname" .) .Values.api.service.port | quote }}
+            - name: TIDE_KEYCLOAK_ISSUER_URL
+              value: {{ .Values.web.keycloakIssuerUrl | quote }}
+            - name: TIDE_KEYCLOAK_CLIENT_ID
+              value: {{ .Values.web.keycloakClientId | quote }}
           volumeMounts:
             - name: nginx-tmp
               mountPath: /tmp

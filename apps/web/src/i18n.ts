@@ -13,6 +13,20 @@ export const resources = {
         returned: 'Hồ sơ bị trả lại',
         workspace: 'Không gian làm việc',
       },
+      auth: {
+        avatar: 'T',
+        signInTitle: 'Đăng nhập TIDE',
+        signInDescription: 'Đăng nhập bằng tài khoản doanh nghiệp để tiếp tục.',
+        signIn: 'Đăng nhập',
+        signingIn: 'Đang kết nối xác thực…',
+        retry: 'Thử lại',
+        logout: 'Đăng xuất',
+        unavailable: 'Dịch vụ xác thực hiện không khả dụng. Vui lòng thử lại sau.',
+        configUnavailableTitle: 'Chưa thể khởi động TIDE',
+        configUnavailable: 'Không tải được cấu hình chạy của ứng dụng. Vui lòng thử lại.',
+        loginFailed: 'Đăng nhập không thành công. Vui lòng thử lại.',
+        sessionExpired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      },
       nav: {
         overview: 'Tổng quan',
         submissions: 'Hồ sơ',
@@ -209,6 +223,7 @@ export const resources = {
       api: {
         error: {
           unavailable: 'Không kết nối được với máy chủ. Vui lòng thử lại.',
+          authUnavailable: 'Dịch vụ xác thực hiện không khả dụng. Vui lòng thử lại sau.',
           internal: 'Máy chủ không thể hoàn tất yêu cầu.',
           requestContextInvalid: 'Phiên làm việc không hợp lệ.',
           validationFailed: 'Dữ liệu gửi lên không hợp lệ.',
