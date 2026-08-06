@@ -223,9 +223,9 @@ export const resources = {
       api: {
         error: {
           unavailable: 'Không kết nối được với máy chủ. Vui lòng thử lại.',
-        authUnavailable: 'Dịch vụ xác thực hiện không khả dụng. Vui lòng thử lại sau.',
-        databaseUnavailable: 'Kho dữ liệu tạm thời không khả dụng. Vui lòng thử lại sau.',
-        queueUnavailable: 'Hàng đợi xuất tệp tạm thời không khả dụng. Vui lòng thử lại sau.',
+          authUnavailable: 'Dịch vụ xác thực hiện không khả dụng. Vui lòng thử lại sau.',
+          databaseUnavailable: 'Kho dữ liệu tạm thời không khả dụng. Vui lòng thử lại sau.',
+          queueUnavailable: 'Hàng đợi xuất tệp tạm thời không khả dụng. Vui lòng thử lại sau.',
           internal: 'Máy chủ không thể hoàn tất yêu cầu.',
           requestContextInvalid: 'Phiên làm việc không hợp lệ.',
           validationFailed: 'Dữ liệu gửi lên không hợp lệ.',
@@ -253,6 +253,7 @@ export const resources = {
         requesting: 'Đang xếp hồ sơ vào hàng đợi…',
         running: 'Đang tạo tệp Excel…',
         done: 'Đã tạo tệp Excel.',
+        draftUnavailable: 'Hồ sơ ở trạng thái bản nháp chưa có số liệu được chốt, nên chưa xuất được Excel. Hãy nộp hồ sơ trước.',
         failed: 'Không thể tạo tệp Excel. Vui lòng thử lại.',
         timeout: 'Tạo tệp Excel mất quá nhiều thời gian. Vui lòng kiểm tra lại sau.',
         error: {

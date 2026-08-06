@@ -101,6 +101,10 @@ export function SubmissionDetail({
   const nextStates = submission.legalNextStates;
   const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+  const exportPending = exportState === 'QUEUED' || exportState === 'RUNNING';
+  // A draft has no derivation snapshot, so an export of one can only fail with
+  // SNAPSHOT_MISSING. A button that can only fail is worse than no button.
+  const exportUnpinned = currentState === 'DRAFT';
   const persistedReturnComment = currentState === 'RETURNED' && submission.latestEvent?.toState === 'RETURNED'
     ? submission.latestEvent.comment
     : null;
@@ -387,7 +391,7 @@ export function SubmissionDetail({
             <h3 id="export-heading">{t('export.xlsx')}</h3>
             <Button
               className="button--full"
-              disabled={exportState === 'QUEUED' || exportState === 'RUNNING'}
+              disabled={exportPending || exportUnpinned}
               onClick={() => { void onExport(); }}
               variant="ghost"
             >
@@ -397,6 +401,7 @@ export function SubmissionDetail({
                   ? t('export.running')
                   : t('export.request')}
             </Button>
+            {exportUnpinned && <p className="action-card__hint">{t('export.draftUnavailable')}</p>}
             {exportError && <InlineError>{exportError}</InlineError>}
           </section>
         </section>
