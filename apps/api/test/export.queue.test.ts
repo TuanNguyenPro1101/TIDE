@@ -170,6 +170,49 @@ describe('xlsx export queue boundary', () => {
     expect(records.get(fresh.exportId)).toMatchObject({ state: 'QUEUED', error: null });
   });
 
+  // Nothing else covered the schedule call, and a retention job on the wrong
+  // hour runs silently at the wrong hour forever. pg-boss schedules in UTC
+  // unless given a zone, so an unzoned '0 3 * * *' fires at 10:00 in Vietnam —
+  // mid-morning, and mid-morning at period close is the system's busiest.
+  it('schedules retention for quiet hours where the users are, not in UTC', async () => {
+    const repositoryFactory: ExportRepositoryFactory = {
+      forTenant: () => new FakeExportRepository(),
+      listTenantIds: async () => [IDS.tenant],
+    };
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      repositoryFactory,
+      { generate: vi.fn() },
+      new InMemoryExportFileStore(),
+      30,
+      new JsonLogger(),
+    );
+    const calls: string[] = [];
+    const boss = {
+      start: vi.fn(async () => { calls.push('start'); }),
+      createQueue: vi.fn(async (name: string) => { calls.push(`createQueue:${name}`); }),
+      findJobs: vi.fn(async () => { calls.push('findJobs'); return []; }),
+      work: vi.fn(async (name: string) => { calls.push(`work:${name}`); return 'worker'; }),
+      schedule: vi.fn(async () => { calls.push('schedule'); }),
+    };
+
+    await (queue as unknown as {
+      startWithClient(value: typeof boss): Promise<void>;
+    }).startWithClient(boss);
+
+    expect(boss.schedule).toHaveBeenCalledWith(
+      'tide-export-retention',
+      '0 3 * * *',
+      {},
+      { tz: 'Asia/Ho_Chi_Minh' },
+    );
+    // Order is part of the contract: a queue must exist before anything works
+    // or sends it, and reconciliation must read the job table before this
+    // process starts adding to it.
+    expect(calls.indexOf('createQueue:tide-export-xlsx')).toBeLessThan(calls.indexOf('findJobs'));
+    expect(calls.indexOf('findJobs')).toBeLessThan(calls.indexOf('work:tide-export-xlsx'));
+  });
+
   it('expires old DONE objects, keeps young objects readable, and preserves file_id in the row', async () => {
     const oldId = '00000000-0000-0000-0000-000000000006';
     const youngId = '00000000-0000-0000-0000-000000000007';

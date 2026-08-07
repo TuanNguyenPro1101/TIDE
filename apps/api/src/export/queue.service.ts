@@ -13,6 +13,14 @@ export const EXPORT_RETENTION_DAYS = Symbol('EXPORT_RETENTION_DAYS');
 export const EXPORT_QUEUE_NAME = 'tide-export-xlsx';
 export const EXPORT_RETENTION_QUEUE_NAME = 'tide-export-retention';
 const EXPORT_RETENTION_CRON = '0 3 * * *';
+/**
+ * Quiet hours where the users are, not where the server thinks it is.
+ * pg-boss schedules in UTC unless told otherwise, so `0 3 * * *` fires at
+ * 10:00 in Vietnam — mid-morning, and mid-morning at period close is the
+ * busiest the system ever gets. The whole point of 03:00 is that nobody is
+ * working; naming the zone is what makes that true.
+ */
+const EXPORT_RETENTION_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 type RetentionJob = Record<string, never>;
 type BossJob<T> = Job<T>;
@@ -33,7 +41,12 @@ interface BossClient {
   work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
   findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(name: string, data: ExportJob, options: { readonly retryLimit: number }): Promise<string | null>;
-  schedule(name: string, cron: string, data?: object | null): Promise<void>;
+  schedule(
+    name: string,
+    cron: string,
+    data?: object | null,
+    options?: { readonly tz?: string },
+  ): Promise<void>;
 }
 
 interface BossModule {
@@ -116,19 +129,7 @@ export class ExportQueueService {
       this.logger.warn({ event: 'export_queue_warning', warning }, 'ExportQueue');
     });
     try {
-      await boss.start();
-      // pg-boss 12 fetches a batch for every handler invocation. The queue is
-      // created explicitly before both work and send; relying on implicit
-      // queue creation was the v7 behaviour we are removing.
-      await boss.createQueue(EXPORT_QUEUE_NAME);
-      await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME);
-      await this.reconcilePendingExports(boss);
-      await boss.work<ExportJob>(EXPORT_QUEUE_NAME, async (jobs) => this.process(jobs));
-      await boss.work<RetentionJob>(EXPORT_RETENTION_QUEUE_NAME, async (jobs) => this.processRetention(jobs));
-      // schedule is an upsert in pg-boss. Calling it on every API start keeps
-      // the schedule present and is safe when several API pods start together.
-      await boss.schedule(EXPORT_RETENTION_QUEUE_NAME, EXPORT_RETENTION_CRON, {});
-      this.boss = boss;
+      await this.startWithClient(boss);
       this.logger.log(
         { event: 'export_queue_started', queues: [EXPORT_QUEUE_NAME, EXPORT_RETENTION_QUEUE_NAME] },
         'ExportQueue',
@@ -137,6 +138,33 @@ export class ExportQueueService {
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * The boot sequence, separated from constructing the client so a fixture can
+   * assert it. The order is not incidental: queues exist before anyone works
+   * or sends them, and reconciliation reads the job table before this process
+   * starts adding to it.
+   */
+  private async startWithClient(boss: BossClient): Promise<void> {
+    await boss.start();
+    // pg-boss 12 fetches a batch for every handler invocation. The queue is
+    // created explicitly before both work and send; relying on implicit
+    // queue creation was the v7 behaviour we are removing.
+    await boss.createQueue(EXPORT_QUEUE_NAME);
+    await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME);
+    await this.reconcilePendingExports(boss);
+    await boss.work<ExportJob>(EXPORT_QUEUE_NAME, async (jobs) => this.process(jobs));
+    await boss.work<RetentionJob>(EXPORT_RETENTION_QUEUE_NAME, async (jobs) => this.processRetention(jobs));
+    // schedule is an upsert in pg-boss. Calling it on every API start keeps
+    // the schedule present and is safe when several API pods start together.
+    await boss.schedule(
+      EXPORT_RETENTION_QUEUE_NAME,
+      EXPORT_RETENTION_CRON,
+      {},
+      { tz: EXPORT_RETENTION_TIMEZONE },
+    );
+    this.boss = boss;
   }
 
   private async process(jobs: BossJob<ExportJob>[]): Promise<void> {
