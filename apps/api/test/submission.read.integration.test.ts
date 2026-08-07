@@ -193,7 +193,7 @@ describe('submission detail query budget', () => {
       }),
       expect.objectContaining({
         addr: { sheet: 'Dòng tiền', row: 17, col: 1 },
-        formula: 'B9-B10',
+        formula: 'IF(B9="","",B9-B10)',
       }),
     ]));
 

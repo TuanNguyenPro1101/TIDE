@@ -41,7 +41,12 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
-        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10' },
+        // A reconciliation is undefined until the unit supplies its source
+        // figure. Without the guard February prints -3,425,000,000 — the whole
+        // carried balance — on the one screen that exists to show the carry
+        // working. `IF` is used because Gate 1 has a fixture for it; `ISBLANK`
+        // has none, and an unmeasured function is not a thing to build on.
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
       ],
     }],
   },
