@@ -47,11 +47,12 @@ bash deploy/cluster-setup.sh
 ```
 
 The delivery test invokes the setup script, builds and pushes both images,
-installs the chart, seeds a disposable PostgreSQL database and published
-workbook, waits for both deployments, probes both routes through the ingress
-host port, queues an XLSX export through the ingress, downloads it, and checks
-the `PK` zip magic and length. Cleanup is registered before the first mutating
-step and also runs after a failed step.
+starts disposable PostgreSQL, MinIO, and Keycloak dependencies, seeds a
+database and published workbook, installs the chart, waits for both product
+deployments, and proves a bearer-authenticated XLSX export through ingress.
+It also checks the Keycloak discovery issuer and the SPA's runtime config, and
+asserts that development-only identity headers are rejected. Cleanup is
+registered before the first mutating step and also runs after a failed step.
 
 ```bash
 bash deploy/delivery-test.sh
@@ -60,8 +61,8 @@ bash deploy/delivery-test.sh
 The Helm chart does not deploy MinIO. `api.exportS3Endpoint` points at the
 client-operated S3-compatible service, while the two `secret.exportS3*`
 values are supplied through the Kubernetes Secret at install time. The
-delivery script deploys disposable PostgreSQL and MinIO fixtures only for its
-local proof; they are deleted with the test namespace. Compose is the
+delivery script deploys disposable PostgreSQL, MinIO, and Keycloak fixtures
+only for its local proof; they are deleted with the test namespace. Compose is the
 development-only alternative and starts MinIO plus its bucket initializer for
 the local demo.
 
@@ -119,3 +120,12 @@ The test uses `curl --resolve` so the request carries the chart’s ingress host
 without requiring a `/etc/hosts` edit. The local test disables the chart’s
 TLS redirect because the local ingress has no TLS certificate; production
 values remain unchanged.
+
+## Production authentication contract
+
+A real deployment supplies a browser-reachable Keycloak issuer URL, byte
+identical in the API's `KEYCLOAK_ISSUER_URL` and the SPA's runtime
+`/config.json`; the API audience is `tide-api`. The deployment also provisions
+the matching `app_user.external_subject` rows with their tenant, entity, and
+role mapping. The throwaway Keycloak in `delivery-test.sh` exercises this
+contract without putting Keycloak in the product Helm chart.

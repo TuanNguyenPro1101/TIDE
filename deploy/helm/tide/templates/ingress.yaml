@@ -31,4 +31,26 @@ spec:
   tls:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tide.fullname" . }}-runtime-config
+  labels:
+    {{- include "tide.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: {{ (index .Values.ingress.annotations "nginx.ingress.kubernetes.io/ssl-redirect") | default "true" | quote }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /config.json
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "tide.fullname" . }}-web
+                port:
+                  name: http
 {{- end }}

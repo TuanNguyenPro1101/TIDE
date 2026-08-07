@@ -12,6 +12,8 @@ PUBLISH_REGISTRY="${TIDE_REGISTRY_HOST:-localhost}:${REGISTRY_PORT}"
 CLUSTER_REGISTRY="${TIDE_REGISTRY_ENDPOINT:-k3d-${REGISTRY_NAME}:${REGISTRY_PORT}}"
 INGRESS_HOST="${TIDE_INGRESS_HOST:-tide.example.internal}"
 INGRESS_PORT="${TIDE_INGRESS_PORT:-8080}"
+KEYCLOAK_HOST="keycloak.tide.example.internal"
+KEYCLOAK_ISSUER_URL="http://${KEYCLOAK_HOST}:${INGRESS_PORT}/realms/tide"
 NAMESPACE="${TIDE_NAMESPACE:-tide-delivery}"
 RELEASE_NAME="${TIDE_RELEASE_NAME:-tide-delivery}"
 IMAGE_TAG="${TIDE_IMAGE_TAG:-delivery-$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
@@ -25,6 +27,9 @@ DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
 DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
 WORKBOOK_CONFIGMAP="${RELEASE_NAME}-workbooks"
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
+APP_USER_CHECK_JOB="${RELEASE_NAME}-app-user-check"
+KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
+KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 WORKBOOK_MARKER_BEGIN="---TIDE-WORKBOOK-BEGIN---"
 WORKBOOK_MARKER_END="---TIDE-WORKBOOK-END---"
 
@@ -34,6 +39,7 @@ CLUSTER_READY=0
 
 BUILD_PLATFORM="linux/amd64"
 DOCKER_ARCH=""
+ACCESS_TOKEN=""
 
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
@@ -68,9 +74,11 @@ diagnostics() {
   kubectl get pods --all-namespaces -o wide >&2 || true
   kubectl get events --all-namespaces --sort-by=.lastTimestamp >&2 || true
   kubectl describe deployment --namespace "$NAMESPACE" \
-    "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" >&2 || true
+    "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" keycloak >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/keycloak >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" >&2 || true
 }
 
 on_error() {
@@ -108,6 +116,191 @@ cleanup() {
     echo "[delivery-test] cleanup completed after failure (exit $status)" >&2
   fi
   exit "$status"
+}
+
+curl_keycloak() {
+  curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 10 \
+    --resolve "${KEYCLOAK_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    "$@"
+}
+
+wait_for_keycloak() {
+  local config_file="$TMP_DIR/keycloak-oidc-config.json"
+  local error_file="$TMP_DIR/keycloak-oidc-config.error"
+  local attempt=1
+
+  while [ "$attempt" -le 60 ]; do
+    if curl_keycloak --fail \
+      --output "$config_file" \
+      "${KEYCLOAK_ISSUER_URL}/.well-known/openid-configuration" \
+      2>"$error_file"; then
+      echo "[delivery-test] Keycloak OIDC discovery reachable through its ingress"
+      return 0
+    fi
+    sleep 2
+    attempt=$((attempt + 1))
+  done
+
+  echo "[delivery-test] timed out waiting for Keycloak OIDC discovery" >&2
+  sed -n '1,8p' "$error_file" >&2 || true
+  return 1
+}
+
+assert_issuer_strings() {
+  local discovery_file="$TMP_DIR/keycloak-oidc-config.json"
+  local api_issuer=""
+  local discovered_issuer=""
+
+  curl_keycloak --fail \
+    --output "$discovery_file" \
+    "${KEYCLOAK_ISSUER_URL}/.well-known/openid-configuration"
+  discovered_issuer="$(node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(value.issuer || '');" < "$discovery_file")"
+  api_issuer="$(kubectl get configmap "$RELEASE_NAME-tide-api-config" \
+    --namespace "$NAMESPACE" --output jsonpath='{.data.KEYCLOAK_ISSUER_URL}')"
+
+  if [ "$discovered_issuer" != "$api_issuer" ] || [ "$api_issuer" != "$KEYCLOAK_ISSUER_URL" ]; then
+    echo "[delivery-test] issuer mismatch: discovery=$discovered_issuer api=$api_issuer expected=$KEYCLOAK_ISSUER_URL" >&2
+    return 1
+  fi
+  echo "[delivery-test] issuer exact match through ingress: $discovered_issuer"
+}
+
+assert_runtime_config() {
+  local config_file="$TMP_DIR/web-runtime-config.body"
+  local runtime_issuer=""
+  local runtime_api_base=""
+
+  if ! wait_for_ingress web-runtime-config /config.json; then
+    echo "[delivery-test] SPA runtime config is not reachable through the web ingress before timeout" >&2
+    return 1
+  fi
+  runtime_issuer="$(node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(value.keycloak?.issuerUrl || '');" < "$config_file")"
+  runtime_api_base="$(node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(value.apiBaseUrl || '');" < "$config_file")"
+  if [ "$runtime_issuer" != "$KEYCLOAK_ISSUER_URL" ]; then
+    echo "[delivery-test] SPA/API issuer mismatch: web=$runtime_issuer api=$KEYCLOAK_ISSUER_URL" >&2
+    return 1
+  fi
+  if [ "$runtime_api_base" != "/api" ]; then
+    echo "[delivery-test] SPA runtime API base is not /api: $runtime_api_base" >&2
+    return 1
+  fi
+  echo "[delivery-test] SPA runtime config through ingress: issuer=$runtime_issuer apiBaseUrl=$runtime_api_base"
+}
+
+fetch_token_for_user() {
+  local username="$1"
+  local response_file="$TMP_DIR/token-${username}.json"
+  local error_file="$TMP_DIR/token-${username}.error"
+  local status=""
+
+  if ! status="$(curl_keycloak \
+    --request POST \
+    --header 'content-type: application/x-www-form-urlencoded' \
+    --data-urlencode 'client_id=tide-api' \
+    --data-urlencode 'grant_type=password' \
+    --data-urlencode "username=${username}" \
+    --data-urlencode 'password=tide-demo-password' \
+    --output "$response_file" \
+    --write-out '%{http_code}' \
+    "${KEYCLOAK_ISSUER_URL}/protocol/openid-connect/token" 2>"$error_file")"; then
+    echo "[delivery-test] token request failed for $username: $(sed -n '1,4p' "$error_file")" >&2
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] token request for $username returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if(typeof value.access_token !== 'string' || value.access_token.length === 0) process.exit(1); process.stdout.write(value.access_token);" < "$response_file"
+}
+
+token_subject() {
+  printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(typeof payload.sub === 'string' ? payload.sub : ''); });"
+}
+
+verify_realm_users_and_app_users() {
+  local expected_app_users=""
+  local actual_app_users=""
+  local mapping=""
+  local username=""
+  local expected_subject=""
+  local token=""
+  local actual_subject=""
+
+  kubectl create job "$APP_USER_CHECK_JOB" \
+    --namespace "$NAMESPACE" \
+    --image=postgres:17-alpine \
+    -- /bin/sh -c "PGPASSWORD=tide_dev_password psql --host=postgresql --username=tide --dbname=tide --tuples-only --no-align --field-separator='|' --command=\"SELECT external_subject, entity_id, role_code, is_active FROM app_user WHERE tenant_id = '00000000-0000-4000-8000-000000000001' ORDER BY external_subject;\""
+  kubectl wait --for=condition=complete job/"$APP_USER_CHECK_JOB" --namespace "$NAMESPACE" --timeout=120s
+
+  expected_app_users="$(printf '%s\n' \
+    '00000000-0000-4000-8000-000000000961|00000000-0000-4000-8000-000000000101|PARENT_APPROVER|t' \
+    '00000000-0000-4000-8000-000000000962|00000000-0000-4000-8000-000000000102|UNIT_APPROVER|t' \
+    '00000000-0000-4000-8000-000000000963|00000000-0000-4000-8000-000000000103|UNIT_APPROVER|t' \
+    '00000000-0000-4000-8000-000000000964|00000000-0000-4000-8000-000000000104|UNIT_APPROVER|t')"
+  actual_app_users="$(kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" | sed '/^[[:space:]]*$/d')"
+  if [ "$actual_app_users" != "$expected_app_users" ]; then
+    echo "[delivery-test] seeded app_user mappings do not match the imported realm subjects" >&2
+    echo "expected:" >&2
+    printf '%s\n' "$expected_app_users" >&2
+    echo "actual:" >&2
+    printf '%s\n' "$actual_app_users" >&2
+    return 1
+  fi
+  echo "[delivery-test] seeded app_user mappings match all four realm subjects"
+
+  for mapping in \
+    'parent-demo|00000000-0000-4000-8000-000000000961' \
+    'unit-a-demo|00000000-0000-4000-8000-000000000962' \
+    'unit-b-demo|00000000-0000-4000-8000-000000000963' \
+    'unit-c-demo|00000000-0000-4000-8000-000000000964'; do
+    username="${mapping%%|*}"
+    expected_subject="${mapping#*|}"
+    token="$(fetch_token_for_user "$username")"
+    actual_subject="$(token_subject "$token")"
+    if [ "$actual_subject" != "$expected_subject" ]; then
+      echo "[delivery-test] Keycloak subject mismatch for $username: token=$actual_subject expected=$expected_subject" >&2
+      return 1
+    fi
+  done
+  echo "[delivery-test] direct grants prove all four Keycloak demo users were imported with the seeded subjects"
+}
+
+prove_dev_headers_rejected() {
+  local body_file="$TMP_DIR/dev-header-rejection.body"
+  local error_file="$TMP_DIR/dev-header-rejection.error"
+  local status=""
+  local code=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 10 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
+    --header 'x-tide-dev-user: delivery-test' \
+    --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+    --data '{"format":"XLSX"}' \
+    --output "$body_file" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/00000000-0000-4000-8000-000000000903/export" 2>"$error_file")"; then
+    echo "[delivery-test] development-header rejection request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  code="$(node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(value.error?.code || '');" < "$body_file")"
+  if [ "$status" != "401" ] || [ "$code" != "REQUEST_CONTEXT_INVALID" ]; then
+    # Watched-red condition: if production accidentally selects the development
+    # header adapter, this call returns 202 and queues an export instead of the
+    # required 401/REQUEST_CONTEXT_INVALID response.
+    echo "[delivery-test] development context was accepted in production: HTTP $status code=$code" >&2
+    cat "$body_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] development-only headers rejected in production: HTTP 401 code=$code"
 }
 
 probe_ingress() {
@@ -178,9 +371,7 @@ prove_export() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST \
     --header 'content-type: application/json' \
-    --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
-    --header 'x-tide-dev-user: delivery-test' \
-    --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+    --header "Authorization: Bearer ${ACCESS_TOKEN}" \
     --data '{"format":"XLSX"}' \
     --output "$export_create_body" \
     --write-out '%{http_code}' \
@@ -209,9 +400,7 @@ prove_export() {
       --connect-timeout 2 \
       --max-time 10 \
       --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
-      --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
-      --header 'x-tide-dev-user: delivery-test' \
-      --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+      --header "Authorization: Bearer ${ACCESS_TOKEN}" \
       --output "$export_status_body" \
       --write-out '%{http_code}' \
       "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}" 2>"$export_status_error")"; then
@@ -244,9 +433,7 @@ prove_export() {
     --connect-timeout 2 \
     --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
-    --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
-    --header 'x-tide-dev-user: delivery-test' \
-    --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+    --header "Authorization: Bearer ${ACCESS_TOKEN}" \
     --output "$export_file" \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}/file"; then
     echo "[delivery-test] export file GET failed" >&2
@@ -345,19 +532,40 @@ else
   docker push "$WEB_IMAGE"
 fi
 
-echo "[delivery-test] preparing disposable PostgreSQL and MinIO endpoints"
+echo "[delivery-test] preparing disposable PostgreSQL, MinIO, and Keycloak endpoints"
 kubectl delete namespace "$NAMESPACE" --wait=true --timeout=120s >/dev/null 2>&1 || true
 kubectl create namespace "$NAMESPACE"
+
+kubectl create configmap "$KEYCLOAK_REALM_CONFIGMAP" \
+  --namespace "$NAMESPACE" \
+  --from-file="tide-realm.json=$SCRIPT_DIR/keycloak/tide-realm.json" \
+  --dry-run=client \
+  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+kubectl create configmap "$KEYCLOAK_SCHEMA_CONFIGMAP" \
+  --namespace "$NAMESPACE" \
+  --from-file="001-create-schema.sql=$SCRIPT_DIR/keycloak/001-create-schema.sql" \
+  --dry-run=client \
+  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
 kubectl apply --namespace "$NAMESPACE" --filename "$SCRIPT_DIR/delivery-dependencies.yaml"
 kubectl rollout status deployment/postgresql --namespace "$NAMESPACE" --timeout=180s
 kubectl rollout status deployment/minio --namespace "$NAMESPACE" --timeout=180s
 kubectl wait --for=condition=complete job/minio-bucket --namespace "$NAMESPACE" --timeout=180s
+kubectl patch service keycloak --namespace "$NAMESPACE" --type=merge \
+  --patch "{\"spec\":{\"ports\":[{\"name\":\"http\",\"port\":${INGRESS_PORT},\"targetPort\":\"http\"}]}}"
+kubectl set env deployment/keycloak --namespace "$NAMESPACE" \
+  "KC_HOSTNAME=http://${KEYCLOAK_HOST}:${INGRESS_PORT}"
+kubectl rollout status deployment/keycloak --namespace "$NAMESPACE" --timeout=240s
+KEYCLOAK_SERVICE_IP="$(kubectl get service keycloak --namespace "$NAMESPACE" --output jsonpath='{.spec.clusterIP}')"
+if [ -z "$KEYCLOAK_SERVICE_IP" ] || [ "$KEYCLOAK_SERVICE_IP" = "None" ]; then
+  echo "[delivery-test] Keycloak Service has no ClusterIP for the API host alias" >&2
+  exit 1
+fi
 
 echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=development PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=http://keycloak:8080/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; echo '$WORKBOOK_MARKER_BEGIN'; base64 /tmp/tide-workbooks/seed-workbook-cashflow-v1.json; echo '$WORKBOOK_MARKER_END'"
+  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; echo '$WORKBOOK_MARKER_BEGIN'; base64 /tmp/tide-workbooks/seed-workbook-cashflow-v1.json; echo '$WORKBOOK_MARKER_END'"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
 # The job's pod is Succeeded by the time the wait returns, and you cannot exec
 # into a completed pod — `kubectl exec` answers "current phase is Succeeded".
@@ -383,12 +591,17 @@ kubectl create configmap "$WORKBOOK_CONFIGMAP" \
   --from-file="seed-workbook-cashflow-v1.json=$TMP_DIR/seed-workbook-cashflow-v1.json" \
   --dry-run=client \
   --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+verify_realm_users_and_app_users
 
 echo "[delivery-test] step 3/7: install Helm release (storage-driver=$EXPORT_STORAGE_DRIVER)"
 helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --namespace "$NAMESPACE" \
   --create-namespace \
-  --set-string api.nodeEnv=development \
+  --set-string api.nodeEnv=production \
+  --set-string "api.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
+  --set-string api.keycloakAudience=tide-api \
+  --set-string "api.hostAliases[0].ip=${KEYCLOAK_SERVICE_IP}" \
+  --set-string "api.hostAliases[0].hostnames[0]=${KEYCLOAK_HOST}" \
   --set-string "api.image.repository=${CLUSTER_REGISTRY}/tide-api" \
   --set-string "api.image.tag=${IMAGE_TAG}" \
   --set-string api.image.pullPolicy=Always \
@@ -400,6 +613,8 @@ helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --set-string "web.image.repository=${CLUSTER_REGISTRY}/tide-web" \
   --set-string "web.image.tag=${IMAGE_TAG}" \
   --set-string web.image.pullPolicy=Always \
+  --set-string "web.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
+  --set-string web.keycloakClientId=tide-web \
   --set-string "secret.databaseUrl=${DELIVERY_DATABASE_URL}" \
   --set-string "secret.exportS3AccessKeyId=${DELIVERY_S3_ACCESS_KEY_ID}" \
   --set-string "secret.exportS3SecretAccessKey=${DELIVERY_S3_SECRET_ACCESS_KEY}" \
@@ -413,8 +628,24 @@ kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPA
 kubectl rollout status deployment/"$RELEASE_NAME-tide-web" --namespace "$NAMESPACE" --timeout=180s
 kubectl get pods --namespace "$NAMESPACE" -o wide
 
-echo "[delivery-test] step 5/7: prove API through ingress"
+echo "[delivery-test] step 5/7: prove Keycloak issuer and runtime configuration through ingress"
+wait_for_keycloak
+# Watched-red condition: changing api.keycloakIssuerUrl or KC_HOSTNAME makes
+# discovery.issuer differ and this exact comparison fails before any token is
+# accepted. Do not turn this into a contains/prefix check.
+assert_issuer_strings
+# Watched-red condition: removing the Helm web issuer override leaves the
+# image's default in /config.json and this exact comparison fails. The SPA must
+# receive the same browser-reachable URL as the API, at runtime.
+assert_runtime_config
+
+echo "[delivery-test] step 5/7: prove API through ingress with a real bearer token"
 wait_for_ingress api /api/healthz
+ACCESS_TOKEN="$(fetch_token_for_user unit-c-demo)"
+if [ -z "$ACCESS_TOKEN" ]; then
+  echo "[delivery-test] direct grant returned an empty bearer token" >&2
+  exit 1
+fi
 echo "[delivery-test] step 5/7: prove queued export through ingress"
 # This is the step that exists because round 21 shipped an export the cluster
 # could not write: the chart runs the API with readOnlyRootFilesystem and no
@@ -428,6 +659,7 @@ echo "[delivery-test] step 5/7: prove queued export through ingress"
 # A check nobody has seen fail is not a check. If you change this step, break
 # it again and watch it.
 prove_export
+prove_dev_headers_rejected
 
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /

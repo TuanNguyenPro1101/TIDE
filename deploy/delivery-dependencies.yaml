@@ -1,6 +1,8 @@
 # Test-only dependencies for deploy/delivery-test.sh.
-# The Helm chart deliberately does not install PostgreSQL or MinIO; a local
-# delivery proof needs disposable endpoints for the seeded export fixture.
+# The Helm chart deliberately does not install PostgreSQL, MinIO, or Keycloak;
+# a local delivery proof needs disposable endpoints for the seeded export and
+# authenticated-request fixtures. The delivery script creates the two
+# file-backed ConfigMaps before applying this manifest.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -38,6 +40,10 @@ spec:
       labels:
         app.kubernetes.io/name: tide-delivery-postgresql
     spec:
+      volumes:
+        - name: keycloak-schema
+          configMap:
+            name: tide-delivery-keycloak-schema
       containers:
         - name: postgres
           image: postgres:17-alpine
@@ -51,6 +57,11 @@ spec:
               value: tide
             - name: POSTGRES_PASSWORD
               value: tide_dev_password
+          volumeMounts:
+            - name: keycloak-schema
+              mountPath: /docker-entrypoint-initdb.d/001-create-keycloak-schema.sql
+              subPath: 001-create-schema.sql
+              readOnly: true
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "tide", "-d", "tide"]
@@ -151,3 +162,115 @@ spec:
               done;
               echo 'timed out creating the delivery-test MinIO bucket' >&2;
               exit 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: tide-delivery-keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: tide-delivery-keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: tide-delivery-keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tide-delivery-keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tide-delivery-keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.3.3
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/keycloak/bin/kc.sh"]
+          args: ["start-dev", "--http-port=8081", "--import-realm"]
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgresql:5432/tide
+            - name: KC_DB_SCHEMA
+              value: keycloak
+            - name: KC_DB_USERNAME
+              value: tide
+            - name: KC_DB_PASSWORD
+              value: tide_dev_password
+            - name: KC_HOSTNAME
+              value: http://keycloak.tide.example.internal:8080
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              value: tide_dev_admin_password
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: management
+              containerPort: 9000
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: 1000m
+              memory: 768Mi
+      volumes:
+        - name: realm
+          configMap:
+            name: tide-delivery-keycloak-realm
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: tide-delivery-keycloak
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: keycloak.tide.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  name: http
