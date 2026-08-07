@@ -61,13 +61,16 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tide-minio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
     entrypoint: ["/bin/sh", "-c"]
+    # A YAML folded scalar keeps the newline on any line indented further than
+    # the first, so a continuation line starting with `&&` reaches the shell as
+    # its own line and is a syntax error. Every line here starts in the same
+    # column, and each one ends complete.
     command:
       - >-
         for attempt in $$(seq 1 60); do
-          mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1
-          && mc mb --ignore-existing local/tide-exports
-          && exit 0;
-          sleep 2;
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1 &&
+        mc mb --ignore-existing local/tide-exports && exit 0;
+        sleep 2;
         done;
         echo 'timed out creating the Compose MinIO bucket' >&2;
         exit 1

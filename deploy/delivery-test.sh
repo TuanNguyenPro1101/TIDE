@@ -25,6 +25,8 @@ DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
 DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
 WORKBOOK_CONFIGMAP="${RELEASE_NAME}-workbooks"
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
+WORKBOOK_MARKER_BEGIN="---TIDE-WORKBOOK-BEGIN---"
+WORKBOOK_MARKER_END="---TIDE-WORKBOOK-END---"
 
 CLUSTER_WAS_PRESENT=0
 REGISTRY_WAS_PRESENT=0
@@ -355,11 +357,27 @@ echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=development PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=http://keycloak:8080/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js"
+  -- /bin/sh -c "set -eu; export NODE_ENV=development PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=http://keycloak:8080/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; echo '$WORKBOOK_MARKER_BEGIN'; base64 /tmp/tide-workbooks/seed-workbook-cashflow-v1.json; echo '$WORKBOOK_MARKER_END'"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
-BOOTSTRAP_POD="$(kubectl get pods --namespace "$NAMESPACE" --selector="job-name=$BOOTSTRAP_JOB" --output=jsonpath='{.items[0].metadata.name}')"
-kubectl exec --namespace "$NAMESPACE" "$BOOTSTRAP_POD" -- cat /tmp/tide-workbooks/seed-workbook-cashflow-v1.json > "$TMP_DIR/seed-workbook-cashflow-v1.json"
+# The job's pod is Succeeded by the time the wait returns, and you cannot exec
+# into a completed pod — `kubectl exec` answers "current phase is Succeeded".
+# Logs outlive the pod, so the job emits the published workbook as base64
+# between markers and we decode it here. Decoding through node because BSD and
+# GNU `base64` disagree on the decode flag.
+kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
+  | node -e "
+    const source = require('node:fs').readFileSync(0, 'utf8');
+    const begin = source.indexOf('$WORKBOOK_MARKER_BEGIN');
+    const end = source.indexOf('$WORKBOOK_MARKER_END');
+    if (begin === -1 || end === -1) {
+      console.error('bootstrap job did not emit the published workbook');
+      process.exit(1);
+    }
+    const encoded = source.slice(begin + '$WORKBOOK_MARKER_BEGIN'.length, end);
+    process.stdout.write(Buffer.from(encoded.replace(/\s+/g, ''), 'base64'));
+  " > "$TMP_DIR/seed-workbook-cashflow-v1.json"
 test -s "$TMP_DIR/seed-workbook-cashflow-v1.json"
+node -e "JSON.parse(require('node:fs').readFileSync('$TMP_DIR/seed-workbook-cashflow-v1.json', 'utf8'))"
 kubectl create configmap "$WORKBOOK_CONFIGMAP" \
   --namespace "$NAMESPACE" \
   --from-file="seed-workbook-cashflow-v1.json=$TMP_DIR/seed-workbook-cashflow-v1.json" \
