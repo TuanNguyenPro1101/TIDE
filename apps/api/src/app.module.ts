@@ -9,7 +9,7 @@ import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresExportRepositoryFactory } from './data/export.repository';
 import { PostgresSubmissionRepositoryFactory } from './data/submission.repository';
 import { ExportModule } from './export/export.module';
-import { FilesystemExportFileStore } from './export/file-store';
+import { FilesystemExportFileStore, MinioExportFileStore } from './export/file-store';
 import {
   assertDevelopmentContextAllowed,
   developmentContextMiddleware,
@@ -55,7 +55,29 @@ export class AppModule implements NestModule {
   static forEnvironment(environment: ApiEnvironment): DynamicModule {
     const database = createDatabase({ connectionString: environment.DATABASE_URL });
     const submissionRepositoryFactory = new PostgresSubmissionRepositoryFactory(database);
+    // Published workbooks stay on the immutable read-only mount. Only
+    // runtime-generated exports use MinIO; moving the workbook artefact here
+    // would change the publication contract and is deliberately out of scope.
     const workbookFileStore = new FilesystemWorkbookFileStore(environment.WORKBOOK_DIRECTORY);
+    const exportFileStore = environment.EXPORT_STORAGE_DRIVER === 'minio'
+      ? new MinioExportFileStore({
+        endpoint: environment.EXPORT_S3_ENDPOINT ?? (() => {
+          throw new Error('EXPORT_S3_ENDPOINT is required when EXPORT_STORAGE_DRIVER=minio.');
+        })(),
+        bucket: environment.EXPORT_S3_BUCKET ?? (() => {
+          throw new Error('EXPORT_S3_BUCKET is required when EXPORT_STORAGE_DRIVER=minio.');
+        })(),
+        region: environment.EXPORT_S3_REGION,
+        accessKey: environment.EXPORT_S3_ACCESS_KEY_ID ?? (() => {
+          throw new Error('EXPORT_S3_ACCESS_KEY_ID is required when EXPORT_STORAGE_DRIVER=minio.');
+        })(),
+        secretKey: environment.EXPORT_S3_SECRET_ACCESS_KEY ?? (() => {
+          throw new Error('EXPORT_S3_SECRET_ACCESS_KEY is required when EXPORT_STORAGE_DRIVER=minio.');
+        })(),
+      })
+      : new FilesystemExportFileStore(environment.EXPORT_DIRECTORY ?? (() => {
+        throw new Error('EXPORT_DIRECTORY is required when EXPORT_STORAGE_DRIVER=filesystem.');
+      })());
     const requestContextMiddleware = environment.NODE_ENV === 'production'
       ? keycloakContextMiddleware(new KeycloakContextAdapter(
         new KeycloakJwtVerifier({
@@ -84,7 +106,7 @@ export class AppModule implements NestModule {
           repositoryFactory: new PostgresExportRepositoryFactory(database),
           submissionRepositoryFactory,
           workbookFileStore,
-          exportFileStore: new FilesystemExportFileStore(environment.EXPORT_DIRECTORY),
+          exportFileStore,
           engineFactory: createCalcEngine,
           databaseUrl: environment.DATABASE_URL,
           logger: new JsonLogger(),

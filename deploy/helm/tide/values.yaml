@@ -8,11 +8,18 @@ api:
     tag: "0.1.0"
     pullPolicy: IfNotPresent
   port: 3000
+  nodeEnv: production
   service:
     type: ClusterIP
     port: 80
   keycloakIssuerUrl: http://keycloak:8080/realms/tide
   keycloakAudience: tide-api
+  exportStorageDriver: minio
+  exportS3Endpoint: https://minio.example.internal:9000
+  exportS3Bucket: tide-exports
+  exportS3Region: us-east-1
+  workbookDirectory: /app/var/workbooks
+  workbookConfigMap: ""
   resources:
     requests:
       cpu: 100m
@@ -64,6 +71,8 @@ web:
 
 secret:
   databaseUrl: postgresql://tide:change-me@postgresql:5432/tide
+  exportS3AccessKeyId: ""
+  exportS3SecretAccessKey: ""
 
 ingress:
   enabled: true
