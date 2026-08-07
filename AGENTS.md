@@ -39,7 +39,7 @@ judgement about the future. Actuals belong to the source systems.
 | Logs | JSON to stdout. No SaaS agents |
 
 Licences: **MIT / Apache-2.0 / BSD-2/3-Clause / 0BSD / ISC / MPL-2.0 /
-BlueOak-1.0.0 / OFL-1.1** only — an allowlist, so anything else fails whether or
+BlueOak-1.0.0 / OFL-1.1 / Zlib** only — an allowlist, so anything else fails whether or
 not we predicted it. The list lives in `tools/licence-check.mjs`; **adding to it
 is Ask first**, never a way to unblock a red build — Blue Oak was added on its
 own merits, in its own decision, with the dependency that raised it deferred to
