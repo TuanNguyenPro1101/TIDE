@@ -122,6 +122,24 @@ If a future requirement needs one of these, the answer is not to buy the
 package — it is to say so out loud, because it changes the licence position of
 the delivery.
 
+## Univer behaviour you cannot read off the code
+
+Learned the expensive way; kept here rather than in `/MEMORY.md` because this
+package owns it.
+
+- **Read a cell with its declared type** or `TRUE` comes back as `1`.
+- A registered function returns the error **string** (`'#N/A'`), never an error
+  object.
+- In a browser with no UI plugin the formula controllers are never instantiated
+  and calculation simply times out. Pull `TriggerCalculationController` and
+  `FormulaCalculationSessionController` out of the injector by hand.
+- `protobufjs` arrives through `@univerjs/protocol` for collaboration RPC. Its
+  postinstall is denied in `pnpm-workspace.yaml` and nothing breaks, because
+  D14 rules out collaborative editing.
+- Univer logs **"column width is less than 0" at error level six times per form
+  load**. Six console errors a page will drown a real one; it is noise we have
+  not silenced, not a signal.
+
 ## Danger zone
 
 This package is reviewed line by line.

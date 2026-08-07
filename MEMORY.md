@@ -29,13 +29,13 @@ packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 38 tables, migrations `0001`–`0014`, 60 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/db` | 38 tables, migrations `0001`–`0015`, 60 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, xlsx export through pg-boss into MinIO. Keycloak in production, header context in development only |
-| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api` |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves an export end to end and a real bearer token, in the cluster |
+| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Keycloak in production, header context in development only |
+| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves five things: the API answers, **both export formats download**, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -45,9 +45,8 @@ B2 is 10/14.
 first load — round 8's −47 % was `dist` size, and those chunks were lazy ones a
 Vietnamese user never fetched. Cold load + calc at pilot size is **221 ms** on a
 dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** — that
-comes from production-like infrastructure. And Univer logs **"column width is
-less than 0" at error level six times per form load**; six console errors a page
-will drown a real one.
+comes from production-like infrastructure. (Univer's console noise moved to
+`packages/calc-engine/AGENTS.md`, which owns it.)
 
 **Two properties worth more than the rounds that produced them.** No token claim
 is ever consulted for tenant, entity or role — they come from `app_user`, so the
@@ -56,13 +55,14 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**CI is green on all four jobs**, confirmed on `e48ac22`. The delivery job runs
-on every push and is now the only check that has ever caught anything.
+**CI is green on all four jobs**, confirmed on `2a5eb89`. Every recorded debt is
+paid: pg-boss is current, exports expire, columns fit, PDF ships.
 
-**Next:** `pg-boss` is pinned at **7.4.0** — four years old, and the licence
-reason for pinning it disappeared with D55, so the bump is free to do. And
-**nothing ever deletes an export object**; the client's MinIO grows forever.
-Retention is a second queue job type, which is Ask first. Both are one round.
+**Next:** two presentation nits, both mine to have missed. The PDF's provenance
+labels mix `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, so
+half the block reads as debug output to a finance reader. And an empty figure
+prints as nothing, where the round-25 prototype printed `—` — in an evidence
+document, blank is ambiguous between zero, missing and not applicable.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -107,16 +107,24 @@ check and sat for twenty-five minutes looking like slowness. An entrypoint that
 ignores its arguments is a trap; end it with `exec "$@"`. And a guard that hangs
 is not reporting — bound it in minutes so a stall reads as a failure.
 
-**Ask for the thing the user asks for, not a stand-in.** Rounds 21–23 each shipped
-green and each was undeployable, and the same weak check hid all three: the
-delivery test proved `/healthz` and that `/` returned 200. But `/` returns
-`index.html` no matter what the ingress does to a path — so a `rewrite-target`
-that applied to the SPA rule as well, rewriting every asset to `/`, left the app
-a **blank page in every cluster deploy** and no check could see it. The proof had
-to ask for the bundle `index.html` actually names, and reject an HTML answer.
-Round 21 was the same shape (a filesystem write under `readOnlyRootFilesystem`),
-and round 22's bucket step never ran at all. When you write a delivery check,
-name the artefact the user needs, not the endpoint nearest to it.
+**Ask for the thing the user asks for, not a stand-in.** *(The rule is now in
+`/AGENTS.md`; what stays here is the example that makes it obvious.)* `/`
+returns `index.html` **no matter what the ingress does to a path**, so a
+`rewrite-target` that also applied to the SPA rule — rewriting every asset to
+`/` — left a blank page in every cluster deploy while the check stayed green.
+The proof had to ask for the bundle `index.html` actually names.
+
+**A comparison run on a broken input measures the input.** Round 25's spike
+compared LibreOffice against direct rendering and saw the converter produce
+`###` and truncated labels. That was never LibreOffice — the probe PDF beside it
+renders every Vietnamese label in full. Our own xlsx had `!cols: undefined`, and
+`###` is what a spreadsheet shows when a number does not fit. The recommendation
+survived on the measurements the defect could not touch, size and CVE surface,
+and gained a better reason: the converter exists to inherit a layout and there
+was none to inherit. Two things to carry: **when a comparison makes one side
+look terrible, check the input before you believe it**, and a spike scoped to
+one thing can find a live defect in another — the `###` had been shipping in the
+xlsx since round 21, where the fixtures read cell *values* and could not see it.
 
 **A guard names one shape; the content moves to another.** Five times now — a
 leak check scanning for diacritics against a name that had none, a licence
@@ -149,25 +157,18 @@ observer to the same node and watching it not fire either. A control costs one
 tool call and is the difference between a finding and a libel. Reviewing rounds
 21–23 produced four more: a database seeded at an older migration level, a
 container port held by my own compose stack, a stalled `docker pull` I had
-caused by interrupting an earlier one — and one control of mine that was itself
-invalid, because the "later" correction I moved earlier still lost to the seed
-row's own timestamp. **The reviewer's environment is the most common false
-finding.** Reproduce it clean before you name it a defect.
+caused by interrupting an earlier one, and a compose volume still carrying the
+pg-boss 7 schema — plus one control of mine that was itself invalid, because the
+"later" correction I moved earlier still lost to the seed row's own timestamp.
+**The reviewer's environment is the most common false finding.** Reproduce it
+clean before you name it a defect. Twice the reproduction was itself worth
+having: it exercised the documented pg-boss upgrade in anger, and it disproved
+my guess that the PDF font never shipped in the image.
 
 **Beware identical formulas across fixture suites.** Arithmetic companions
 reuse stratum B formula shapes, so a harness looking a case up *by formula
 string* silently matches the wrong one — key on case order or id. Twelve
 phantom failures, and a good round nearly rejected.
-
-**Univer gotchas not visible from the code.** Cell values must be read with
-their declared type or `TRUE` returns as `1`. A registered function returns the
-error *string* (`'#N/A'`), never an error object. In a browser with no UI
-plugin the formula controllers are never instantiated and calculation just
-times out — get `TriggerCalculationController` and
-`FormulaCalculationSessionController` from the injector by hand. `protobufjs`
-arrives via `@univerjs/protocol` for collaboration RPC; its postinstall is
-denied in `pnpm-workspace.yaml` and nothing breaks, because D14 rules out
-collaborative editing.
 
 ## Open questions with the client
 

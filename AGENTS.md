@@ -192,6 +192,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `tide/no-hardcoded-display-strings` | #10 |
 | `licence-check` — a real allowlist over every workspace, with a fixture | #12. It was a *blocklist* until 2026-08: anything nobody thought to name — SIL OFL, a proprietary package, a missing `license` field — passed in silence |
 | container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
+| `deploy/delivery-test.sh` in a real cluster on every push | The only check that has ever caught anything. It proves the API answers, **both export formats download through the ingress**, a real bearer token is accepted while `x-tide-dev-*` headers are refused, and the SPA's own JavaScript bundle is served as JavaScript. **Adding a path — a format, an endpoint, a file read from the image — means adding its proof here**: four rounds shipped green and undeployable because the new path had never run anywhere but a laptop |
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
 | `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted under `SET ROLE` | #1 — D45 moved it out of prose |

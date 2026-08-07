@@ -65,7 +65,7 @@ Implement `UniverCalcEngine implements ICalcEngine`, run the suite, answer with 
 
 Gap-fill spikes:
 - **SheetJS**: generate `.xlsx` from sample dimensional data, open in real Excel, Vietnamese number formats survive (D19)
-- **LibreOffice headless**: `xlsx → pdf` in a container with **no network**, layout correct, report final image size (D20). Report the CVE surface too — Harbor scans images, and a rejected converter image must not be able to block the app image (see O15)
+- ~~LibreOffice headless~~ — **replaced by `pdf-lib`, drawn directly (D58)**. Round 25 measured the converter at 207.2 MB with 450 Trivy findings against 96.5 MB direct, and found the reason it was chosen had gone: there is no workbook layout to inherit. The PDF is generated and proven through the ingress on every push
 
 ### Workstream C — Delivery skeleton
 
@@ -222,9 +222,9 @@ That log is the leading indicator for two of the four M5 pass conditions ("zero 
 
 | Workstream | Content |
 |---|---|
-| Digital signature | Integration with PTSC's signing system — **blocked on O12** (which PDF standard) |
+| Digital signature | Integration with PTSC's signing system (VNPT or MobiFone) — **blocked on O12**, now narrowed: how their API takes bytes to sign. The signature goes on `derivation_snapshot` + the approved facts, not on a rendered PDF, so **export no longer waits on it** |
 | Audit trail | Hash-chained log, `REVOKE UPDATE/DELETE`, cell-level history UI (D13) |
-| Export | xlsx via SheetJS from the fact store, PDF via LibreOffice, both async via queue (D18, D19, D20) |
+| Export | **done.** xlsx via SheetJS and PDF via `pdf-lib`, both from the fact store at the submission's own snapshot watermark, both async through pg-boss into MinIO, both proven through the ingress by the delivery test (D18, D19, D58) |
 | Import | Round-trip: edited xlsx mapped back through `cell_binding` |
 | Write-back | Push approved figures to the Data Platform — **blocked on O4** (likely via WSO2 API Manager). One-way only: never read back what TIDE wrote (D35) |
 | Reference sync | Scheduled job loading DP data into TIDE's own read-only reference tables (D33). Never query DP inside a request |
@@ -277,7 +277,7 @@ These were previously logged as M3 blockers. At a state-owned enterprise the lea
 |---|---|---|
 | **O3b** | Information-security classification level (1–5) | A legal classification regime. At level 3+ there is a mandatory dossier, possibly penetration testing, and requirements that land on architecture (SIEM logging, crypto, account policy) |
 | **O13** | Namespace in the existing cluster, or separate infrastructure? | Decides the whole deployment and operating model |
-| **O15** | Harbor push rights and image approval process | Harbor scans images. The ~1GB LibreOffice image is a plausible rejection — we need to know before it is baked into the app image |
+| **O15** | Harbor push rights and image approval process | Still open, but **less urgent since D58**: the converter image that was the plausible rejection is gone. What ships now is the API and web images |
 | **O16** | PITR backup policy for our database | A negotiation, not a task. Start it now, implement in M3 |
 | **O17** | Separate dev/test environments on the cluster? | Decides where the Gate 3 performance numbers get measured |
 
