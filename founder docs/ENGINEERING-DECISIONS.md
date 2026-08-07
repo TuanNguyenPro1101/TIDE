@@ -108,7 +108,7 @@ Runtime OSS: ứng dụng trình duyệt, **headless Node.js**, Web Worker/RPC, 
 
 **Về D20 — đánh đổi phải chấp nhận.** Ảnh container phồng lên đáng kể (LibreOffice ~700MB–1GB). Chấp nhận được với on-prem, nhưng ảnh hưởng thời gian copy ảnh sang DC PTSC.
 
-> ⚠️ **Phải hỏi PTSC:** hệ thống ký số yêu cầu chuẩn PDF nào (PAdES?) và có ràng buộc gì về cách sinh file. Nếu có chuẩn đặc thù, luồng D20 phải điều chỉnh. → O12
+> ⚠️ **Phải hỏi PTSC (O12, đã thu hẹp 07/08/2026).** Câu hỏi cũ — *"chuẩn PDF nào"* — sinh ra từ một giả định của chính chúng ta, rằng ký số nghĩa là ký vào file PDF. Phạm vi GĐ1 mục 276 viết *"Lãnh đạo đơn vị phê duyệt và **ký số**"*: nó nói ký **hành vi phê duyệt**. Khi mục đích được xác nhận là **bằng chứng phê duyệt nội bộ**, đường đúng là ký lên `derivation_snapshot` cộng tập fact đã chốt — thứ đó chứng minh chính xác cái đã được duyệt, còn ký lên PDF chỉ chứng minh họ duyệt một bức ảnh, mà bức ảnh ấy là bản render của một bản render. **Chuỗi băm `audit_log` không thay được chữ ký:** nó cho bằng chứng chống sửa đổi, không cho danh tính pháp lý và tính chống chối bỏ — đó mới là thứ chữ ký mua, và ta không tự tạo ra được. Vì vậy D20 tách hẳn khỏi M3: PDF là tính năng báo cáo, ký số là tích hợp riêng trên `approval`.
 
 ### 3.4 Chi phí của ràng buộc "chỉ OSS"
 
@@ -723,7 +723,7 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 | O17 | Có môi trường dev/test riêng trên cụm k8s không, hay chỉ có production? | Đội CNTT PTSC | Cao |
 | O10 | ~~Luồng nộp đồng bộ hay bất đồng bộ~~ → **đã chốt ĐỒNG BỘ (D28, Mục 5c)**. Còn lại: xác nhận số đo spike không vượt ngưỡng xem lại | Spike | Trung bình |
 | O11 | ~~Hình thái shared storage~~ → **đã rõ: MinIO (S3) là đích chính**, PVC `nfs-client` là phương án phụ | — | Đóng |
-| O12 | Chuẩn PDF mà hệ thống ký số PTSC yêu cầu (PAdES?) | Đầu mối kỹ thuật PTSC | Cao — ảnh hưởng D20 |
+| O12 | *(thu hẹp 07/08/2026)* **API ký số VNPT/MobiFone nhận đầu vào thế nào để ký một chuỗi bytes** — token USB hay ký từ xa · chứng thư tổ chức hay cá nhân · một hay nhiều người ký | Đầu mối kỹ thuật PTSC | Trung bình — **không còn ảnh hưởng D20**. Chữ ký chuyển sang bản ghi phê duyệt, không phải bản in |
 | O18 | ~~Xin thêm file để hoàn thiện danh sách hàm~~ → **đã có 95 file, khảo sát xong** (Mục 3.8) | — | Đóng |
 | O20 | Khảo sát **cây phụ thuộc file ngoài** cho cụm dòng tiền (20.426 link toàn kho) | Ban TCKT | **Cao — chặn báo giá chuyển đổi (D27)**. *Giảm nhẹ 08/2026: cụm dòng tiền chỉ có **1 phụ thuộc sống**, hợp đồng đã dựng lại từ công thức (Mục 3.9.3) → không chặn spike nữa; vẫn chặn báo giá* |
 | O23 | **`*0.6` trong 3 công thức hợp nhất là gì?** Tỷ lệ sở hữu → `entity_edge.ownership_pct`; tỷ lệ phân bổ → quy tắc chỉ tiêu; hay thứ khác | Ban TCKT | Trung bình — **không chặn**: D38 cho phép chạy tiếp bằng cách hiển thị ẩn số |

@@ -154,11 +154,6 @@ invalid, because the "later" correction I moved earlier still lost to the seed
 row's own timestamp. **The reviewer's environment is the most common false
 finding.** Reproduce it clean before you name it a defect.
 
-**`pnpm licenses list`, never `license-checker`.** The latter walks
-`node_modules`; under pnpm's symlinked store it saw 42 of 253 production
-packages, and never `@univerjs/telemetry`, which ships in the browser bundle
-and declares no licence.
-
 **Beware identical formulas across fixture suites.** Arithmetic companions
 reuse stratum B formula shapes, so a harness looking a case up *by formula
 string* silently matches the wrong one — key on case order or id. Twelve
@@ -176,7 +171,16 @@ collaborative editing.
 
 ## Open questions with the client
 
-None block the current phase. Ask when there is a channel:
+**O12 is Brian's, and he owes it.** PTSC use VNPT or MobiFone; what is unknown
+is how their API takes bytes to sign — token or remote, organisation or personal
+certificate, one signer or several. It stopped being *"which PDF standard"* once
+we saw that question came from our own assumption: the scope says the leader
+**approves and signs**, not that a PDF is signed. Signing moves onto
+`derivation_snapshot` + the approved facts, so **D20 no longer waits on it**.
+The hash chain does not replace a signature — tamper evidence, never legal
+non-repudiation.
+
+None of the rest block the current phase. Ask when there is a channel:
 **O23** what the `*0.6` consolidation coefficient is · **O24** whether the
 duplicated consolidation row really takes the other project's figure (almost
 certainly a copy-paste defect, and the strongest business evidence we have) ·
