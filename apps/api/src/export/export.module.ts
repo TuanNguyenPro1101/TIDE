@@ -8,15 +8,16 @@ import type { WorkbookFileStore } from '../binding/types';
 import { ExportApplicationService } from './application.service';
 import { ExportController, ExportSubmissionController } from './export.controller';
 import { XlsxExportGenerator } from './generator';
+import { PdfExportGenerator } from './pdf.generator';
 import {
   EXPORT_FILE_STORE,
-  EXPORT_GENERATOR,
+  EXPORT_GENERATORS,
   EXPORT_QUEUE_DATABASE_URL,
   EXPORT_RETENTION_DAYS,
   EXPORT_REPOSITORY_FACTORY,
   ExportQueueService,
 } from './queue.service';
-import type { ExportFileStore, ExportRepositoryFactory } from './types';
+import type { ExportFileStore, ExportGenerator, ExportRepositoryFactory } from './types';
 
 export const EXPORT_SUBMISSION_REPOSITORY_FACTORY = Symbol('EXPORT_SUBMISSION_REPOSITORY_FACTORY');
 export const EXPORT_WORKBOOK_FILE_STORE = Symbol('EXPORT_WORKBOOK_FILE_STORE');
@@ -51,12 +52,15 @@ export class ExportModule {
         { provide: EXPORT_FILE_STORE, useValue: options.exportFileStore },
         { provide: JsonLogger, useValue: options.logger },
         {
-          provide: EXPORT_GENERATOR,
+          provide: EXPORT_GENERATORS,
           useFactory: (
             repositoryFactory: SubmissionRepositoryFactory,
             workbookFileStore: WorkbookFileStore,
             engineFactory: () => ICalcEngine,
-          ) => new XlsxExportGenerator(repositoryFactory, workbookFileStore, engineFactory),
+          ): ReadonlyMap<'XLSX' | 'PDF', ExportGenerator> => new Map<'XLSX' | 'PDF', ExportGenerator>([
+            ['XLSX', new XlsxExportGenerator(repositoryFactory, workbookFileStore, engineFactory)],
+            ['PDF', new PdfExportGenerator(repositoryFactory, workbookFileStore, engineFactory)],
+          ]),
           inject: [EXPORT_SUBMISSION_REPOSITORY_FACTORY, EXPORT_WORKBOOK_FILE_STORE, EXPORT_CALC_ENGINE_FACTORY],
         },
         // This provider owns the request scope used by both export controllers

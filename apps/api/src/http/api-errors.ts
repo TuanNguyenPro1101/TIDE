@@ -43,6 +43,7 @@ const EXPORT_ERROR_DEFINITIONS: Readonly<Record<ExportError['code'], ErrorDefini
   MATERIALISE_FAILED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.materialiseFailed' },
   GENERATION_FAILED: { status: HttpStatus.INTERNAL_SERVER_ERROR, messageKey: 'export.error.failed' },
   CURRENCY_UNRESOLVED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.currencyUnresolved' },
+  FORMAT_UNSUPPORTED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.formatUnsupported' },
 };
 
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {

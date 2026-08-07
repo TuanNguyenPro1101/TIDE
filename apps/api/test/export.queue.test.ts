@@ -9,6 +9,7 @@ import type {
   ExportRepositoryFactory,
   ExportRetentionCandidate,
   ExportRequestRecord,
+  ExportGenerator,
   TenantExportRepository,
 } from '../src/export/types';
 
@@ -56,13 +57,49 @@ class FakeExportRepository implements TenantExportRepository {
   }
 }
 
+function xlsxOnly(generator: ExportGenerator): ReadonlyMap<'XLSX' | 'PDF', ExportGenerator> {
+  return new Map<'XLSX' | 'PDF', ExportGenerator>([['XLSX', generator]]);
+}
+
 describe('xlsx export queue boundary', () => {
+  it('selects the PDF generator and persists a PDF file id for a PDF request', async () => {
+    const repository = new FakeExportRepository();
+    repository.record = { ...repository.record, format: 'PDF' };
+    const pdfGenerator = { generate: vi.fn().mockResolvedValue(Buffer.from('%PDF-fixture')) };
+    const fileStore = new InMemoryExportFileStore();
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      new Map<'XLSX' | 'PDF', ExportGenerator>([['PDF', pdfGenerator]]),
+      fileStore,
+      30,
+      new JsonLogger(),
+    );
+
+    await (queue as unknown as {
+      process(jobs: Array<{ readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }>): Promise<void>;
+    }).process([{
+      data: { exportId: IDS.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+    }]);
+
+    expect(pdfGenerator.generate).toHaveBeenCalledWith({
+      tenantId: IDS.tenant,
+      submissionId: IDS.submissionId,
+    });
+    expect(repository.record).toMatchObject({ state: 'DONE', fileId: `${IDS.exportId}.pdf` });
+    const chunks: Buffer[] = [];
+    for await (const chunk of await fileStore.open(`${IDS.exportId}.pdf`)) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    expect(Buffer.concat(chunks).toString()).toBe('%PDF-fixture');
+  });
+
   it('marks a forced generator failure FAILED and exposes that state to status reads', async () => {
     const repository = new FakeExportRepository();
     const queue = new ExportQueueService(
       'postgres://unused',
       { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
-      { generate: vi.fn().mockRejectedValue(new Error('fixture failure')) },
+      xlsxOnly({ generate: vi.fn().mockRejectedValue(new Error('fixture failure')) }),
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
@@ -144,7 +181,7 @@ describe('xlsx export queue boundary', () => {
     const queue = new ExportQueueService(
       'postgres://unused',
       repositoryFactory,
-      { generate: vi.fn() },
+      xlsxOnly({ generate: vi.fn() }),
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
@@ -182,7 +219,7 @@ describe('xlsx export queue boundary', () => {
     const queue = new ExportQueueService(
       'postgres://unused',
       repositoryFactory,
-      { generate: vi.fn() },
+      xlsxOnly({ generate: vi.fn() }),
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
@@ -247,7 +284,7 @@ describe('xlsx export queue boundary', () => {
     const queue = new ExportQueueService(
       'postgres://unused',
       { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
-      { generate: vi.fn() },
+      xlsxOnly({ generate: vi.fn() }),
       store,
       30,
       new JsonLogger(),

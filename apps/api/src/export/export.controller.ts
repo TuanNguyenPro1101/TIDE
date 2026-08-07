@@ -5,6 +5,7 @@ import {
   exportIdSchema,
   exportStatusResponseSchema,
   getSubmissionRequestSchema,
+  type ExportFormat,
 } from '@tide/shared';
 
 import { mapApiError, validationHttpError } from '../http/api-errors';
@@ -17,6 +18,12 @@ function parseContract<T>(
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw validationHttpError(parsed.error);
   return parsed.data;
+}
+
+function fileResponse(format: ExportFormat): { readonly type: string; readonly extension: string } {
+  return format === 'PDF'
+    ? { type: 'application/pdf', extension: 'pdf' }
+    : { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', extension: 'xlsx' };
 }
 
 @Controller('submissions')
@@ -55,9 +62,10 @@ export class ExportController {
     try {
       const id = parseContract(exportIdSchema, exportId);
       const result = await this.application.file(id);
+      const response = fileResponse(result.record.format);
       return new StreamableFile(result.stream, {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        disposition: `attachment; filename="tide-${result.record.exportId}.xlsx"`,
+        type: response.type,
+        disposition: `attachment; filename="tide-${result.record.exportId}.${response.extension}"`,
       });
     } catch (error) {
       throw mapApiError(error);

@@ -15,6 +15,7 @@ import {
   submissionTransitionMap,
   transitionRequiresComment,
   materialisedWorkbookSchema,
+  createExportRequestSchema,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
@@ -96,6 +97,11 @@ describe('shared submission contract', () => {
         params: { submissionId },
       },
     }).error.messageKey).toBe('submission.return.commentRequired');
+  });
+
+  it('accepts both asynchronous export formats', () => {
+    expect(createExportRequestSchema.parse({ format: 'XLSX' })).toEqual({ format: 'XLSX' });
+    expect(createExportRequestSchema.parse({ format: 'PDF' })).toEqual({ format: 'PDF' });
   });
 
   it('carries a server workbook and JSON-safe map entries without an engine type', () => {

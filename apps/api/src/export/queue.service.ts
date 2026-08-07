@@ -7,7 +7,7 @@ import type { ExportFileStore, ExportGenerator, ExportJob, ExportRepositoryFacto
 
 export const EXPORT_QUEUE_DATABASE_URL = Symbol('EXPORT_QUEUE_DATABASE_URL');
 export const EXPORT_REPOSITORY_FACTORY = Symbol('EXPORT_REPOSITORY_FACTORY');
-export const EXPORT_GENERATOR = Symbol('EXPORT_GENERATOR');
+export const EXPORT_GENERATORS = Symbol('EXPORT_GENERATORS');
 export const EXPORT_FILE_STORE = Symbol('EXPORT_FILE_STORE');
 export const EXPORT_RETENTION_DAYS = Symbol('EXPORT_RETENTION_DAYS');
 export const EXPORT_QUEUE_NAME = 'tide-export-xlsx';
@@ -68,8 +68,8 @@ export class ExportQueueService {
     private readonly databaseUrl: string,
     @Inject(EXPORT_REPOSITORY_FACTORY)
     private readonly repositoryFactory: ExportRepositoryFactory,
-    @Inject(EXPORT_GENERATOR)
-    private readonly generator: ExportGenerator,
+    @Inject(EXPORT_GENERATORS)
+    private readonly generators: ReadonlyMap<import('@tide/shared').ExportFormat, ExportGenerator>,
     @Inject(EXPORT_FILE_STORE)
     private readonly fileStore: ExportFileStore,
     @Inject(EXPORT_RETENTION_DAYS)
@@ -248,11 +248,15 @@ export class ExportQueueService {
     if (!claimed) return;
 
     try {
-      const contents = await this.generator.generate({
+      const generator = this.generators.get(claimed.format);
+      if (!generator) {
+        throw new ExportError('FORMAT_UNSUPPORTED', 'The requested export format is not available.');
+      }
+      const contents = await generator.generate({
         tenantId: input.tenantId,
         submissionId: input.submissionId,
       });
-      const fileId = `${input.exportId}.xlsx`;
+      const fileId = `${input.exportId}.${claimed.format.toLowerCase()}`;
       // File first, state second: a DONE row always has a readable file (D18).
       await this.fileStore.write(fileId, contents);
       await repository.markDone(input.exportId, fileId);

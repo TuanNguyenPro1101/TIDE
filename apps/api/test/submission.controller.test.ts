@@ -32,6 +32,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         fiscalYear: 2026,
         snapshot: null,
         latestEvent: null,
+        latestApproval: null,
         consolidation: null,
         cells: [],
         overlay: { state: 'DRAFT', cells: [] },
