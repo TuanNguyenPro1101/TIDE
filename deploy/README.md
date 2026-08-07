@@ -3,7 +3,7 @@
 This directory contains the local Kubernetes delivery path for TIDE:
 
 ```text
-Docker image -> k3d registry -> Helm release -> ingress-nginx -> HTTP probe
+Docker image -> k3d registry -> Helm release -> ingress-nginx -> HTTP/export probe
 ```
 
 ## Prerequisites
@@ -47,14 +47,28 @@ bash deploy/cluster-setup.sh
 ```
 
 The delivery test invokes the setup script, builds and pushes both images,
-installs the chart, waits for both deployments, probes both routes through the
-ingress host port, and removes the Helm release, namespace, cluster, and
-registry it created. Cleanup is registered before the first mutating step and
-also runs after a failed step.
+installs the chart, seeds a disposable PostgreSQL database and published
+workbook, waits for both deployments, probes both routes through the ingress
+host port, queues an XLSX export through the ingress, downloads it, and checks
+the `PK` zip magic and length. Cleanup is registered before the first mutating
+step and also runs after a failed step.
 
 ```bash
 bash deploy/delivery-test.sh
 ```
+
+The Helm chart does not deploy MinIO. `api.exportS3Endpoint` points at the
+client-operated S3-compatible service, while the two `secret.exportS3*`
+values are supplied through the Kubernetes Secret at install time. The
+delivery script deploys disposable PostgreSQL and MinIO fixtures only for its
+local proof; they are deleted with the test namespace. Compose is the
+development-only alternative and starts MinIO plus its bucket initializer for
+the local demo.
+
+To verify the guard is real, run `TIDE_EXPORT_STORAGE_DRIVER=filesystem bash
+deploy/delivery-test.sh` once: the export step must go red with a failed export
+after the API tries to write on the read-only cluster filesystem. The normal
+run uses MinIO and must reach `DONE` and download a non-trivial XLSX.
 
 ## Local authenticated demo
 

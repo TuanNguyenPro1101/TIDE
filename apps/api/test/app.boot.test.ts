@@ -25,6 +25,7 @@ const environment = {
   KEYCLOAK_AUDIENCE: 'tide-api',
   WORKBOOK_DIRECTORY: './var/workbooks',
   EXPORT_DIRECTORY: './var/exports',
+  EXPORT_STORAGE_DRIVER: 'filesystem',
 } as const;
 
 let app: INestApplication | undefined;

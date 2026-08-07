@@ -5,7 +5,15 @@ import { publishDemoWorkbook } from './demo/publish';
 import { loadEnvironment } from './config';
 
 async function main(): Promise<void> {
-  const environment = loadEnvironment(process.env);
+  // The publisher is a local bootstrap command, not the API process. Keep the
+  // documented three-command demo convenient while the API boot schema still
+  // rejects a filesystem driver with no explicit writable directory.
+  const environment = loadEnvironment({
+    ...process.env,
+    ...(process.env.EXPORT_STORAGE_DRIVER === undefined && process.env.EXPORT_DIRECTORY === undefined
+      ? { EXPORT_DIRECTORY: './var/exports' }
+      : {}),
+  });
   const database = createDatabase({ connectionString: environment.DATABASE_URL });
   try {
     const result = await publishDemoWorkbook(

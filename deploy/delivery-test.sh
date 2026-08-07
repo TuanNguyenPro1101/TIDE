@@ -16,6 +16,17 @@ NAMESPACE="${TIDE_NAMESPACE:-tide-delivery}"
 RELEASE_NAME="${TIDE_RELEASE_NAME:-tide-delivery}"
 IMAGE_TAG="${TIDE_IMAGE_TAG:-delivery-$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tide-delivery.XXXXXX")"
+EXPORT_STORAGE_DRIVER="${TIDE_EXPORT_STORAGE_DRIVER:-minio}"
+DELIVERY_DATABASE_URL="postgresql://tide:tide_dev_password@postgresql:5432/tide"
+DELIVERY_S3_ENDPOINT="http://minio:9000"
+DELIVERY_S3_BUCKET="tide-exports"
+DELIVERY_S3_REGION="us-east-1"
+DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
+DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
+WORKBOOK_CONFIGMAP="${RELEASE_NAME}-workbooks"
+BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
+WORKBOOK_MARKER_BEGIN="---TIDE-WORKBOOK-BEGIN---"
+WORKBOOK_MARKER_END="---TIDE-WORKBOOK-END---"
 
 CLUSTER_WAS_PRESENT=0
 REGISTRY_WAS_PRESENT=0
@@ -58,6 +69,8 @@ diagnostics() {
   kubectl get events --all-namespaces --sort-by=.lastTimestamp >&2 || true
   kubectl describe deployment --namespace "$NAMESPACE" \
     "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" >&2 || true
 }
 
 on_error() {
@@ -147,12 +160,122 @@ wait_for_ingress() {
   return 1
 }
 
+prove_export() {
+  local export_create_body="$TMP_DIR/export-create.body"
+  local export_create_error="$TMP_DIR/export-create.error"
+  local export_create_status=""
+  local export_id=""
+  local export_status_body="$TMP_DIR/export-status.body"
+  local export_status_error="$TMP_DIR/export-status.error"
+  local export_state=""
+  local export_file="$TMP_DIR/export.xlsx"
+  local export_bytes=""
+  local export_magic=""
+
+  if export_create_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 10 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
+    --header 'x-tide-dev-user: delivery-test' \
+    --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+    --data '{"format":"XLSX"}' \
+    --output "$export_create_body" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/00000000-0000-4000-8000-000000000903/export" 2>"$export_create_error")"; then
+    :
+  else
+    echo "[delivery-test] export POST failed: $(sed -n '1,4p' "$export_create_error")" >&2
+    return 1
+  fi
+  if [ "$export_create_status" != "202" ]; then
+    echo "[delivery-test] export POST returned HTTP $export_create_status" >&2
+    cat "$export_create_body" >&2
+    return 1
+  fi
+  export_id="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.exportId);" < "$export_create_body")"
+  if [ -z "$export_id" ]; then
+    echo "[delivery-test] export POST did not return an export id" >&2
+    cat "$export_create_body" >&2
+    return 1
+  fi
+  echo "[delivery-test] export queued: exportId=$export_id"
+
+  for attempt in $(seq 1 60); do
+    local export_status_code=""
+    if export_status_code="$(curl --silent --show-error \
+      --connect-timeout 2 \
+      --max-time 10 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
+      --header 'x-tide-dev-user: delivery-test' \
+      --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+      --output "$export_status_body" \
+      --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}" 2>"$export_status_error")"; then
+      :
+    else
+      export_status_code="000"
+    fi
+
+    if [ "$export_status_code" = "200" ]; then
+      export_state="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.state);" < "$export_status_body")"
+      echo "[delivery-test] export poll $attempt/60: state=$export_state"
+      case "$export_state" in
+        DONE) break ;;
+        FAILED)
+          echo "[delivery-test] export job failed:" >&2
+          cat "$export_status_body" >&2
+          return 1
+          ;;
+      esac
+    fi
+    sleep 2
+  done
+  if [ "$export_state" != "DONE" ]; then
+    echo "[delivery-test] timed out waiting for export $export_id to become DONE" >&2
+    cat "$export_status_body" >&2 || true
+    return 1
+  fi
+
+  if ! curl --fail --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
+    --header 'x-tide-dev-user: delivery-test' \
+    --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000104' \
+    --output "$export_file" \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}/file"; then
+    echo "[delivery-test] export file GET failed" >&2
+    return 1
+  fi
+  export_bytes="$(wc -c < "$export_file" | tr -d '[:space:]')"
+  export_magic="$(od -An -tx1 -N2 "$export_file" | tr -d '[:space:]')"
+  if [ "$export_magic" != "504b" ] || [ "$export_bytes" -le 100 ]; then
+    echo "[delivery-test] export file is not a non-trivial XLSX: bytes=$export_bytes magic=$export_magic" >&2
+    return 1
+  fi
+  echo "[delivery-test] export file through ingress: HTTP 200 bytes=$export_bytes magic=PK"
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
 require_command helm
 require_command curl
 require_command git
+require_command node
+
+case "$EXPORT_STORAGE_DRIVER" in
+  minio|filesystem) ;;
+  *)
+    echo "[delivery-test] TIDE_EXPORT_STORAGE_DRIVER must be minio or filesystem" >&2
+    exit 1
+    ;;
+esac
 
 DOCKER_ARCH="$(docker info --format '{{.Architecture}}')"
 
@@ -222,16 +345,64 @@ else
   docker push "$WEB_IMAGE"
 fi
 
-echo "[delivery-test] step 3/7: install Helm release"
+echo "[delivery-test] preparing disposable PostgreSQL and MinIO endpoints"
+kubectl delete namespace "$NAMESPACE" --wait=true --timeout=120s >/dev/null 2>&1 || true
+kubectl create namespace "$NAMESPACE"
+kubectl apply --namespace "$NAMESPACE" --filename "$SCRIPT_DIR/delivery-dependencies.yaml"
+kubectl rollout status deployment/postgresql --namespace "$NAMESPACE" --timeout=180s
+kubectl rollout status deployment/minio --namespace "$NAMESPACE" --timeout=180s
+kubectl wait --for=condition=complete job/minio-bucket --namespace "$NAMESPACE" --timeout=180s
+
+echo "[delivery-test] preparing seeded database and published workbook"
+kubectl create job "$BOOTSTRAP_JOB" \
+  --namespace "$NAMESPACE" \
+  --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
+  -- /bin/sh -c "set -eu; export NODE_ENV=development PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=http://keycloak:8080/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; echo '$WORKBOOK_MARKER_BEGIN'; base64 /tmp/tide-workbooks/seed-workbook-cashflow-v1.json; echo '$WORKBOOK_MARKER_END'"
+kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
+# The job's pod is Succeeded by the time the wait returns, and you cannot exec
+# into a completed pod — `kubectl exec` answers "current phase is Succeeded".
+# Logs outlive the pod, so the job emits the published workbook as base64
+# between markers and we decode it here. Decoding through node because BSD and
+# GNU `base64` disagree on the decode flag.
+kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
+  | node -e "
+    const source = require('node:fs').readFileSync(0, 'utf8');
+    const begin = source.indexOf('$WORKBOOK_MARKER_BEGIN');
+    const end = source.indexOf('$WORKBOOK_MARKER_END');
+    if (begin === -1 || end === -1) {
+      console.error('bootstrap job did not emit the published workbook');
+      process.exit(1);
+    }
+    const encoded = source.slice(begin + '$WORKBOOK_MARKER_BEGIN'.length, end);
+    process.stdout.write(Buffer.from(encoded.replace(/\s+/g, ''), 'base64'));
+  " > "$TMP_DIR/seed-workbook-cashflow-v1.json"
+test -s "$TMP_DIR/seed-workbook-cashflow-v1.json"
+node -e "JSON.parse(require('node:fs').readFileSync('$TMP_DIR/seed-workbook-cashflow-v1.json', 'utf8'))"
+kubectl create configmap "$WORKBOOK_CONFIGMAP" \
+  --namespace "$NAMESPACE" \
+  --from-file="seed-workbook-cashflow-v1.json=$TMP_DIR/seed-workbook-cashflow-v1.json" \
+  --dry-run=client \
+  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+
+echo "[delivery-test] step 3/7: install Helm release (storage-driver=$EXPORT_STORAGE_DRIVER)"
 helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --namespace "$NAMESPACE" \
   --create-namespace \
+  --set-string api.nodeEnv=development \
   --set-string "api.image.repository=${CLUSTER_REGISTRY}/tide-api" \
   --set-string "api.image.tag=${IMAGE_TAG}" \
   --set-string api.image.pullPolicy=Always \
+  --set-string "api.exportStorageDriver=${EXPORT_STORAGE_DRIVER}" \
+  --set-string "api.exportS3Endpoint=${DELIVERY_S3_ENDPOINT}" \
+  --set-string "api.exportS3Bucket=${DELIVERY_S3_BUCKET}" \
+  --set-string "api.exportS3Region=${DELIVERY_S3_REGION}" \
+  --set-string "api.workbookConfigMap=${WORKBOOK_CONFIGMAP}" \
   --set-string "web.image.repository=${CLUSTER_REGISTRY}/tide-web" \
   --set-string "web.image.tag=${IMAGE_TAG}" \
   --set-string web.image.pullPolicy=Always \
+  --set-string "secret.databaseUrl=${DELIVERY_DATABASE_URL}" \
+  --set-string "secret.exportS3AccessKeyId=${DELIVERY_S3_ACCESS_KEY_ID}" \
+  --set-string "secret.exportS3SecretAccessKey=${DELIVERY_S3_SECRET_ACCESS_KEY}" \
   --set-string "ingress.host=${INGRESS_HOST}" \
   --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/ssl-redirect=false' \
   --wait \
@@ -244,6 +415,19 @@ kubectl get pods --namespace "$NAMESPACE" -o wide
 
 echo "[delivery-test] step 5/7: prove API through ingress"
 wait_for_ingress api /api/healthz
+echo "[delivery-test] step 5/7: prove queued export through ingress"
+# This is the step that exists because round 21 shipped an export the cluster
+# could not write: the chart runs the API with readOnlyRootFilesystem and no
+# volume, so the filesystem driver fails at the first write while every unit
+# suite stays green.
+#
+# What red looks like, watched on purpose before this was committed: run with
+# TIDE_EXPORT_STORAGE_DRIVER=filesystem and the poll ends
+#   export poll 1/60: state=FAILED
+#   export job failed: {"state":"FAILED","error":"GENERATION_FAILED"}
+# A check nobody has seen fail is not a check. If you change this step, break
+# it again and watch it.
+prove_export
 
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /

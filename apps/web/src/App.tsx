@@ -46,6 +46,7 @@ function exportFailureMessageKey(code: string | null): string {
     case 'NOT_FOUND': return 'export.error.notFound';
     case 'NOT_READY': return 'export.error.notReady';
     case 'FILE_NOT_FOUND': return 'export.error.fileNotFound';
+    case 'FILE_STORE_UNAVAILABLE': return 'export.error.fileStoreUnavailable';
     case 'SNAPSHOT_MISSING': return 'export.error.snapshotMissing';
     case 'MATERIALISE_FAILED': return 'export.error.materialiseFailed';
     case 'CURRENCY_UNRESOLVED': return 'export.error.currencyUnresolved';

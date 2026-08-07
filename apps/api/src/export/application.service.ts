@@ -70,7 +70,11 @@ export class ExportApplicationService {
       if (error instanceof ExportFileStoreError && error.code === 'FILE_NOT_FOUND') {
         throw new ExportError('FILE_NOT_FOUND', 'The export file was not found.', { exportId });
       }
-      throw new ExportError('FILE_NOT_FOUND', 'The export file could not be opened.', { exportId });
+      throw new ExportError(
+        'FILE_STORE_UNAVAILABLE',
+        'The export file store could not be reached.',
+        { exportId },
+      );
     }
   }
 
