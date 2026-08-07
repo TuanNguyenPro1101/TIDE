@@ -79,7 +79,7 @@ describe('a seeded database whose template has not been published', () => {
     expect(Number(counts!.foreign_tenant)).toBe(0);
 
     await expect(applicationService().detail(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
-      materialised: { def: { sheets: [{ name: 'Cash Flow' }] } },
+      materialised: { def: { sheets: [{ name: 'Dòng tiền' }] } },
     });
   }, 30_000);
 });

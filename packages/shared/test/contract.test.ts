@@ -56,7 +56,7 @@ describe('shared submission contract', () => {
     const patch = patchDraftCellsRequestSchema.safeParse({
       submissionId,
       cells: [
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER', reason: 'Unit explanation.' },
+        { sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER', reason: 'Unit explanation.' },
       ],
     });
     expect(patch.success).toBe(true);
@@ -64,8 +64,8 @@ describe('shared submission contract', () => {
     const duplicate = patchDraftCellsRequestSchema.safeParse({
       submissionId,
       cells: [
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER' },
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '13', valueType: 'NUMBER' },
+        { sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '12', valueType: 'NUMBER' },
+        { sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '13', valueType: 'NUMBER' },
       ],
     });
     expect(duplicate.success).toBe(false);
@@ -132,15 +132,15 @@ describe('shared submission contract', () => {
   it('carries a server workbook and JSON-safe map entries without an engine type', () => {
     const workbook = materialisedWorkbookSchema.parse({
       sheets: [{
-        name: 'Cash Flow',
+        name: 'Dòng tiền',
         cells: [{
-          addr: { sheet: 'Cash Flow', row: 10, col: 1 },
+          addr: { sheet: 'Dòng tiền', row: 10, col: 1 },
           value: 600,
           locked: false,
           numberFormat: '#,##0',
         }],
       }],
-      values: [{ addr: { sheet: 'Cash Flow', row: 10, col: 1 }, value: 600 }],
+      values: [{ addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: 600 }],
       platformData: [{ callKey: 'TODAY()', value: '2026-01-31' }],
     });
     expect(workbook.platformData[0]).toEqual({ callKey: 'TODAY()', value: '2026-01-31' });

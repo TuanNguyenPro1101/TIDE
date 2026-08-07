@@ -91,21 +91,21 @@ function detail(index: number) {
     canEditCells: editable,
     workbook: {
       sheets: [{
-        name: 'Cash Flow',
+        name: 'Dòng tiền',
         cells: [
-          { addr: { sheet: 'Cash Flow', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn', locked: true },
-          { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: 1_000_000_000, locked: !editable, numberFormat: '#,##0' },
-          { addr: { sheet: 'Cash Flow', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh', locked: true },
-          { addr: { sheet: 'Cash Flow', row: 10, col: 1 }, value: 600_000_000, locked: !editable, numberFormat: '#,##0' },
-          { addr: { sheet: 'Cash Flow', row: 13, col: 0 }, value: 'Biến động tiền thuần', locked: true },
-          { addr: { sheet: 'Cash Flow', row: 13, col: 1 }, formula: 'B10+B11', value: null, locked: true, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: 1_000_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: 600_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11', value: null, locked: true, numberFormat: '#,##0' },
         ],
       }],
       values: [],
       platformData: [],
     },
     adjustments: [{
-      sheetName: 'Cash Flow',
+      sheetName: 'Dòng tiền',
       cellRef: 'B11',
       originalValue: 600_000_000,
       draftValue: 600_000_000,
@@ -227,7 +227,7 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
 
     expect(await screen.findByRole('heading', { name: 'Biểu mẫu số liệu' })).toBeTruthy();
-    expect(screen.getByText('Ô Cash Flow!B11')).toBeTruthy();
+    expect(screen.getByText('Ô Dòng tiền!B11')).toBeTruthy();
     expect((screen.getByDisplayValue('Giải trình của đơn vị.') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByText('Số dư đầu kỳ · số liệu nguồn')).toBeTruthy();
     expect(screen.getByText('Số dư đầu kỳ · điều chỉnh')).toBeTruthy();

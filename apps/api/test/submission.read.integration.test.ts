@@ -99,9 +99,9 @@ describe('submission detail query budget', () => {
 
     const result = await application.detail(SEED_IDS.submissions.unitA);
     expect(result.detail.summary.submissionId).toBe(SEED_IDS.submissions.unitA);
-    expect(result.materialised.def.sheets[0]?.name).toBe('Cash Flow');
+    expect(result.materialised.def.sheets[0]?.name).toBe('Dòng tiền');
     expect(result.materialised.adjustments).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sheetName: 'Cash Flow', cellRef: 'B11' }),
+      expect.objectContaining({ sheetName: 'Dòng tiền', cellRef: 'B11' }),
     ]));
     expect(queries).toBe(6);
   });
@@ -177,19 +177,19 @@ describe('submission detail query budget', () => {
       decision: 'APPROVED',
       at: new Date('2026-01-31T08:00:00.000Z'),
     });
-    expect(result.materialised.inputs.get('Cash Flow!9:1')).toBe(1000000000);
-    expect(result.materialised.inputs.get('Cash Flow!10:1')).toBe(600000000);
+    expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(1000000000);
+    expect(result.materialised.inputs.get('Dòng tiền!10:1')).toBe(600000000);
     // The approved snapshot is pinned at 2026-01-31, before the 300m
     // correction became valid.  The live post-correction value is 475m; this
     // form correctly shows 250m + 175m = 425m at its pinned watermark.
-    expect(result.materialised.inputs.get('Cash Flow!11:1')).toBe(425000000);
+    expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(425000000);
 
     const consolidated = await application.detail(SEED_IDS.submissions.consolidated);
     // The parent has no SELF facts. Its CHILDREN rows use the child submission
     // pinned in consolidation_input, so the January receipt remains 425m
     // despite the later live correction. The -1 binding reaches December 2025.
-    expect(consolidated.materialised.inputs.get('Cash Flow!14:1')).toBe(425000000);
-    expect(consolidated.materialised.inputs.get('Cash Flow!15:1')).toBe(900000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!14:1')).toBe(425000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!15:1')).toBe(900000000);
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {
@@ -209,7 +209,7 @@ describe('submission detail query budget', () => {
     const result = await application.patch({
       submissionId: SEED_IDS.submissions.unitA,
       cells: [{
-        sheetName: 'Cash Flow',
+        sheetName: 'Dòng tiền',
         cellRef: 'B11',
         rawValue: '4242',
         valueType: 'NUMBER',
@@ -235,7 +235,7 @@ describe('submission detail query budget', () => {
 
     await expect(application.patch({
       submissionId: SEED_IDS.submissions.unitA,
-      cells: [{ sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
+      cells: [{ sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
     })).rejects.toBeInstanceOf(DraftPatchError);
   });
 });

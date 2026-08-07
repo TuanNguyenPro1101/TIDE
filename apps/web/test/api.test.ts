@@ -94,7 +94,7 @@ describe('submission API client', () => {
         submissionId,
         cells: [
           {
-            sheetName: 'Cash Flow',
+            sheetName: 'Dòng tiền',
             cellRef: 'B10',
             rawValue: '100',
             valueType: 'NUMBER',
@@ -102,7 +102,7 @@ describe('submission API client', () => {
             updatedAt: '2026-01-31T08:00:00.000Z',
           },
           {
-            sheetName: 'Cash Flow',
+            sheetName: 'Dòng tiền',
             cellRef: 'B11',
             rawValue: '200',
             valueType: 'NUMBER',
@@ -118,9 +118,9 @@ describe('submission API client', () => {
     await patchDraftCells({
       submissionId,
       cells: [
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '100', valueType: 'NUMBER' },
+        { sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '100', valueType: 'NUMBER' },
         {
-          sheetName: 'Cash Flow',
+          sheetName: 'Dòng tiền',
           cellRef: 'B11',
           rawValue: '200',
           valueType: 'NUMBER',
@@ -134,9 +134,9 @@ describe('submission API client', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       submissionId,
       cells: [
-        { sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '100', valueType: 'NUMBER' },
+        { sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '100', valueType: 'NUMBER' },
         {
-          sheetName: 'Cash Flow',
+          sheetName: 'Dòng tiền',
           cellRef: 'B11',
           rawValue: '200',
           valueType: 'NUMBER',
