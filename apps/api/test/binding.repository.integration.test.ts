@@ -58,14 +58,26 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     await testDatabase?.cleanup();
   });
 
-  it('resolves the two seeded opening-balance components with a watermark', async () => {
+  it('resolves the carried closing balance and adjustment with a watermark', async () => {
     const bindings = await repository.getBindings(SEED_IDS.templateVersion, SEED_IDS.tenant);
     expect(bindings).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        cellRef: 'B10',
+        cellRef: 'B9',
         direction: 'READ',
+        indicatorId: SEED_IDS.indicators.cashOpening,
         sourceType: 'INPUT',
         componentKey: 'opening-balance',
+        periodOffset: 0,
+        entityScope: 'SELF',
+      }),
+      expect.objectContaining({
+        cellRef: 'B10',
+        direction: 'READ',
+        indicatorId: SEED_IDS.indicators.cashClosing,
+        sourceType: null,
+        componentKey: null,
+        periodOffset: -1,
+        entityScope: 'SELF',
       }),
       expect.objectContaining({
         cellRef: 'B11',
@@ -84,7 +96,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       watermark: new Date('2026-01-31T09:00:00.000Z'),
     });
     const byBindingBefore = new Map(beforeCorrection.map((row) => [row.bindingId, row.valueNum]));
-    expect(byBindingBefore.get(SEED_IDS.bindings[0])).toBe('1000000000.000000000');
+    expect(byBindingBefore.get(SEED_IDS.bindings[7])).toBe('1000000000.000000000');
     expect(byBindingBefore.get(SEED_IDS.bindings[3])).toBe('600000000.000000000');
 
     const monthlyOpening = await repository.resolveFacts({
@@ -92,13 +104,15 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitC,
       periodId: SEED_IDS.months[0],
       bindings: bindings.filter((binding) => binding.bindingId === SEED_IDS.bindings[0]
-        || binding.bindingId === SEED_IDS.bindings[3]),
+        || binding.bindingId === SEED_IDS.bindings[3]
+        || binding.bindingId === SEED_IDS.bindings[7]),
       scenarioId: SEED_IDS.scenarioPlan,
       watermark: new Date('2026-01-31T09:00:00.000Z'),
     });
     const monthlyOpeningByBinding = new Map(monthlyOpening.map((row) => [row.bindingId, row.valueNum]));
-    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).toBe('1000000000.000000000');
-    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).not.toBe('1350000000.000000000');
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[7])).toBe('1000000000.000000000');
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).toBe('2400000000.000000000');
+    expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[0])).not.toBe('1000000000.000000000');
     expect(monthlyOpeningByBinding.get(SEED_IDS.bindings[3])).toBe('600000000.000000000');
 
     const monthlyReceipts = await repository.resolveFacts({
@@ -250,7 +264,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       watermark: new Date('2026-02-02T09:00:00.000Z'),
     });
     const byBindingAfter = new Map(afterCorrection.map((row) => [row.bindingId, row.valueNum]));
-    expect(byBindingAfter.get(SEED_IDS.bindings[0])).toBe('1100000000.000000000');
+    expect(byBindingAfter.get(SEED_IDS.bindings[7])).toBe('1100000000.000000000');
     expect(byBindingAfter.get(SEED_IDS.bindings[3])).toBe('600000000.000000000');
 
     await database.insertInto('fact_value').values({
@@ -278,7 +292,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
       tenantId: SEED_IDS.tenant,
       entityId: SEED_IDS.unitC,
       periodId: SEED_IDS.januaryDays[0],
-      bindings: [bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[0])!],
+      bindings: [bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[7])!],
       scenarioId: SEED_IDS.scenarioPlan,
       watermark: new Date('2026-02-02T09:00:00.000Z'),
     });

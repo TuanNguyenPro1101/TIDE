@@ -387,6 +387,24 @@ export class BindingService {
           tvId: input.tvId,
         }));
       }
+      const declaredPeriodOffset = declaration.periodOffset ?? 0;
+      const declaredEntityScope = declaration.entityScope ?? 'SELF';
+      if (
+        declaration.componentKey !== null
+        && (declaredPeriodOffset !== 0 || declaredEntityScope !== 'SELF')
+      ) {
+        issues.push(issue({
+          code: 'BINDING_FACT_OWNER_COORDINATE_INVALID',
+          messageKey: 'binding.publish.factOwnerCoordinateInvalid',
+          ...location,
+          params: {
+            componentKey: declaration.componentKey,
+            periodOffset: declaredPeriodOffset,
+            entityScope: declaredEntityScope,
+          },
+          tvId: input.tvId,
+        }));
+      }
       if (declaration.direction === 'WRITE' && declaration.sourceType !== 'INPUT' && declaration.sourceType !== 'ADJUSTMENT') {
         issues.push(issue({
           code: 'BINDING_WRITE_SOURCE_INVALID',

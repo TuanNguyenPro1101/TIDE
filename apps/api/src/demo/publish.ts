@@ -18,7 +18,8 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       name: 'Dòng tiền',
       cells: [
         { addr: { sheet: 'Dòng tiền', row: 0, col: 0 }, value: 'Dòng tiền' },
-        { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn' },
+        { addr: { sheet: 'Dòng tiền', row: 8, col: 0 }, value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn' },
+        { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · kỳ trước' },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
         // The label states whose figure this is, and it must agree with the
         // binding below. B12 reads SELF at offset 0, so "đơn vị con" would tell
@@ -29,6 +30,9 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần' },
         { addr: { sheet: 'Dòng tiền', row: 14, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 0 }, value: 'Tiền thu kỳ trước · đơn vị con' },
+        { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
@@ -36,18 +40,23 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12+B13' },
         { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
+        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
+        // A reconciliation is undefined until the unit supplies its source
+        // figure. Without the guard February prints -3,425,000,000 — the whole
+        // carried balance — on the one screen that exists to show the carry
+        // working. `IF` is used because Gate 1 has a fixture for it; `ISBLANK`
+        // has none, and an unmeasured function is not a thing to build on.
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
       ],
     }],
   },
   bindings: [
     {
-      // B10 reads the INPUT component of a DERIVED_PLUS_ADJUSTMENT indicator.
-      // The mode describes the indicator's two-component contract, not whether
-      // this particular READ cell is editable. This is why it intentionally
-      // differs from the old seed row's DERIVED_ONLY declaration.
-      bindingId: SEED_IDS.bindings[0],
+      // The source opening balance remains an owning INPUT component. B10 is
+      // deliberately a separate, non-owning carry-forward read.
+      bindingId: SEED_IDS.bindings[7],
       sheetName: 'Dòng tiền',
-      cellRef: 'B10',
+      cellRef: 'B9',
       direction: 'READ',
       indicatorId: SEED_IDS.indicators.cashOpening,
       dimTupleId: SEED_IDS.emptyTuple,
@@ -56,6 +65,24 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       inputMode: 'DERIVED_PLUS_ADJUSTMENT',
       sourceType: 'INPUT',
       componentKey: 'opening-balance',
+      adjustmentReason: null,
+    },
+    {
+      // B10 is a non-owning carry-forward read. It must not name a component:
+      // commit.service.ts writes every owned fact at the submission's own
+      // period/entity coordinate, so an offset -1 owner would write last
+      // month's value into this month's fact coordinate.
+      bindingId: SEED_IDS.bindings[0],
+      sheetName: 'Dòng tiền',
+      cellRef: 'B10',
+      direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashClosing,
+      dimTupleId: SEED_IDS.emptyTuple,
+      periodOffset: -1,
+      entityScope: 'SELF',
+      inputMode: 'DERIVED_ONLY',
+      sourceType: null,
+      componentKey: null,
       adjustmentReason: null,
     },
     {
@@ -119,6 +146,22 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       inputMode: 'DERIVED_ONLY',
       sourceType: 'DERIVED',
       componentKey: 'net-movement',
+    },
+    {
+      // B17 owns the server-derived closing balance. Like B14, it is READ in
+      // the binding model so a browser cannot supply the number; approval
+      // writes the recalculated DERIVED component.
+      bindingId: SEED_IDS.bindings[8],
+      sheetName: 'Dòng tiền',
+      cellRef: 'B17',
+      direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashClosing,
+      dimTupleId: SEED_IDS.emptyTuple,
+      periodOffset: 0,
+      entityScope: 'SELF',
+      inputMode: 'DERIVED_ONLY',
+      sourceType: 'DERIVED',
+      componentKey: 'closing-balance',
     },
     {
       // These rows deliberately exercise the consolidation path. The parent
