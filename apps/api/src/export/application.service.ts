@@ -61,6 +61,9 @@ export class ExportApplicationService {
 
   async file(exportId: string): Promise<{ readonly record: ExportRequestRecord; readonly stream: Readable }> {
     const record = await this.status(exportId);
+    if (record.state === 'EXPIRED') {
+      throw new ExportError('FILE_EXPIRED', 'The export file has expired.', { exportId });
+    }
     if (record.state !== 'DONE' || !record.fileId) {
       throw new ExportError('NOT_READY', 'The export file is not ready.', { exportId, state: record.state });
     }

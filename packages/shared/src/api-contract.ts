@@ -287,7 +287,7 @@ export type ExportFormat = z.infer<typeof exportFormatSchema>;
 
 export const exportIdSchema = z.string().uuid();
 
-export const exportStateSchema = z.enum(['QUEUED', 'RUNNING', 'DONE', 'FAILED']);
+export const exportStateSchema = z.enum(['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'EXPIRED']);
 export type ExportState = z.infer<typeof exportStateSchema>;
 
 export const createExportRequestSchema = z.object({

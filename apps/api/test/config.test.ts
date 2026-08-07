@@ -45,4 +45,11 @@ describe('API export storage configuration', () => {
       EXPORT_DIRECTORY: undefined,
     })).toThrow(/EXPORT_DIRECTORY/);
   });
+
+  it('fails at boot and names EXPORT_RETENTION_DAYS when it is not a positive integer', () => {
+    expect(() => loadEnvironment({
+      ...baseEnvironment,
+      EXPORT_RETENTION_DAYS: '0',
+    })).toThrow(/EXPORT_RETENTION_DAYS/);
+  });
 });

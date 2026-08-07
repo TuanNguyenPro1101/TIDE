@@ -71,6 +71,33 @@ deploy/delivery-test.sh` once: the export step must go red with a failed export
 after the API tries to write on the read-only cluster filesystem. The normal
 run uses MinIO and must reach `DONE` and download a non-trivial XLSX.
 
+## One-time pg-boss 7 to 12 upgrade
+
+pg-boss owns the `pgboss` schema. pg-boss 12 cannot migrate the schema created
+by pg-boss 7, so do not add pg-boss tables or a forged version bridge to
+`packages/db/migrations`. This is a one-time pre-pilot maintenance operation;
+stop the API first so no worker writes to the schema while it is being reset:
+
+```bash
+docker compose stop api
+docker compose exec -T postgres psql -U tide -d tide -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+DROP SCHEMA IF EXISTS pgboss CASCADE;
+CREATE SCHEMA pgboss;
+COMMIT;
+SQL
+docker compose start api
+```
+
+This drops only pg-boss work tickets. In-flight export jobs are lost; the TIDE
+truth remains in `export_request`, including every submitted request and its
+current state. On the next API startup the export worker compares pending
+`QUEUED`/`RUNNING` rows with the new queue and marks rows with no matching job
+`FAILED` with `WORKER_LOST`. A row whose job survived is left alone. The
+one-time SQL has been exercised against a disposable database carrying the
+pg-boss 7 schema before starting pg-boss 12; the delivery path starts from a
+fresh database and does not run this step.
+
 ## Local authenticated demo
 
 The Compose Keycloak service imports `deploy/keycloak/tide-realm.json` on its

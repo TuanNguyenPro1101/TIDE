@@ -1,25 +1,52 @@
 import { Injectable, Inject } from '@nestjs/common';
+import type { Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
 
 import { JsonLogger } from '../json.logger';
 import { ExportError } from './export.errors';
-import type { ExportGenerator, ExportJob, ExportRepositoryFactory } from './types';
+import type { ExportFileStore, ExportGenerator, ExportJob, ExportRepositoryFactory } from './types';
 
 export const EXPORT_QUEUE_DATABASE_URL = Symbol('EXPORT_QUEUE_DATABASE_URL');
 export const EXPORT_REPOSITORY_FACTORY = Symbol('EXPORT_REPOSITORY_FACTORY');
 export const EXPORT_GENERATOR = Symbol('EXPORT_GENERATOR');
 export const EXPORT_FILE_STORE = Symbol('EXPORT_FILE_STORE');
+export const EXPORT_RETENTION_DAYS = Symbol('EXPORT_RETENTION_DAYS');
 export const EXPORT_QUEUE_NAME = 'tide-export-xlsx';
+export const EXPORT_RETENTION_QUEUE_NAME = 'tide-export-retention';
+const EXPORT_RETENTION_CRON = '0 3 * * *';
+/**
+ * Quiet hours where the users are, not where the server thinks it is.
+ * pg-boss schedules in UTC unless told otherwise, so `0 3 * * *` fires at
+ * 10:00 in Vietnam — mid-morning, and mid-morning at period close is the
+ * busiest the system ever gets. The whole point of 03:00 is that nobody is
+ * working; naming the zone is what makes that true.
+ */
+const EXPORT_RETENTION_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
-interface BossJob {
-  readonly data: ExportJob;
+type RetentionJob = Record<string, never>;
+type BossJob<T> = Job<T>;
+
+function exportJobKey(data: unknown): string | undefined {
+  if (typeof data !== 'object' || data === null) return undefined;
+  const value = data as { readonly tenantId?: unknown; readonly exportId?: unknown };
+  if (typeof value.tenantId !== 'string' || value.tenantId.length === 0) return undefined;
+  if (typeof value.exportId !== 'string' || value.exportId.length === 0) return undefined;
+  return `${value.tenantId}:${value.exportId}`;
 }
 
 interface BossClient {
   on(event: string, listener: (value: unknown) => void): void;
   start(): Promise<BossClient>;
-  stop(options: { readonly graceful: boolean; readonly timeout: number }): Promise<void>;
-  work(name: string, handler: (job: BossJob) => Promise<void>): Promise<string>;
+  stop(options?: StopOptions): Promise<void>;
+  createQueue(name: string): Promise<void>;
+  work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(name: string, data: ExportJob, options: { readonly retryLimit: number }): Promise<string | null>;
+  schedule(
+    name: string,
+    cron: string,
+    data?: object | null,
+    options?: { readonly tz?: string },
+  ): Promise<void>;
 }
 
 interface BossModule {
@@ -44,7 +71,9 @@ export class ExportQueueService {
     @Inject(EXPORT_GENERATOR)
     private readonly generator: ExportGenerator,
     @Inject(EXPORT_FILE_STORE)
-    private readonly fileStore: import('./types').ExportFileStore,
+    private readonly fileStore: ExportFileStore,
+    @Inject(EXPORT_RETENTION_DAYS)
+    private readonly retentionDays: number,
     @Inject(JsonLogger)
     private readonly logger: JsonLogger,
   ) {}
@@ -100,18 +129,120 @@ export class ExportQueueService {
       this.logger.warn({ event: 'export_queue_warning', warning }, 'ExportQueue');
     });
     try {
-      await boss.start();
-      await boss.work(EXPORT_QUEUE_NAME, async (job) => this.process(job));
-      this.boss = boss;
-      this.logger.log({ event: 'export_queue_started', queue: EXPORT_QUEUE_NAME }, 'ExportQueue');
+      await this.startWithClient(boss);
+      this.logger.log(
+        { event: 'export_queue_started', queues: [EXPORT_QUEUE_NAME, EXPORT_RETENTION_QUEUE_NAME] },
+        'ExportQueue',
+      );
     } catch (error) {
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
   }
 
-  private async process(job: { readonly data: ExportJob }): Promise<void> {
-    const input = job.data;
+  /**
+   * The boot sequence, separated from constructing the client so a fixture can
+   * assert it. The order is not incidental: queues exist before anyone works
+   * or sends them, and reconciliation reads the job table before this process
+   * starts adding to it.
+   */
+  private async startWithClient(boss: BossClient): Promise<void> {
+    await boss.start();
+    // pg-boss 12 fetches a batch for every handler invocation. The queue is
+    // created explicitly before both work and send; relying on implicit
+    // queue creation was the v7 behaviour we are removing.
+    await boss.createQueue(EXPORT_QUEUE_NAME);
+    await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME);
+    await this.reconcilePendingExports(boss);
+    await boss.work<ExportJob>(EXPORT_QUEUE_NAME, async (jobs) => this.process(jobs));
+    await boss.work<RetentionJob>(EXPORT_RETENTION_QUEUE_NAME, async (jobs) => this.processRetention(jobs));
+    // schedule is an upsert in pg-boss. Calling it on every API start keeps
+    // the schedule present and is safe when several API pods start together.
+    await boss.schedule(
+      EXPORT_RETENTION_QUEUE_NAME,
+      EXPORT_RETENTION_CRON,
+      {},
+      { tz: EXPORT_RETENTION_TIMEZONE },
+    );
+    this.boss = boss;
+  }
+
+  private async process(jobs: BossJob<ExportJob>[]): Promise<void> {
+    for (const job of jobs) {
+      await this.processOne(job.data);
+    }
+  }
+
+  private async processRetention(jobs: BossJob<RetentionJob>[]): Promise<void> {
+    for (const _job of jobs) {
+      await this.runRetention();
+    }
+  }
+
+  private async runRetention(now = new Date()): Promise<void> {
+    const cutoff = new Date(now.getTime() - this.retentionDays * 24 * 60 * 60 * 1000);
+    let firstError: unknown;
+
+    for (const tenantId of await this.repositoryFactory.listTenantIds()) {
+      const repository = this.repositoryFactory.forTenant(tenantId);
+      for (const candidate of await repository.findDoneBefore(cutoff)) {
+        try {
+          // Object first, state second: EXPIRED never advertises a file that
+          // still exists, and a failed delete leaves DONE for a retry.
+          await this.fileStore.delete(candidate.fileId);
+          await repository.markExpired(candidate.exportId);
+          this.logger.log(
+            { event: 'export_expired', exportId: candidate.exportId, tenantId },
+            'ExportQueue',
+          );
+        } catch (error) {
+          firstError ??= error;
+          this.logger.error(
+            {
+              event: 'export_retention_failed',
+              exportId: candidate.exportId,
+              tenantId,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            'ExportQueue',
+          );
+        }
+      }
+    }
+
+    if (firstError) throw firstError;
+  }
+
+  /**
+   * A pg-boss schema reset, a crash, or a lost pod can leave our durable
+   * export_request row behind after its work ticket is gone. We fail that
+   * request explicitly instead of presenting QUEUED/RUNNING as if work still
+   * existed. The next request can then be made deliberately by the user.
+   */
+  private async reconcilePendingExports(boss: BossClient): Promise<void> {
+    const jobs = await boss.findJobs<ExportJob>(EXPORT_QUEUE_NAME);
+    const liveExports = new Set(
+      jobs
+        .filter((job) => job.state === 'created' || job.state === 'retry' || job.state === 'active')
+        .map((job) => exportJobKey(job.data))
+        .filter((key): key is string => key !== undefined),
+    );
+
+    for (const tenantId of await this.repositoryFactory.listTenantIds()) {
+      const repository = this.repositoryFactory.forTenant(tenantId);
+      for (const pending of await repository.findPending()) {
+        const key = `${tenantId}:${pending.exportId}`;
+        if (liveExports.has(key)) continue;
+        await repository.markFailed(pending.exportId, 'WORKER_LOST');
+        this.logger.warn(
+          { event: 'export_reconciled_worker_lost', exportId: pending.exportId, tenantId },
+          'ExportQueue',
+        );
+      }
+    }
+  }
+
+  private async processOne(input: ExportJob): Promise<void> {
     const repository = this.repositoryFactory.forTenant(input.tenantId);
     const claimed = await repository.claimQueued(input.exportId);
     if (!claimed) return;

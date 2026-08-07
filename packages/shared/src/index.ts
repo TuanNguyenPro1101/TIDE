@@ -55,6 +55,8 @@ export const apiEnvironmentSchema = z.object({
   KEYCLOAK_AUDIENCE: z.string().min(1),
   /** Where immutable published workbook JSON is mounted; it is not export storage. */
   WORKBOOK_DIRECTORY: z.string().min(1).default('./var/workbooks'),
+  /** Completed export objects are retained for this many days. */
+  EXPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   /** Required only by the local filesystem export driver. */
   EXPORT_DIRECTORY: z.string().min(1).optional(),
   EXPORT_STORAGE_DRIVER: z.enum(['filesystem', 'minio']).default('filesystem'),

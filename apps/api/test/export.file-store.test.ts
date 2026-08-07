@@ -24,6 +24,9 @@ function storeWithClient() {
       }
       return Readable.from(Buffer.from(contents));
     }),
+    removeObject: vi.fn(async (_bucket: string, fileId: string) => {
+      objects.delete(fileId);
+    }),
   };
   const clientFactory = vi.fn<MinioExportClientFactory>(() => client);
   return {
@@ -58,6 +61,10 @@ describe('MinioExportFileStore', () => {
     expect(await readBuffer(await store.open('export-1.xlsx'))).toEqual(contents);
     expect(clientFactory).toHaveBeenCalledOnce();
     expect(client.putObject).toHaveBeenCalledWith('tide-exports', 'export-1.xlsx', contents, contents.length);
+
+    await store.delete('export-1.xlsx');
+    await expect(store.open('export-1.xlsx')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    expect(client.removeObject).toHaveBeenCalledWith('tide-exports', 'export-1.xlsx');
   });
 
   it('maps a missing object without exposing the SDK message', async () => {
@@ -84,6 +91,7 @@ describe('MinioExportFileStore', () => {
     const clientFactory = vi.fn<MinioExportClientFactory>(() => ({
       putObject: vi.fn(async () => { throw thrown; }),
       getObject: vi.fn(async () => { throw thrown; }),
+      removeObject: vi.fn(async () => { throw thrown; }),
     }));
     const store = new MinioExportFileStore({
       endpoint,

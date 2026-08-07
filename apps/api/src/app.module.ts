@@ -109,6 +109,7 @@ export class AppModule implements NestModule {
           exportFileStore,
           engineFactory: createCalcEngine,
           databaseUrl: environment.DATABASE_URL,
+          retentionDays: environment.EXPORT_RETENTION_DAYS,
           logger: new JsonLogger(),
         }),
       ],

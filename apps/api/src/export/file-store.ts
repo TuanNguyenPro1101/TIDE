@@ -1,4 +1,4 @@
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import path from 'node:path';
@@ -32,6 +32,11 @@ export class InMemoryExportFileStore implements ExportFileStore {
     }
     return Readable.from(Buffer.from(contents));
   }
+
+  async delete(fileId: string): Promise<void> {
+    assertFileId(fileId);
+    this.files.delete(fileId);
+  }
 }
 
 /** Local/on-premise seam. The directory is distinct from immutable workbooks. */
@@ -61,6 +66,18 @@ export class FilesystemExportFileStore implements ExportFileStore {
     }
     return createReadStream(target);
   }
+
+  async delete(fileId: string): Promise<void> {
+    assertFileId(fileId);
+    try {
+      await rm(path.join(this.directory, fileId), { force: true });
+    } catch (error) {
+      throw new ExportFileStoreError(
+        'FILE_DELETE_FAILED',
+        error instanceof Error ? error.message : 'Could not delete export file.',
+      );
+    }
+  }
 }
 
 export interface MinioExportFileStoreConfig {
@@ -75,7 +92,7 @@ export interface MinioExportFileStoreConfig {
   readonly secretKey: string;
 }
 
-type MinioExportClient = Pick<Client, 'getObject' | 'putObject'>;
+type MinioExportClient = Pick<Client, 'getObject' | 'putObject' | 'removeObject'>;
 export type MinioExportClientFactory = (options: ClientOptions) => MinioExportClient;
 
 // A missing *object* only. `NoSuchBucket` is deliberately absent: a bucket that
@@ -138,6 +155,15 @@ export class MinioExportFileStore implements ExportFileStore {
       // does not exist during an outage — the same mistake AUTH_UNAVAILABLE
       // made one round ago, where every app_user failure blamed Keycloak.
       throw new ExportFileStoreError('FILE_STORE_UNAVAILABLE', 'Could not reach the export file store.');
+    }
+  }
+
+  async delete(fileId: string): Promise<void> {
+    assertFileId(fileId);
+    try {
+      await this.getClient().removeObject(this.config.bucket, fileId);
+    } catch {
+      throw new ExportFileStoreError('FILE_DELETE_FAILED', 'Could not delete export file.');
     }
   }
 
