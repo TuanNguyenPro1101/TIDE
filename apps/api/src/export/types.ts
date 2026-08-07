@@ -19,16 +19,25 @@ export interface CreateExportRecordInput {
   readonly requestedBy: string;
 }
 
+export interface ExportRetentionCandidate {
+  readonly exportId: string;
+  readonly fileId: string;
+}
+
 export interface TenantExportRepository {
   create(input: CreateExportRecordInput): Promise<ExportRequestRecord | undefined>;
   get(exportId: string): Promise<ExportRequestRecord | undefined>;
+  findPending(): Promise<readonly ExportRequestRecord[]>;
+  findDoneBefore(cutoff: Date): Promise<readonly ExportRetentionCandidate[]>;
   claimQueued(exportId: string): Promise<ExportRequestRecord | undefined>;
   markDone(exportId: string, fileId: string): Promise<void>;
   markFailed(exportId: string, error: string): Promise<void>;
+  markExpired(exportId: string): Promise<void>;
 }
 
 export interface ExportRepositoryFactory {
   forTenant(tenantId: string): TenantExportRepository;
+  listTenantIds(): Promise<readonly string[]>;
 }
 
 export interface ExportJob {
@@ -47,4 +56,5 @@ export interface ExportGenerator {
 export interface ExportFileStore {
   write(fileId: string, contents: Buffer): Promise<void>;
   open(fileId: string): Promise<Readable>;
+  delete(fileId: string): Promise<void>;
 }

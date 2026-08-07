@@ -37,6 +37,7 @@ const EXPORT_ERROR_DEFINITIONS: Readonly<Record<ExportError['code'], ErrorDefini
   QUEUE_UNAVAILABLE: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'api.error.queueUnavailable' },
   NOT_READY: { status: HttpStatus.CONFLICT, messageKey: 'export.error.notReady' },
   FILE_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'export.error.fileNotFound' },
+  FILE_EXPIRED: { status: HttpStatus.GONE, messageKey: 'export.error.fileExpired' },
   FILE_STORE_UNAVAILABLE: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'export.error.fileStoreUnavailable' },
   SNAPSHOT_MISSING: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.snapshotMissing' },
   MATERIALISE_FAILED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.materialiseFailed' },

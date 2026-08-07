@@ -10,6 +10,7 @@ data:
   KEYCLOAK_ISSUER_URL: {{ .Values.api.keycloakIssuerUrl | quote }}
   KEYCLOAK_AUDIENCE: {{ .Values.api.keycloakAudience | quote }}
   EXPORT_STORAGE_DRIVER: {{ .Values.api.exportStorageDriver | quote }}
+  EXPORT_RETENTION_DAYS: {{ .Values.api.exportRetentionDays | quote }}
   EXPORT_S3_ENDPOINT: {{ .Values.api.exportS3Endpoint | quote }}
   EXPORT_S3_BUCKET: {{ .Values.api.exportS3Bucket | quote }}
   EXPORT_S3_REGION: {{ .Values.api.exportS3Region | quote }}

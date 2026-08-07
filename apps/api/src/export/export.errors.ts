@@ -3,6 +3,7 @@ export type ExportErrorCode =
   | 'QUEUE_UNAVAILABLE'
   | 'NOT_READY'
   | 'FILE_NOT_FOUND'
+  | 'FILE_EXPIRED'
   /**
    * The store could not be reached or refused us. Distinct from FILE_NOT_FOUND
    * on purpose: telling a user their file does not exist when the object store
@@ -28,7 +29,7 @@ export class ExportError extends Error {
 
 export class ExportFileStoreError extends Error {
   constructor(
-    readonly code: 'FILE_NOT_FOUND' | 'FILE_WRITE_FAILED' | 'FILE_STORE_UNAVAILABLE',
+    readonly code: 'FILE_NOT_FOUND' | 'FILE_WRITE_FAILED' | 'FILE_DELETE_FAILED' | 'FILE_STORE_UNAVAILABLE',
     message: string,
   ) {
     super(message);

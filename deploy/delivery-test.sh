@@ -107,6 +107,12 @@ cleanup() {
     if [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
       k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1 || true
     fi
+    if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
+      # k3d can leave the labelled Docker network behind after deleting the
+      # last node. Remove it after the registry, which may still be attached;
+      # only the exact network we named is in scope here.
+      docker network rm "k3d-${CLUSTER_NAME}" >/dev/null 2>&1 || true
+    fi
   fi
 
   rm -rf "$TMP_DIR"

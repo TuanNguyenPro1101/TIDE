@@ -24,6 +24,7 @@ const environment = {
   KEYCLOAK_ISSUER_URL: 'http://localhost:8080/realms/tide',
   KEYCLOAK_AUDIENCE: 'tide-api',
   WORKBOOK_DIRECTORY: './var/workbooks',
+  EXPORT_RETENTION_DAYS: 30,
   EXPORT_DIRECTORY: './var/exports',
   EXPORT_STORAGE_DRIVER: 'filesystem',
 } as const;

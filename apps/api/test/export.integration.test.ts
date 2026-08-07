@@ -146,4 +146,35 @@ describe('xlsx export against seeded PostgreSQL', () => {
     );
     await expect(foreignApplication.file(exportId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   }, 60_000);
+
+  it('selects only this tenant\'s old DONE objects and marks the row EXPIRED after deletion', async () => {
+    const oldExportId = randomUUID();
+    const youngExportId = randomUUID();
+    const repository = exportRepositoryFactory.forTenant(SEED_IDS.tenant);
+    await sql`
+      INSERT INTO export_request (
+        export_id, tenant_id, submission_id, format, state, file_id, requested_by, requested_at
+      ) VALUES
+        (${sql.raw(`'${oldExportId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.submissions.unitC}'::uuid`)}, 'XLSX', 'DONE', 'old-retention.xlsx', 'retention-fixture', TIMESTAMPTZ '2026-07-01 00:00:00+00'),
+        (${sql.raw(`'${youngExportId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.submissions.unitC}'::uuid`)}, 'XLSX', 'DONE', 'young-retention.xlsx', 'retention-fixture', TIMESTAMPTZ '2026-08-06 00:00:00+00')
+    `.execute(database);
+
+    const cutoff = new Date('2026-08-01T00:00:00Z');
+    expect(await repository.findDoneBefore(cutoff)).toEqual([
+      { exportId: oldExportId, fileId: 'old-retention.xlsx' },
+    ]);
+    expect(await exportRepositoryFactory.forTenant(OTHER_TENANT).findDoneBefore(cutoff)).toEqual([]);
+
+    await repository.markExpired(oldExportId);
+    expect(await repository.get(oldExportId)).toMatchObject({
+      state: 'EXPIRED',
+      fileId: 'old-retention.xlsx',
+    });
+    expect(await repository.get(youngExportId)).toMatchObject({
+      state: 'DONE',
+      fileId: 'young-retention.xlsx',
+    });
+  }, 60_000);
 });

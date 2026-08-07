@@ -260,6 +260,8 @@ export const resources = {
           notFound: 'Không tìm thấy yêu cầu xuất tệp.',
           notReady: 'Tệp Excel chưa sẵn sàng.',
           fileNotFound: 'Không tìm thấy tệp Excel đã tạo.',
+          fileExpired: 'Tệp Excel đã hết hạn. Vui lòng yêu cầu xuất lại hồ sơ.',
+          workerLost: 'Tác vụ tạo tệp đã bị mất. Vui lòng yêu cầu xuất lại hồ sơ.',
           fileStoreUnavailable: 'Kho tệp xuất tạm thời không truy cập được. Vui lòng thử lại sau.',
           snapshotMissing: 'Hồ sơ chưa có dữ liệu được chốt để xuất.',
           materialiseFailed: 'Không thể dựng số liệu hồ sơ để xuất.',

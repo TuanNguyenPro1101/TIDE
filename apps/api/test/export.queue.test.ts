@@ -7,6 +7,7 @@ import { ExportQueueService } from '../src/export/queue.service';
 import { InMemoryExportFileStore } from '../src/export/file-store';
 import type {
   ExportRepositoryFactory,
+  ExportRetentionCandidate,
   ExportRequestRecord,
   TenantExportRepository,
 } from '../src/export/types';
@@ -31,6 +32,10 @@ class FakeExportRepository implements TenantExportRepository {
 
   async create(): Promise<ExportRequestRecord> { return this.record; }
   async get(_exportId: string): Promise<ExportRequestRecord | undefined> { return this.record; }
+  async findPending(): Promise<readonly ExportRequestRecord[]> {
+    return this.record.state === 'QUEUED' || this.record.state === 'RUNNING' ? [this.record] : [];
+  }
+  async findDoneBefore(): Promise<readonly ExportRetentionCandidate[]> { return []; }
 
   async claimQueued(): Promise<ExportRequestRecord | undefined> {
     if (this.record.state !== 'QUEUED') return undefined;
@@ -45,6 +50,10 @@ class FakeExportRepository implements TenantExportRepository {
   async markFailed(_exportId: string, error: string): Promise<void> {
     this.record = { ...this.record, state: 'FAILED', fileId: null, error };
   }
+
+  async markExpired(_exportId: string): Promise<void> {
+    this.record = { ...this.record, state: 'EXPIRED' };
+  }
 }
 
 describe('xlsx export queue boundary', () => {
@@ -52,17 +61,18 @@ describe('xlsx export queue boundary', () => {
     const repository = new FakeExportRepository();
     const queue = new ExportQueueService(
       'postgres://unused',
-      { forTenant: () => repository },
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
       { generate: vi.fn().mockRejectedValue(new Error('fixture failure')) },
       new InMemoryExportFileStore(),
+      30,
       new JsonLogger(),
     );
 
     await (queue as unknown as {
-      process(job: { readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }): Promise<void>;
-    }).process({
+      process(jobs: Array<{ readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }>): Promise<void>;
+    }).process([{
       data: { exportId: IDS.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
-    });
+    }]);
 
     expect(repository.record).toMatchObject({ state: 'FAILED', error: 'GENERATION_FAILED' });
     expect((await repository.get(IDS.exportId))?.error).toBe('GENERATION_FAILED');
@@ -72,12 +82,16 @@ describe('xlsx export queue boundary', () => {
     const foreignRepository: TenantExportRepository = {
       create: async () => undefined,
       get: async () => undefined,
+      findPending: async () => [],
+      findDoneBefore: async () => [],
       claimQueued: async () => undefined,
       markDone: async () => undefined,
       markFailed: async () => undefined,
+      markExpired: async () => undefined,
     };
     const repositoryFactory: ExportRepositoryFactory = {
       forTenant: (tenantId) => tenantId === IDS.tenant ? foreignRepository : foreignRepository,
+      listTenantIds: async () => [IDS.tenant, IDS.otherTenant],
     };
     const application = new ExportApplicationService(
       new RequestContextProvider({
@@ -93,5 +107,142 @@ describe('xlsx export queue boundary', () => {
     );
 
     await expect(application.file(IDS.exportId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('fails an orphaned RUNNING export after restart but leaves a QUEUED export with its job alone', async () => {
+    const orphaned: ExportRequestRecord = {
+      ...new FakeExportRepository().record,
+      exportId: IDS.exportId,
+      state: 'RUNNING',
+    };
+    const fresh: ExportRequestRecord = {
+      ...new FakeExportRepository().record,
+      exportId: '00000000-0000-0000-0000-000000000005',
+      state: 'QUEUED',
+    };
+    const records = new Map([
+      [orphaned.exportId, orphaned],
+      [fresh.exportId, fresh],
+    ]);
+    const repository: TenantExportRepository = {
+      create: async () => undefined,
+      get: async (exportId) => records.get(exportId),
+      findPending: async () => [...records.values()].filter((record) => record.state === 'QUEUED' || record.state === 'RUNNING'),
+      findDoneBefore: async () => [],
+      claimQueued: async () => undefined,
+      markDone: async () => undefined,
+      markFailed: async (exportId, error) => {
+        const record = records.get(exportId);
+        if (record) records.set(exportId, { ...record, state: 'FAILED', error });
+      },
+      markExpired: async () => undefined,
+    };
+    const repositoryFactory: ExportRepositoryFactory = {
+      forTenant: () => repository,
+      listTenantIds: async () => [IDS.tenant],
+    };
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      repositoryFactory,
+      { generate: vi.fn() },
+      new InMemoryExportFileStore(),
+      30,
+      new JsonLogger(),
+    );
+    const boss = {
+      findJobs: vi.fn().mockResolvedValue([
+        {
+          data: { exportId: orphaned.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+          state: 'completed',
+        },
+        {
+          data: { exportId: fresh.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+          state: 'created',
+        },
+      ]),
+    };
+
+    await (queue as unknown as {
+      reconcilePendingExports(value: typeof boss): Promise<void>;
+    }).reconcilePendingExports(boss);
+
+    expect(records.get(orphaned.exportId)).toMatchObject({ state: 'FAILED', error: 'WORKER_LOST' });
+    expect(records.get(fresh.exportId)).toMatchObject({ state: 'QUEUED', error: null });
+  });
+
+  it('expires old DONE objects, keeps young objects readable, and preserves file_id in the row', async () => {
+    const oldId = '00000000-0000-0000-0000-000000000006';
+    const youngId = '00000000-0000-0000-0000-000000000007';
+    const oldFile = 'old-export.xlsx';
+    const youngFile = 'young-export.xlsx';
+    const records = new Map<string, ExportRequestRecord>([
+      [oldId, { ...new FakeExportRepository().record, exportId: oldId, state: 'DONE', fileId: oldFile }],
+      [youngId, { ...new FakeExportRepository().record, exportId: youngId, state: 'DONE', fileId: youngFile }],
+    ]);
+    const requestedAt = new Map([
+      [oldId, new Date('2026-07-01T00:00:00Z')],
+      [youngId, new Date('2026-08-01T00:00:00Z')],
+    ]);
+    const repository: TenantExportRepository = {
+      create: async () => undefined,
+      get: async (exportId) => records.get(exportId),
+      findPending: async () => [],
+      findDoneBefore: async (cutoff) => [...records.values()]
+        .filter((record) => record.state === 'DONE' && (requestedAt.get(record.exportId) ?? cutoff) < cutoff)
+        .map((record) => ({ exportId: record.exportId, fileId: record.fileId! })),
+      claimQueued: async () => undefined,
+      markDone: async () => undefined,
+      markFailed: async () => undefined,
+      markExpired: async (exportId) => {
+        const record = records.get(exportId);
+        if (record) records.set(exportId, { ...record, state: 'EXPIRED' });
+      },
+    };
+    const store = new InMemoryExportFileStore();
+    await store.write(oldFile, Buffer.from('old export'));
+    await store.write(youngFile, Buffer.from('young export'));
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      { generate: vi.fn() },
+      store,
+      30,
+      new JsonLogger(),
+    );
+
+    await (queue as unknown as {
+      runRetention(now: Date): Promise<void>;
+    }).runRetention(new Date('2026-08-07T00:00:00Z'));
+
+    expect(records.get(oldId)).toMatchObject({ state: 'EXPIRED', fileId: oldFile });
+    await expect(store.open(oldFile)).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    expect(records.get(youngId)).toMatchObject({ state: 'DONE', fileId: youngFile });
+    const youngContents: Buffer[] = [];
+    for await (const chunk of await store.open(youngFile)) {
+      youngContents.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    expect(Buffer.concat(youngContents).toString()).toBe('young export');
+  });
+
+  it('returns FILE_EXPIRED distinctly from a DONE row whose object is missing', async () => {
+    const repository = new FakeExportRepository();
+    const application = new ExportApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: IDS.tenant,
+          actor: { userId: 'unit-user', entityId: 'unit-entity' },
+          roleCode: 'TEST',
+        },
+      }),
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      {} as ExportQueueService,
+      new InMemoryExportFileStore(),
+    );
+
+    repository.record = { ...repository.record, state: 'EXPIRED', fileId: 'expired.xlsx' };
+    await expect(application.file(IDS.exportId)).rejects.toMatchObject({ code: 'FILE_EXPIRED' });
+
+    repository.record = { ...repository.record, state: 'DONE', fileId: 'missing.xlsx' };
+    await expect(application.file(IDS.exportId)).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
   });
 });

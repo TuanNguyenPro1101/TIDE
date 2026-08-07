@@ -12,6 +12,7 @@ import {
 import type {
   CreateExportRecordInput,
   ExportRepositoryFactory,
+  ExportRetentionCandidate,
   ExportRequestRecord,
   TenantExportRepository,
 } from '../export/types';
@@ -78,6 +79,30 @@ export class PostgresExportRepository implements TenantExportRepository {
     return row ? record(row) : undefined;
   }
 
+  async findPending(): Promise<readonly ExportRequestRecord[]> {
+    const result = await sql<ExportRequestRow>`
+      SELECT ${columns}
+        FROM export_request
+       WHERE tenant_id = ${uuid(this.tenantId)}
+         AND state IN ('QUEUED', 'RUNNING')
+       ORDER BY requested_at, export_id
+    `.execute(this.db);
+    return result.rows.map(record);
+  }
+
+  async findDoneBefore(cutoff: Date): Promise<readonly ExportRetentionCandidate[]> {
+    const result = await sql<ExportRetentionCandidate>`
+      SELECT export_id AS "exportId", file_id AS "fileId"
+        FROM export_request
+       WHERE tenant_id = ${uuid(this.tenantId)}
+         AND state = 'DONE'
+         AND requested_at < ${cutoff}
+         AND file_id IS NOT NULL
+       ORDER BY requested_at, export_id
+    `.execute(this.db);
+    return result.rows;
+  }
+
   async claimQueued(exportId: string): Promise<ExportRequestRecord | undefined> {
     const result = await sql<ExportRequestRow>`
       UPDATE export_request
@@ -114,6 +139,16 @@ export class PostgresExportRepository implements TenantExportRepository {
          AND state IN ('QUEUED', 'RUNNING')
     `.execute(this.db);
   }
+
+  async markExpired(exportId: string): Promise<void> {
+    await sql`
+      UPDATE export_request
+         SET state = 'EXPIRED', error = NULL
+       WHERE export_id = ${uuid(exportId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+         AND state = 'DONE'
+    `.execute(this.db);
+  }
 }
 
 export class PostgresExportRepositoryFactory implements ExportRepositoryFactory {
@@ -121,6 +156,15 @@ export class PostgresExportRepositoryFactory implements ExportRepositoryFactory 
 
   forTenant(tenantId: string): TenantExportRepository {
     return new PostgresExportRepository(this.db, tenantId);
+  }
+
+  async listTenantIds(): Promise<readonly string[]> {
+    const result = await sql<{ readonly tenant_id: string }>`
+      SELECT tenant_id
+        FROM tenant
+       ORDER BY tenant_id
+    `.execute(this.db);
+    return result.rows.map((row) => row.tenant_id);
   }
 }
 
