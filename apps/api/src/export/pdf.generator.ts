@@ -23,7 +23,7 @@ const PAGE_MARGIN = 36;
 const CELL_PADDING = 5;
 const COLUMN_CHARACTER_POINTS = 5.5;
 const PROVENANCE_LINE_HEIGHT = 17;
-const PROVENANCE_HEIGHT = 122;
+const PROVENANCE_HEIGHT = 156;
 const MIN_PAGE_WIDTH = 842;
 const MIN_PAGE_HEIGHT = 595;
 // pdf-lib creates a real subset when this option is enabled. The six-letter
@@ -109,6 +109,8 @@ function rowsForSheet(
 function provenance(detail: SubmissionDetailRecord): readonly PdfProvenanceField[] {
   const approval = detail.latestApproval?.decision === 'APPROVED' ? detail.latestApproval : null;
   return [
+    { label: 'đơn vị', value: `${detail.summary.entityCode} — ${detail.summary.entityName}` },
+    { label: 'kỳ', value: detail.summary.periodCode },
     { label: 'submission_id', value: detail.summary.submissionId },
     { label: 'version_no', value: String(detail.summary.versionNo) },
     { label: 'snapshot_id', value: detail.snapshot?.snapshotId ?? '' },

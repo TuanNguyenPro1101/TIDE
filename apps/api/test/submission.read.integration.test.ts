@@ -16,6 +16,7 @@ const OTHER_TENANT = '00000000-0000-4000-8000-00000000e901';
 const CROSS_TENANT_EVENT = '00000000-0000-4000-8000-00000000e902';
 const ORDERED_EVENT_LOW = '00000000-0000-4000-8000-00000000e903';
 const ORDERED_EVENT_HIGH = '00000000-0000-4000-8000-00000000e904';
+const OTHER_ENTITY = '00000000-0000-4000-8000-00000000e905';
 
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
@@ -28,6 +29,14 @@ describe('submission detail query budget', () => {
     await sql`
       INSERT INTO tenant (tenant_id, code, name)
       VALUES (${sql.raw(`'${OTHER_TENANT}'::uuid`)}, 'OTHER', 'Other Tenant')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from)
+      VALUES (
+        ${sql.raw(`'${OTHER_ENTITY}'::uuid`)},
+        ${sql.raw(`'${OTHER_TENANT}'::uuid`)},
+        'UNIT_A', 'Foreign Unit A', 'MEMBER_UNIT', DATE '2026-01-01'
+      )
     `.execute(testDatabase.database);
     await sql`
       INSERT INTO submission_event (
@@ -118,6 +127,34 @@ describe('submission detail query budget', () => {
     const unitBEvents = await repository.getSubmissionEvents(SEED_IDS.submissions.unitB);
     expect(unitBEvents).toHaveLength(1);
     expect(unitBEvents[0]?.comment).toBe('Unverified coefficient needs confirmation before resubmission.');
+  });
+
+  it('reads the submission-owned unit and period metadata with tenant-scoped joins', async () => {
+    const repositoryFactory = new PostgresSubmissionRepositoryFactory(testDatabase.database);
+    const repository = repositoryFactory.forTenant(SEED_IDS.tenant);
+
+    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
+      entityId: SEED_IDS.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Unit A',
+      periodId: SEED_IDS.months[0],
+      periodCode: '2026-01',
+    });
+    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitB)).resolves.toMatchObject({
+      entityId: SEED_IDS.unitB,
+      entityCode: 'UNIT_B',
+      entityName: 'Unit B',
+      periodCode: '2026-01',
+    });
+
+    // The other tenant deliberately has the same code as UNIT_A. The lookup
+    // must follow the submission's own tenant/entity pair, never a first or
+    // global entity row.
+    await expect(repository.getSubmissionDetail(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
+      summary: { entityCode: 'UNIT_A', entityName: 'Unit A' },
+    });
+    await expect(repositoryFactory.forTenant(OTHER_TENANT).getSubmissionDetail(SEED_IDS.submissions.unitA))
+      .resolves.toBeUndefined();
   });
 
   it('materialises the seeded monthly values from DAY-grain facts', async () => {

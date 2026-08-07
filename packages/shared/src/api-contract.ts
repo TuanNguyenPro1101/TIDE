@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { templateIssueSchema } from './binding';
 import {
   entityIdSchema,
+  entityCodeSchema,
   periodIdSchema,
   scenarioIdSchema,
   submissionIdSchema,
@@ -97,8 +98,6 @@ export const submissionEventSchema = z.object({
   at: z.string().datetime({ offset: true }),
 });
 export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
-
-const entityCodeSchema = z.string().trim().min(1).max(255);
 
 export const consolidationIncludedSchema = z.object({
   childSubmissionId: submissionIdSchema,

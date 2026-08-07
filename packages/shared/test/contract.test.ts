@@ -13,6 +13,7 @@ import {
   returnSubmissionRequestSchema,
   transitionSubmissionRequestSchema,
   submissionTransitionMap,
+  submissionSummarySchema,
   transitionRequiresComment,
   materialisedWorkbookSchema,
   createExportRequestSchema,
@@ -102,6 +103,30 @@ describe('shared submission contract', () => {
   it('accepts both asynchronous export formats', () => {
     expect(createExportRequestSchema.parse({ format: 'XLSX' })).toEqual({ format: 'XLSX' });
     expect(createExportRequestSchema.parse({ format: 'PDF' })).toEqual({ format: 'PDF' });
+  });
+
+  it('requires unit and period provenance on a submission summary', () => {
+    const summary = submissionSummarySchema.parse({
+      submissionId,
+      tenantId: '00000000-0000-0000-0000-000000000902',
+      tvId: '00000000-0000-0000-0000-000000000903',
+      entityId: '00000000-0000-0000-0000-000000000904',
+      entityCode: 'UNIT_A',
+      entityName: 'Unit A',
+      periodId: '00000000-0000-0000-0000-000000000905',
+      periodCode: '2026-01',
+      scenarioId: '00000000-0000-0000-0000-000000000906',
+      kind: 'UNIT',
+      state: 'APPROVED',
+      versionNo: 1,
+      supersedesId: null,
+      isCurrent: true,
+      dueAt: null,
+      submittedAt: '2026-01-31T08:00:00.000Z',
+      createdAt: '2026-01-01T08:00:00.000Z',
+    });
+    expect(summary).toMatchObject({ entityCode: 'UNIT_A', entityName: 'Unit A', periodCode: '2026-01' });
+    expect(submissionSummarySchema.safeParse({ ...summary, periodCode: undefined }).success).toBe(false);
   });
 
   it('carries a server workbook and JSON-safe map entries without an engine type', () => {
