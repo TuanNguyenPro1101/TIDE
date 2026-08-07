@@ -105,6 +105,7 @@ const workbook: WorkbookDef = {
       { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
       { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
       { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
+      { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10' },
     ],
   }],
 };

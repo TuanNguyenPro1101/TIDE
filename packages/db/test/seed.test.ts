@@ -225,6 +225,22 @@ describe('deterministic demo seed', () => {
       value_num: '2400000000.000000000',
       component_key: 'closing-balance',
     });
+    const { rows: [currentClosing] } = await pool.query<{
+      partition_name: string;
+      value_num: string;
+      period_id: string;
+      component_key: string;
+    }>(
+      `SELECT tableoid::regclass::text AS partition_name, value_num::text, period_id, component_key
+         FROM fact_value WHERE fact_id = $1`,
+      [SEED_IDS.facts[10]],
+    );
+    expect(currentClosing).toEqual({
+      partition_name: 'fact_value_2026',
+      value_num: '3425000000.000000000',
+      period_id: SEED_IDS.months[0],
+      component_key: 'closing-balance',
+    });
     const { rows: otherMoney } = await pool.query<{ value_num: string }>(
       `SELECT value_num::text
          FROM fact_value

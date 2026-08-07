@@ -186,6 +186,16 @@ describe('submission detail query budget', () => {
     // correction became valid.  The live post-correction value is 475m; this
     // form correctly shows 250m + 175m = 425m at its pinned watermark.
     expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(425000000);
+    expect(result.materialised.def.sheets[0]?.cells).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        addr: { sheet: 'Dòng tiền', row: 8, col: 0 },
+        value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn',
+      }),
+      expect.objectContaining({
+        addr: { sheet: 'Dòng tiền', row: 17, col: 1 },
+        formula: 'B9-B10',
+      }),
+    ]));
 
     const consolidated = await application.detail(SEED_IDS.submissions.consolidated);
     // The parent has no SELF facts. Its CHILDREN rows use the child submission
@@ -193,6 +203,11 @@ describe('submission detail query budget', () => {
     // despite the later live correction. The -1 binding reaches December 2025.
     expect(consolidated.materialised.inputs.get('Dòng tiền!14:1')).toBe(425000000);
     expect(consolidated.materialised.inputs.get('Dòng tiền!15:1')).toBe(900000000);
+
+    const february = await application.detail(SEED_IDS.submissions.unitCFebruary);
+    // F1 — the seeded January approval has its own CASH_CLOSING fact, so the
+    // February carry-forward is visible in the real demo form.
+    expect(february.materialised.inputs.get('Dòng tiền!9:1')).toBe(3425000000);
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {

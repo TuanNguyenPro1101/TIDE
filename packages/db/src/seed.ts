@@ -124,6 +124,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001008',
     '00000000-0000-4000-8000-000000001009',
     '00000000-0000-4000-8000-000000001010',
+    '00000000-0000-4000-8000-000000001011',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -420,6 +421,33 @@ async function insertFacts(client: PoolClient): Promise<void> {
       SEED_IDS.scenarioPlan,
       SEED_IDS.emptyTuple,
       PUBLISHED_AT,
+      'seed-demo',
+      SEED_IDS.submissions.unitC,
+      SEED_IDS.snapshot,
+    ],
+  );
+
+  // F1 — the seeded January approval must leave the current-period closing
+  // fact that February's B10 carries forward. It matches B17 at the seeded
+  // January snapshot: prior closing 2,400m + adjustment 600m + receipts
+  // 425m = 3,425m. Without this row, the February demo opens blank even
+  // though January is displayed as APPROVED.
+  await client.query(
+    `INSERT INTO fact_value (
+       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+       fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+       created_by, submission_id, snapshot_id, reason
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', '3425000000',
+               'VND', $8, $9, $10, $11, NULL)`,
+    [
+      SEED_IDS.facts[10],
+      SEED_IDS.tenant,
+      SEED_IDS.unitC,
+      SEED_IDS.months[0],
+      SEED_IDS.indicators.cashClosing,
+      SEED_IDS.scenarioPlan,
+      SEED_IDS.emptyTuple,
+      SEEDED_AT,
       'seed-demo',
       SEED_IDS.submissions.unitC,
       SEED_IDS.snapshot,

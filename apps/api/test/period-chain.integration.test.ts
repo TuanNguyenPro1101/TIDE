@@ -79,6 +79,25 @@ async function patchCell(
   }));
 }
 
+async function insertReceiptsInput(fixture: LoopFixture, value: number): Promise<void> {
+  // A later row at the same INPUT coordinate supersedes the seed correction;
+  // the differing values make a broken B17 formula observable.
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES (
+      ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.januaryDays[0]}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.indicators.cashReceipts}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'receipts',
+      ${value}, 'VND', TIMESTAMPTZ '2026-02-04 08:00:00+00', 'period-chain-receipts',
+      ${sql.raw(`'${fixture.januarySubmissionId}'::uuid`)}, NULL, NULL
+    )
+  `.execute(fixture.database);
+}
+
 async function approveJanuary(
   fixture: LoopFixture,
   adjustment: number,
@@ -194,6 +213,25 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     const secondFixture = await createLoopFixture();
     fixtures.push(secondFixture.testDatabase);
     const second = await approveJanuary(secondFixture, 900000000);
+    const secondFebruary = await materialise(secondFixture, secondFixture.februarySubmissionId, new Date());
+    const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!9:1'));
+
+    expect(secondOpening - firstOpening).toBe(200000000);
+    expect(second.closingValue - first.closingValue).toBe(200000000);
+  }, 120_000);
+
+  it('moves closing and next opening when a January CASH_RECEIPTS input changes', async () => {
+    const firstFixture = await createLoopFixture();
+    fixtures.push(firstFixture.testDatabase);
+    await insertReceiptsInput(firstFixture, 700000000);
+    const first = await approveJanuary(firstFixture, 700000000);
+    const firstFebruary = await materialise(firstFixture, firstFixture.februarySubmissionId, new Date());
+    const firstOpening = Number(firstFebruary.inputs.get('Dòng tiền!9:1'));
+
+    const secondFixture = await createLoopFixture();
+    fixtures.push(secondFixture.testDatabase);
+    await insertReceiptsInput(secondFixture, 900000000);
+    const second = await approveJanuary(secondFixture, 700000000);
     const secondFebruary = await materialise(secondFixture, secondFixture.februarySubmissionId, new Date());
     const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!9:1'));
 

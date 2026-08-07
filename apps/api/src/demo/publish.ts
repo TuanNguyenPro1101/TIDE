@@ -18,7 +18,7 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       name: 'Dòng tiền',
       cells: [
         { addr: { sheet: 'Dòng tiền', row: 0, col: 0 }, value: 'Dòng tiền' },
-        { addr: { sheet: 'Dòng tiền', row: 8, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn' },
+        { addr: { sheet: 'Dòng tiền', row: 8, col: 0 }, value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn' },
         { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · kỳ trước' },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
         // The label states whose figure this is, and it must agree with the
@@ -31,6 +31,7 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 14, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 0 }, value: 'Tiền thu kỳ trước · đơn vị con' },
         { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
         { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
@@ -40,6 +41,7 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10' },
       ],
     }],
   },
