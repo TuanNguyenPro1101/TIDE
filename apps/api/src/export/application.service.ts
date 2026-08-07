@@ -45,6 +45,7 @@ export class ExportApplicationService {
         exportId: created.exportId,
         tenantId: context.tenantId,
         submissionId: created.submissionId,
+        format: created.format,
       });
     } catch (error) {
       await repository.markFailed(created.exportId, error instanceof ExportError ? error.code : 'QUEUE_UNAVAILABLE');

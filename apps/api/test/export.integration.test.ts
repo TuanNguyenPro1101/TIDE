@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import * as XLSX from 'xlsx';
+import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cellKey, createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS, type TideDatabase } from '@tide/db';
@@ -13,6 +14,7 @@ import { ExportApplicationService } from '../src/export/application.service';
 import { InMemoryExportFileStore } from '../src/export/file-store';
 import { ExportQueueService } from '../src/export/queue.service';
 import { XlsxExportGenerator } from '../src/export/generator';
+import { PdfExportGenerator } from '../src/export/pdf.generator';
 import { RequestContextProvider } from '../src/http/request-context';
 import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
 import { publishDemoWorkbook } from '../src/demo/publish';
@@ -109,6 +111,21 @@ describe('xlsx export against seeded PostgreSQL', () => {
       value: secondSheet?.[address]?.v,
       formula: secondSheet?.[address]?.f,
     }))).toEqual(firstCells);
+  }, 60_000);
+
+  it('renders a seeded approved submission as a PDF from the same snapshot path', async () => {
+    const generator = new PdfExportGenerator(
+      submissionRepositoryFactory,
+      workbookFileStore,
+      createCalcEngine,
+    );
+    const pdf = await generator.generate({
+      tenantId: SEED_IDS.tenant,
+      submissionId: SEED_IDS.submissions.unitC,
+    });
+    const document = await PDFDocument.load(pdf);
+    expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-');
+    expect(document.getPageCount()).toBeGreaterThan(0);
   }, 60_000);
 
   it('creates a tenant-scoped request and hides it from a foreign tenant', async () => {

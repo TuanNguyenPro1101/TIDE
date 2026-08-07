@@ -52,6 +52,7 @@ function exportFailureMessageKey(code: string | null): string {
     case 'SNAPSHOT_MISSING': return 'export.error.snapshotMissing';
     case 'MATERIALISE_FAILED': return 'export.error.materialiseFailed';
     case 'CURRENCY_UNRESOLVED': return 'export.error.currencyUnresolved';
+    case 'FORMAT_UNSUPPORTED': return 'export.error.formatUnsupported';
     case 'GENERATION_FAILED': return 'export.error.failed';
     default: return 'export.error.failed';
   }

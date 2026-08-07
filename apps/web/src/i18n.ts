@@ -267,6 +267,7 @@ export const resources = {
           materialiseFailed: 'Không thể dựng số liệu hồ sơ để xuất.',
           failed: 'Máy chủ không thể tạo tệp Excel.',
           currencyUnresolved: 'Không xác định được tiền tệ gốc để xuất.',
+          formatUnsupported: 'Định dạng xuất này hiện chưa khả dụng.',
         },
       },
       binding: {

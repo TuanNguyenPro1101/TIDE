@@ -1,5 +1,17 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import * as XLSX from 'xlsx';
 import { describe, expect, it } from 'vitest';
+import fontkit from '@pdf-lib/fontkit';
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  PDFStream,
+  decodePDFRawStream,
+} from 'pdf-lib';
 import type {
   CellAddr,
   CellDelta,
@@ -13,6 +25,12 @@ import type {
 import type { EvalContext } from '@tide/shared';
 
 import { XlsxExportGenerator } from '../src/export/generator';
+import {
+  buildPdfRenderModel,
+  PdfExportGenerator,
+  type PdfRenderModel,
+} from '../src/export/pdf.generator';
+import { ExportMaterialiser } from '../src/export/materialiser';
 import { displayedWidth, formattedCellText } from '../src/export/layout';
 import type {
   BindingRecord,
@@ -57,6 +75,7 @@ const workbook: WorkbookDef = {
       { addr: { sheet: 'S1', row: 0, col: 0 }, value: null },
       { addr: { sheet: 'S1', row: 0, col: 1 }, value: null },
       { addr: { sheet: 'S1', row: 0, col: 2 }, formula: 'A1+B1' },
+      { addr: { sheet: 'S1', row: 0, col: 3 }, value: 'Số dư đầu kỳ ế ữ ợ ằ ẵ ọ đ' },
     ],
   }],
 };
@@ -176,7 +195,23 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
         factWatermark: snapshotWatermark,
         evalContext,
       },
-      latestEvent: null,
+      latestEvent: {
+        eventId: '00000000-0000-0000-0000-000000000011',
+        submissionId: IDS.submission,
+        fromState: 'UNDER_REVIEW',
+        toState: 'APPROVED',
+        actor: 'approver-fixture',
+        comment: null,
+        at: new Date('2026-02-01T08:00:00.000Z'),
+      },
+      latestApproval: {
+        approvalId: '00000000-0000-0000-0000-000000000012',
+        submissionId: IDS.submission,
+        actor: 'approver-fixture',
+        decision: 'APPROVED',
+        comment: 'Approved fixture.',
+        at: new Date('2026-02-01T08:00:00.000Z'),
+      },
       consolidation: null,
       cells: [],
       overlay: { state: 'APPROVED', cells: [] },
@@ -255,6 +290,97 @@ function generator(repository: ExportSubmissionRepository): XlsxExportGenerator 
   );
 }
 
+function pdfGenerator(
+  repository: ExportSubmissionRepository,
+  pdfWorkbook: WorkbookDef = workbook,
+): PdfExportGenerator {
+  return new PdfExportGenerator(
+    new ExportRepositoryFactory(repository),
+    new InMemoryWorkbookFileStore(new Map([['s1', pdfWorkbook]])),
+    () => new ExportCalcEngine(),
+  );
+}
+
+async function pdfModel(
+  repository: ExportSubmissionRepository,
+  pdfWorkbook: WorkbookDef = workbook,
+): Promise<PdfRenderModel> {
+  const prepared = await new ExportMaterialiser(
+    new ExportRepositoryFactory(repository),
+    new InMemoryWorkbookFileStore(new Map([['s1', pdfWorkbook]])),
+  ).prepare({ tenantId: IDS.tenant, submissionId: IDS.submission });
+  const engine = new ExportCalcEngine();
+  const session = await engine.loadWorkbook(prepared.materialised.def, prepared.materialised.inputs);
+  const recalculated = await engine.recalcAll(session);
+  try {
+    return buildPdfRenderModel(
+      prepared.detail,
+      prepared.materialised,
+      engine,
+      session,
+      recalculated,
+    );
+  } finally {
+    engine.dispose(session);
+  }
+}
+
+async function embeddedFont(buffer: Buffer): Promise<{
+  readonly font: ReturnType<typeof fontkit.create>;
+  readonly fontName: string;
+}> {
+  const document = await PDFDocument.load(buffer);
+  for (const [, object] of document.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    const descriptorReference = object.get(PDFName.of('FontDescriptor'));
+    if (!descriptorReference) continue;
+    const descriptor = document.context.lookup(descriptorReference, PDFDict);
+    const fontReference = descriptor.get(PDFName.of('FontFile2'));
+    if (!fontReference) continue;
+    const stream = document.context.lookup(fontReference, PDFStream);
+    if (!(stream instanceof PDFRawStream)) continue;
+    const fontName = descriptor.lookup(PDFName.of('FontName'), PDFName).decodeText();
+    return { font: fontkit.create(decodePDFRawStream(stream).decode()), fontName };
+  }
+  throw new Error('No embedded TrueType font found in PDF.');
+}
+
+function codePointsFromUtf16Hex(value: string): readonly number[] {
+  const units = value.match(/.{4}/gu)?.map((unit) => Number.parseInt(unit, 16)) ?? [];
+  const codePoints: number[] = [];
+  for (let index = 0; index < units.length; index += 1) {
+    const unit = units[index]!;
+    if (unit >= 0xd800 && unit <= 0xdbff && units[index + 1] !== undefined) {
+      const low = units[index + 1]!;
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        codePoints.push(0x10000 + ((unit - 0xd800) << 10) + low - 0xdc00);
+        index += 1;
+        continue;
+      }
+    }
+    codePoints.push(unit);
+  }
+  return codePoints;
+}
+
+async function embeddedUnicodeCodePoints(buffer: Buffer): Promise<ReadonlySet<number>> {
+  const document = await PDFDocument.load(buffer);
+  const codePoints = new Set<number>();
+  for (const [, object] of document.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    const toUnicodeReference = object.get(PDFName.of('ToUnicode'));
+    if (!toUnicodeReference) continue;
+    const stream = document.context.lookup(toUnicodeReference, PDFStream);
+    if (!(stream instanceof PDFRawStream)) continue;
+    const cmap = Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1');
+    const bfchar = cmap.split('beginbfchar', 2)[1]?.split('endbfchar', 1)[0] ?? '';
+    for (const match of bfchar.matchAll(/<[^>]+>\s+<([0-9A-F]+)>/gu)) {
+      for (const codePoint of codePointsFromUtf16Hex(match[1]!)) codePoints.add(codePoint);
+    }
+  }
+  return codePoints;
+}
+
 describe('xlsx export generation', () => {
   it('pins approved values, matches screen addresses, is deterministic, and materialises formulas', async () => {
     const bindingRepository = new ExportBindingRepository();
@@ -295,7 +421,7 @@ describe('xlsx export generation', () => {
 
     const money = sheet?.A1;
     const formattedMoney = formattedCellText(money?.v as CellValue, money?.z);
-    expect(formattedMoney).toBe('VND1,000,000,000');
+    expect(formattedMoney).toBe('VND 1,000,000,000');
     expect(formattedMoney.length).toBeGreaterThan(String(money?.v).length);
     expect(columns[0]?.wch).toBeGreaterThanOrEqual(formattedMoney.length);
   });
@@ -311,5 +437,82 @@ describe('xlsx export generation', () => {
 
     await expect(generator(repository).generate({ tenantId: IDS.tenant, submissionId: IDS.submission }))
       .rejects.toMatchObject({ code: 'SNAPSHOT_MISSING' });
+  });
+});
+
+describe('pdf export generation', () => {
+  it('uses the pinned snapshot, agrees with XLSX figures, and carries provenance', async () => {
+    const bindingRepository = new ExportBindingRepository();
+    bindingRepository.openingValue = 1_000_000_000;
+    const repository = new ExportSubmissionRepository(bindingRepository);
+    const xlsx = await generator(repository).generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const pdf = await pdfGenerator(repository).generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const xlsxSheet = XLSX.read(xlsx, { type: 'buffer', cellNF: true }).Sheets.S1;
+    const xlsxFigures = ['A1', 'B1', 'C1'].map((address) => {
+      const cell = xlsxSheet?.[address];
+      return formattedCellText(cell?.v as CellValue, cell?.z);
+    });
+    const model = await pdfModel(repository);
+    const pdfFigures = model.pages[0]?.rows[0]?.cells
+      .filter((cell) => cell.col <= 2)
+      .map((cell) => cell.text);
+
+    expect(pdf.length).toBeGreaterThan(0);
+    expect(pdfFigures).toEqual(xlsxFigures);
+    expect(pdfFigures?.[0]).toBe('VND 1,000,000,000');
+    expect(model.provenance).toEqual([
+      { label: 'submission_id', value: IDS.submission },
+      { label: 'version_no', value: '1' },
+      { label: 'snapshot_id', value: IDS.snapshot },
+      { label: 'approver', value: 'approver-fixture' },
+      { label: 'approval_timestamp', value: '2026-02-01T08:00:00.000Z' },
+    ]);
+
+    // A later correction must not move either renderer away from the approved
+    // submission's snapshot watermark.
+    bindingRepository.correctedValue = 1_500_000_000;
+    const secondModel = await pdfModel(repository);
+    expect(secondModel.pages[0]?.rows[0]?.cells.map((cell) => cell.text))
+      .toEqual(model.pages[0]?.rows[0]?.cells.map((cell) => cell.text));
+  });
+
+  it('embeds a subset that carries every Vietnamese codepoint it draws', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository());
+    const pdf = await pdfGenerator(repository).generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const embedded = await embeddedFont(pdf);
+    expect(embedded.fontName).toMatch(/^TIDEAA\+NotoSans-Regular$/u);
+    const source = fontkit.create(await readFile(path.join(__dirname, '../src/export/fonts/NotoSans-Regular.ttf')));
+    expect(embedded.font.numGlyphs).toBeLessThan(source.numGlyphs);
+
+    const drawnText = 'Số dư đầu kỳ ế ữ ợ ằ ẵ ọ đ';
+    const embeddedCodePoints = await embeddedUnicodeCodePoints(pdf);
+    for (const character of new Set(Array.from(drawnText))) {
+      expect(embeddedCodePoints.has(character.codePointAt(0)!)).toBe(true);
+    }
+  });
+
+  it('takes the configured label from the workbook rather than hardcoding it', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository());
+    const originalPdf = await pdfGenerator(repository).generate({
+      tenantId: IDS.tenant,
+      submissionId: IDS.submission,
+    });
+    const changedWorkbook: WorkbookDef = {
+      sheets: workbook.sheets.map((sheet) => ({
+        ...sheet,
+        cells: sheet.cells.map((cell) => cell.addr.col === 3
+          ? { ...cell, value: 'Nhãn cấu hình đã đổi' }
+          : cell),
+      })),
+    };
+    const changedModel = await pdfModel(repository, changedWorkbook);
+    const changedPdf = await pdfGenerator(repository, changedWorkbook).generate({
+      tenantId: IDS.tenant,
+      submissionId: IDS.submission,
+    });
+
+    expect(changedModel.pages[0]?.rows[0]?.cells.find((cell) => cell.col === 3)?.text)
+      .toBe('Nhãn cấu hình đã đổi');
+    expect(changedPdf).not.toEqual(originalPdf);
   });
 });

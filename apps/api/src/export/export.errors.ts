@@ -14,7 +14,8 @@ export type ExportErrorCode =
   | 'SNAPSHOT_MISSING'
   | 'MATERIALISE_FAILED'
   | 'GENERATION_FAILED'
-  | 'CURRENCY_UNRESOLVED';
+  | 'CURRENCY_UNRESOLVED'
+  | 'FORMAT_UNSUPPORTED';
 
 export class ExportError extends Error {
   constructor(

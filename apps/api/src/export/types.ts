@@ -44,6 +44,8 @@ export interface ExportJob {
   readonly exportId: string;
   readonly tenantId: string;
   readonly submissionId: string;
+  /** Optional for jobs written before PDF support; the row remains the source of truth. */
+  readonly format?: ExportFormat;
 }
 
 export interface ExportGenerator {

@@ -135,6 +135,11 @@ describe('submission detail query budget', () => {
     );
 
     const result = await application.detail(SEED_IDS.submissions.unitC);
+    expect(result.detail.latestApproval).toMatchObject({
+      actor: 'seed-approver',
+      decision: 'APPROVED',
+      at: new Date('2026-01-31T08:00:00.000Z'),
+    });
     expect(result.materialised.inputs.get('Cash Flow!9:1')).toBe(1000000000);
     expect(result.materialised.inputs.get('Cash Flow!10:1')).toBe(600000000);
     // The approved snapshot is pinned at 2026-01-31, before the 300m

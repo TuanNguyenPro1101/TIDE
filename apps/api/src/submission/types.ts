@@ -48,6 +48,15 @@ export interface SubmissionEventRecord {
   readonly at: Date;
 }
 
+export interface SubmissionApprovalRecord {
+  readonly approvalId: string;
+  readonly submissionId: string;
+  readonly actor: string;
+  readonly decision: 'APPROVED' | 'RETURNED';
+  readonly comment: string | null;
+  readonly at: Date;
+}
+
 export interface ConsolidationIncludedRecord {
   readonly childSubmissionId: string;
   readonly entityId: string;
@@ -82,6 +91,8 @@ export interface SubmissionDetailRecord {
   readonly fiscalYear: number;
   readonly snapshot: DerivationSnapshotRecord | null;
   readonly latestEvent: SubmissionEventRecord | null;
+  /** Approval is separate from the workflow event and is the provenance source for exports. */
+  readonly latestApproval: SubmissionApprovalRecord | null;
   readonly consolidation: ConsolidationStateRecord | null;
   readonly cells: readonly SubmissionCellRecord[];
   readonly overlay: SubmissionOverlay;

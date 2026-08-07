@@ -8,8 +8,11 @@ import { ExportFileStoreError } from './export.errors';
 import type { ExportFileStore } from './types';
 
 function assertFileId(fileId: string): void {
-  if (path.basename(fileId) !== fileId || !fileId.endsWith('.xlsx')) {
-    throw new ExportFileStoreError('FILE_NOT_FOUND', 'Export file id must be an xlsx file name.');
+  if (
+    path.basename(fileId) !== fileId
+    || (!fileId.endsWith('.xlsx') && !fileId.endsWith('.pdf'))
+  ) {
+    throw new ExportFileStoreError('FILE_NOT_FOUND', 'Export file id must be an xlsx or pdf file name.');
   }
 }
 

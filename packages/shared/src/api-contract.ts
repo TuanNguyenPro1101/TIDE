@@ -282,7 +282,7 @@ export type SubmissionEventsResponse = z.infer<typeof submissionEventsResponseSc
  * submission id and a format only; values are reconstructed from the pinned
  * fact/snapshot path on the server (R5, D18, D19).
  */
-export const exportFormatSchema = z.literal('XLSX');
+export const exportFormatSchema = z.enum(['XLSX', 'PDF']);
 export type ExportFormat = z.infer<typeof exportFormatSchema>;
 
 export const exportIdSchema = z.string().uuid();

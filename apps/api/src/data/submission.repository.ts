@@ -24,6 +24,7 @@ import type {
   SubmissionCellRecord,
   SubmissionDetailRecord,
   SubmissionEventRecord,
+  SubmissionApprovalRecord,
   SubmissionListResult,
   SubmissionReadRepository,
   SubmissionRepository,
@@ -62,6 +63,12 @@ interface SubmissionDetailRow extends SubmissionRow {
   cell_reason: string | null;
   cell_updated_by: string | null;
   cell_updated_at: Date | null;
+  approval_id: string | null;
+  approval_submission_id: string | null;
+  approval_actor: string | null;
+  approval_decision: string | null;
+  approval_comment: string | null;
+  approval_at: Date | null;
 }
 
 interface SubmissionEventRow {
@@ -197,6 +204,27 @@ function eventFromRow(row: SubmissionEventRow): SubmissionEventRecord {
     actor: row.actor,
     comment: row.comment,
     at: row.at,
+  };
+}
+
+function approvalFromDetailRow(row: SubmissionDetailRow): SubmissionApprovalRecord | null {
+  if (
+    row.approval_id === null
+    || row.approval_submission_id === null
+    || row.approval_actor === null
+    || row.approval_decision === null
+    || row.approval_at === null
+  ) return null;
+  if (row.approval_decision !== 'APPROVED' && row.approval_decision !== 'RETURNED') {
+    throw new Error(`Submission ${row.submission_id} has an invalid approval decision.`);
+  }
+  return {
+    approvalId: row.approval_id,
+    submissionId: row.approval_submission_id,
+    actor: row.approval_actor,
+    decision: row.approval_decision,
+    comment: row.approval_comment,
+    at: row.approval_at,
   };
 }
 
@@ -339,7 +367,13 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              c.value_type AS cell_value_type,
              c.reason AS cell_reason,
              c.updated_by AS cell_updated_by,
-             c.updated_at AS cell_updated_at
+             c.updated_at AS cell_updated_at,
+             approval.approval_id,
+             approval.submission_id AS approval_submission_id,
+             approval.actor AS approval_actor,
+             approval.decision AS approval_decision,
+             approval.comment AS approval_comment,
+             approval.at AS approval_at
         FROM submission s
         JOIN period p
           ON p.period_id = s.period_id
@@ -350,6 +384,14 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
         LEFT JOIN submission_cell_value c
           ON c.submission_id = s.submission_id
          AND c.tenant_id = s.tenant_id
+        LEFT JOIN LATERAL (
+          SELECT a.approval_id, a.submission_id, a.actor, a.decision, a.comment, a.at
+            FROM approval a
+           WHERE a.submission_id = s.submission_id
+             AND a.tenant_id = s.tenant_id
+           ORDER BY a.at DESC, a.approval_id DESC
+           LIMIT 1
+        ) approval ON TRUE
        WHERE s.submission_id = ${uuid(submissionId)}
          AND s.tenant_id = ${uuid(this.tenantId)}
        ORDER BY c.updated_at ASC NULLS FIRST, c.sheet_name ASC NULLS FIRST, c.cell_ref ASC NULLS FIRST
@@ -382,6 +424,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       fiscalYear: submission.fiscalYear,
       snapshot: submission.snapshot,
       latestEvent,
+      latestApproval: approvalFromDetailRow(first),
       consolidation,
       cells,
       overlay: {
