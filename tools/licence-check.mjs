@@ -46,6 +46,12 @@ export const ALLOWED_LICENCES = new Set([
   // fonts that actually ship with LibreOffice arrive as OS packages and are
   // invisible here. See D57 — the container needs its own licence inventory.
   'OFL-1.1',
+  // Added 2026-08-07 (D59). The zlib licence: OSI-approved, permissive, three
+  // obligations — do not misrepresent the origin, mark altered versions, keep
+  // the notice. It arrived as one half of `pako`'s `(MIT AND Zlib)`, and the
+  // conjunction rule from D55 correctly refused to take MIT and ignore the
+  // rest. That refusal working on a real package is the point of the rule.
+  'Zlib',
 ]);
 
 /**
