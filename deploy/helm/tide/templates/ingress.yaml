@@ -1,12 +1,31 @@
 {{- if .Values.ingress.enabled }}
+{{/*
+  Two Ingress resources, not one, because `nginx.ingress.kubernetes.io/rewrite-target`
+  applies to every path in the resource that carries it.
+
+  With one resource the API rule needs `use-regex` and `rewrite-target: /$2` to
+  strip the `/api` prefix — and the web rule, whose path `/` has no capture
+  groups, inherited the same rewrite. `$2` is empty there, so *every* request to
+  the SPA was rewritten to `/` and answered with index.html: the JavaScript
+  bundle, the stylesheet and `/config.json` alike. The browser was handed HTML
+  where it asked for JavaScript, which is a blank page, and `/` returning 200
+  could never reveal it because index.html is exactly what `/` should return.
+
+  Found by the round-23 delivery proof, which asks for the bundle index.html
+  actually names. Keep the two resources apart: the rewrite belongs to the API
+  path and to nothing else.
+*/}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "tide.fullname" . }}
+  name: {{ include "tide.fullname" . }}-api
   labels:
     {{- include "tide.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
   annotations:
     {{- toYaml .Values.ingress.annotations | nindent 4 }}
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:
@@ -20,6 +39,26 @@ spec:
                 name: {{ include "tide.fullname" . }}-api
                 port:
                   name: http
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tide.fullname" . }}-web
+  labels:
+    {{- include "tide.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
           - path: /
             pathType: Prefix
             backend:

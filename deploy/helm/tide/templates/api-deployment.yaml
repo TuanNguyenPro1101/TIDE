@@ -20,6 +20,10 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      {{- with .Values.api.hostAliases }}
+      hostAliases:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: api
           image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
