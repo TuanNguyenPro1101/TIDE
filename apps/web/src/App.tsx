@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ExportState, GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
+import type { ExportFormat, ExportState, GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
 import { AuthProvider, type AuthContextValue, useAuth } from './auth';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
@@ -288,12 +288,12 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     }
   };
 
-  const handleExport = async () => {
+  const handleExport = async (format: ExportFormat) => {
     if (!selectedId || exportState === 'QUEUED' || exportState === 'RUNNING') return;
     setExportState('QUEUED');
     setExportError(null);
     try {
-      const created = await createExport(selectedId, { format: 'XLSX' });
+      const created = await createExport(selectedId, { format });
       let status = await getExportStatus(created.exportId);
       setExportState(status.state);
       for (let attempt = 0; attempt < 120; attempt += 1) {
@@ -302,7 +302,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           const url = URL.createObjectURL(file);
           const link = document.createElement('a');
           link.href = url;
-          link.download = `tide-${status.exportId}.xlsx`;
+          link.download = `tide-${status.exportId}.${status.format === 'PDF' ? 'pdf' : 'xlsx'}`;
           link.click();
           URL.revokeObjectURL(url);
           setExportState('DONE');

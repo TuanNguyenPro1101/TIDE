@@ -4,6 +4,7 @@ import {
   isNewVersionTransition,
   legalNextStates,
   transitionRequiresComment,
+  type ExportFormat,
   type ExportState,
   type GetSubmissionResponse,
   type SubmissionEvent,
@@ -11,7 +12,7 @@ import {
 } from '@tide/shared';
 import { formatDate, formatDateTime } from '../../i18n';
 import { Icon } from '../../components/icons';
-import { Badge, Button, InlineError, Modal, TextArea } from '../../components/ui';
+import { Badge, Button, InlineError, Modal, Select, TextArea } from '../../components/ui';
 
 const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
 
@@ -56,7 +57,7 @@ function stageKey(state: SubmissionState): string {
 type DetailProps = {
   submission: GetSubmissionResponse;
   onBack: () => void;
-  onExport: () => Promise<void>;
+  onExport: (format: ExportFormat) => Promise<void>;
   onHistoryOpen: () => void;
   onRefreshConsolidation: () => Promise<void>;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
@@ -95,6 +96,7 @@ export function SubmissionDetail({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [actionRailOpen, setActionRailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'history'>('overview');
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('XLSX');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const currentState = submission.submission.state;
@@ -388,18 +390,28 @@ export function SubmissionDetail({
           )}
           {submission.canEditCells && <Button className="button--full" onClick={() => { void saveDraft(); }} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
           <section className="export-action" aria-labelledby="export-heading">
-            <h3 id="export-heading">{t('export.xlsx')}</h3>
+            <h3 id="export-heading">{t('export.title')}</h3>
+            <Select
+              disabled={exportPending || exportUnpinned}
+              id="export-format"
+              label={t('export.formatLabel')}
+              onChange={(event) => setExportFormat(event.target.value as ExportFormat)}
+              value={exportFormat}
+            >
+              <option value="XLSX">{t('export.formatXlsx')}</option>
+              <option value="PDF">{t('export.formatPdf')}</option>
+            </Select>
             <Button
               className="button--full"
               disabled={exportPending || exportUnpinned}
-              onClick={() => { void onExport(); }}
+              onClick={() => { void onExport(exportFormat); }}
               variant="ghost"
             >
               {exportState === 'QUEUED'
                 ? t('export.requesting')
                 : exportState === 'RUNNING'
                   ? t('export.running')
-                  : t('export.request')}
+                  : t(exportFormat === 'PDF' ? 'export.requestPdf' : 'export.requestXlsx')}
             </Button>
             {exportUnpinned && <p className="action-card__hint">{t('export.draftUnavailable')}</p>}
             {exportError && <InlineError>{exportError}</InlineError>}

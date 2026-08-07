@@ -390,6 +390,67 @@ describe('API-backed submission shell', () => {
     expect((await screen.findAllByText('Hồ sơ chưa có dữ liệu được chốt để xuất.')).length).toBeGreaterThan(0);
   });
 
+  it('queues the selected format and derives the matching download extension', async () => {
+    const runs = [
+      { format: 'PDF' as const, exportId: '00000000-0000-0000-0000-000000000996' },
+      { format: 'XLSX' as const, exportId: '00000000-0000-0000-0000-000000000995' },
+    ];
+    const requestBodies: unknown[] = [];
+    const downloadNames: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloadNames.push(this.download);
+    });
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:export'),
+      revokeObjectURL: vi.fn(),
+    });
+
+    for (const run of runs) {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/submissions?page=')) return response(listPayload);
+        if (init?.method === 'POST' && url.endsWith('/export')) {
+          requestBodies.push(JSON.parse(String(init.body)));
+          return response({ exportId: run.exportId, state: 'QUEUED' }, 202);
+        }
+        if (url === `/api/exports/${run.exportId}`) {
+          return response({
+            exportId: run.exportId,
+            submissionId: submissionIds[3],
+            format: run.format,
+            state: 'DONE',
+            error: null,
+          });
+        }
+        if (url === `/api/exports/${run.exportId}/file`) {
+          return { ok: true, status: 200, blob: async () => new Blob([run.format]) } as Response;
+        }
+        return response(detail(3));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<App authOverride={testAuth} />);
+      await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
+      const formatSelect = await screen.findByLabelText('Định dạng tệp');
+      fireEvent.change(formatSelect, { target: { value: run.format } });
+      fireEvent.click(await screen.findByRole('button', {
+        name: run.format === 'PDF' ? 'Xuất hồ sơ ra PDF' : 'Xuất hồ sơ ra Excel',
+      }));
+
+      const expectedDownloads = downloadNames.length + 1;
+      await waitFor(() => expect(downloadNames).toHaveLength(expectedDownloads));
+      cleanup();
+    }
+
+    expect(requestBodies).toEqual([{ format: 'PDF' }, { format: 'XLSX' }]);
+    expect(downloadNames).toEqual([
+      `tide-${runs[0]!.exportId}.pdf`,
+      `tide-${runs[1]!.exportId}.xlsx`,
+    ]);
+    click.mockRestore();
+  });
+
   // A draft has no derivation snapshot, so the export can only ever fail. The
   // button must say so rather than queue a request that is certain to be lost.
   it('offers no export on a draft, and explains why', async () => {
