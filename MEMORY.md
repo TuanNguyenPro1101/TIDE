@@ -22,7 +22,7 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-06
+## Where we are — 2026-08-07
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
@@ -33,14 +33,9 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history. Keycloak in production, header context in development only |
+| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, xlsx export through pg-boss into MinIO. Keycloak in production, header context in development only |
 | `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api` |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push |
-
-**The demo needs three commands, not two** — `migrate`, `seed`, then
-`pnpm -F api publish:demo`. The seed leaves the template `DRAFT` on purpose
-because the publisher owns bindings, so a merely-seeded database answers 409
-when you open a submission.
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves an export end to end and a real bearer token, in the cluster |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -61,16 +56,13 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**CI is green on all four jobs**, confirmed on `00894df`, with `images` back to
-1m42s from a 21-minute hang. Round 19 first cleared the delivery path after
-eight rounds of it being dead; round 20 broke the smoke test and it was fixed
-the same day.
+**CI is green on all four jobs**, confirmed on `e48ac22`. The delivery job runs
+on every push and is now the only check that has ever caught anything.
 
-**Next:** export. Two nits, each worth its own round-corner: any failure of the
-`app_user` lookup is reported as `AUTH_UNAVAILABLE`, so an unmigrated database
-points the operator at Keycloak; and Keycloak's realm, issuer and demo users are
-now a delivery concern — production needs a browser-reachable issuer that is
-*also* what the API validates.
+**Next:** `pg-boss` is pinned at **7.4.0** — four years old, and the licence
+reason for pinning it disappeared with D55, so the bump is free to do. And
+**nothing ever deletes an export object**; the client's MinIO grows forever.
+Retention is a second queue job type, which is Ask first. Both are one round.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -115,6 +107,17 @@ check and sat for twenty-five minutes looking like slowness. An entrypoint that
 ignores its arguments is a trap; end it with `exec "$@"`. And a guard that hangs
 is not reporting — bound it in minutes so a stall reads as a failure.
 
+**Ask for the thing the user asks for, not a stand-in.** Rounds 21–23 each shipped
+green and each was undeployable, and the same weak check hid all three: the
+delivery test proved `/healthz` and that `/` returned 200. But `/` returns
+`index.html` no matter what the ingress does to a path — so a `rewrite-target`
+that applied to the SPA rule as well, rewriting every asset to `/`, left the app
+a **blank page in every cluster deploy** and no check could see it. The proof had
+to ask for the bundle `index.html` actually names, and reject an HTML answer.
+Round 21 was the same shape (a filesystem write under `readOnlyRootFilesystem`),
+and round 22's bucket step never ran at all. When you write a delivery check,
+name the artefact the user needs, not the endpoint nearest to it.
+
 **A guard names one shape; the content moves to another.** Five times now — a
 leak check scanning for diacritics against a name that had none, a licence
 blocklist against a package declaring no licence, an allowlist walking
@@ -143,7 +146,13 @@ immediately after `.click()` reads it before React re-renders; and a round-14
 width. The third was the *hidden browser pane*, which does not run the
 rendering steps that deliver resize callbacks — proved by attaching a control
 observer to the same node and watching it not fire either. A control costs one
-tool call and is the difference between a finding and a libel.
+tool call and is the difference between a finding and a libel. Reviewing rounds
+21–23 produced four more: a database seeded at an older migration level, a
+container port held by my own compose stack, a stalled `docker pull` I had
+caused by interrupting an earlier one — and one control of mine that was itself
+invalid, because the "later" correction I moved earlier still lost to the seed
+row's own timestamp. **The reviewer's environment is the most common false
+finding.** Reproduce it clean before you name it a defect.
 
 **`pnpm licenses list`, never `license-checker`.** The latter walks
 `node_modules`; under pnpm's symlinked store it saw 42 of 253 production
