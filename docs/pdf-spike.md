@@ -334,3 +334,46 @@ licence evidence is part of the measurement; it passed as shown above.
   not a proof that every Debian package-level reduction has been exhausted.
 - OS licence labels are Debian copyright metadata rather than normalized SPDX;
   they are retained for human review and are not asserted as an allowlist pass.
+
+---
+
+## Reviewer's note — the recommendation stands, the main reason does not
+
+*Claude, 2026-08-07, after opening all three PDFs.*
+
+**The `###` and the truncated labels are not LibreOffice's fault, and must not
+be recorded as evidence against it.** `libreoffice-probe.pdf`, in this same
+directory, renders `Số dư đầu kỳ · số liệu nguồn` and every other label in full,
+with every diacritic correct. Given room, the converter is faithful.
+
+The demo failed because **our own xlsx carries no column widths**. Confirmed
+against a real exported file:
+
+    !cols: undefined
+
+Column A holds a 28-character Vietnamese label and column B a
+`[$VND]#,##0` figure, both in a default-width column. `###` is precisely what a
+spreadsheet shows when a number does not fit. The report already says this
+("column/layout width, not missing font data") and says it honestly; the
+conclusion just has to follow it.
+
+**Which leaves a better reason for the same recommendation.** LibreOffice's
+entire value proposition is inheriting the workbook's layout for free — and
+there is no layout to inherit. Our workbook has no column widths, no print
+area, no page setup. To get a good PDF through the converter we would first
+have to build presentation into a format we do not control, and then ship a
+207.2 MB image with 450 Trivy findings to render it. Direct rendering at
+96.5 MB, laying out what it prints, is the shorter path to the same page.
+
+The measurements that do carry the decision are the ones untouched by the
+workbook defect: **96.5 MB vs 207.2 MB**, and **450 findings vs the direct
+image's**. Those stand.
+
+**And the workbook defect is a live one, not a spike artefact.** The xlsx export
+merged in round 21 sets no column widths, so a unit opening it in Excel sees
+`###` where every figure should be, and truncated labels. Nothing catches it:
+the delivery test asserts `PK` magic and a byte count, and the integration
+fixtures read cell *values* through SheetJS, which returns the underlying number
+no matter how narrow the column is. Both assert something weaker than the
+property that matters — the fifth time this project has made that mistake.
+That fix comes before any PDF work.
