@@ -431,6 +431,9 @@ wait_for_ingress() {
 }
 
 prove_export() {
+  # $1 = format (XLSX|PDF), $2 = expected leading magic bytes in hex.
+  local export_format="${1:-XLSX}"
+  local expected_magic="${2:-504b}"
   local export_create_body="$TMP_DIR/export-create.body"
   local export_create_error="$TMP_DIR/export-create.error"
   local export_create_status=""
@@ -438,7 +441,7 @@ prove_export() {
   local export_status_body="$TMP_DIR/export-status.body"
   local export_status_error="$TMP_DIR/export-status.error"
   local export_state=""
-  local export_file="$TMP_DIR/export.xlsx"
+  local export_file="$TMP_DIR/export-${export_format}.bin"
   local export_bytes=""
   local export_magic=""
 
@@ -449,7 +452,7 @@ prove_export() {
     --request POST \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${ACCESS_TOKEN}" \
-    --data '{"format":"XLSX"}' \
+    --data "{\"format\":\"${export_format}\"}" \
     --output "$export_create_body" \
     --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/00000000-0000-4000-8000-000000000903/export" 2>"$export_create_error")"; then
@@ -518,11 +521,11 @@ prove_export() {
   fi
   export_bytes="$(wc -c < "$export_file" | tr -d '[:space:]')"
   export_magic="$(od -An -tx1 -N2 "$export_file" | tr -d '[:space:]')"
-  if [ "$export_magic" != "504b" ] || [ "$export_bytes" -le 100 ]; then
-    echo "[delivery-test] export file is not a non-trivial XLSX: bytes=$export_bytes magic=$export_magic" >&2
+  if [ "$export_magic" != "$expected_magic" ] || [ "$export_bytes" -le 100 ]; then
+    echo "[delivery-test] $export_format export is not a non-trivial file: bytes=$export_bytes magic=$export_magic expected=$expected_magic" >&2
     return 1
   fi
-  echo "[delivery-test] export file through ingress: HTTP 200 bytes=$export_bytes magic=PK"
+  echo "[delivery-test] $export_format export through ingress: HTTP 200 bytes=$export_bytes magic=$export_magic"
 }
 
 require_command docker
@@ -735,7 +738,13 @@ echo "[delivery-test] step 5/7: prove queued export through ingress"
 #   export job failed: {"state":"FAILED","error":"GENERATION_FAILED"}
 # A check nobody has seen fail is not a check. If you change this step, break
 # it again and watch it.
-prove_export
+prove_export XLSX 504b
+# %PDF- in hex. The PDF generator loads a font file from the built image at
+# request time, so this step is the only thing that proves the asset actually
+# shipped. Round 21 taught this exact lesson with a filesystem write, and
+# rounds 22 and 23 with a bucket and an ingress rule: a format that has never
+# run in the cluster has not been delivered.
+prove_export PDF 2550
 prove_dev_headers_rejected
 
 echo "[delivery-test] step 6/7: prove web through ingress"
