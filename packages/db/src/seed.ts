@@ -473,7 +473,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
 
     await client.query(
       `INSERT INTO template (template_id, tenant_id, code, name)
-       VALUES ($1, $2, 'CASHFLOW_DEMO', 'Cash Flow Demo')`,
+       VALUES ($1, $2, 'CASHFLOW_DEMO', 'Dòng tiền Demo')`,
       [SEED_IDS.template, SEED_IDS.tenant],
     );
     await client.query(
@@ -539,8 +539,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
     await client.query(
       `INSERT INTO submission_cell_value (submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by, updated_at)
        VALUES
-       ($1, 'Cash Flow', 'B10', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
-       ($3, 'Cash Flow', 'B10', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
+       ($1, 'Dòng tiền', 'B10', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
+       ($3, 'Dòng tiền', 'B10', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
       [SEED_IDS.submissions.unitA, SEED_IDS.tenant, SEED_IDS.submissions.unitB],
     );
 

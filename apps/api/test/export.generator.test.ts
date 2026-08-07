@@ -227,7 +227,10 @@ const summary: SubmissionSummaryRecord = {
   tenantId: IDS.tenant,
   tvId: IDS.tv,
   entityId: IDS.entity,
+  entityCode: 'UNIT_FIXTURE',
+  entityName: 'Fixture Unit',
   periodId: IDS.period,
+  periodCode: '2026-01',
   scenarioId: IDS.scenario,
   kind: 'UNIT',
   state: 'APPROVED',
@@ -461,6 +464,8 @@ describe('pdf export generation', () => {
     expect(pdfFigures).toEqual(xlsxFigures);
     expect(pdfFigures?.[0]).toBe('VND 1,000,000,000');
     expect(model.provenance).toEqual([
+      { label: 'đơn vị', value: 'UNIT_FIXTURE — Fixture Unit' },
+      { label: 'kỳ', value: '2026-01' },
       { label: 'submission_id', value: IDS.submission },
       { label: 'version_no', value: '1' },
       { label: 'snapshot_id', value: IDS.snapshot },

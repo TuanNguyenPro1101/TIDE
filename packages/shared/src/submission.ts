@@ -113,6 +113,10 @@ export const periodIdSchema = z.string().uuid();
 export const scenarioIdSchema = z.string().uuid();
 export const templateVersionIdSchema = z.string().uuid();
 
+export const entityCodeSchema = z.string().trim().min(1).max(255);
+export const entityNameSchema = z.string().trim().min(1).max(255);
+export const periodCodeSchema = z.string().trim().min(1).max(255);
+
 export const submissionVersionNoSchema = z.number().int().positive().safe();
 
 export const submissionSummarySchema = z.object({
@@ -120,7 +124,10 @@ export const submissionSummarySchema = z.object({
   tenantId: z.string().uuid(),
   tvId: templateVersionIdSchema,
   entityId: entityIdSchema,
+  entityCode: entityCodeSchema,
+  entityName: entityNameSchema,
   periodId: periodIdSchema,
+  periodCode: periodCodeSchema,
   scenarioId: scenarioIdSchema,
   kind: submissionKindSchema,
   state: submissionStateSchema,

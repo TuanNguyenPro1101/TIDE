@@ -17,7 +17,10 @@ export interface SubmissionSummaryRecord {
   readonly tenantId: string;
   readonly tvId: string;
   readonly entityId: string;
+  readonly entityCode: string;
+  readonly entityName: string;
   readonly periodId: string;
+  readonly periodCode: string;
   readonly scenarioId: string;
   readonly kind: SubmissionKind;
   readonly state: SubmissionState;

@@ -38,7 +38,10 @@ interface SubmissionRow {
   tenant_id: string;
   tv_id: string;
   entity_id: string;
+  entity_code: string;
+  entity_name: string;
   period_id: string;
+  period_code: string;
   scenario_id: string;
   fiscal_year: number;
   state: string;
@@ -149,7 +152,10 @@ function summaryFromRow(row: SubmissionRow): SubmissionSummaryRecord {
     tenantId: row.tenant_id,
     tvId: row.tv_id,
     entityId: row.entity_id,
+    entityCode: row.entity_code,
+    entityName: row.entity_name,
     periodId: row.period_id,
+    periodCode: row.period_code,
     scenarioId: row.scenario_id,
     kind: submissionKindSchema.parse(row.kind),
     state: submissionStateSchema.parse(row.state),
@@ -249,12 +255,21 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
   async listSubmissions(input: ListSubmissionsRequest): Promise<SubmissionListResult> {
     let query = this.db
       .selectFrom('submission as s')
+      .innerJoin('entity as e', (join) => join
+        .onRef('e.entity_id', '=', 's.entity_id')
+        .onRef('e.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('period as p', (join) => join
+        .onRef('p.period_id', '=', 's.period_id')
+        .onRef('p.tenant_id', '=', 's.tenant_id'))
       .select([
         's.submission_id',
         's.tenant_id',
         's.tv_id',
         's.entity_id',
+        'e.code as entity_code',
+        'e.name as entity_name',
         's.period_id',
+        'p.code as period_code',
         's.scenario_id',
         's.kind',
         's.state',
@@ -281,6 +296,9 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       .execute();
     const items = rows.map((row) => summaryFromRow({
       ...row,
+      entity_code: row.entity_code,
+      entity_name: row.entity_name,
+      period_code: row.period_code,
       fiscal_year: 0,
       pinned_snapshot_id: null,
       snapshot_id: null,
@@ -303,12 +321,21 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
   async getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined> {
     const row = await this.db
       .selectFrom('submission as s')
+      .innerJoin('entity as e', (join) => join
+        .onRef('e.entity_id', '=', 's.entity_id')
+        .onRef('e.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('period as p', (join) => join
+        .onRef('p.period_id', '=', 's.period_id')
+        .onRef('p.tenant_id', '=', 's.tenant_id'))
       .select([
         's.submission_id',
         's.tenant_id',
         's.tv_id',
         's.entity_id',
+        'e.code as entity_code',
+        'e.name as entity_name',
         's.period_id',
+        'p.code as period_code',
         's.scenario_id',
         's.kind',
         's.state',
@@ -325,6 +352,9 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
     if (!row) return undefined;
     return summaryFromRow({
       ...row,
+      entity_code: row.entity_code,
+      entity_name: row.entity_name,
+      period_code: row.period_code,
       fiscal_year: 0,
       pinned_snapshot_id: null,
       snapshot_id: null,
@@ -346,7 +376,10 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              s.tenant_id,
              s.tv_id,
              s.entity_id,
+             e.code AS entity_code,
+             e.name AS entity_name,
              s.period_id,
+             p.code AS period_code,
              s.scenario_id,
              p.fiscal_year,
              s.state,
@@ -375,6 +408,9 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              approval.comment AS approval_comment,
              approval.at AS approval_at
         FROM submission s
+        JOIN entity e
+          ON e.entity_id = s.entity_id
+         AND e.tenant_id = s.tenant_id
         JOIN period p
           ON p.period_id = s.period_id
          AND p.tenant_id = s.tenant_id

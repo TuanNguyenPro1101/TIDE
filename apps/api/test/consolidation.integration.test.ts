@@ -143,7 +143,7 @@ describe('consolidation inputs', () => {
 
     const detail = await application().detail(SEED_IDS.submissions.consolidated);
     expect(detail.detail.consolidation?.stale).toBe(true);
-    expect(detail.materialised.inputs.get('Cash Flow!14:1')).toBe(425000000);
+    expect(detail.materialised.inputs.get('Dòng tiền!14:1')).toBe(425000000);
   });
 
   it('keeps the approved consolidation input set immutable and adds only one detail query', async () => {

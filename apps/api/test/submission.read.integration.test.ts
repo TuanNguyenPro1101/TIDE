@@ -16,6 +16,7 @@ const OTHER_TENANT = '00000000-0000-4000-8000-00000000e901';
 const CROSS_TENANT_EVENT = '00000000-0000-4000-8000-00000000e902';
 const ORDERED_EVENT_LOW = '00000000-0000-4000-8000-00000000e903';
 const ORDERED_EVENT_HIGH = '00000000-0000-4000-8000-00000000e904';
+const OTHER_ENTITY = '00000000-0000-4000-8000-00000000e905';
 
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
@@ -28,6 +29,14 @@ describe('submission detail query budget', () => {
     await sql`
       INSERT INTO tenant (tenant_id, code, name)
       VALUES (${sql.raw(`'${OTHER_TENANT}'::uuid`)}, 'OTHER', 'Other Tenant')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from)
+      VALUES (
+        ${sql.raw(`'${OTHER_ENTITY}'::uuid`)},
+        ${sql.raw(`'${OTHER_TENANT}'::uuid`)},
+        'UNIT_A', 'Foreign Unit A', 'MEMBER_UNIT', DATE '2026-01-01'
+      )
     `.execute(testDatabase.database);
     await sql`
       INSERT INTO submission_event (
@@ -90,9 +99,9 @@ describe('submission detail query budget', () => {
 
     const result = await application.detail(SEED_IDS.submissions.unitA);
     expect(result.detail.summary.submissionId).toBe(SEED_IDS.submissions.unitA);
-    expect(result.materialised.def.sheets[0]?.name).toBe('Cash Flow');
+    expect(result.materialised.def.sheets[0]?.name).toBe('Dòng tiền');
     expect(result.materialised.adjustments).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sheetName: 'Cash Flow', cellRef: 'B11' }),
+      expect.objectContaining({ sheetName: 'Dòng tiền', cellRef: 'B11' }),
     ]));
     expect(queries).toBe(6);
   });
@@ -120,6 +129,34 @@ describe('submission detail query budget', () => {
     expect(unitBEvents[0]?.comment).toBe('Unverified coefficient needs confirmation before resubmission.');
   });
 
+  it('reads the submission-owned unit and period metadata with tenant-scoped joins', async () => {
+    const repositoryFactory = new PostgresSubmissionRepositoryFactory(testDatabase.database);
+    const repository = repositoryFactory.forTenant(SEED_IDS.tenant);
+
+    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
+      entityId: SEED_IDS.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Unit A',
+      periodId: SEED_IDS.months[0],
+      periodCode: '2026-01',
+    });
+    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitB)).resolves.toMatchObject({
+      entityId: SEED_IDS.unitB,
+      entityCode: 'UNIT_B',
+      entityName: 'Unit B',
+      periodCode: '2026-01',
+    });
+
+    // The other tenant deliberately has the same code as UNIT_A. The lookup
+    // must follow the submission's own tenant/entity pair, never a first or
+    // global entity row.
+    await expect(repository.getSubmissionDetail(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
+      summary: { entityCode: 'UNIT_A', entityName: 'Unit A' },
+    });
+    await expect(repositoryFactory.forTenant(OTHER_TENANT).getSubmissionDetail(SEED_IDS.submissions.unitA))
+      .resolves.toBeUndefined();
+  });
+
   it('materialises the seeded monthly values from DAY-grain facts', async () => {
     const application = new SubmissionApplicationService(
       new RequestContextProvider({
@@ -140,19 +177,19 @@ describe('submission detail query budget', () => {
       decision: 'APPROVED',
       at: new Date('2026-01-31T08:00:00.000Z'),
     });
-    expect(result.materialised.inputs.get('Cash Flow!9:1')).toBe(1000000000);
-    expect(result.materialised.inputs.get('Cash Flow!10:1')).toBe(600000000);
+    expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(1000000000);
+    expect(result.materialised.inputs.get('Dòng tiền!10:1')).toBe(600000000);
     // The approved snapshot is pinned at 2026-01-31, before the 300m
     // correction became valid.  The live post-correction value is 475m; this
     // form correctly shows 250m + 175m = 425m at its pinned watermark.
-    expect(result.materialised.inputs.get('Cash Flow!11:1')).toBe(425000000);
+    expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(425000000);
 
     const consolidated = await application.detail(SEED_IDS.submissions.consolidated);
     // The parent has no SELF facts. Its CHILDREN rows use the child submission
     // pinned in consolidation_input, so the January receipt remains 425m
     // despite the later live correction. The -1 binding reaches December 2025.
-    expect(consolidated.materialised.inputs.get('Cash Flow!14:1')).toBe(425000000);
-    expect(consolidated.materialised.inputs.get('Cash Flow!15:1')).toBe(900000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!14:1')).toBe(425000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!15:1')).toBe(900000000);
   });
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {
@@ -172,7 +209,7 @@ describe('submission detail query budget', () => {
     const result = await application.patch({
       submissionId: SEED_IDS.submissions.unitA,
       cells: [{
-        sheetName: 'Cash Flow',
+        sheetName: 'Dòng tiền',
         cellRef: 'B11',
         rawValue: '4242',
         valueType: 'NUMBER',
@@ -198,7 +235,7 @@ describe('submission detail query budget', () => {
 
     await expect(application.patch({
       submissionId: SEED_IDS.submissions.unitA,
-      cells: [{ sheetName: 'Cash Flow', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
+      cells: [{ sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
     })).rejects.toBeInstanceOf(DraftPatchError);
   });
 });

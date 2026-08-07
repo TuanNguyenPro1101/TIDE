@@ -90,19 +90,19 @@ type ApprovalFixture =
 
 const workbook: WorkbookDef = {
   sheets: [{
-    name: 'Cash Flow',
+    name: 'Dòng tiền',
     cells: [
-      { addr: { sheet: 'Cash Flow', row: 9, col: 1 }, value: null },
-      { addr: { sheet: 'Cash Flow', row: 10, col: 1 }, value: null },
-      { addr: { sheet: 'Cash Flow', row: 11, col: 1 }, value: null },
-      { addr: { sheet: 'Cash Flow', row: 12, col: 1 }, value: null },
-      { addr: { sheet: 'Cash Flow', row: 13, col: 1 }, formula: 'B10+B11' },
+      { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 12, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11' },
       // The published demo now carries explicit CHILDREN rows for hierarchy
       // and prior-period coverage. This fixture workbook must include them so
       // materialisation can validate every published binding before the
       // calculation engine runs.
-      { addr: { sheet: 'Cash Flow', row: 14, col: 1 }, value: null },
-      { addr: { sheet: 'Cash Flow', row: 15, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
     ],
   }],
 };
@@ -138,14 +138,14 @@ class FixtureCalcEngine implements ICalcEngine {
 
   async recalcAll(session: CalcSession): Promise<CellValueMap> {
     const active = this.active(session);
-    const opening = active.values.get('Cash Flow!9:1');
-    const adjustment = active.values.get('Cash Flow!10:1');
+    const opening = active.values.get('Dòng tiền!9:1');
+    const adjustment = active.values.get('Dòng tiền!10:1');
     const adjustmentValue = adjustment === null ? 0 : adjustment;
     if (typeof opening !== 'number' || typeof adjustmentValue !== 'number') {
       throw new Error('Fixture workbook did not receive numeric inputs.');
     }
-    active.values.set('Cash Flow!10:1', adjustmentValue);
-    active.values.set('Cash Flow!13:1', opening + adjustmentValue);
+    active.values.set('Dòng tiền!10:1', adjustmentValue);
+    active.values.set('Dòng tiền!13:1', opening + adjustmentValue);
     return new Map(active.values);
   }
 
@@ -154,7 +154,7 @@ class FixtureCalcEngine implements ICalcEngine {
   }
 
   getFormula(_session: CalcSession, addr: CellAddr): string | null {
-    return cellKey(addr) === 'Cash Flow!13:1' ? 'B10+B11' : null;
+    return cellKey(addr) === 'Dòng tiền!13:1' ? 'B10+B11' : null;
   }
 
   dispose(session: CalcSession): void {
@@ -231,10 +231,10 @@ async function insertBindingReasonFixture(database: TideDatabase): Promise<void>
       submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
       updated_by, updated_at, reason
     ) VALUES
-      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Cash Flow', 'B10',
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B10',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL),
-      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Cash Flow', 'B11',
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B11',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL)
   `.execute(database);
@@ -294,10 +294,10 @@ async function insertApprovalFixture(
       submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
       updated_by, updated_at
     ) VALUES
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Cash Flow', 'B11',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B11',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '7', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Cash Flow', 'B14',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B14',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '-999', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00')
   `.execute(database);
@@ -633,7 +633,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitA,
     })).rejects.toMatchObject({
       code: 'ADJUSTMENT_REASON_STALE',
-      message: expect.stringContaining('Cash Flow!B11'),
+      message: expect.stringContaining('Dòng tiền!B11'),
     });
 
     const { rows: [state] } = await sql<{ state: string }>`
@@ -704,14 +704,14 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       submissionId: RETURN_LOOP.submissionId,
       actor,
       cells: [{
-        sheetName: 'Cash Flow',
+        sheetName: 'Dòng tiền',
         cellRef: 'B11',
         rawValue: '9',
         valueType: 'NUMBER',
         reason: 'Unit-specific explanation for the revised coefficient.',
       }],
     }));
-    expect(changed[0]).toMatchObject({ sheetName: 'Cash Flow', cellRef: 'B11', rawValue: '9' });
+    expect(changed[0]).toMatchObject({ sheetName: 'Dòng tiền', cellRef: 'B11', rawValue: '9' });
 
     await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED'))
       .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });

@@ -47,7 +47,10 @@ function summaryResponse(summary: {
   readonly tenantId: string;
   readonly tvId: string;
   readonly entityId: string;
+  readonly entityCode: string;
+  readonly entityName: string;
   readonly periodId: string;
+  readonly periodCode: string;
   readonly scenarioId: string;
   readonly kind: SubmissionSummary['kind'];
   readonly state: SubmissionSummary['state'];
@@ -63,7 +66,10 @@ function summaryResponse(summary: {
     tenantId: summary.tenantId,
     tvId: summary.tvId,
     entityId: summary.entityId,
+    entityCode: summary.entityCode,
+    entityName: summary.entityName,
     periodId: summary.periodId,
+    periodCode: summary.periodCode,
     scenarioId: summary.scenarioId,
     kind: summary.kind,
     state: summary.state,
