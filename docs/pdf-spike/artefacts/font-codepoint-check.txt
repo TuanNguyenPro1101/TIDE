@@ -1,0 +1,14 @@
+The ToUnicode CMaps were inspected independently of text extraction. The
+check asks whether the page font maps contain the requested codepoints:
+U+1EBF ế, U+1EEF ữ, U+1EE3 ợ, U+1EB1 ằ, U+1EB5 ẵ, U+1ECD ọ, U+0111 đ.
+
+libreoffice-demo.pdf pages=1 cmap_resources=1
+  ế=True ữ=False ợ=False ằ=False ẵ=False ọ=False đ=True
+  The actual demo page does not contain the missing characters; they are in the
+  measurement probe, not in the source data on this page.
+
+libreoffice-probe.pdf pages=2 cmap_resources=2
+  ế=True ữ=True ợ=True ằ=True ẵ=True ọ=True đ=True
+
+direct-demo.pdf pages=1 cmap_resources=39
+  ế=True ữ=True ợ=True ằ=True ẵ=True ọ=True đ=True

@@ -1,0 +1,13 @@
+Image: tide-pdf-spike:libreoffice
+Platform: linux/amd64
+Network: none
+Profile: fresh /tmp/tide-soffice at container start; retained between runs
+Input: demo-export.xlsx
+
+first conversion: 2131 ms
+second conversion in the same container: 1093 ms
+delta: 1038 ms; first run was 1.95x the second
+
+Both conversions exited 0 and emitted the normal calc_pdf_Export conversion
+message. Each invocation emitted the image's existing javaldx warning:
+"Warning: failed to launch javaldx - java may not function correctly".

@@ -1,0 +1,15 @@
+# Measurement-only runtime for the direct pdf-lib spike. It is not a product
+# image and is deliberately kept outside apps/ and packages/.
+FROM node:22.18.0-bookworm-slim
+
+WORKDIR /spike
+COPY docs/pdf-spike/direct/package.json docs/pdf-spike/direct/pnpm-lock.yaml /spike/docs/pdf-spike/direct/
+RUN corepack enable \
+  && cd /spike/docs/pdf-spike/direct \
+  && pnpm install --ignore-workspace --frozen-lockfile
+
+COPY docs/pdf-spike/scripts/generate-direct-pdf.mjs /spike/docs/pdf-spike/scripts/
+COPY docs/pdf-spike/artefacts/demo-export-metadata.json /spike/docs/pdf-spike/artefacts/
+COPY docs/pdf-spike/artefacts/NotoSans-Regular.ttf /spike/docs/pdf-spike/artefacts/
+
+ENTRYPOINT ["node", "/spike/docs/pdf-spike/scripts/generate-direct-pdf.mjs"]

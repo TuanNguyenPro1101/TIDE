@@ -1,0 +1,244 @@
+adduser	GPL-2+
+apt	BSD-3-clause;Expat;GPL-2;GPL-2+
+base-files	copyright-file-unavailable
+base-passwd	GPL-2;public-domain
+bash	BSD-4-clause-UC;BSD-4-clause-UC and MIT-like;GFDL-NIV-1.3;GPL-2+;GPL-3+;GPL-3+ with Bison exception;Latex2e;MIT-like;permissive
+bsdutils	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+coinor-libcbc3:amd64	EPL-1;GPL-3;LUCENT
+coinor-libcgl1:amd64	EPL-1;GPL-3
+coinor-libclp1:amd64	EPL-1;GPL-3
+coinor-libcoinmp1v5:amd64	CPL-1;EPL-1;GPL-2+
+coinor-libcoinutils3v5:amd64	EPL-1;GPL-3
+coinor-libosi1v5:amd64	EPL-1;GPL-3
+coreutils	BSD-4-clause-UC;FSFULLR;GFDL-NIV-1.3;GPL-3+;GPL-3+ and BSD-4-clause-UC;GPL-3+ and ISC;ISC
+dash	BSD-3-Clause;BSD-3-clause;GPL-2+;public-domain
+debconf	BSD-2-clause
+debian-archive-keyring	copyright-file-unavailable
+debianutils	GPL-2+;SMAIL-GPL;public-domain
+diffutils	FSFAP;FSFULLR;GFDL-NIV-1.3;GPL-2+;GPL-3+;GPL-3+ and FSFULLR;GPL-3+ with autoconf exception;GPL-3+ with texinfo exception;LGPL-2.0+;LGPL-2.1+;LGPL-3.0+;LGPL-3.0+ or GPL-2+;X11;public-domain
+dirmngr	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+dpkg	BSD-2-clause;GPL-2;GPL-2+;public-domain-s-s-d
+e2fsprogs	Apache-2;BSD-3-Clause;GPL or MIT-US-export;GPL-2;GPL-2+ with Texinfo exception;ISC;Kazlib;LGPL-2;Latex2e
+findutils	BSD-3-clause;BSD-3-clause and/or GPL-3+;FSFAP;FSFULLR;GFDL-NIV-1.3+;GPL with automake exception;GPL-2+;GPL-2+ with Autoconf-data exception;GPL-3+;GPL-3+ with Autoconf-data exception;GPL-3+ with Bison-2.2 exception;ISC;ISC and/or LGPL-2.1+;LGPL-2+;LGPL-2.1+;LGPL-3;LGPL-3+;X11;public-domain
+fontconfig	copyright-file-unavailable
+fontconfig-config	copyright-file-unavailable
+fonts-dejavu-core	GPL-2+;bitstream-vera
+fonts-noto-core	GPL-3+;OFL-1.1
+fonts-opensymbol	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+gcc-12-base:amd64	copyright-file-unavailable
+gnupg	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gnupg-l10n	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gnupg-utils	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpg	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpg-agent	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpg-wks-client	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpg-wks-server	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpgconf	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpgsm	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+gpgv	BSD-3-clause;CC0-1.0;Expat;GPL-3+;GPL-3+ or BSD-3-clause;LGPL-2.1+;LGPL-3+;RFC-Reference;TinySCHEME;permissive
+grep	GPL-3+
+gzip	FSF-manpages;GFDL-1.3+-no-invariant;GPL-3+
+hostname	GPL-2
+init-system-helpers	BSD-3-clause;GPL-2+
+iso-codes	LGPL-2.1+
+libabsl20220623:amd64	Apache-2.0
+libacl1:amd64	GPL-2+;LGPL-2+
+libapt-pkg6.0:amd64	BSD-3-clause;Expat;GPL-2;GPL-2+
+libassuan0:amd64	GAP;GAP~FSF;GPL-2+;GPL-2+ with libtool exception;GPL-3+;LGPL-2.1+;LGPL-3+
+libattr1:amd64	GPL-2+;LGPL-2+
+libaudit-common	GPL-2;LGPL-2.1
+libaudit1:amd64	GPL-2;LGPL-2.1
+libavahi-client3:amd64	copyright-file-unavailable
+libavahi-common-data:amd64	copyright-file-unavailable
+libavahi-common3:amd64	copyright-file-unavailable
+libblas3:amd64	BSD-3-clause;BSD-3-clause-intel
+libblkid1:amd64	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+libboost-filesystem1.74.0:amd64	Apache-2.0;Apache-2.0 and BSL-1.0;BSD2;BSD2 and BSL-1.0;BSD3_DEShaw;BSD3_DEShaw and BSL-1.0;BSD3_Google;BSL-1.0;BSL-1.0 and CrystalClear;BSL-1.0 and HP and SGI;BSL-1.0 and Jam;BSL-1.0 and Kempf;BSL-1.0 and MIT;BSL-1.0 and NIST;BSL-1.0 and OldBoost1;BSL-1.0 and OldBoost2;BSL-1.0 and Python;BSL-1.0 and SGI;BSL-1.0 and Zlib;Caramel;CrystalClear;HP;Jam;Kempf;MIT;NIST;OldBoost1;OldBoost2;OldBoost3;Python;SGI;Spencer;Zlib
+libboost-iostreams1.74.0:amd64	Apache-2.0;Apache-2.0 and BSL-1.0;BSD2;BSD2 and BSL-1.0;BSD3_DEShaw;BSD3_DEShaw and BSL-1.0;BSD3_Google;BSL-1.0;BSL-1.0 and CrystalClear;BSL-1.0 and HP and SGI;BSL-1.0 and Jam;BSL-1.0 and Kempf;BSL-1.0 and MIT;BSL-1.0 and NIST;BSL-1.0 and OldBoost1;BSL-1.0 and OldBoost2;BSL-1.0 and Python;BSL-1.0 and SGI;BSL-1.0 and Zlib;Caramel;CrystalClear;HP;Jam;Kempf;MIT;NIST;OldBoost1;OldBoost2;OldBoost3;Python;SGI;Spencer;Zlib
+libboost-locale1.74.0:amd64	Apache-2.0;Apache-2.0 and BSL-1.0;BSD2;BSD2 and BSL-1.0;BSD3_DEShaw;BSD3_DEShaw and BSL-1.0;BSD3_Google;BSL-1.0;BSL-1.0 and CrystalClear;BSL-1.0 and HP and SGI;BSL-1.0 and Jam;BSL-1.0 and Kempf;BSL-1.0 and MIT;BSL-1.0 and NIST;BSL-1.0 and OldBoost1;BSL-1.0 and OldBoost2;BSL-1.0 and Python;BSL-1.0 and SGI;BSL-1.0 and Zlib;Caramel;CrystalClear;HP;Jam;Kempf;MIT;NIST;OldBoost1;OldBoost2;OldBoost3;Python;SGI;Spencer;Zlib
+libboost-thread1.74.0:amd64	Apache-2.0;Apache-2.0 and BSL-1.0;BSD2;BSD2 and BSL-1.0;BSD3_DEShaw;BSD3_DEShaw and BSL-1.0;BSD3_Google;BSL-1.0;BSL-1.0 and CrystalClear;BSL-1.0 and HP and SGI;BSL-1.0 and Jam;BSL-1.0 and Kempf;BSL-1.0 and MIT;BSL-1.0 and NIST;BSL-1.0 and OldBoost1;BSL-1.0 and OldBoost2;BSL-1.0 and Python;BSL-1.0 and SGI;BSL-1.0 and Zlib;Caramel;CrystalClear;HP;Jam;Kempf;MIT;NIST;OldBoost1;OldBoost2;OldBoost3;Python;SGI;Spencer;Zlib
+libbrotli1:amd64	MIT
+libbsd0:amd64	BSD-2-clause;BSD-2-clause-NetBSD;BSD-2-clause-author;BSD-2-clause-verbatim;BSD-3-clause;BSD-3-clause-John-Birrell;BSD-3-clause-Regents;BSD-3-clause-Regents and BSD-2-clause-NetBSD;BSD-3-clause-author;BSD-4-clause-Niels-Provos;Beerware;Expat;ISC;ISC-Original;libutil-David-Nugent;public-domain
+libbz2-1.0:amd64	BSD-variant;GPL-2
+libc-bin	copyright-file-unavailable
+libc6:amd64	copyright-file-unavailable
+libcairo2:amd64	copyright-file-unavailable
+libcap-ng0:amd64	GPL-2+;GPL-3;LGPL-2.1+
+libcap2-bin	BSD-3-clause;BSD-3-clause or GPL-2;BSD-3-clause or GPL-2+;GPL-2;GPL-2+
+libcap2:amd64	BSD-3-clause;BSD-3-clause or GPL-2;BSD-3-clause or GPL-2+;GPL-2;GPL-2+
+libclucene-contribs1v5:amd64	LGPL-2.1 or Apache-2.0;Reuters-21578 - Distribution 1.0
+libclucene-core1v5:amd64	LGPL-2.1 or Apache-2.0;Reuters-21578 - Distribution 1.0
+libcolamd2:amd64	Apache-2.0;BSD-2-clause;BSD-3-clause;GPL-2+;GPL-3+;LGPL-2.1+;LGPL-3+;LGPL-3+ or GPL-2+;permissive;permissive-2
+libcom-err2:amd64	Apache-2;BSD-3-Clause;GPL or MIT-US-export;GPL-2;GPL-2+ with Texinfo exception;ISC;Kazlib;LGPL-2;Latex2e
+libcrypt1:amd64	copyright-file-unavailable
+libcups2:amd64	Apache-2.0;Apache-2.0-with-GPL2-LGPL2-Exception;Apache-2.0-with-GPL2-LGPL2-Exception or BSD-2-clause;BSD-2-Clause;FSFUL;Zlib
+libcurl3-gnutls:amd64	BSD-3-Clause;BSD-3-clause;BSD-4-Clause-UC;FSFULLR;GPL-2+ with Autoconf-data exception;GPL-2+ with Libtool exception;GPL-3+ with Autoconf-data exception;ISC;OLDAP-2.8;X11;curl
+libdb5.3:amd64	Artistic or BSD-3-clause;BSD-3-clause;BSD-3-clause-fjord;GPL;GPL or Artistic;GPL-3;MIT-old;Ms-PL;Sleepycat;Sleepycat and BSD-3-clause;TCL-like;X11;zlib
+libdbus-1-3:amd64	AFL-2.1;BSD-3-clause;BSD-3-clause and BSD-3-clause-generic;BSD-3-clause-generic;Expat;FSF-unlimited-permission;GPL-2+;GPL-2+ or AFL-2.1, and Expat and Tcl-BSDish;GPL-2+ with Autoconf exception;LGPL-2.1+;Tcl-BSDish;autoconf-archive-permissive;g10-permissive
+libdconf1:amd64	GPL-3;LGPL-2+
+libdebconfclient0:amd64	BSD-2-Clause;BSD-2-clause;GPL-2+
+libdeflate0:amd64	Expat
+libdw1:amd64	BSD-2-clause;GFDL-NIV-1.3;GPL-3+;GPL-3+ with Bison exception;LGPL-2.1+;LGPL-3+ or GPL-2+
+libelf1:amd64	BSD-2-clause;GFDL-NIV-1.3;GPL-3+;GPL-3+ with Bison exception;LGPL-2.1+;LGPL-3+ or GPL-2+
+libeot0:amd64	GPL-2+;MPL-2.0;other
+libepoxy0:amd64	Expat
+libetonyek-0.1-1:amd64	MPL 2.0
+libexpat1:amd64	MIT
+libext2fs2:amd64	Apache-2;BSD-3-Clause;GPL or MIT-US-export;GPL-2;GPL-2+ with Texinfo exception;ISC;Kazlib;LGPL-2;Latex2e
+libexttextcat-2.0-0:amd64	copyright-file-unavailable
+libexttextcat-data	copyright-file-unavailable
+libffi8:amd64	Expat;GPL;GPL-2+;GPL-3+;MPL-1.1 or GPL-2+ or LGPL-2.1+;X11;public-domain
+libfontconfig1:amd64	copyright-file-unavailable
+libfreetype6:amd64	BSD-3-Clause;BSL-1.0;FSFAP;FTL;FTL and MIT;GPL-2+;GPL-3+;MIT;OpenGroup-BSD-like;Public-Domain;Zlib
+libgcc-s1:amd64	copyright-file-unavailable
+libgcrypt20:amd64	copyright-file-unavailable
+libgfortran5:amd64	copyright-file-unavailable
+libglib2.0-0:amd64	AFL-2.0;AFL-2.0 or LGPL-2.1+;Apache-2.0 with LLVM exception;BSD-3-clause-pcre;CC-BY-SA-3.0;CC0-1.0;Expat;FSFULLR;GPL-2+;GPL-2+ with Autoconf exception;Iconv-PD;Janik-permissive;Kuchling-PD;LGPL-2+;LGPL-2+ and LGPL-2.1+ and FSFULLR and CC0-1.0 and Janik-permissive and Iconv-PD and Mingw-PD and Old-GLib-Tests-permissive;LGPL-2.1+;LGPL-2.1+ and BSD-3-clause-pcre;LGPL-2.1+ and Expat;LGPL-2.1+ and Kuchling-PD and Plumb-PD;LGPL-3+;Mingw-PD;Old-GLib-Tests-permissive;Plumb-PD;Unicode-DFS-2016;bzip2-1.0.6
+libgmp10:amd64	GPL-2+;GPL-2+ or LGPL-3+;GPL-3+;GPL-3+ with Bison exception;LGPL-3+
+libgnutls30:amd64	;Apache-2.0;BSD-3-Clause;CC0 license;Expat;GPLv3+;LGPLv2.1+;LGPLv3+_or_GPLv2+;The main library is licensed under GNU Lesser
+libgpg-error0:amd64	BSD-3-clause;GPL-3+;LGPL-2.1+;LGPL-2.1+ or BSD-3-clause;g10-permissive
+libgpgme11:amd64	GPL-2+;GPL-3+;LGPL-2+;LGPL-2.1+;LGPL-3+;LGPL-3+ or GPL-2+
+libgpgmepp6:amd64	GPL-2+;GPL-3+;LGPL-2+;LGPL-2.1+;LGPL-3+;LGPL-3+ or GPL-2+
+libgraphite2-3:amd64	Artistic;Artistic or GPL-1+;GPL-1+;GPL-2+;LGPL-2.1+;LGPL-2.1+ or GPL-2+ or MPL-1.1;LGPL-2.1+ or MPL-1.1 or GPL-2+;MPL-1.1;custom-sil-open-font-license;public-domain
+libgssapi-krb5-2:amd64	copyright-file-unavailable
+libgstreamer-plugins-base1.0-0:amd64	BSD (2 clause);BSD (3 clause);GPL-2+;LGPL-2+;MIT/X11 (BSD like) LGPL-2+
+libgstreamer1.0-0:amd64	GPL-2+;GPL-3+;LGPL-2+;LGPL-2.1+
+libharfbuzz-icu0:amd64	Apache-2.0;CC0-1.0;Expat;FSFAP;FSFUL;FSFULLR;GPL-2+ with AutoConf exception;GPL-2+ with Font exception;GPL-2+ with LibTool exception;GPL-3+;GPL-3+ with AutoConf exception;ISC;LGPL-2.1+;MIT;Monotype;OFL-1.1;UFL-1.0;Unicode
+libharfbuzz0b:amd64	Apache-2.0;CC0-1.0;Expat;FSFAP;FSFUL;FSFULLR;GPL-2+ with AutoConf exception;GPL-2+ with Font exception;GPL-2+ with LibTool exception;GPL-3+;GPL-3+ with AutoConf exception;ISC;LGPL-2.1+;MIT;Monotype;OFL-1.1;UFL-1.0;Unicode
+libhogweed6:amd64	Expat;GAP;GPL-2;GPL-2+;GPL-3+;GPL-3+ with Autoconf exception;LGPL-2+;LGPL-3+;LGPL-3+ or GPL-2+;public-domain
+libhunspell-1.7-0:amd64	copyright-file-unavailable
+libhyphen0:amd64	GPL-2+;GPL-2+ or LGPL-2.1+ or MPL-1.1+;LGPL-2.1+;MPL-1.1+
+libice6:amd64	copyright-file-unavailable
+libicu72:amd64	GPL-3;MIT
+libidn2-0:amd64	GPL-2+;GPL-3+;LGPL-3+;LGPL-3+ or GPL-2+;Unicode
+libjbig0:amd64	GPL-2+
+libjpeg62-turbo:amd64	BSD-3-clause;BSD-BY-LC-NE;Expat;NTP;Zlib;zlib
+libk5crypto3:amd64	copyright-file-unavailable
+libkeyutils1:amd64	GPL-2+;LGPL-2+
+libkrb5-3:amd64	copyright-file-unavailable
+libkrb5support0:amd64	copyright-file-unavailable
+libksba8:amd64	FSFUL;LGPL-2.1-or-later
+liblangtag-common	GPL-2+;LGPL | MPL
+liblangtag1:amd64	GPL-2+;LGPL | MPL
+liblapack3:amd64	BSD-3-clause;BSD-3-clause-intel
+liblcms2-2:amd64	GPL-2+;GPL-3;IJG;MIT
+libldap-2.5-0:amd64	BSD-3-clause;BSD-3-clause-California;BSD-3-clause-variant;BSD-4-clause-California;Beerware;Expat;Expat-ISC;Expat-UNM;F5;FSF-unlimited;FSF-unlimited and GPL-2+ with Autoconf exception;FSF-unlimited and GPL-2+ with Libtool exception;FSF-unlimited and OpenLDAP-2.8;GPL-2+;GPL-2+ with Autoconf exception;GPL-2+ with Libtool exception;GPL-2+ with Libtool exception and GPL-3+ with Libtool exception and GPL-3+;GPL-3+;GPL-3+ with Autoconf exception;GPL-3+ with Libtool exception;JCG;MIT-XC;NeoSoft-permissive;OpenLDAP-2.8;OpenLDAP-2.8 and BSD-3-clause;OpenLDAP-2.8 and BSD-3-clause-variant;OpenLDAP-2.8 and BSD-4-clause-California;OpenLDAP-2.8 and Beerware;OpenLDAP-2.8 and Expat;OpenLDAP-2.8 and Expat-ISC;OpenLDAP-2.8 and Expat-UNM;OpenLDAP-2.8 and FSF-unlimited and GPL-2+ with Libtool exception;OpenLDAP-2.8 and JCG and UMich;OpenLDAP-2.8 and UMich;OpenLDAP-2.8 and UMich and F5;UMich;public-domain
+liblerc4:amd64	Apache-2.0
+libltdl7:amd64	GFDL-NIV-1.3+;GPL-2+
+liblz4-1:amd64	BSD-2-clause;GPL-2+;GPL-2+ or BSD-2-clause
+liblzma5:amd64	;Autoconf;GPL-2;GPL-2+;LGPL-2.1+;PD;PD-debian;config-h;noderivs;none;permissive-fsf;permissive-nowarranty;probably-PD
+libmd0:amd64	BSD-2-clause;BSD-2-clause-NetBSD;BSD-3-clause;BSD-3-clause-Aaron-D-Gifford;Beerware;ISC;public-domain-md4;public-domain-md5;public-domain-sha1
+libmhash2:amd64	copyright-file-unavailable
+libmount1:amd64	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+libmwaw-0.3-3:amd64	BSD;MPL2.0 | LGPL-2+
+libmythes-1.2-0:amd64	copyright-file-unavailable
+libncursesw6:amd64	BSD-3-clause;MIT/X11;X11
+libnettle8:amd64	Expat;GAP;GPL-2;GPL-2+;GPL-3+;GPL-3+ with Autoconf exception;LGPL-2+;LGPL-3+;LGPL-3+ or GPL-2+;public-domain
+libnghttp2-14:amd64	BSD-2-clause;Expat;GPL-3+ with autoconf exception;MIT;all-permissive
+libnpth0:amd64	LGPL-2.1+
+libnspr4:amd64	MPL-2.0
+libnss3:amd64	BSD-3;MPL-2.0;Zlib;public-domain
+libnumbertext-1.0-0:amd64	BSD-3-clause;CC-BY-SA-3.0;CC-BY-SA-3.0 or LGPL-3+ or BSD-3-clause;GPL-2+;LGPL-3+;LGPL-3+ or BSD-3-clause
+libnumbertext-data	BSD-3-clause;CC-BY-SA-3.0;CC-BY-SA-3.0 or LGPL-3+ or BSD-3-clause;GPL-2+;LGPL-3+;LGPL-3+ or BSD-3-clause
+libodfgen-0.1-1:amd64	MPL-2.0 | LGPL-2+
+libopenjp2-7:amd64	BSD-2;BSD-3;LIBPNG;LIBTIFF;LIBTIFF-GLARSON;LIBTIFF-PIXAR;MIT;ZLIB;public-domain
+liborc-0.4-0:amd64	copyright-file-unavailable
+liborcus-0.17-0:amd64	Expat;GPL-2;GPL-2 or GPL-3;GPL-2+;GPL-3;GPL-3+ with autoconf exception;MIT;MPL-2.0;other
+liborcus-parser-0.17-0:amd64	Expat;GPL-2;GPL-2 or GPL-3;GPL-2+;GPL-3;GPL-3+ with autoconf exception;MIT;MPL-2.0;other
+libp11-kit0:amd64	Apache-2.0;BSD-3-Clause;ISC;ISC+IBM;LGPL-2.1+;permissive-like-automake-output;same-as-rest-of-p11kit
+libpam-modules-bin	BSD-3-clause or GPL;BSD-tcp_wrappers;Beerware;GPL-2;GPL-2+;GPL-3;GPL-3+ with Bison exception;LGPL-2+;public-domain
+libpam-modules:amd64	BSD-3-clause or GPL;BSD-tcp_wrappers;Beerware;GPL-2;GPL-2+;GPL-3;GPL-3+ with Bison exception;LGPL-2+;public-domain
+libpam-runtime	BSD-3-clause or GPL;BSD-tcp_wrappers;Beerware;GPL-2;GPL-2+;GPL-3;GPL-3+ with Bison exception;LGPL-2+;public-domain
+libpam0g:amd64	BSD-3-clause or GPL;BSD-tcp_wrappers;Beerware;GPL-2;GPL-2+;GPL-3;GPL-3+ with Bison exception;LGPL-2+;public-domain
+libpcre2-8-0:amd64	BSD-2-clause;BSD-3-clause;BSD-3-clause-Cambridge with BINARY LIBRARY-LIKE PACKAGES exception;X11;public-domain
+libpixman-1-0:amd64	copyright-file-unavailable
+libpng16-16:amd64	Apache-2.0;BSD-3-clause;BSD-like-with-advertising-clause;GPL-2+;GPL-2+ or BSD-like-with-advertising-clause;expat;libpng;libpng OR Apache-2.0 OR BSD-3-clause
+libpoppler126:amd64	Apache-2.0;GPL-2;GPL-2 or GPL-3;GPL-3
+libpsl5:amd64	Chromium;MIT;gnulib
+libquadmath0:amd64	copyright-file-unavailable
+libraptor2-0:amd64	Apache-2.0;GPL-2+;GPL-3+;LGPL-2.1+;LGPL-2.1+ or GPL-2+ or Apache-2.0;public-domain
+librasqal3:amd64	Apache-2.0+;GPL-2+;LGPL-2.1+;LGPL-2.1+ or GPL-2+ or Apache-2.0+;public-domain
+librdf0:amd64	copyright-file-unavailable
+libreadline8:amd64	GFDL-NIV-1.3+;GPL-2+;GPL-3;GPL-3+;ISC-no-attribution
+libreoffice-base-core	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libreoffice-calc	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libreoffice-common	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libreoffice-core	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libreoffice-style-colibre	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+librevenge-0.0-0:amd64	MPL-1.1 | GPL-3+ | LGPL-3+;MPL-2.0
+librtmp1:amd64	copyright-file-unavailable
+libsasl2-2:amd64	BSD-2-clause;BSD-2-clause and MIT-CMU;BSD-2.2-clause;BSD-3-clause;BSD-3-clause-JANET;BSD-3-clause-JANET and BSD-4-clause;BSD-3-clause-PADL;BSD-3-clause-PADL and MIT-OpenVision;BSD-4-clause;BSD-4-clause and BSD-4-clause-KTH;BSD-4-clause and IBM-as-is;BSD-4-clause and MIT-Export;BSD-4-clause-KTH;BSD-4-clause-UC;FSFULLR;FSFULLR and MIT-CMU;GPL-3;GPL-3+;IBM-as-is;MIT-CMU;MIT-Export;MIT-OpenVision;OpenLDAP;OpenSSL;OpenSSL and SSLeay;RSA-MD;SSLeay
+libsasl2-modules-db:amd64	BSD-2-clause;BSD-2-clause and MIT-CMU;BSD-2.2-clause;BSD-3-clause;BSD-3-clause-JANET;BSD-3-clause-JANET and BSD-4-clause;BSD-3-clause-PADL;BSD-3-clause-PADL and MIT-OpenVision;BSD-4-clause;BSD-4-clause and BSD-4-clause-KTH;BSD-4-clause and IBM-as-is;BSD-4-clause and MIT-Export;BSD-4-clause-KTH;BSD-4-clause-UC;FSFULLR;FSFULLR and MIT-CMU;GPL-3;GPL-3+;IBM-as-is;MIT-CMU;MIT-Export;MIT-OpenVision;OpenLDAP;OpenSSL;OpenSSL and SSLeay;RSA-MD;SSLeay
+libseccomp2:amd64	LGPL-2.1
+libselinux1:amd64	copyright-file-unavailable
+libsemanage-common	copyright-file-unavailable
+libsemanage2:amd64	copyright-file-unavailable
+libsepol2:amd64	GPL-2;GPL-2+;LGPL-2.1+;Zlib
+libsm6:amd64	copyright-file-unavailable
+libsmartcols1:amd64	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+libsqlite3-0:amd64	GPL-2+;public-domain
+libss2:amd64	Apache-2;BSD-3-Clause;GPL or MIT-US-export;GPL-2;GPL-2+ with Texinfo exception;ISC;Kazlib;LGPL-2;Latex2e
+libssh2-1:amd64	BSD3
+libssl3:amd64	Apache-2.0;Artistic;Artistic or GPL-1+;GPL-1+
+libstaroffice-0.0-0:amd64	BSD;MPL2.0 | LGPL-2+
+libstdc++6:amd64	copyright-file-unavailable
+libsuitesparseconfig5:amd64	Apache-2.0;BSD-2-clause;BSD-3-clause;GPL-2+;GPL-3+;LGPL-2.1+;LGPL-3+;LGPL-3+ or GPL-2+;permissive;permissive-2
+libsystemd0:amd64	CC0-1.0;Expat;GPL-2 with Linux-syscall-note exception;GPL-2+;LGPL-2.1+;public-domain
+libtasn1-6:amd64	copyright-file-unavailable
+libtiff6:amd64	Hylafax
+libtinfo6:amd64	BSD-3-clause;MIT/X11;X11
+libudev1:amd64	CC0-1.0;Expat;GPL-2 with Linux-syscall-note exception;GPL-2+;LGPL-2.1+;public-domain
+libunistring2:amd64	FreeSoftware;GFDL-1.2+;GPL-2+;GPL-2+ with distribution exception;GPL-3+;GPL-3+ or GFDL-1.2+;LGPL-3+;LGPL-3+ or GPL-2+;MIT
+libuno-cppu3	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libuno-cppuhelpergcc3-3	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libuno-purpenvhelpergcc3-3	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libuno-sal3	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libuno-salhelpergcc3-3	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+libunwind8:amd64	Expat;GPL-2+
+libuuid1:amd64	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+libwebp7:amd64	copyright-file-unavailable
+libwps-0.4-4:amd64	LGPL-2.1+;MPL-2.0;MPL-2.0 or LGPL-2.1+
+libx11-6:amd64	copyright-file-unavailable
+libx11-data	copyright-file-unavailable
+libx11-xcb1:amd64	copyright-file-unavailable
+libxau6:amd64	copyright-file-unavailable
+libxcb-render0:amd64	copyright-file-unavailable
+libxcb-shm0:amd64	copyright-file-unavailable
+libxcb1:amd64	copyright-file-unavailable
+libxdmcp6:amd64	copyright-file-unavailable
+libxext6:amd64	copyright-file-unavailable
+libxinerama1:amd64	copyright-file-unavailable
+libxml2:amd64	ISC;MIT-1
+libxmlsec1-nss:amd64	copyright-file-unavailable
+libxmlsec1:amd64	copyright-file-unavailable
+libxrandr2:amd64	copyright-file-unavailable
+libxrender1:amd64	copyright-file-unavailable
+libxslt1.1:amd64	copyright-file-unavailable
+libxxhash0:amd64	BSD-2-clause;GPL-2
+libyajl2:amd64	ISC
+libzstd1:amd64	BSD-3-clause;BSD-3-clause or GPL-2;Expat;GPL-2;zlib
+libzxing2:amd64	Apache-2.0;CC0-1.0;Expat;LGPL-2.1 with Qt-LGPL-exception-1.1;LGPL-2.1 with Qt-LGPL-exception-1.1 or LGPL-3.0 with Qt-LGPL-exception-1.1;LGPL-3.0 with Qt-LGPL-exception-1.1
+login	BSD-3-clause;GPL-1;GPL-2+;public-domain
+logsave	Apache-2;BSD-3-Clause;GPL or MIT-US-export;GPL-2;GPL-2+ with Texinfo exception;ISC;Kazlib;LGPL-2;Latex2e
+lp-solve	copyright-file-unavailable
+mawk	CC-BY-3.0;GPL-2;X11
+mount	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+ncurses-base	BSD-3-clause;MIT/X11;X11
+ncurses-bin	BSD-3-clause;MIT/X11;X11
+passwd	BSD-3-clause;GPL-1;GPL-2+;public-domain
+perl-base	Artistic;Artistic or GPL-1+ or Artistic-dist;Artistic-2;Artistic-dist;BSD-3-clause;BSD-3-clause-GENERIC;BSD-3-clause-with-weird-numbering;BSD-4-clause-POWERDOG;BZIP;CC0-1.0;DONT-CHANGE-THE-GPL;Expat;Expat or GPL-1+ or Artistic;GPL-1+;GPL-1+ or Artistic;GPL-1+ or Artistic or Artistic-dist;GPL-1+ or Artistic, and BSD-3-clause-GENERIC;GPL-1+ or Artistic, and BSD-4-clause-POWERDOG;GPL-1+ or Artistic, and Expat;GPL-1+ or Artistic, and Unicode;GPL-2+;GPL-2+ or Artistic;GPL-3+-WITH-BISON-EXCEPTION;HSIEH-BSD;HSIEH-DERIVATIVE;LGPL-2.1;REGCOMP;REGCOMP, and GPL-1+ or Artistic;RRA-KEEP-THIS-NOTICE;SDBM-PUBLIC-DOMAIN;TEXT-TABS;Unicode;ZLIB
+pinentry-curses	GPL-2;GPL-2+;LGPL-3+;LGPL-3+ or GPL-2+;X11
+readline-common	GFDL-NIV-1.3+;GPL-2+;GPL-3;GPL-3+;ISC-no-attribution
+sed	BSD-4-clause-UC;BSL-1;GFDL-NIV-1.3+;GPL-3+;GPL-3+ and ISC;ISC;X11;pcre
+sensible-utils	All-permissive;GPL-2+;configure;installsh
+sysvinit-utils	GPL-2.0;GPL-2.0+;GPL-3.0
+tar	GPL-2+;GPL-3+;GPL-3+ with Bison exception;LGPL-3+
+tzdata	public-domain
+ucf	GPL-2
+uno-libs-private	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+ure	Apache-2.0;BSD-2-clause;BSD-3-clause;CC-BY-SA-3.0;CC0-1.0;Expat;GPL-2;GPL-2+;GPL-3+;LGPL-2;LGPL-3;LGPL-3+;MIT;MPL-1.1;MPL-1.1 or GPL-2 or LGPL-2;MPL-2.0;other
+usr-is-merged	GPL-2+
+util-linux	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+util-linux-extra	BSD-3-clause;BSD-4-clause;BSLA;GPL-2;GPL-2+;GPL-3+;LGPL;LGPL-2+;LGPL-2.1+;LGPL-3+;MIT;public-domain
+x11-common	copyright-file-unavailable
+zlib1g:amd64	Zlib

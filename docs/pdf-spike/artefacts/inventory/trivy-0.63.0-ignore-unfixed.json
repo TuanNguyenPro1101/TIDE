@@ -1,0 +1,101 @@
+{
+  "SchemaVersion": 2,
+  "CreatedAt": "2026-08-07T06:46:38.362198251Z",
+  "ArtifactName": "/out/libreoffice-image.tar",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 514948608,
+    "OS": {
+      "Family": "debian",
+      "Name": "12.15"
+    },
+    "ImageID": "sha256:f03b2751a78515787fdab3995e14dcdbfeb3b7ed5f6049ecd92e82b8f10e8fce",
+    "DiffIDs": [
+      "sha256:66462cc862fe2053b9863fefa3866e07bb5dfb06f6b3ce3177cc096e4021aabe",
+      "sha256:cd61d7817797564cf46e555b070475c146a750b9b6db7c681ec7d50c90e3d985",
+      "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+    ],
+    "ImageConfig": {
+      "architecture": "amd64",
+      "created": "2026-08-07T06:34:42.385601128Z",
+      "history": [
+        {
+          "created": "2026-08-03T00:00:00Z",
+          "created_by": "# debian.sh --arch 'amd64' out/ 'bookworm' '@1785715200'",
+          "comment": "debuerreotype 0.17"
+        },
+        {
+          "created": "2026-08-07T06:34:42.353527087Z",
+          "created_by": "ENV HOME=/tmp/tide-soffice",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-08-07T06:34:42.353527087Z",
+          "created_by": "ARG STRIP=1",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-08-07T06:34:42.353527087Z",
+          "created_by": "RUN |1 STRIP=1 /bin/sh -c apt-get update   \u0026\u0026 apt-get install --no-install-recommends --yes        fonts-noto-core        libreoffice-calc   \u0026\u0026 if [ \"$STRIP\" = \"1\" ]; then        rm -rf /var/lib/apt/lists/*;        find /usr/share/doc -type f -delete;        find /usr/share/man -type f -delete;        rm -rf /usr/share/info /usr/share/locale/*;      fi   \u0026\u0026 mkdir -p /in /out \"$HOME\"   \u0026\u0026 chmod 1777 \"$HOME\" # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-08-07T06:34:42.385601128Z",
+          "created_by": "WORKDIR /in",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-08-07T06:34:42.385601128Z",
+          "created_by": "ENTRYPOINT [\"soffice\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        }
+      ],
+      "os": "linux",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:66462cc862fe2053b9863fefa3866e07bb5dfb06f6b3ce3177cc096e4021aabe",
+          "sha256:cd61d7817797564cf46e555b070475c146a750b9b6db7c681ec7d50c90e3d985",
+          "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+        ]
+      },
+      "config": {
+        "Entrypoint": [
+          "soffice"
+        ],
+        "Env": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+          "HOME=/tmp/tide-soffice"
+        ],
+        "WorkingDir": "/in"
+      }
+    },
+    "Layers": [
+      {
+        "Size": 77895680,
+        "Digest": "sha256:039e6f9f9752f74a3ff4a6a224f64c7c864da16ed98f882107704328f41b9c42",
+        "DiffID": "sha256:66462cc862fe2053b9863fefa3866e07bb5dfb06f6b3ce3177cc096e4021aabe"
+      },
+      {
+        "Size": 437051904,
+        "Digest": "sha256:7fa79e8cf0be08db1faa9cf9d7c23c9b3d76e9a2ccc21ed8ba35c3018acff85f",
+        "DiffID": "sha256:cd61d7817797564cf46e555b070475c146a750b9b6db7c681ec7d50c90e3d985"
+      },
+      {
+        "Size": 1024,
+        "Digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+        "DiffID": "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      }
+    ]
+  },
+  "Results": [
+    {
+      "Target": "/out/libreoffice-image.tar (debian 12.15)",
+      "Class": "os-pkgs",
+      "Type": "debian"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+[lo-demo] pages=1
+Dòng tiền
+Số dư đầu ###
+Số dư đầu ###
+Tiền thu t ###
+Biến động tiền thuần · cấp trên
+Biến động ###
+Tiền thu trong kỳ · đơn vị con
+Tiền thu kỳ trước · đơn vị con
+glyphs_present=False
+hashes_present=True
+[lo-probe] pages=2
+Dòng tiền
+Số dư đầu kỳ · số liệu nguồn
+Số dư đầu kỳ · điều chỉnh
+Tiền thu trong kỳ
+Biến động tiền thuần · cấp trên
+Biến động tiền thuần
+Tiền thu trong kỳ · đơn vị con
+Tiền thu kỳ trước · đơn vị con
+Visual probe (measurement only)
+Vietnamese diacritics
+Currency formatting
+VND1,000,000,000
+VND600,000,000
+VND425,000,000
+VND2,025,000,000
+ế ữ ợ ằ ẵ ọ đ — Dòng tiền điều chỉnh
+VND1,234,567,890 VND
+glyphs_present=True
+hashes_present=False
+[direct] pages=1
+Dòng tiền
+Internal approval evidence · rendered directly
+Chỉ tiêu
+Giá trị
+Mã tiền tệ
+Số dư đầu kỳ · số liệu nguồn
+VND 1,000,000,000
+VND
+Số dư đầu kỳ · điều chỉnh
+VND 600,000,000
+VND
+Tiền thu trong kỳ
+VND 425,000,000
+VND
+Biến động tiền thuần · cấp trên
+—
+VND
+Biến động tiền thuần
+VND 2,025,000,000
+VND
+Tiền thu trong kỳ · đơn vị con
+—
+VND
+Tiền thu kỳ trước · đơn vị con
+—
+VND
+Kiểm tra chữ tiếng Việt
+ế ữ ợ ằ ẵ ọ đ — Dòng tiền điều chỉnh
+Provenance
+Submission code:
+00000000-0000-4000-8000-000000000903
+version_no:
+1
+snapshot_id:
+00000000-0000-4000-8000-000000000910
+approver:
+seed-approver
+approval timestamp:
+2026-01-31T08:00:00.000Z
+
+glyphs_present=True
+hashes_present=False

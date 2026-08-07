@@ -1,0 +1,21 @@
+Poppler pdffonts was run in an ephemeral debian:bookworm-slim container with
+poppler-utils installed for verification only. Poppler is not in either image.
+
+=== libreoffice-demo.pdf ===
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+NotoSans-Regular              TrueType          WinAnsi          yes yes yes      9  0
+
+=== libreoffice-probe.pdf ===
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+NotoSans-Regular              TrueType          WinAnsi          yes yes yes     12  0
+
+=== direct-demo.pdf ===
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+NotoSans-Regular-1316                CID TrueType      Identity-H       yes no  yes      4  0
+
+The direct PDF has one source font file but pdf-lib emits multiple Type0 subset
+resources in the file; Poppler reports the embedded font resource as not
+subset. The file remains self-contained and embedded.
