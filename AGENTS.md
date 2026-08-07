@@ -34,7 +34,7 @@ judgement about the future. Actuals belong to the source systems.
 | Queue | `pg-boss` (Postgres-backed). **No Redis** |
 | Auth | Keycloak · **Files** `IFileStore` → MinIO/S3 |
 | Spreadsheet | **Univer OSS v0.25.1 (Apache-2.0), pinned exactly.** Never Univer Pro — that scope declares no licence and `dep-check` bans it |
-| xlsx / PDF | **SheetJS** from the fact store · LibreOffice headless |
+| xlsx / PDF | **SheetJS** from the fact store · **`pdf-lib` drawn directly** (D58 replaced LibreOffice: there was no layout to inherit) |
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |
 | Logs | JSON to stdout. No SaaS agents |
 
@@ -47,9 +47,10 @@ the next round (D55). **OFL-1.1** covers the font *files* we redistribute, never
 the documents rendered with them (D57).
 
 **The licence check does not see the container.** It reads `pnpm licenses list`,
-so it covers npm and nothing else — not OS packages, not the fonts that ship
-with a converter image. Anything installed with `apt` is currently unexamined,
-and D20 is the first thing to put real licence surface there.
+so it covers npm and nothing else. Anything installed with `apt` is unexamined,
+and so is any font or asset copied into an image. D58 removed the one thing that
+was about to put real licence surface there — a converter image — but the gap is
+still open, and the next `apt install` walks straight into it.
 
 The checker reads SPDX **expressions**, not bare identifiers: a disjunction
 (`(MIT OR CC0-1.0)`) passes if any term is allowed, a conjunction if every term
