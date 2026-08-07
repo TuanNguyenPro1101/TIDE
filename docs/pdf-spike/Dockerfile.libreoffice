@@ -1,0 +1,23 @@
+FROM debian:bookworm-slim
+
+# This is a measurement image, not a product image. The only document input
+# it accepts is an already-created XLSX; it has no API, queue, or network use
+# at conversion time.
+ENV HOME=/tmp/tide-soffice
+ARG STRIP=1
+
+RUN apt-get update \
+  && apt-get install --no-install-recommends --yes \
+       fonts-noto-core \
+       libreoffice-calc \
+  && if [ "$STRIP" = "1" ]; then \
+       rm -rf /var/lib/apt/lists/*; \
+       find /usr/share/doc -type f -delete; \
+       find /usr/share/man -type f -delete; \
+       rm -rf /usr/share/info /usr/share/locale/*; \
+     fi \
+  && mkdir -p /in /out "$HOME" \
+  && chmod 1777 "$HOME"
+
+WORKDIR /in
+ENTRYPOINT ["soffice"]

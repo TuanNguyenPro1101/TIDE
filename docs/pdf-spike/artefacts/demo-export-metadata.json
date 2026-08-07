@@ -1,0 +1,46 @@
+{
+  "source_xlsx": "/tmp/tide-pdf-spike/demo-export.xlsx",
+  "source_bytes": 9005,
+  "submission_code": "00000000-0000-4000-8000-000000000903",
+  "version_no": 1,
+  "snapshot_id": "00000000-0000-4000-8000-000000000910",
+  "approver": "seed-approver",
+  "approved_at": "2026-01-31T08:00:00.000Z",
+  "rows": [
+    {
+      "label": "Số dư đầu kỳ · số liệu nguồn",
+      "value": 1000000000,
+      "format": "[$VND]#,##0"
+    },
+    {
+      "label": "Số dư đầu kỳ · điều chỉnh",
+      "value": 600000000,
+      "format": "[$VND]#,##0"
+    },
+    {
+      "label": "Tiền thu trong kỳ",
+      "value": 425000000,
+      "format": "[$VND]#,##0"
+    },
+    {
+      "label": "Biến động tiền thuần · cấp trên",
+      "value": null,
+      "format": null
+    },
+    {
+      "label": "Biến động tiền thuần",
+      "value": 2025000000,
+      "format": "[$VND]#,##0"
+    },
+    {
+      "label": "Tiền thu trong kỳ · đơn vị con",
+      "value": null,
+      "format": null
+    },
+    {
+      "label": "Tiền thu kỳ trước · đơn vị con",
+      "value": null,
+      "format": null
+    }
+  ]
+}
