@@ -87,9 +87,12 @@ secret:
 ingress:
   enabled: true
   className: nginx
+  # Annotations common to both Ingress resources. The `/api` prefix strip —
+  # use-regex and rewrite-target — is NOT here on purpose: it belongs to the API
+  # path alone and the template adds it there. Putting it back here applies it
+  # to the SPA too, whose path has no capture groups, and every asset request
+  # is then rewritten to `/` and answered with index.html.
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    nginx.ingress.kubernetes.io/use-regex: "true"
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
   host: tide.example.internal
   tls: []

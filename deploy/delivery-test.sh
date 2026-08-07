@@ -149,6 +149,13 @@ wait_for_keycloak() {
 }
 
 assert_issuer_strings() {
+  # The trap this whole round exists for: the API validates `iss` as a string
+  # and derives the JWKS URL from that same string, so one issuer URL for the
+  # API and another for the browser passes every unit test and fails at the
+  # demo. Compared byte for byte, not "did it return 200".
+  #
+  # What red looks like: install with a different api.keycloakIssuerUrl and
+  #   issuer mismatch: discovery=http://... api=http://... expected=http://...
   local discovery_file="$TMP_DIR/keycloak-oidc-config.json"
   local api_issuer=""
   local discovered_issuer=""
@@ -165,6 +172,60 @@ assert_issuer_strings() {
     return 1
   fi
   echo "[delivery-test] issuer exact match through ingress: $discovered_issuer"
+}
+
+prove_spa_assets_load() {
+  # `/` returns index.html no matter what the ingress does to the path, so a
+  # 200 on the web root proves nothing about whether the SPA can actually boot.
+  # The bundle is the first thing index.html asks for; if the rewrite rule
+  # swallows it, the browser is handed HTML where it expected JavaScript and
+  # the app is a blank page. Ask for the real asset the real page names.
+  #
+  # What red looks like, watched on purpose: put use-regex and rewrite-target
+  # back into ingress.annotations in values.yaml, where they applied to the SPA
+  # rule as well, and this reports
+  #   the ingress served HTML where the SPA bundle should be: /assets/index-*.js
+  # That is the state every gate was green in until round 23.
+  local index_file="$TMP_DIR/spa-index.html"
+  local asset_path=""
+  local asset_file="$TMP_DIR/spa-asset.js"
+  local first_line=""
+
+  if ! curl --fail --silent --show-error --connect-timeout 2 --max-time 10 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --output "$index_file" \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/"; then
+    echo "[delivery-test] could not fetch the SPA index through the ingress" >&2
+    return 1
+  fi
+
+  asset_path="$(node -e "
+    const html = require('node:fs').readFileSync('$index_file', 'utf8');
+    const match = html.match(/src=\"(\/assets\/[^\"]+\.js)\"/);
+    process.stdout.write(match ? match[1] : '');
+  ")"
+  if [ -z "$asset_path" ]; then
+    echo "[delivery-test] the SPA index names no /assets/*.js bundle" >&2
+    return 1
+  fi
+
+  if ! curl --fail --silent --show-error --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --output "$asset_file" \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}${asset_path}"; then
+    echo "[delivery-test] the SPA bundle is not reachable through the ingress: $asset_path" >&2
+    return 1
+  fi
+
+  first_line="$(head -c 200 "$asset_file")"
+  case "$first_line" in
+    *'<!doctype'*|*'<!DOCTYPE'*|*'<html'*)
+      echo "[delivery-test] the ingress served HTML where the SPA bundle should be: $asset_path" >&2
+      echo "[delivery-test] this is the rewrite rule swallowing the path; the app would be a blank page" >&2
+      return 1
+      ;;
+  esac
+  echo "[delivery-test] SPA bundle through ingress: $asset_path ($(wc -c < "$asset_file" | tr -d '[:space:]') bytes, not HTML)"
 }
 
 assert_runtime_config() {
@@ -269,6 +330,16 @@ verify_realm_users_and_app_users() {
 }
 
 prove_dev_headers_rejected() {
+  # Nothing else proves the header path is actually closed. The development
+  # request context takes tenant, user and entity straight from x-tide-dev-*
+  # and verifies no token at all; `assertDevelopmentContextAllowed` is supposed
+  # to keep it out of production, and this is the only place that is checked
+  # against a running cluster rather than a unit test.
+  #
+  # What red looks like, watched on purpose before this was committed: rerun
+  # with TIDE_NODE_ENV=development and the assertion reports
+  #   development context was accepted in production: HTTP 202 code=
+  # That override exists for exactly this — breaking the guard to watch it fail.
   local body_file="$TMP_DIR/dev-header-rejection.body"
   local error_file="$TMP_DIR/dev-header-rejection.error"
   local status=""
@@ -597,7 +668,7 @@ echo "[delivery-test] step 3/7: install Helm release (storage-driver=$EXPORT_STO
 helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --namespace "$NAMESPACE" \
   --create-namespace \
-  --set-string api.nodeEnv=production \
+  --set-string api.nodeEnv=${TIDE_NODE_ENV:-production} \
   --set-string "api.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
   --set-string api.keycloakAudience=tide-api \
   --set-string "api.hostAliases[0].ip=${KEYCLOAK_SERVICE_IP}" \
@@ -663,5 +734,6 @@ prove_dev_headers_rejected
 
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /
+prove_spa_assets_load
 
 echo "[delivery-test] step 7/7: teardown is registered and will run on exit"
