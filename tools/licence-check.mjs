@@ -36,6 +36,16 @@ export const ALLOWED_LICENCES = new Set([
   // copy to an on-premise DC; the size was the reason to look, the licence text
   // was the reason to accept.
   'BlueOak-1.0.0',
+  // Added 2026-08-07 (D57). SIL OFL 1.1 governs the *font files* we
+  // redistribute, not the documents rendered with them: a PDF produced using
+  // an OFL font carries no OFL obligation. Shipping the font in an image does
+  // — keep the licence text beside it and never rename a reserved font name.
+  //
+  // Scope warning, and it is the whole reason this entry is nearly decorative:
+  // this checker reads `pnpm licenses list`, so it only sees npm packages. The
+  // fonts that actually ship with LibreOffice arrive as OS packages and are
+  // invisible here. See D57 — the container needs its own licence inventory.
+  'OFL-1.1',
 ]);
 
 /**

@@ -39,13 +39,17 @@ judgement about the future. Actuals belong to the source systems.
 | Logs | JSON to stdout. No SaaS agents |
 
 Licences: **MIT / Apache-2.0 / BSD-2/3-Clause / 0BSD / ISC / MPL-2.0 /
-BlueOak-1.0.0** only — an allowlist, so anything else fails whether or not we
-predicted it. The list lives in `tools/licence-check.mjs`; **adding to it is Ask
-first**, never a way to unblock a red build — Blue Oak was added on its own
-merits, in its own decision, with the dependency that raised it deferred to the
-next round (D55). Note this excludes **SIL OFL**, which is the licence of
-almost every open font (Inter, Noto, Liberation) — so fonts are a decision, not
-a detail, on the SPA and in the PDF export image alike.
+BlueOak-1.0.0 / OFL-1.1** only — an allowlist, so anything else fails whether or
+not we predicted it. The list lives in `tools/licence-check.mjs`; **adding to it
+is Ask first**, never a way to unblock a red build — Blue Oak was added on its
+own merits, in its own decision, with the dependency that raised it deferred to
+the next round (D55). **OFL-1.1** covers the font *files* we redistribute, never
+the documents rendered with them (D57).
+
+**The licence check does not see the container.** It reads `pnpm licenses list`,
+so it covers npm and nothing else — not OS packages, not the fonts that ship
+with a converter image. Anything installed with `apt` is currently unexamined,
+and D20 is the first thing to put real licence surface there.
 
 The checker reads SPDX **expressions**, not bare identifiers: a disjunction
 (`(MIT OR CC0-1.0)`) passes if any term is allowed, a conjunction if every term
