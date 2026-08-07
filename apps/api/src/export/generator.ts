@@ -13,6 +13,7 @@ import { PublishedWorkbookCache } from '../binding/file-store';
 import type { BindingRecord, MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
 import type { SubmissionRepositoryFactory } from '../submission/types';
 import { ExportError } from './export.errors';
+import { measureColumnWidths } from './layout';
 import type { ExportGenerator } from './types';
 
 function bindingAddress(binding: BindingRecord): string | undefined {
@@ -80,6 +81,7 @@ function makeWorksheet(
   bindingByCell: ReadonlyMap<string, BindingRecord>,
 ): XLSX.WorkSheet {
   const worksheet: XLSX.WorkSheet = {};
+  const displayCells: { col: number; value: CellValue; numberFormat?: string }[] = [];
   let minRow = Number.POSITIVE_INFINITY;
   let minCol = Number.POSITIVE_INFINITY;
   let maxRow = -1;
@@ -93,7 +95,9 @@ function makeWorksheet(
     const value = valueForCell(engine, session, recalculated, materialised, cell);
     const output = worksheetValue(value);
     if (!output) continue;
-    output.z = numberFormatForCell(materialised, bindingByCell, cell, value);
+    const numberFormat = numberFormatForCell(materialised, bindingByCell, cell, value);
+    output.z = numberFormat;
+    displayCells.push({ col: cell.addr.col, value, numberFormat });
     worksheet[XLSX.utils.encode_cell({ r: cell.addr.row, c: cell.addr.col })] = output;
   }
 
@@ -102,6 +106,7 @@ function makeWorksheet(
       s: { r: minRow, c: minCol },
       e: { r: maxRow, c: maxCol },
     });
+    worksheet['!cols'] = measureColumnWidths(displayCells).map((wch) => ({ wch }));
   }
   return worksheet;
 }

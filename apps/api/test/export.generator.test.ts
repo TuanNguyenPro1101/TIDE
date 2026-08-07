@@ -13,6 +13,7 @@ import type {
 import type { EvalContext } from '@tide/shared';
 
 import { XlsxExportGenerator } from '../src/export/generator';
+import { displayedWidth, formattedCellText } from '../src/export/layout';
 import type {
   BindingRecord,
   BindingRepository,
@@ -98,6 +99,7 @@ const bindings: readonly BindingRecord[] = [
 ];
 
 class ExportBindingRepository implements BindingRepository {
+  openingValue = 1_000;
   correctedValue = 1_000;
 
   async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
@@ -119,7 +121,7 @@ class ExportBindingRepository implements BindingRepository {
   }): Promise<readonly FactBindingValue[]> {
     // This is the fixture's fact store: a later correction exists, but the
     // export is required to use the approved snapshot watermark.
-    const opening = input.watermark <= snapshotWatermark ? 1_000 : this.correctedValue;
+    const opening = input.watermark <= snapshotWatermark ? this.openingValue : this.correctedValue;
     return input.bindings.map((binding) => ({
       bindingId: binding.bindingId,
       currencyCode: 'VND',
@@ -273,6 +275,29 @@ describe('xlsx export generation', () => {
     bindingRepository.correctedValue = 1_500;
     const second = await exportGenerator.generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
     expect(extractedCells(second)).toEqual(firstCells);
+  });
+
+  it('sizes every column from the widest formatted display value, including money', async () => {
+    const bindingRepository = new ExportBindingRepository();
+    bindingRepository.openingValue = 1_000_000_000;
+    const repository = new ExportSubmissionRepository(bindingRepository);
+    const buffer = await generator(repository).generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const sheet = XLSX.read(buffer, { type: 'buffer', cellNF: true, cellStyles: true }).Sheets.S1;
+    const columns = sheet?.['!cols'] ?? [];
+
+    for (const [index, address] of ['A1', 'B1', 'C1'].entries()) {
+      const cell = sheet?.[address];
+      const value = cell?.v === undefined ? null : cell.v as CellValue;
+      const width = columns[index]?.wch;
+      expect(width).toBeDefined();
+      expect(width).toBeGreaterThanOrEqual(displayedWidth(value, cell?.z));
+    }
+
+    const money = sheet?.A1;
+    const formattedMoney = formattedCellText(money?.v as CellValue, money?.z);
+    expect(formattedMoney).toBe('VND1,000,000,000');
+    expect(formattedMoney.length).toBeGreaterThan(String(money?.v).length);
+    expect(columns[0]?.wch).toBeGreaterThanOrEqual(formattedMoney.length);
   });
 
   it('refuses to manufacture a reproducible export for an unpinned submission', async () => {
