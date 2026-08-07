@@ -196,9 +196,3 @@ which suits average-balance ones and then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes
 until an `AVG` indicator exists.
 
-## Note for Claude specifically
-
-Claude Code's private memory at `~/.claude/projects/-Users-zik-TIDE/memory/` is
-for facts about the user and the working relationship. **Project state and
-lessons belong here**, in the repository — Codex, Grok, Kiro and DeepSeek cannot
-read that directory.

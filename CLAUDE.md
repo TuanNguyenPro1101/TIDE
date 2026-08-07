@@ -52,6 +52,12 @@ the reasoning around it. Anything that has to outlive this conversation belongs
 in a file: a rule in `AGENTS.md`, a decision in `ENGINEERING-DECISIONS.md`,
 state or a hard-won lesson in `/MEMORY.md`.
 
+Claude Code's private memory at `~/.claude/projects/-Users-zik-TIDE/memory/` is
+for facts about the user and the working relationship, and nothing else.
+**Project state and lessons go in the repository** — Codex, Grok, Kiro and
+DeepSeek cannot read that directory, and a lesson only one agent can see is not
+a lesson this project has learned.
+
 Update `/MEMORY.md` at the end of a working session — before a compaction, not
 after one. Promote anything that has become a rule, and delete what stopped
 being true.
