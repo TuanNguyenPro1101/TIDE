@@ -129,6 +129,25 @@ describe('deterministic demo seed', () => {
     // LAST would hand back 31 January's: wrong by an entire period.
     expect(opening!.agg_method).toBe('FIRST');
 
+    const { rows: [closing] } = await pool.query<{
+      agg_method: string;
+      input_mode: string;
+      value_type: string;
+      unit: string;
+      sign_convention: string;
+    }>(
+      `SELECT agg_method, input_mode, value_type, unit, sign_convention
+         FROM indicator WHERE tenant_id = $1 AND indicator_id = $2`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashClosing],
+    );
+    expect(closing).toEqual({
+      agg_method: 'LAST',
+      input_mode: 'DERIVED_ONLY',
+      value_type: 'MONEY',
+      unit: 'VND',
+      sign_convention: 'NATURAL',
+    });
+
     // The fixture must be able to tell the two apart. Two daily balances, on
     // different days, with different values — one of them is the right answer
     // and the other is the wrong one.
@@ -192,6 +211,30 @@ describe('deterministic demo seed', () => {
     // of encoding the brief's stale DEFAULT-partition assumption.
     expect(priorFact).toEqual({ partition_name: 'fact_value_2025', value_num: '900000000.000000000' });
 
+    const { rows: [priorClosing] } = await pool.query<{
+      partition_name: string;
+      value_num: string;
+      component_key: string;
+    }>(
+      `SELECT tableoid::regclass::text AS partition_name, value_num::text, component_key
+         FROM fact_value WHERE fact_id = $1`,
+      [SEED_IDS.facts[9]],
+    );
+    expect(priorClosing).toEqual({
+      partition_name: 'fact_value_2025',
+      value_num: '2400000000.000000000',
+      component_key: 'closing-balance',
+    });
+    const { rows: otherMoney } = await pool.query<{ value_num: string }>(
+      `SELECT value_num::text
+         FROM fact_value
+        WHERE tenant_id = $1
+          AND fact_id <> $2
+          AND currency_code IS NOT NULL`,
+      [SEED_IDS.tenant, SEED_IDS.facts[9]],
+    );
+    expect(otherMoney.some((row) => row.value_num === priorClosing!.value_num)).toBe(false);
+
     const { rows: [tet] } = await pool.query<{ count: string }>(
       `SELECT count(*) FROM working_calendar WHERE tenant_id = $1 AND day_type = 'TET'`,
       [SEED_IDS.tenant],
@@ -207,6 +250,7 @@ describe('deterministic demo seed', () => {
       { submission_id: SEED_IDS.submissions.unitB, state: 'RETURNED' },
       { submission_id: SEED_IDS.submissions.unitC, state: 'APPROVED' },
       { submission_id: SEED_IDS.submissions.consolidated, state: 'DRAFT' },
+      { submission_id: SEED_IDS.submissions.unitCFebruary, state: 'DRAFT' },
     ]);
 
     const { rows: users } = await pool.query<{

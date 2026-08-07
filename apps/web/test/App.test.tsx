@@ -93,12 +93,16 @@ function detail(index: number) {
       sheets: [{
         name: 'Dòng tiền',
         cells: [
-          { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: 1_000_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 8, col: 0 }, value: 'Số dư đầu kỳ · số liệu nguồn', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: 1_000_000_000, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · kỳ trước', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: 2_400_000_000, locked: true, numberFormat: '#,##0' },
           { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh', locked: true },
           { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: 600_000_000, locked: !editable, numberFormat: '#,##0' },
           { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11', value: null, locked: true, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12+B13', value: null, locked: true, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12', value: null, locked: true, numberFormat: '#,##0' },
         ],
       }],
       values: [],
@@ -230,6 +234,7 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Ô Dòng tiền!B11')).toBeTruthy();
     expect((screen.getByDisplayValue('Giải trình của đơn vị.') as HTMLTextAreaElement).disabled).toBe(true);
     expect(screen.getByText('Số dư đầu kỳ · số liệu nguồn')).toBeTruthy();
+    expect(screen.getByText('Số dư đầu kỳ · kỳ trước')).toBeTruthy();
     expect(screen.getByText('Số dư đầu kỳ · điều chỉnh')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Tạo bản sửa mới' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.')).toBeTruthy();

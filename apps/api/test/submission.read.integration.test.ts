@@ -177,7 +177,10 @@ describe('submission detail query budget', () => {
       decision: 'APPROVED',
       at: new Date('2026-01-31T08:00:00.000Z'),
     });
-    expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(1000000000);
+    expect(result.materialised.inputs.get('Dòng tiền!8:1')).toBe(1000000000);
+    // B10 is now the previous month's approved closing balance. The seed's
+    // 2025-12 fixture is deliberately distinct from every January figure.
+    expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(2400000000);
     expect(result.materialised.inputs.get('Dòng tiền!10:1')).toBe(600000000);
     // The approved snapshot is pinned at 2026-01-31, before the 300m
     // correction became valid.  The live post-correction value is 475m; this
@@ -230,8 +233,14 @@ describe('submission detail query budget', () => {
     });
 
     const listed = await application.list({ page: 1, pageSize: 50 });
-    expect(listed.total).toBe(4);
-    expect(listed.items.map((item) => item.tenantId)).toEqual([SEED_IDS.tenant, SEED_IDS.tenant, SEED_IDS.tenant, SEED_IDS.tenant]);
+    expect(listed.total).toBe(5);
+    expect(listed.items.map((item) => item.tenantId)).toEqual([
+      SEED_IDS.tenant,
+      SEED_IDS.tenant,
+      SEED_IDS.tenant,
+      SEED_IDS.tenant,
+      SEED_IDS.tenant,
+    ]);
 
     await expect(application.patch({
       submissionId: SEED_IDS.submissions.unitA,

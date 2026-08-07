@@ -332,6 +332,28 @@ describe('BindingService', () => {
     ]));
   });
 
+  it('blocks a fact-owning binding outside the submission coordinate', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await expect(service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [{ ...declarations[0]!, direction: 'WRITE', periodOffset: -1 }, declarations[1]!],
+      publishedBy: 'author-1',
+    })).rejects.toBeInstanceOf(PublishValidationError);
+
+    expect(repository.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'BINDING_FACT_OWNER_COORDINATE_INVALID',
+        messageKey: 'binding.publish.factOwnerCoordinateInvalid',
+        cellRef: 'B10',
+        params: expect.objectContaining({ periodOffset: -1, entityScope: 'SELF' }),
+      }),
+    ]));
+  });
+
   it('blocks WEIGHTED at publish before a template can be used', async () => {
     const repository = new CountingRepository();
     repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };

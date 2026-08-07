@@ -88,6 +88,7 @@ export const SEED_IDS = {
     cashReceipts: '00000000-0000-4000-8000-000000000502',
     cashPayments: '00000000-0000-4000-8000-000000000503',
     cashNet: '00000000-0000-4000-8000-000000000504',
+    cashClosing: '00000000-0000-4000-8000-000000000505',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
@@ -101,12 +102,15 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000815',
     '00000000-0000-4000-8000-000000000816',
     '00000000-0000-4000-8000-000000000817',
+    '00000000-0000-4000-8000-000000000818',
+    '00000000-0000-4000-8000-000000000819',
   ],
   submissions: {
     unitA: '00000000-0000-4000-8000-000000000901',
     unitB: '00000000-0000-4000-8000-000000000902',
     unitC: '00000000-0000-4000-8000-000000000903',
     consolidated: '00000000-0000-4000-8000-000000000904',
+    unitCFebruary: '00000000-0000-4000-8000-000000000905',
   },
   snapshot: '00000000-0000-4000-8000-000000000910',
   facts: [
@@ -119,6 +123,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001007',
     '00000000-0000-4000-8000-000000001008',
     '00000000-0000-4000-8000-000000001009',
+    '00000000-0000-4000-8000-000000001010',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -395,6 +400,31 @@ async function insertFacts(client: PoolClient): Promise<void> {
       SEED_IDS.snapshot,
     ],
   );
+
+  // Gate 2.5 — January's B10 reads the previous month's approved closing
+  // balance. Keep this value distinct from every other seeded money figure so
+  // the period-chain probe cannot pass by coincidence.
+  await client.query(
+    `INSERT INTO fact_value (
+       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+       fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+       created_by, submission_id, snapshot_id, reason
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2025, 'DERIVED', 'closing-balance', '2400000000',
+               'VND', $8, $9, $10, $11, NULL)`,
+    [
+      SEED_IDS.facts[9],
+      SEED_IDS.tenant,
+      SEED_IDS.unitC,
+      SEED_IDS.priorMonth,
+      SEED_IDS.indicators.cashClosing,
+      SEED_IDS.scenarioPlan,
+      SEED_IDS.emptyTuple,
+      PUBLISHED_AT,
+      'seed-demo',
+      SEED_IDS.submissions.unitC,
+      SEED_IDS.snapshot,
+    ],
+  );
 }
 
 export async function seedDemo(connectionString: string): Promise<void> {
@@ -450,13 +480,15 @@ export async function seedDemo(connectionString: string): Promise<void> {
        ($1, $2, 'CASH_OPENING', 'Opening cash balance', 'FIRST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
        ($3, $2, 'CASH_RECEIPTS', 'Cash receipts', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
        ($4, $2, 'CASH_PAYMENTS', 'Cash payments', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
-       ($5, $2, 'CASH_NET', 'Net cash movement', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
+       ($5, $2, 'CASH_NET', 'Net cash movement', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($6, $2, 'CASH_CLOSING', 'Closing cash balance', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
       [
         SEED_IDS.indicators.cashOpening,
         SEED_IDS.tenant,
         SEED_IDS.indicators.cashReceipts,
         SEED_IDS.indicators.cashPayments,
         SEED_IDS.indicators.cashNet,
+        SEED_IDS.indicators.cashClosing,
       ],
     );
     await client.query(
@@ -494,7 +526,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
        ) VALUES
        ($1, $2, $3, $4, $5, $6, 'DRAFT', TIMESTAMPTZ '2026-02-05 08:00:00+00', NULL, TIMESTAMPTZ '2026-01-05 08:00:00+00', 'UNIT', 1, TRUE),
        ($7, $2, $3, $8, $5, $6, 'RETURNED', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-20 08:00:00+00', TIMESTAMPTZ '2026-01-06 08:00:00+00', 'UNIT', 1, TRUE),
-       ($9, $2, $3, $10, $5, $6, 'UNDER_REVIEW', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-21 08:00:00+00', TIMESTAMPTZ '2026-01-07 08:00:00+00', 'UNIT', 1, TRUE)`,
+       ($9, $2, $3, $10, $5, $6, 'UNDER_REVIEW', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-21 08:00:00+00', TIMESTAMPTZ '2026-01-07 08:00:00+00', 'UNIT', 1, TRUE),
+       ($11, $2, $3, $10, $12, $6, 'DRAFT', TIMESTAMPTZ '2026-03-05 08:00:00+00', NULL, TIMESTAMPTZ '2026-02-05 08:00:00+00', 'UNIT', 1, TRUE)`,
       [
         SEED_IDS.submissions.unitA,
         SEED_IDS.tenant,
@@ -506,6 +539,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.unitB,
         SEED_IDS.submissions.unitC,
         SEED_IDS.unitC,
+        SEED_IDS.submissions.unitCFebruary,
+        SEED_IDS.months[1],
       ],
     );
 
@@ -539,8 +574,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
     await client.query(
       `INSERT INTO submission_cell_value (submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by, updated_at)
        VALUES
-       ($1, 'Dòng tiền', 'B10', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
-       ($3, 'Dòng tiền', 'B10', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
+       ($1, 'Dòng tiền', 'B9', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
+       ($3, 'Dòng tiền', 'B9', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
       [SEED_IDS.submissions.unitA, SEED_IDS.tenant, SEED_IDS.submissions.unitB],
     );
 

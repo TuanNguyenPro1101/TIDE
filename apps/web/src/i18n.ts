@@ -279,6 +279,9 @@ export const resources = {
           templateVersionNotFound: 'Không tìm thấy phiên bản biểu mẫu của hồ sơ này.',
           templateNotPublished: 'Biểu mẫu chưa được phát hành nên chưa dựng được số liệu.',
         },
+        publish: {
+          factOwnerCoordinateInvalid: 'Binding ghi số liệu phải dùng đúng kỳ và đơn vị của hồ sơ.',
+        },
       },
       qa: {
         typeSpecTitle: 'Kiểm tra kiểu chữ tiếng Việt',
