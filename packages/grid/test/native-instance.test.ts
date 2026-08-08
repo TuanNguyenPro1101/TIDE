@@ -38,4 +38,21 @@ describe('native grid workbook adapter', () => {
       ht: HorizontalAlign.RIGHT,
     });
   });
+
+  it('keeps authored widths while auto-fitting columns without one', () => {
+    const snapshot = toWorkbookData({
+      sheets: [{
+        name: 'S1',
+        columnWidths: { 0: 180 },
+        cells: [
+          { addr: { sheet: 'S1', row: 0, col: 0 }, value: 'short' },
+          { addr: { sheet: 'S1', row: 0, col: 1 }, value: 'Nhãn dài cần tự căn theo nội dung của ô' },
+        ],
+      }],
+    });
+    const sheet = snapshot.sheets.S1 as { columnData: Record<number, { w: number }> };
+
+    expect(sheet.columnData[0]?.w).toBe(180);
+    expect(sheet.columnData[1]?.w).toBeGreaterThan(180);
+  });
 });

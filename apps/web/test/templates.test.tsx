@@ -58,7 +58,10 @@ const catalogue = {
 const document = authoredTemplateDocumentSchema.parse({
   sheets: [{
     name: 'Sheet A',
-    cells: [{ addr: { sheet: 'Sheet A', row: 0, col: 0 }, value: 'Nhãn', locked: false }],
+    cells: [
+      { addr: { sheet: 'Sheet A', row: 0, col: 0 }, value: 'Nhãn', locked: false },
+      { addr: { sheet: 'Sheet A', row: 0, col: 1 }, value: null, locked: false },
+    ],
   }],
   bindings: [{
     sheetName: 'Sheet A',
@@ -161,5 +164,22 @@ describe('template designer', () => {
     expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Phát hành' })).toBeNull();
     expect(screen.getByTestId('template-grid').getAttribute('data-read-only')).toBe('true');
+  });
+
+  it('persists presentation controls on the selected cell and column', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByTestId('select-cell'));
+    fireEvent.change(screen.getByLabelText('Định dạng số'), { target: { value: '#,##0.00' } });
+    fireEvent.change(screen.getByLabelText('Độ rộng cột (px)'), { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const saveBody = JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body));
+    expect(saveBody.sheets[0].cells.find((cell: { addr: { col: number } }) => cell.addr.col === 1).numberFormat).toBe('#,##0.00');
+    expect(saveBody.sheets[0].columnWidths['1']).toBe(240);
   });
 });

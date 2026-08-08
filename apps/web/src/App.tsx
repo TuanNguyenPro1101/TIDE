@@ -208,6 +208,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
   const showQueue = () => setView('queue');
 
+  const openDemoSubmission = () => setView(selectedId ? 'detail' : 'queue');
+
   const showTemplates = () => setView('templates');
 
   const openTemplateVersion = (tvId: string) => {
@@ -439,7 +441,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           ) : view === 'template-editor' && selectedTemplateVersionId ? (
             <TemplateEditor
               onBack={showTemplates}
-              onOpenSubmissions={showQueue}
+              onOpenSubmissions={openDemoSubmission}
               tvId={selectedTemplateVersionId}
             />
           ) : detailLoading ? (

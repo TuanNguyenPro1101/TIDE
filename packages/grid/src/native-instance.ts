@@ -110,6 +110,9 @@ export function toWorkbookData(workbook: WorkbookDef, markedCells: readonly Cell
         w: Math.max(columnWidths[cell.addr.col]?.w ?? 0, contentWidth(displayValue ?? storedValue)),
       };
     }
+    for (const [column, width] of Object.entries(sheet.columnWidths ?? {})) {
+      columnWidths[Number(column)] = { w: width };
+    }
     sheets[sheet.name] = {
       id: sheet.name,
       name: sheet.name,

@@ -4,6 +4,7 @@ import {
   authoredTemplateDocumentSchema,
   publishBindingBandSchema,
   type AuthoredTemplateDocument,
+  type CatalogueResponse,
   type CatalogueIndicator,
   type PublishBindingBand,
   type PublishBindingBandAxis,
@@ -18,12 +19,11 @@ import { Button, InlineError, Select, TextInput } from '../../components/ui';
 import { formatDateTime } from '../../i18n';
 import {
   ApiRequestError,
-  getCatalogue,
-  getTemplateVersion,
   publishTemplateVersion,
   saveTemplateDocument,
   TemplatePublishValidationError,
 } from './api';
+import { useTemplateAuthoring } from './hooks';
 
 type TemplateEditorProps = {
   tvId: string;
@@ -83,6 +83,7 @@ function authoredWorkbook(document: AuthoredTemplateDocument): GridProps['workbo
         ...(cell.locked === undefined ? {} : { locked: cell.locked }),
         ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
       })),
+      ...(sheet.columnWidths === undefined ? {} : { columnWidths: sheet.columnWidths }),
     })),
   };
 }
@@ -100,14 +101,14 @@ function issueCells(issues: readonly TemplateIssue[]): CellAddr[] {
   });
 }
 
-function firstIndicator(catalogue: Awaited<ReturnType<typeof getCatalogue>>) {
+function firstIndicator(catalogue: CatalogueResponse) {
   return catalogue.indicators[0];
 }
 
 function defaultBinding(
   sheetName: string,
   cellRef: string,
-  catalogue: Awaited<ReturnType<typeof getCatalogue>>,
+  catalogue: CatalogueResponse,
 ): PublishBindingDeclaration | null {
   const indicator = firstIndicator(catalogue);
   const tuple = catalogue.dimensionTuples[0];
@@ -183,12 +184,17 @@ function withBands(document: AuthoredTemplateDocument, bands: PublishBindingBand
 
 export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEditorProps) {
   const { t } = useTranslation();
+  const {
+    version: loadedVersion,
+    catalogue: loadedCatalogue,
+    loading,
+    error: loadFailure,
+  } = useTemplateAuthoring(tvId);
   const [version, setVersion] = useState<TemplateVersionDocumentResponse | null>(null);
   const [document, setDocument] = useState<AuthoredTemplateDocument | null>(null);
-  const [catalogue, setCatalogue] = useState<Awaited<ReturnType<typeof getCatalogue>> | null>(null);
+  const [catalogue, setCatalogue] = useState<CatalogueResponse | null>(null);
   const [selectedCell, setSelectedCell] = useState<CellAddr | null>(null);
   const [issues, setIssues] = useState<readonly TemplateIssue[]>([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -198,27 +204,18 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
   const [bandError, setBandError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    void Promise.all([getTemplateVersion(tvId), getCatalogue()])
-      .then(([loadedVersion, loadedCatalogue]) => {
-        if (!active) return;
-        setVersion(loadedVersion);
-        setDocument(loadedVersion.document ?? { sheets: [], bindings: [], bands: [] });
-        setCatalogue(loadedCatalogue);
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setError(reason instanceof ApiRequestError ? t(reason.messageKey, reason.params) : t('templates.loadError'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [t, tvId]);
+    if (!loadedVersion || !loadedCatalogue) return;
+    setVersion(loadedVersion);
+    setDocument(loadedVersion.document ?? { sheets: [], bindings: [], bands: [] });
+    setCatalogue(loadedCatalogue);
+  }, [loadedCatalogue, loadedVersion]);
 
   const readOnly = version !== null && version.status !== 'DRAFT';
+  const loadError = loadFailure
+    ? loadFailure instanceof ApiRequestError
+      ? t(loadFailure.messageKey, loadFailure.params)
+      : t('templates.loadError')
+    : null;
   const workbook = useMemo(
     () => document ? authoredWorkbook(document) : { sheets: [] },
     [document],
@@ -233,6 +230,16 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
   const selectedBinding = selectedBindingIndex >= 0 ? bindings[selectedBindingIndex] : undefined;
   const selectedIndicator = selectedBinding && catalogue
     ? catalogue.indicators.find((indicator) => indicator.indicatorId === selectedBinding.indicatorId)
+    : undefined;
+  const selectedCellDef = selectedCell
+    ? document?.sheets.flatMap((sheet) => sheet.cells).find((cell) => (
+      cell.addr.sheet === selectedCell.sheet
+      && cell.addr.row === selectedCell.row
+      && cell.addr.col === selectedCell.col
+    ))
+    : undefined;
+  const selectedColumnWidth = selectedCell
+    ? document?.sheets.find((sheet) => sheet.name === selectedCell.sheet)?.columnWidths?.[selectedCell.col]
     : undefined;
 
   const updateDocument = useCallback((next: AuthoredTemplateDocument) => {
@@ -370,6 +377,38 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
     updateDocument({ ...document, sheets: nextSheets });
   };
 
+  const updateCellPresentation = (numberFormat: string) => {
+    if (readOnly || !document || !selectedCell) return;
+    const nextSheets = document.sheets.map((sheet) => ({
+      ...sheet,
+      cells: sheet.cells.map((cell) => {
+        if (cell.addr.sheet !== selectedCell.sheet || cell.addr.row !== selectedCell.row || cell.addr.col !== selectedCell.col) return cell;
+        if (numberFormat.trim() !== '') return { ...cell, numberFormat: numberFormat.trim() };
+        const { numberFormat: _numberFormat, ...withoutFormat } = cell;
+        return withoutFormat;
+      }),
+    }));
+    updateDocument({ ...document, sheets: nextSheets });
+  };
+
+  const updateColumnWidth = (rawWidth: string) => {
+    if (readOnly || !document || !selectedCell) return;
+    const nextSheets = document.sheets.map((sheet) => {
+      if (sheet.name !== selectedCell.sheet) return sheet;
+      const widths = { ...(sheet.columnWidths ?? {}) };
+      if (rawWidth.trim() === '') {
+        delete widths[selectedCell.col];
+      } else {
+        const width = Number(rawWidth);
+        if (!Number.isFinite(width) || width <= 0) return sheet;
+        widths[selectedCell.col] = width;
+      }
+      const { columnWidths: _columnWidths, ...withoutWidths } = sheet;
+      return Object.keys(widths).length > 0 ? { ...withoutWidths, columnWidths: widths } : withoutWidths;
+    });
+    updateDocument({ ...document, sheets: nextSheets });
+  };
+
   const save = async () => {
     if (!document || readOnly) return;
     setSaving(true);
@@ -410,8 +449,8 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
   };
 
   if (loading) return <section className="content-card"><p>{t('templates.loadingVersion')}</p></section>;
-  if (error && (version === null || document === null || catalogue === null)) {
-    return <section className="content-card"><InlineError>{error}</InlineError><Button variant="ghost" onClick={onBack}>{t('common.back')}</Button></section>;
+  if ((error ?? loadError) && (version === null || document === null || catalogue === null)) {
+    return <section className="content-card"><InlineError>{error ?? loadError}</InlineError><Button variant="ghost" onClick={onBack}>{t('common.back')}</Button></section>;
   }
   if (!version || !document || !catalogue) return null;
 
@@ -441,7 +480,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
           )}
         </div>
       </div>
-      {error && <InlineError>{error}</InlineError>}
+      {(error ?? loadError) && <InlineError>{error ?? loadError}</InlineError>}
       {savedAt && <p className="template-editor__saved">{t('templates.savedAt', { at: formatDateTime(savedAt) })}</p>}
       {issues.length > 0 && <ValidationIssues issues={issues} />}
       {version.status === 'PUBLISHED' && (
@@ -481,6 +520,26 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
               <Button disabled={readOnly} variant="secondary" onClick={addBinding}>{t('templates.addBinding')}</Button>
             </div>
           ) : null}
+          {selectedCell && selectedCellDef && (
+            <div className="template-editor__form">
+              <TextInput
+                disabled={readOnly}
+                label={t('templates.numberFormat')}
+                value={selectedCellDef.numberFormat ?? ''}
+                onChange={(event) => updateCellPresentation(event.currentTarget.value)}
+              />
+              <p className="field__hint">{t('templates.numberFormatHint')}</p>
+              <TextInput
+                disabled={readOnly}
+                label={t('templates.columnWidth')}
+                min="1"
+                type="number"
+                value={selectedColumnWidth ?? ''}
+                onChange={(event) => updateColumnWidth(event.currentTarget.value)}
+              />
+              <p className="field__hint">{t('templates.columnWidthHint')}</p>
+            </div>
+          )}
       <BandBuilder
             bandDraft={bandDraft}
             bands={bands}
@@ -521,7 +580,7 @@ function BindingInspector({
   t,
 }: {
   binding: PublishBindingDeclaration;
-  catalogue: Awaited<ReturnType<typeof getCatalogue>>;
+  catalogue: CatalogueResponse;
   disabled: boolean;
   indicator: CatalogueIndicator | undefined;
   onChange: (patch: Partial<PublishBindingDeclaration>) => void;
@@ -595,7 +654,7 @@ function BandBuilder({
 }: {
   bandDraft: EditableBand | null;
   bands: readonly PublishBindingBand[];
-  catalogue: Awaited<ReturnType<typeof getCatalogue>>;
+  catalogue: CatalogueResponse;
   canStart: boolean;
   disabled: boolean;
   bandError: string | null;
@@ -702,7 +761,7 @@ function BandComponentPicker({
   t,
 }: {
   band: EditableBand;
-  catalogue: Awaited<ReturnType<typeof getCatalogue>>;
+  catalogue: CatalogueResponse;
   disabled: boolean;
   onChange: (patch: Partial<EditableBand>) => void;
   t: (key: string, options?: Record<string, unknown>) => string;
@@ -733,7 +792,7 @@ function AxisEditor({
   t,
 }: {
   axis: EditableBand['axes'][number];
-  catalogue: Awaited<ReturnType<typeof getCatalogue>>;
+  catalogue: CatalogueResponse;
   disabled: boolean;
   index: number;
   onChange: (patch: Partial<EditableBand['axes'][number]>) => void;

@@ -88,6 +88,8 @@ const publishCellSchema = z.object({
 const publishSheetSchema = z.object({
   name: cellNameSchema,
   cells: z.array(publishCellSchema),
+  /** Zero-based authored widths; the grid auto-fits columns not listed here. */
+  columnWidths: z.record(z.string().regex(/^\d+$/), z.number().finite().positive().max(2_000)).optional(),
 });
 
 const publishWorkbookDefinitionSchema = z.object({

@@ -127,7 +127,18 @@ function parseWorkbook(value: unknown): ParsedWorkbook {
       }
       return cell as unknown as CellDef;
     });
-    return { name: sheet.name, cells };
+    const columnWidths = isRecord(sheet.columnWidths)
+      ? Object.fromEntries(Object.entries(sheet.columnWidths).flatMap(([column, width]) => (
+        /^\d+$/.test(column) && typeof width === 'number' && Number.isFinite(width) && width > 0
+          ? [[Number(column), width]]
+          : []
+      ))) as Record<number, number>
+      : undefined;
+    return {
+      name: sheet.name,
+      cells,
+      ...(columnWidths === undefined ? {} : { columnWidths }),
+    };
   });
 
   const bindings = Array.isArray(parsed.bindings)
@@ -853,7 +864,9 @@ export class BindingService {
         return {
           ...cell,
           locked: !editableNow,
-          ...(binding ? { numberFormat: NUMBER_FORMATS[binding.valueType] } : {}),
+          ...(binding && cell.numberFormat === undefined
+            ? { numberFormat: NUMBER_FORMATS[binding.valueType] }
+            : {}),
         };
       }),
     }));

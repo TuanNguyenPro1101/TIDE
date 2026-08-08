@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateVersionStatus } from '@tide/shared';
 
@@ -7,8 +7,8 @@ import { formatDate } from '../../i18n';
 import {
   ApiRequestError,
   createTemplateVersion,
-  listTemplates,
 } from './api';
+import { useTemplates } from './hooks';
 
 type TemplateCatalogueProps = {
   onOpenVersion: (tvId: string) => void;
@@ -24,28 +24,14 @@ function statusClass(status: TemplateVersionStatus): string {
 
 export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
   const { t } = useTranslation();
-  const [templates, setTemplates] = useState<Awaited<ReturnType<typeof listTemplates>>['templates']>([]);
-  const [loading, setLoading] = useState(true);
+  const { templates, loading, error: loadFailure } = useTemplates();
   const [error, setError] = useState<string | null>(null);
   const [creatingVersionId, setCreatingVersionId] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    void listTemplates()
-      .then((result) => {
-        if (active) setTemplates(result.templates);
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setError(reason instanceof ApiRequestError ? t(reason.messageKey, reason.params) : t('templates.loadError'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [t]);
+  const loadError = loadFailure
+    ? loadFailure instanceof ApiRequestError
+      ? t(loadFailure.messageKey, loadFailure.params)
+      : t('templates.loadError')
+    : null;
 
   const openDraft = async (templateId: string, sourceVersionId: string) => {
     setCreatingVersionId(sourceVersionId);
@@ -73,7 +59,7 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
           <p>{t('templates.description')}</p>
         </div>
       </div>
-      {error && <InlineError>{error}</InlineError>}
+      {(error ?? loadError) && <InlineError>{error ?? loadError}</InlineError>}
       {templates.length === 0 ? (
         <EmptyState title={t('templates.empty')} description={t('templates.description')} icon="sliders" />
       ) : (

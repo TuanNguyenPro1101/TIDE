@@ -123,6 +123,8 @@ export interface CellDef {
 export interface SheetDef {
   readonly name: string;
   readonly cells: readonly CellDef[];
+  /** Authored presentation width in pixels; absent columns use engine auto-fit. */
+  readonly columnWidths?: Readonly<Record<number, number>>;
 }
 
 /**
