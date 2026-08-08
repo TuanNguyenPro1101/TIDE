@@ -172,7 +172,16 @@ function assertMaterialisationSucceeded(materialised: MaterialisedWorkbook): voi
   throw new SubmissionCommitError(
     'MATERIALISE_FAILED',
     `Submission materialisation failed with ${blockingIssues.length} error(s).`,
-    { issueCodes: blockingIssues.map((issue) => issue.code) },
+    {
+      issueCodes: blockingIssues.map((issue) => issue.code),
+      issues: blockingIssues.map((issue) => ({
+        code: issue.code,
+        sheetName: issue.sheetName,
+        cellRef: issue.cellRef,
+        messageKey: issue.messageKey,
+        params: issue.params,
+      })),
+    },
   );
 }
 
@@ -263,6 +272,15 @@ function factsFromCalculation(
       );
     }
 
+    const period = materialised.periodByBinding.get(binding.bindingId);
+    if (!period) {
+      throw new SubmissionCommitError(
+        'MATERIALISE_FAILED',
+        `Binding ${binding.bindingId} has no resolved period coordinate.`,
+        { issueCodes: ['PERIOD_OFFSET_OUT_OF_RANGE'] },
+      );
+    }
+
     const valueNum = calculatedValue(engine, session, recalculated, binding);
     let reason: string | null = null;
     if (sourceType === 'ADJUSTMENT') {
@@ -303,11 +321,11 @@ function factsFromCalculation(
     facts.push({
       factId: randomUUID(),
       entityId: submission.entityId,
-      periodId: submission.periodId,
+      periodId: period.periodId,
       indicatorId: binding.indicatorId,
       scenarioId: submission.scenarioId,
       dimTupleId: binding.dimTupleId,
-      fiscalYear: submission.fiscalYear,
+      fiscalYear: period.fiscalYear,
       sourceType,
       componentKey: binding.componentKey,
       valueNum,

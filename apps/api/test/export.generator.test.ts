@@ -148,6 +148,21 @@ class ExportBindingRepository implements BindingRepository {
     }));
   }
 
+  async resolveBindings(input: {
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly watermark: Date;
+  }) {
+    return {
+      facts: await this.resolveFacts(input),
+      periods: input.bindings.map((binding) => ({
+        bindingId: binding.bindingId,
+        periodId: input.periodId,
+        fiscalYear: 2026,
+      })),
+    };
+  }
+
   async resolvePlatformFamily(
     _family: PlatformCallRecord['fnName'] & 'AGG',
     _requests: readonly PlatformResolutionRequest[],

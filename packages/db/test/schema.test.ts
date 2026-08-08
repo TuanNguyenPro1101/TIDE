@@ -598,6 +598,7 @@ describe('D50 — a bound cell addresses one component', () => {
     cellRef: string;
     direction: 'READ' | 'WRITE';
     inputMode?: string;
+    periodOffset?: number;
     componentKey?: string | null;
     sourceType?: string | null;
     currencyCode?: string | null;
@@ -605,11 +606,11 @@ describe('D50 — a bound cell addresses one component', () => {
     return pool.query(
       `INSERT INTO cell_binding (
          tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
-         input_mode, component_key, source_type, currency_code
-       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9, $10)`,
+         period_offset, input_mode, component_key, source_type, currency_code
+       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         seeded.tenantId, tvId, fields.cellRef, fields.direction,
-        seeded.indicatorId, seeded.tupleId,
+        seeded.indicatorId, seeded.tupleId, fields.periodOffset ?? 0,
         fields.inputMode ?? 'INPUT_ONLY',
         fields.componentKey ?? null,
         fields.sourceType ?? null,
@@ -696,6 +697,19 @@ describe('D50 — a bound cell addresses one component', () => {
         [seeded.tenantId, tvId, seeded.indicatorId, seeded.tupleId],
       ),
     ).rejects.toThrow(/cell_binding_fact_owner_coordinate/);
+  });
+
+  it('allows a fact owner at a future period in its own entity', async () => {
+    await expect(
+      bind({
+        cellRef: 'C12',
+        direction: 'READ',
+        componentKey: 'future-owner',
+        sourceType: 'DERIVED',
+        inputMode: 'DERIVED_ONLY',
+        periodOffset: 3,
+      }),
+    ).resolves.toBeDefined();
   });
 
   it('refuses a binding currency that belongs to another tenant', async () => {

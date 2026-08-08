@@ -8,6 +8,7 @@ import type { SubmissionState } from '@tide/shared';
 
 import type {
   BindingRecord,
+  BindingResolution,
   BindingRepository,
   FactBindingValue,
   IndicatorRecord,
@@ -19,6 +20,7 @@ import type {
   SubmissionOverlay,
   TemplateVersionRecord,
 } from '../binding/types';
+import { periodCoordinateCtes } from './period-coordinate';
 import { periodAggregateSql, periodScopeCte } from './period-rollup';
 
 type QueryExecutor = Kysely<Database> | Transaction<Database>;
@@ -278,8 +280,20 @@ export class PostgresBindingRepository implements BindingRepository {
     readonly watermark: Date;
     readonly consolidatedSubmissionId?: string;
   }): Promise<readonly FactBindingValue[]> {
+    return (await this.resolveBindings(input)).facts;
+  }
+
+  async resolveBindings(input: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly scenarioId: string;
+    readonly watermark: Date;
+    readonly consolidatedSubmissionId?: string;
+  }): Promise<BindingResolution> {
     if (input.bindings.length === 0) {
-      return [];
+      return { facts: [], periods: [] };
     }
 
     const payload = input.bindings.map((binding) => ({
@@ -301,6 +315,9 @@ export class PostgresBindingRepository implements BindingRepository {
       reason: string | null;
       error_code: string | null;
       error_detail: string | null;
+      period_id: string | null;
+      fiscal_year: number | null;
+      result_kind: 'FACT' | 'PERIOD';
     }>`
       WITH RECURSIVE requests AS (
         SELECT *
@@ -316,28 +333,7 @@ export class PostgresBindingRepository implements BindingRepository {
           ON i.tenant_id = r.tenant_id
          AND i.indicator_id = r.indicator_id
       ),
-      period_order AS (
-        SELECT p.period_id, p.tenant_id, p.grain,
-               row_number() OVER (PARTITION BY p.tenant_id, p.grain ORDER BY p.start_date, p.period_id) AS ordinal
-        FROM period p
-        WHERE p.tenant_id = ${input.tenantId}::uuid
-      ),
-      base_period AS (
-        SELECT p.tenant_id, p.grain, po.ordinal
-        FROM period p
-        JOIN period_order po ON po.period_id = p.period_id
-        WHERE p.tenant_id = ${input.tenantId}::uuid
-          AND p.period_id = ${input.periodId}::uuid
-      ),
-      binding_period AS (
-        SELECT r.binding_id, r.tenant_id, po.period_id, r.agg_method
-        FROM request_methods r
-        JOIN base_period bp ON bp.tenant_id = r.tenant_id
-        JOIN period_order po
-          ON po.tenant_id = bp.tenant_id
-         AND po.grain = bp.grain
-         AND po.ordinal = bp.ordinal + r.period_offset
-      ),
+      ${periodCoordinateCtes({ tenantId: input.tenantId, periodId: input.periodId })},
       ${periodScopeCte(sql`
         SELECT DISTINCT bp.period_id AS root_period_id,
                         bp.tenant_id,
@@ -548,7 +544,10 @@ export class PostgresBindingRepository implements BindingRepository {
              resolved.value_num,
              resolved.reason,
              NULL::text AS error_code,
-             NULL::text AS error_detail
+             NULL::text AS error_detail,
+             NULL::uuid AS period_id,
+             NULL::integer AS fiscal_year,
+             'FACT'::text AS result_kind
       FROM resolved_values resolved
       UNION ALL
       SELECT unsupported.binding_id,
@@ -556,7 +555,10 @@ export class PostgresBindingRepository implements BindingRepository {
              NULL::text AS value_num,
              NULL::text AS reason,
              'AGG_METHOD_UNSUPPORTED'::text AS error_code,
-             unsupported.agg_method AS error_detail
+             unsupported.agg_method AS error_detail,
+             NULL::uuid AS period_id,
+             NULL::integer AS fiscal_year,
+             'FACT'::text AS result_kind
       FROM unsupported_values unsupported
       UNION ALL
       SELECT coarse.binding_id,
@@ -564,7 +566,10 @@ export class PostgresBindingRepository implements BindingRepository {
              NULL::text AS value_num,
              NULL::text AS reason,
              '#N/A'::text AS error_code,
-             NULL::text AS error_detail
+             NULL::text AS error_detail,
+             NULL::uuid AS period_id,
+             NULL::integer AS fiscal_year,
+             'FACT'::text AS result_kind
       FROM coarse_values coarse
       WHERE NOT EXISTS (
         SELECT 1
@@ -576,19 +581,44 @@ export class PostgresBindingRepository implements BindingRepository {
         FROM unsupported_values unsupported
         WHERE unsupported.binding_id = coarse.binding_id
       )
+      UNION ALL
+      SELECT resolution.binding_id,
+             ''::text AS currency_code,
+             NULL::text AS value_num,
+             NULL::text AS reason,
+             CASE WHEN resolution.period_id IS NULL
+               THEN 'PERIOD_OFFSET_OUT_OF_RANGE'::text
+               ELSE 'PERIOD_RESOLVED'::text
+             END AS error_code,
+             resolution.period_offset::text AS error_detail,
+             resolution.period_id,
+             resolution.fiscal_year,
+             'PERIOD'::text AS result_kind
+      FROM period_resolution resolution
     `;
 
     const result = await query.execute(this.db);
-    return result.rows.map((row) => ({
-      bindingId: row.binding_id,
-      currencyCode: row.currency_code,
-      valueNum: row.value_num ?? '',
-      reason: row.reason,
-      errorCode: row.error_code === '#N/A' || row.error_code === 'AGG_METHOD_UNSUPPORTED'
-        ? row.error_code
-        : undefined,
-      errorDetail: row.error_detail,
-    }));
+    return {
+      facts: result.rows
+        .filter((row) => row.result_kind === 'FACT')
+        .map((row) => ({
+          bindingId: row.binding_id,
+          currencyCode: row.currency_code,
+          valueNum: row.value_num ?? '',
+          reason: row.reason,
+          errorCode: row.error_code === '#N/A' || row.error_code === 'AGG_METHOD_UNSUPPORTED'
+            ? row.error_code
+            : undefined,
+          errorDetail: row.error_detail,
+        })),
+      periods: result.rows
+        .filter((row) => row.result_kind === 'PERIOD')
+        .map((row) => ({
+          bindingId: row.binding_id,
+          periodId: row.period_id,
+          fiscalYear: row.fiscal_year,
+        })),
+    };
   }
 
   /**
