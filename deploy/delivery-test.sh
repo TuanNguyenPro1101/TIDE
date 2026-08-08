@@ -535,6 +535,45 @@ prove_export() {
   echo "[delivery-test] $export_format export through ingress: HTTP 200 bytes=$export_bytes magic=$export_magic"
 }
 
+prove_catalogue() {
+  local token="$1"
+  local response_file="$TMP_DIR/catalogue.body"
+  local error_file="$TMP_DIR/catalogue.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/catalogue" 2>"$error_file")"; then
+    echo "[delivery-test] catalogue request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] catalogue returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+
+  local counts=""
+  counts="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (!Array.isArray(response.indicators) || response.indicators.length < 5
+      || !response.indicators.some((indicator) => indicator.code === 'CASH_OPENING')
+      || !response.indicators.some((indicator) => indicator.code === 'CASH_CLOSING')
+      || !Array.isArray(response.currencies) || response.currencies.length === 0
+      || !Array.isArray(response.dimensionTuples)
+      || response.indicators.some((indicator) => !Array.isArray(indicator.components))) process.exit(1);
+    const componentCount = response.indicators.reduce((count, indicator) => count + indicator.components.length, 0);
+    process.stdout.write([response.indicators.length, componentCount, response.currencies.length, response.dimensionTuples.length].join('|'));
+  " < "$response_file")"
+  echo "[delivery-test] catalogue through ingress: HTTP 200 indicators|components|currencies|dimensionTuples=$counts"
+}
+
 prove_template_publish() {
   local token="$1"
   local request_file="$REPOSITORY_ROOT/apps/api/test/fixtures/manual-template-10x6x2.json"
@@ -1011,6 +1050,7 @@ echo "[delivery-test] step 5/7: prove template publish through ingress"
 # publish immediately after it is the D61 proof: the API writes to the separate
 # workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
+prove_catalogue "$ACCESS_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
