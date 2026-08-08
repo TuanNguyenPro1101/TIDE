@@ -22,20 +22,20 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-07
+## Where we are — 2026-08-08
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 38 tables, migrations `0001`–`0016`, 62 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/db` | 39 tables, migrations `0001`–`0020`, 69 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Keycloak in production, header context in development only |
-| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves seven: the API answers, **both export formats download**, a template publishes and an invalid one writes nothing, **an author's publish with no supplied file id round-trips through the object store**, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
+| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Templates publish over HTTP, version to v2, and expand **bands** into bindings. Keycloak in production, header context in development only |
+| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format. **No authoring UI yet — that is phase A3** |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves ten, and it is the only check that has caught anything: the API answers a real bearer token, **both export formats download**, a template publishes and an invalid one writes nothing, **an author's publish with no supplied file id round-trips through the object store**, a v2 publishes while a RETIRED v1 still reads, the catalogue answers, dev headers are refused, and the SPA's bundle is served as JavaScript |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -55,6 +55,13 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
+**Named debts, none blocking.** `createVersion` numbers the next version from
+its **source** rather than from the highest existing one, so branching from an
+older design conflicts — my brief's wording, not the agent's mistake; A3 owns it
+once a UI lets an author choose a source. **O26** is still with the client: may
+the parent force an approved submission onto v2. A3 also needs draft-document
+storage, deliberately cut from A1 because nothing saved drafts yet.
+
 **Next:** two presentation nits in the PDF — its
 provenance block mixes `đơn vị` and `kỳ` with `submission_id` and
 `approval_timestamp`, so half of it reads as debug output to a finance reader;
@@ -64,12 +71,12 @@ applicable.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
-**The brief is the failure mode, more often than the agent.** Round 6's shell
-spoke document-approval language because the brief never said what TIDE calls
-the thing, and asked for a bundled Inter, which is SIL OFL. Round 14's brief
-claimed a 2025 fact lands in the default partition; migration 0003 declares
-`fact_value_2025`. All mine. When a handback is wrong in a *coherent* way,
-suspect the brief first.
+**The brief is the failure mode, more often than the agent.** Round 6 asked for
+a bundled Inter, which is SIL OFL. Round 14's brief claimed a 2025 fact lands in
+the default partition; migration 0003 declares `fact_value_2025`. Round 0.1
+asked for a `WRITE` binding on a server-computed cell, which the model does not
+have. All mine. When a handback is wrong in a *coherent* way, suspect the brief
+first — the detail is in `CLAUDE.md`, which owns how briefs get written.
 
 **The dev agent checks the repo rather than trusting the brief, and stops when a
 rule conflicts** — it refused the OFL font, and answered the partition claim with
@@ -82,10 +89,8 @@ conflicts findable, and say thank you in the review when it happens.
 shipped 27 green tests and an application that answered only `/healthz` — every
 test built its subject by hand, so nothing ever ran the DI container and
 nothing noticed the routes were never mounted. `apps/api/test/app.boot.test.ts`
-boots the real module graph and asks the router what it mapped. Related, and
-the reason the API's constructors name their tokens: `emitDecoratorMetadata` is
-a `tsc` feature and esbuild does not implement it, so an inferred parameter is
-`undefined` under `tsx` while `tsc`-built tests stay green.
+boots the real module graph and asks the router what it mapped. (Why the API's
+constructors name their tokens is in `apps/api/AGENTS.md`, which owns it.)
 
 **Code can be right while the sentence beside it lies.** Round 13 retargeted a
 demo binding from `CHILDREN`/-1 to `SELF`/0 so the roll-up would have data to
@@ -97,40 +102,30 @@ the missing data; retargeting it at data that already exists deletes the
 coverage that made the fixture worth having.
 
 **Run the command the gate runs, not a command like it.** Round 20's web
-entrypoint ended in a hardcoded `exec nginx` with no `CMD`, so the image
-swallowed its own command line. `docker compose up` was fine — it uses the
-default — and every local check passed. CI's smoke test runs
-`docker run --rm tide-web sh -c '…'`, which started a web server instead of the
-check and sat for twenty-five minutes looking like slowness. An entrypoint that
-ignores its arguments is a trap; end it with `exec "$@"`. And a guard that hangs
-is not reporting — bound it in minutes so a stall reads as a failure.
-
-**Ask for the thing the user asks for, not a stand-in.** *(The rule is now in
-`/AGENTS.md`; what stays here is the example that makes it obvious.)* `/`
-returns `index.html` **no matter what the ingress does to a path**, so a
-`rewrite-target` that also applied to the SPA rule — rewriting every asset to
-`/` — left a blank page in every cluster deploy while the check stayed green.
-The proof had to ask for the bundle `index.html` actually names.
+entrypoint hardcoded `exec nginx` with no `CMD`, so the image swallowed its own
+command line. `docker compose up` uses the default and every local check passed;
+CI's `docker run --rm tide-web sh -c '…'` started a web server instead of the
+check and sat twenty-five minutes looking like slowness. End an entrypoint with
+`exec "$@"`, and bound every guard in minutes so a stall reads as a failure.
 
 **A comparison run on a broken input measures the input.** Round 25's spike
 compared LibreOffice against direct rendering and saw the converter produce
 `###` and truncated labels. That was never LibreOffice — the probe PDF beside it
 renders every Vietnamese label in full. Our own xlsx had `!cols: undefined`, and
 `###` is what a spreadsheet shows when a number does not fit. The recommendation
-survived on the measurements the defect could not touch, size and CVE surface,
-and gained a better reason: the converter exists to inherit a layout and there
-was none to inherit. Two things to carry: **when a comparison makes one side
-look terrible, check the input before you believe it**, and a spike scoped to
-one thing can find a live defect in another — the `###` had been shipping in the
+survived on measurements the defect could not touch, and gained a better reason:
+the converter exists to inherit a layout and there was none. Two things: **when
+a comparison makes one side look terrible, check the input first**, and a spike
+scoped to one thing finds live defects in another — the `###` had shipped in the
 xlsx since round 21, where the fixtures read cell *values* and could not see it.
 
-**A guard names one shape; the content moves to another.** Five times now — a
-leak check scanning for diacritics against a name that had none, a licence
-blocklist against a package declaring no licence, an allowlist walking
-`node_modules` while pnpm's store hid 200 of 253 packages, a string lint reading
-JSX while the strings sat in an object literal, an empty stratum printing
-`pass=0 mismatch=0` and reading as clean. When adding a guard, ask what shape
-the same mistake takes next.
+**A guard names one shape; the content moves to another.** Seven times now — a
+diacritics leak check against a name with none, a licence blocklist against a
+package declaring no licence, an allowlist walking `node_modules` while pnpm's
+store hid 200 of 253 packages, a string lint reading JSX while the strings sat
+in an object literal, an empty stratum printing `pass=0 mismatch=0`, and a
+delivery line reading as proof of HTTP authoring when the harness had supplied
+the file id. When adding a guard, ask what shape the same mistake takes next.
 
 **A gate's expected value must not live in a document.** Round 8's CI read the
 architecture fingerprint out of the Gate 1 report with `sed`. Reports get
@@ -138,11 +133,6 @@ regenerated as a matter of course, so the pass condition could be rewritten by
 regenerating prose. Expected values belong in their own committed file, where
 a change shows up alone in a diff — and the comparison belongs in the tool, so
 it fails on a laptop too.
-
-**Formatting a number can unalign a column.** Univer's renderer reads `cell.v`,
-so display formatting means handing it a *string* — and Univer left-aligns
-strings. A money column silently lost its right edge, which is exactly how a
-reader spots an order-of-magnitude error. Only visible by opening the app.
 
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Three near-miss false findings: `$?` after a pipeline
@@ -153,20 +143,40 @@ width. The third was the *hidden browser pane*, which does not run the
 rendering steps that deliver resize callbacks — proved by attaching a control
 observer to the same node and watching it not fire either. A control costs one
 tool call and is the difference between a finding and a libel. Reviewing rounds
-21–23 produced four more: a database seeded at an older migration level, a
-container port held by my own compose stack, a stalled `docker pull` I had
-caused by interrupting an earlier one, and a compose volume still carrying the
-pg-boss 7 schema — plus one control of mine that was itself invalid, because the
-"later" correction I moved earlier still lost to the seed row's own timestamp.
-**The reviewer's environment is the most common false finding.** Reproduce it
-clean before you name it a defect. Twice the reproduction was itself worth
-having: it exercised the documented pg-boss upgrade in anger, and it disproved
-my guess that the PDF font never shipped in the image.
+21–23 and the A-phase produced a dozen more: a database at an older migration
+level, a port held by another worktree's compose stack, a stale volume, a probe
+that skipped the engine's `dispose` and returned the first workbook's values for
+the second, a measurement taken against a workbook file that publish had
+deliberately not overwritten, and probes colliding with state an earlier test in
+the same file had left behind. **The reviewer's environment is the most common
+false finding.** Reproduce clean, run a control, and check the artefact on disk
+holds what you just wrote. Twice the reproduction was worth having on its own:
+it exercised the pg-boss upgrade in anger, and disproved a guess that the PDF
+font never shipped in the image.
 
-**Beware identical formulas across fixture suites.** Arithmetic companions
-reuse stratum B formula shapes, so a harness looking a case up *by formula
-string* silently matches the wrong one — key on case order or id. Twelve
-phantom failures, and a good round nearly rejected.
+**Test data that cannot be told apart proves nothing.** A harness keyed fixture
+cases *by formula string* while arithmetic companions reused stratum B's shapes,
+so it matched the wrong one — twelve phantom failures; key on id or order. And a
+tenant-isolation fixture seeded the foreign tenant `USD / "United States
+dollar"`, byte-identical to the demo tenant's row, so dropping the tenant
+predicate from the currency query left it **green** — caught only by a row-count
+test written for something else. **Ask of every decoy: is it distinguishable
+from what the system legitimately holds?**
+
+**One rule, two implementations, and only one gets fixed.** Currency was absent
+from the live-row key in `fact_current` *and* from the watermark-pinned CTE the
+resolver builds itself; repairing the view alone would have left a green suite
+and an application that still lost facts. P1 then put the period-stepping rule
+in one file for the same reason. **Before writing the fix, find the second
+copy** — SQL views and hand-built CTEs are where a rule quietly forks.
+
+**A rule that cannot be followed is worse than a missing one.**
+`packages/db/AGENTS.md` said every grant lives in migration `0008`, which
+stopped being possible the moment `0008` was applied — and two migrations had
+already granted beside their own table. An agent read the rule, hit the
+contradiction and **stopped**, which is the protocol working. The defect was the
+rule. Prose that describes a practice nobody follows teaches agents to distrust
+the written rules, and those are the only thing keeping five models aligned.
 
 ## Open questions with the client
 
@@ -184,10 +194,9 @@ None of the rest block the current phase. Ask when there is a channel:
 duplicated consolidation row really takes the other project's figure (almost
 certainly a copy-paste defect, and the strongest business evidence we have) ·
 **O25** the daily cash-balance source file · **O26** may the parent force a v2
-on an already-approved unit submission · **O27** confirm the noun for a
-submission — we chose **"hồ sơ"**, with the rest of the domain vocabulary in
-`apps/web/AGENTS.md` · plus the escalated infrastructure set
-O3b/O13/O15/O16/O17.
+on an already-approved unit submission — A1 left it open deliberately · plus the
+escalated infrastructure set O3b/O13/O15/O16/O17. (**O27**, the noun for a
+submission, is settled: **"hồ sơ"**, with the vocabulary in `apps/web/AGENTS.md`.)
 
 **O28** what `AVG` divides by when child facts are missing: the facts present
 (10 and 20 → 15), which suits sparse flow indicators, or the calendar range,

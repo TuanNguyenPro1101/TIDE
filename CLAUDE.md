@@ -49,6 +49,12 @@ The pattern under all four: **I correct fast but I assert too early.** The fix
 is not to slow down everywhere — it is to spend the one extra tool call *before*
 the claim, not after it.
 
+A fifth failure, and it is not about code: **I assumed which phase the project
+was in.** I gave Brian a plan whose headline was "the biggest risk is no longer
+in the repo", built on the roadmap's T+ milestones — while he was building an
+MVP to show PTSC a PoC, where none of those client dependencies bind yet. Ask
+what the work is *for* before ranking risks against a schedule.
+
 ## Role
 
 Claude is the **orchestrator**: planning, architecture, review, and the danger
@@ -93,6 +99,16 @@ the agent is. Three ways mine have failed:
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
   number, and say what the probe must vary.
+- **Not reading the package's own `AGENTS.md` first.** P3's brief cited a
+  grants rule that two migrations had already broken — unfollowable since the
+  moment `0008` shipped. The agent read it, hit the contradiction and stopped,
+  which cost a round-trip I could have spent by reading one file. A wrong rule
+  is worse than a missing one: it teaches agents to distrust the written rules,
+  and those are the only thing keeping five models aligned.
+- **Specifying a number that decides four later rounds, then not pre-committing
+  it.** R1's "over 100 bindings and the designer cannot be a per-cell editor"
+  worked because it was fixed *before* the count. Do that every time a
+  measurement will reshape a plan.
 
 Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
@@ -117,6 +133,13 @@ round is drift wearing a green tick.
 - **When an agent stops on a conflict, verify the claim yourself, then answer
   with the repo's own precedent** rather than a fresh design. A correct stop is
   the protocol working — say so.
+- **Ask what the round's fixtures assert, and what the other side would look
+  like if it disagreed.** Three times the round proved one direction and I added
+  the other: P1's cases all asserted the write path, so a read/write divergence
+  would have left them green; A1 published a v2 that was a byte copy of v1, so a
+  resolution leaking to "the current published version" produced identical
+  numbers; P4's equality fixture ran a currency axis of two nulls. Each gap took
+  one fixture to close and none of them would have failed on their own.
 - **Max two round-trips means the third fix is mine.** Make it, commit it under
   my own message, and say in the merge what I changed and why.
 - **Do not declare a gate on a leg you did not measure.** State the reliance and

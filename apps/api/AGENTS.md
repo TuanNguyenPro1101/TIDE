@@ -69,3 +69,12 @@ everything else is reviewed at the interface level.
 
 The submission state machine. Anything touching `audit_log`. Any new queue job
 type. Any new outbound integration.
+
+## Why every constructor names its injection token
+
+`emitDecoratorMetadata` is a `tsc` feature and esbuild does not implement it, so
+an inferred constructor parameter is `undefined` under `tsx` while `tsc`-built
+tests stay green. Name the token with `@Inject`; never rely on the inferred
+type. `apps/api/test/app.boot.test.ts` boots the real module graph and asks the
+router what it mapped, because 27 green unit tests once shipped an application
+that answered only `/healthz`.

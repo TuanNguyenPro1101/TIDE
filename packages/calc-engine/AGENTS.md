@@ -127,6 +127,11 @@ the delivery.
 Learned the expensive way; kept here rather than in `/MEMORY.md` because this
 package owns it.
 
+- **Formatting a number can unalign a column.** The renderer reads `cell.v`, so
+  display formatting means handing it a *string* — and Univer left-aligns
+  strings. A money column silently lost its right edge, which is exactly how a
+  reader spots an order-of-magnitude error. Only visible by opening the app.
+
 - **Read a cell with its declared type** or `TRUE` comes back as `1`.
 - A registered function returns the error **string** (`'#N/A'`), never an error
   object.

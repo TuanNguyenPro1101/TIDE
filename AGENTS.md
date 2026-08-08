@@ -199,7 +199,8 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13 |
 | composite foreign keys carrying `tenant_id` on `fact_value` and `record` | #2 — a cross-tenant fact is rejected by the database |
 | application-role grant completeness, with explicit exclusions tested against PostgreSQL privileges | Every public table is SELECT-granted to `tide_app`, or its exclusion is named with a reason; missing grants cannot hide behind owner-connected tests |
-| `cell_binding_fact_owner_coordinate` CHECK, asserted by a negative fixture | Fact-owning bindings must use the submission's own period and entity coordinate |
+| `cell_binding_fact_owner_coordinate` CHECK, asserted by a negative fixture | A fact-owning binding writes at `entity_scope = SELF` and `period_offset >= 0`. Negative offsets stay forbidden — an owner writing into a past period could restate approved data (R6) |
+| `cell_binding_component_registry_fk` and publish-time registration | A `component_key` is registered vocabulary per indicator, not free text. `fact_cell` **sums** live components, so two spellings of one component do not lose a figure — they double it |
 | *(pending)* a linter for `-- up`/`-- down` symmetry | migrations now roll back in CI, but nothing checks the pairing statically |
 
 **Every guard ships with a negative fixture that has been watched to fail.** A
