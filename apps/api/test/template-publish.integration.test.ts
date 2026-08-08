@@ -158,14 +158,17 @@ describe('template publish spike against seeded PostgreSQL', () => {
 
   it('writes and reads the workbook when no workbookFileId is supplied', async () => {
     const fileStore = new InMemoryWorkbookFileStore();
-    const requestWithoutFileId: PublishTemplateRequest = {
+    const requestWithoutFileId = publishTemplateRequestSchema.parse({
       ...request,
-      bindings: request.bindings?.map((binding) => {
+      bindings: request.bindings?.map((binding, index) => {
         const withoutId = { ...binding };
         delete withoutId.bindingId;
+        if (index === 0) {
+          withoutId.currencyCode = 'USD';
+        }
         return withoutId;
       }),
-    };
+    });
     delete requestWithoutFileId.workbookFileId;
     const application = new TemplatePublishApplicationService(
       new RequestContextProvider({
@@ -185,6 +188,15 @@ describe('template publish spike against seeded PostgreSQL', () => {
     await expect(fileStore.readJson(result.workbookFileId)).resolves.toEqual({
       sheets: manualDocument.sheets,
     });
+    const declared = requestWithoutFileId.bindings?.[0];
+    const persistedBinding = await testDatabase.database
+      .selectFrom('cell_binding')
+      .select('currency_code')
+      .where('tv_id', '=', WRITTEN_TEMPLATE_VERSION_ID)
+      .where('sheet_name', '=', declared!.sheetName)
+      .where('cell_ref', '=', declared!.cellRef)
+      .executeTakeFirstOrThrow();
+    expect(persistedBinding.currency_code).toBe('USD');
   });
 
   it('does not guess between VND and USD facts for a binding with no currency coordinate', async () => {
@@ -199,7 +211,7 @@ describe('template publish spike against seeded PostgreSQL', () => {
         dim_tuple_id: SEED_IDS.emptyTuple,
         fiscal_year: 2026,
         source_type: 'INPUT',
-        component_key: 'manual-vnd',
+        component_key: 'manual-coordinate',
         value_num: '100',
         currency_code: 'VND',
         valid_from: '2026-01-15T08:00:00.000Z',
@@ -218,7 +230,7 @@ describe('template publish spike against seeded PostgreSQL', () => {
         dim_tuple_id: SEED_IDS.emptyTuple,
         fiscal_year: 2026,
         source_type: 'INPUT',
-        component_key: 'manual-usd',
+        component_key: 'manual-coordinate',
         value_num: '200',
         currency_code: 'USD',
         valid_from: '2026-01-15T08:00:00.000Z',

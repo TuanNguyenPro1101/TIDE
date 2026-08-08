@@ -12,6 +12,7 @@ import {
   submissionSummarySchema,
   templateVersionIdSchema,
 } from './submission';
+import { currencyCodeSchema } from './values';
 
 const cellNameSchema = z.string().trim().min(1).max(255);
 const cellRefSchema = z.string().trim().min(1).max(32);
@@ -105,6 +106,8 @@ export const publishBindingDeclarationSchema = z.object({
   inputMode: publishBindingInputModeSchema,
   sourceType: publishBindingSourceTypeSchema,
   componentKey: z.string().trim().min(1).max(255).nullable(),
+  /** D24 — a nullable system dimension; omitted means currency-agnostic. */
+  currencyCode: currencyCodeSchema.nullable().optional(),
   adjustmentReason: z.string().trim().min(1).max(4_000).nullable().optional(),
 });
 export type PublishBindingDeclaration = z.infer<typeof publishBindingDeclarationSchema>;

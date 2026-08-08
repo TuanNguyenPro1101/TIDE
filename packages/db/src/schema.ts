@@ -170,6 +170,8 @@ export interface CellBindingTable {
   input_mode: string;
   component_key: string | null;
   source_type: string | null;
+  /** D24 — NULL keeps the binding currency-agnostic; a value selects native currency. */
+  currency_code: string | null;
   /** D52 — the template's standing explanation. Only on an ADJUSTMENT binding. */
   adjustment_reason: string | null;
 }
@@ -272,7 +274,7 @@ export interface FactValueTable {
   reason: string | null;
 }
 
-/** View — the newest row per `(coordinate, source_type, component_key)`. */
+/** View — the newest row per `(coordinate, source_type, component_key, currency)`. */
 export interface FactCurrentView {
   fact_id: string | null;
   tenant_id: string | null;

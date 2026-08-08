@@ -439,6 +439,105 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     })]);
   });
 
+  it('keeps currency-specific live rows at a watermark and selects a declared currency', async () => {
+    const componentKey = 'currency-coordinate';
+    await database.insertInto('fact_value').values([
+      {
+        fact_id: randomUUID(),
+        tenant_id: SEED_IDS.tenant,
+        entity_id: SEED_IDS.unitC,
+        period_id: SEED_IDS.januaryDays[0],
+        indicator_id: SEED_IDS.indicators.cashOpening,
+        scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple,
+        fiscal_year: 2026,
+        source_type: 'INPUT',
+        component_key: componentKey,
+        value_num: '200',
+        currency_code: 'USD',
+        valid_from: new Date('2026-02-01T08:00:00.000Z'),
+        is_void: false,
+        created_by: 'currency-fixture',
+        submission_id: null,
+        snapshot_id: null,
+        reason: null,
+      },
+      {
+        fact_id: randomUUID(),
+        tenant_id: SEED_IDS.tenant,
+        entity_id: SEED_IDS.unitC,
+        period_id: SEED_IDS.januaryDays[0],
+        indicator_id: SEED_IDS.indicators.cashOpening,
+        scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple,
+        fiscal_year: 2026,
+        source_type: 'INPUT',
+        component_key: componentKey,
+        value_num: '90',
+        currency_code: 'VND',
+        valid_from: new Date('2026-02-01T08:00:00.000Z'),
+        is_void: false,
+        created_by: 'currency-fixture',
+        submission_id: null,
+        snapshot_id: null,
+        reason: null,
+      },
+      {
+        fact_id: randomUUID(),
+        tenant_id: SEED_IDS.tenant,
+        entity_id: SEED_IDS.unitC,
+        period_id: SEED_IDS.januaryDays[0],
+        indicator_id: SEED_IDS.indicators.cashOpening,
+        scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple,
+        fiscal_year: 2026,
+        source_type: 'INPUT',
+        component_key: componentKey,
+        value_num: '100',
+        currency_code: 'VND',
+        valid_from: new Date('2026-02-01T09:00:00.000Z'),
+        is_void: false,
+        created_by: 'currency-fixture',
+        submission_id: null,
+        snapshot_id: null,
+        reason: null,
+      },
+    ]).execute();
+
+    const binding = readBinding({
+      bindingId: randomUUID(),
+      cellRef: 'B20',
+      indicatorId: SEED_IDS.indicators.cashOpening,
+      sourceType: 'INPUT',
+      componentKey,
+    });
+    const resolveInput = (candidate: BindingRecord) => repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.januaryDays[0],
+      bindings: [candidate],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-01T10:00:00.000Z'),
+    });
+
+    const unscoped = await resolveInput(binding);
+    expect(unscoped.map((row) => [row.currencyCode, row.valueNum]).sort()).toEqual([
+      ['USD', '200.000000000'],
+      ['VND', '100.000000000'],
+    ]);
+
+    const declaredUsd = await resolveInput({
+      ...binding,
+      bindingId: randomUUID(),
+      cellRef: 'B21',
+      currencyCode: 'USD',
+    });
+    expect(declaredUsd).toEqual([expect.objectContaining({
+      currencyCode: 'USD',
+      valueNum: '200.000000000',
+    })]);
+  });
+
   it('surfaces an unresolved AGG lookup as #N/A instead of zero', async () => {
     const args = ['missing_collection', 'missing_field', 'missing_dimension', 'missing_member'] as const;
     const callKey = platformCallKey({ fn: 'AGG', args: [...args] });
