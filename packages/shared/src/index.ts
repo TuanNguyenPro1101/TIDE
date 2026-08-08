@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export * from './api-contract';
 export * from './binding';
+export * from './component-registry';
 export * from './errors';
 export * from './opening-balance';
 export * from './submission';

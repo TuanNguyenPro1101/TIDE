@@ -165,6 +165,8 @@ class CountingRepository implements BindingRepository {
     return indicators.filter((indicator) => indicatorIds.includes(indicator.indicatorId));
   }
 
+  async getIndicatorComponents(): Promise<readonly []> { return []; }
+
   async getBindings(): Promise<readonly BindingRecord[]> {
     this.queryCounts.bindings += 1;
     return this.bindings;
@@ -233,6 +235,8 @@ class CountingRepository implements BindingRepository {
   }
 
   async clearPublishedRows(): Promise<void> {}
+
+  async insertIndicatorComponents(): Promise<void> {}
 
   async insertBindings(bindings: readonly BindingRecord[]): Promise<void> {
     this.publishedBindings = bindings;

@@ -11,6 +11,7 @@ import type {
   BindingResolution,
   BindingRepository,
   FactBindingValue,
+  IndicatorComponentRecord,
   IndicatorRecord,
   MaterialiseInput,
   PersistedTemplateIssue,
@@ -132,6 +133,30 @@ export class PostgresBindingRepository implements BindingRepository {
       inputMode: row.input_mode as IndicatorRecord['inputMode'],
       valueType: row.value_type as IndicatorRecord['valueType'],
       unit: row.unit,
+    }));
+  }
+
+  async getIndicatorComponents(
+    tenantId: string,
+    indicatorIds: readonly string[],
+  ): Promise<readonly IndicatorComponentRecord[]> {
+    if (indicatorIds.length === 0) {
+      return [];
+    }
+    const rows = await this.db
+      .selectFrom('indicator_component')
+      .select(['tenant_id', 'indicator_id', 'component_key', 'name'])
+      .where('tenant_id', '=', tenantId)
+      .where('indicator_id', 'in', [...indicatorIds])
+      .orderBy('indicator_id')
+      .orderBy('component_key')
+      .execute();
+
+    return rows.map((row) => ({
+      tenantId: row.tenant_id,
+      indicatorId: row.indicator_id,
+      componentKey: row.component_key,
+      name: row.name,
     }));
   }
 
@@ -775,6 +800,18 @@ export class PostgresBindingRepository implements BindingRepository {
       .where('tv_id', '=', tvId)
       .where('tenant_id', '=', tenantId)
       .execute();
+  }
+
+  async insertIndicatorComponents(components: readonly IndicatorComponentRecord[]): Promise<void> {
+    if (components.length === 0) {
+      return;
+    }
+    await this.db.insertInto('indicator_component').values(components.map((component) => ({
+      tenant_id: component.tenantId,
+      indicator_id: component.indicatorId,
+      component_key: component.componentKey,
+      name: component.name,
+    }))).execute();
   }
 
   async insertBindings(bindings: readonly BindingRecord[]): Promise<void> {

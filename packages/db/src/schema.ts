@@ -101,6 +101,13 @@ export interface IndicatorTable {
   sign_convention: Generated<string>;
 }
 
+export interface IndicatorComponentTable {
+  tenant_id: string;
+  indicator_id: string;
+  component_key: string;
+  name: string;
+}
+
 export interface ScenarioTable {
   scenario_id: Generated<string>;
   tenant_id: string;
@@ -366,6 +373,7 @@ export interface Database {
   app_user: AppUserTable;
   period: PeriodTable;
   indicator: IndicatorTable;
+  indicator_component: IndicatorComponentTable;
   scenario: ScenarioTable;
   dim_tuple: DimTupleTable;
   currency: CurrencyTable;
@@ -388,7 +396,7 @@ export interface Database {
 
 /** Names of everything declared above, for the drift test to iterate. */
 export const DECLARED_RELATIONS = [
-  'tenant', 'entity', 'app_user', 'period', 'indicator', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
+  'tenant', 'entity', 'app_user', 'period', 'indicator', 'indicator_component', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
   'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
   'approval', 'submission_event', 'audit_log',

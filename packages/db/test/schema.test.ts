@@ -149,6 +149,100 @@ describe('migrations', () => {
     expect(rows.map((row) => row.relname)).toContain('fact_value_2026');
     expect(rows.map((row) => row.relname)).toContain('fact_value_default');
   });
+
+  it('backfills component keys, enforces the registry FK, and rolls that migration down and up', async () => {
+    const migration = (await loadMigrations(migrationDirectory))
+      .find((candidate) => candidate.version === '0019_indicator_component_registry');
+    expect(migration).toBeDefined();
+
+    await pool.query('ALTER TABLE cell_binding DROP CONSTRAINT cell_binding_component_registry_fk');
+    await pool.query('DROP TABLE indicator_component');
+
+    const { rows: [template] } = await pool.query<{ template_id: string }>(
+      `INSERT INTO template (tenant_id, code, name)
+       VALUES ($1, 'TPL_REGISTRY_BACKFILL', 'Registry backfill') RETURNING template_id`,
+      [seeded.tenantId],
+    );
+    const { rows: [version] } = await pool.query<{ tv_id: string }>(
+      `INSERT INTO template_version (tenant_id, template_id, version_no, status)
+       VALUES ($1, $2, 1, 'DRAFT') RETURNING tv_id`,
+      [seeded.tenantId, template.template_id],
+    );
+    await pool.query(
+      `INSERT INTO cell_binding (
+         tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
+         input_mode, component_key, source_type
+       ) VALUES ($1, $2, 'S1', 'B1', 'READ', $3, $4, 'INPUT_ONLY', 'backfilled-component', 'INPUT')`,
+      [seeded.tenantId, version.tv_id, seeded.indicatorId, seeded.tupleId],
+    );
+
+    await pool.query(migration!.up);
+    const { rows: [registered] } = await pool.query<{
+      tenant_id: string;
+      indicator_id: string;
+      component_key: string;
+      name: string;
+    }>(
+      `SELECT tenant_id::text, indicator_id::text, component_key, name
+         FROM indicator_component
+        WHERE tenant_id = $1 AND indicator_id = $2`,
+      [seeded.tenantId, seeded.indicatorId],
+    );
+    expect(registered).toEqual({
+      tenant_id: seeded.tenantId,
+      indicator_id: seeded.indicatorId,
+      component_key: 'backfilled-component',
+      name: 'backfilled-component',
+    });
+    await expect(pool.query(
+      `INSERT INTO cell_binding (
+         tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
+         input_mode, component_key, source_type
+       ) VALUES ($1, $2, 'S1', 'B2', 'READ', $3, $4, 'INPUT_ONLY', 'not-registered', 'INPUT')`,
+      [seeded.tenantId, version.tv_id, seeded.indicatorId, seeded.tupleId],
+    )).rejects.toThrow(/foreign key/i);
+
+    await pool.query(migration!.down);
+    const { rows: [afterDown] } = await pool.query<{ to_regclass: string | null }>(
+      `SELECT to_regclass('public.indicator_component')`,
+    );
+    expect(afterDown!.to_regclass).toBeNull();
+    await pool.query(migration!.up);
+    const { rows: [afterReapply] } = await pool.query<{ count: string }>(
+      `SELECT count(*) FROM indicator_component
+        WHERE tenant_id = $1 AND indicator_id = $2 AND component_key = 'backfilled-component'`,
+      [seeded.tenantId, seeded.indicatorId],
+    );
+    expect(Number(afterReapply!.count)).toBe(1);
+  });
+});
+
+describe('application-role grants', () => {
+  // The partitions are deliberately reached through the fact_value parent;
+  // schema_migrations is migration bookkeeping and the application must not
+  // touch it. Any other public table missing SELECT is an unfinished grant.
+  const grantExclusions: Readonly<Record<string, string>> = {
+    fact_value_2025: 'partition reachable through the fact_value parent only',
+    fact_value_2026: 'partition reachable through the fact_value parent only',
+    fact_value_2027: 'partition reachable through the fact_value parent only',
+    fact_value_2028: 'partition reachable through the fact_value parent only',
+    fact_value_default: 'partition reachable through the fact_value parent only',
+    schema_migrations: 'migration bookkeeping; the application must not touch it',
+  };
+
+  it('grants every public table or names an explicit exclusion with a reason', async () => {
+    const { rows } = await pool.query<{ relname: string }>(
+      `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+          AND NOT has_table_privilege('tide_app', c.oid, 'SELECT')
+       ORDER BY c.relname`,
+    );
+    const missingGrantNames = rows.map((row) => row.relname);
+    expect(missingGrantNames).toEqual(Object.keys(grantExclusions).sort());
+    for (const name of missingGrantNames) {
+      expect(grantExclusions[name], `${name} must have a documented exclusion reason`).toBeTruthy();
+    }
+  });
 });
 
 describe('rule #1 — fact_value is INSERT-only (D45)', () => {
@@ -237,6 +331,19 @@ describe('D5 — a cell is the sum of its live components', () => {
     expect(rows).toHaveLength(1);
     expect(Number(rows[0].value_num)).toBe(125);
     expect(Number(rows[0].component_count)).toBe(2);
+  });
+
+  it('shows why two spellings at one coordinate double the cell', async () => {
+    await pool.query('DELETE FROM fact_value');
+    await insertFact(pool, { componentKey: 'opening-balance', value: '100' });
+    await insertFact(pool, { componentKey: 'so-du-dau-ky', value: '100' });
+
+    const { rows } = await pool.query<{ value_num: string; component_count: string }>(
+      'SELECT value_num, component_count FROM fact_cell',
+    );
+    expect(rows).toHaveLength(1);
+    expect(Number(rows[0]!.value_num)).toBe(200);
+    expect(Number(rows[0]!.component_count)).toBe(2);
   });
 
   it('rejects an adjustment with no reason (D38)', async () => {
@@ -592,6 +699,15 @@ describe('D50 — a bound cell addresses one component', () => {
       [seeded.tenantId, template.template_id],
     );
     tvId = version.tv_id;
+    await pool.query(
+      `INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
+       VALUES
+         ($1, $2, 'input-component', 'input-component'),
+         ($1, $2, 'LEGACY_COEFFICIENT', 'LEGACY_COEFFICIENT'),
+         ($1, $2, 'closing-balance', 'closing-balance'),
+         ($1, $2, 'future-owner', 'future-owner')`,
+      [seeded.tenantId, seeded.indicatorId],
+    );
   });
 
   function bind(fields: {
@@ -620,7 +736,7 @@ describe('D50 — a bound cell addresses one component', () => {
   }
 
   it('lets one indicator occupy two cells, one per component', async () => {
-    await bind({ cellRef: 'C2', direction: 'WRITE', componentKey: '', sourceType: 'INPUT' });
+    await bind({ cellRef: 'C2', direction: 'WRITE', componentKey: 'input-component', sourceType: 'INPUT' });
     await bind({
       cellRef: 'C3',
       direction: 'WRITE',
@@ -653,10 +769,10 @@ describe('D50 — a bound cell addresses one component', () => {
 
   it('refuses a WRITE that claims to produce a computed figure', async () => {
     await expect(
-      bind({ cellRef: 'C6', direction: 'WRITE', componentKey: '', sourceType: 'DERIVED' }),
+      bind({ cellRef: 'C6', direction: 'WRITE', componentKey: 'input-component', sourceType: 'DERIVED' }),
     ).rejects.toThrow(/cell_binding_writable_source/);
     await expect(
-      bind({ cellRef: 'C7', direction: 'WRITE', componentKey: '', sourceType: 'ROLLUP' }),
+      bind({ cellRef: 'C7', direction: 'WRITE', componentKey: 'input-component', sourceType: 'ROLLUP' }),
     ).rejects.toThrow(/cell_binding_writable_source/);
   });
 
@@ -666,7 +782,7 @@ describe('D50 — a bound cell addresses one component', () => {
         `INSERT INTO cell_binding (
            tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
            input_mode, component_key, source_type, adjustment_reason
-         ) VALUES ($1, $2, 'S1', 'D1', 'WRITE', $3, $4, 'INPUT_ONLY', '', 'INPUT', 'why')`,
+         ) VALUES ($1, $2, 'S1', 'D1', 'WRITE', $3, $4, 'INPUT_ONLY', 'input-component', 'INPUT', 'why')`,
         [seeded.tenantId, tvId, seeded.indicatorId, seeded.tupleId],
       ),
     ).rejects.toThrow(/cell_binding_reason_only_on_adjustment/);
@@ -676,12 +792,12 @@ describe('D50 — a bound cell addresses one component', () => {
     // `B10A` shipped in the seed and nothing rejected it until the binding
     // layer could not parse it. The database rejects it now.
     await expect(
-      bind({ cellRef: 'B10A', direction: 'WRITE', componentKey: '', sourceType: 'INPUT' }),
+      bind({ cellRef: 'B10A', direction: 'WRITE', componentKey: 'input-component', sourceType: 'INPUT' }),
     ).rejects.toThrow(/cell_binding_cell_ref_is_a1/);
   });
 
   it('refuses half a component reference', async () => {
-    await expect(bind({ cellRef: 'C8', direction: 'READ', componentKey: '' }))
+    await expect(bind({ cellRef: 'C8', direction: 'READ', componentKey: 'input-component' }))
       .rejects.toThrow(/cell_binding_component_pair/);
     await expect(bind({ cellRef: 'C9', direction: 'READ', sourceType: 'INPUT' }))
       .rejects.toThrow(/cell_binding_component_pair/);

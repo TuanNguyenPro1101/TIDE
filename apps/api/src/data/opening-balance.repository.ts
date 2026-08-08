@@ -27,6 +27,22 @@ export class PostgresOpeningBalanceRepository {
     });
 
     return this.db.transaction().execute(async (transaction) => {
+      const indicatorIds = [...new Set(input.entries.map((entry) => entry.indicatorId))];
+      const registered = await transaction
+        .selectFrom('indicator_component')
+        .select('indicator_id')
+        .where('tenant_id', '=', input.tenantId)
+        .where('indicator_id', 'in', indicatorIds)
+        .where('component_key', '=', 'opening-balance')
+        .execute();
+      const registeredIndicatorIds = new Set(registered.map((row) => row.indicator_id));
+      const missingIndicatorIds = indicatorIds.filter((indicatorId) => !registeredIndicatorIds.has(indicatorId));
+      if (missingIndicatorIds.length > 0) {
+        throw new Error(
+          `Opening-balance component is not registered for indicator(s): ${missingIndicatorIds.join(', ')}`,
+        );
+      }
+
       // Keep each fact write inside this transaction. A later bad coordinate
       // must roll back earlier rows; one multi-row INSERT would make the
       // transaction boundary impossible to prove with the negative fixture.

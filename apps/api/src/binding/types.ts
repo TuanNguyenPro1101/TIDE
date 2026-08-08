@@ -123,6 +123,13 @@ export interface IndicatorRecord {
   readonly unit?: string | null;
 }
 
+export interface IndicatorComponentRecord {
+  readonly tenantId: string;
+  readonly indicatorId: string;
+  readonly componentKey: string;
+  readonly name: string;
+}
+
 export interface BindingRecord extends BindingDeclaration {
   readonly bindingId: string;
   readonly tenantId: string;
@@ -197,6 +204,10 @@ export interface BindingRepository {
 
   getTemplateVersion(tvId: string): Promise<TemplateVersionRecord | undefined>;
   getIndicators(tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]>;
+  getIndicatorComponents(
+    tenantId: string,
+    indicatorIds: readonly string[],
+  ): Promise<readonly IndicatorComponentRecord[]>;
   getBindings(tvId: string, tenantId: string): Promise<readonly BindingRecord[]>;
   getPlatformCalls(tvId: string, tenantId: string): Promise<readonly PlatformCallRecord[]>;
   getSubmissionOverlay(input: {
@@ -233,6 +244,7 @@ export interface BindingRepository {
   ): Promise<readonly PlatformResolution[]>;
 
   clearPublishedRows(tvId: string, tenantId: string): Promise<void>;
+  insertIndicatorComponents(components: readonly IndicatorComponentRecord[]): Promise<void>;
   insertBindings(bindings: readonly BindingRecord[]): Promise<void>;
   insertPlatformCalls(calls: readonly PlatformCallRecord[]): Promise<void>;
   insertIssues(issues: readonly PersistedTemplateIssue[]): Promise<void>;

@@ -8,10 +8,11 @@ import {
 
 import manualDocument from './fixtures/manual-template-10x6x2.json';
 import { BindingService, PublishValidationError } from '../src/binding/binding.service';
+import { registerIndicatorComponents } from '../src/binding/component-registry.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { BindingRepository, PublishWorkbookDocument } from '../src/binding/types';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
-import { DEMO_WORKBOOK } from '../src/demo/publish';
+import { DEMO_WORKBOOK, publishDemoWorkbook } from '../src/demo/publish';
 import { RequestContextProvider } from '../src/http/request-context';
 import { TemplatePublishApplicationService } from '../src/template-publish/application.service';
 import type { TestDatabase } from './support/test-database';
@@ -21,10 +22,36 @@ const MANUAL_TEMPLATE_ID = '00000000-0000-4000-8000-000000002001';
 const MANUAL_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002002';
 const FAILED_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002003';
 const WRITTEN_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002004';
+const REGISTRY_TEMPLATE_ID = '00000000-0000-4000-8000-000000002005';
+const REGISTRY_BOOTSTRAP_VERSION_ID = '00000000-0000-4000-8000-000000002006';
+const REGISTRY_DIVERGENT_VERSION_ID = '00000000-0000-4000-8000-000000002007';
+const REGISTRY_BOOTSTRAP_INDICATOR_ID = '00000000-0000-4000-8000-000000002201';
 const MANUAL_INDICATOR_IDS = Array.from(
   { length: 10 },
   (_, index) => `00000000-0000-4000-8000-00000000210${(index + 1).toString(16)}`,
 );
+
+const registryWorkbook = {
+  sheets: [{
+    name: 'RegistryForm',
+    cells: [{ addr: { sheet: 'RegistryForm', row: 0, col: 0 }, value: null }],
+  }],
+} as const;
+
+function registryBinding(componentKey: string) {
+  return {
+    sheetName: 'RegistryForm',
+    cellRef: 'A1',
+    direction: 'READ' as const,
+    indicatorId: REGISTRY_BOOTSTRAP_INDICATOR_ID,
+    dimTupleId: SEED_IDS.emptyTuple,
+    periodOffset: 0,
+    entityScope: 'SELF' as const,
+    inputMode: 'INPUT_ONLY' as const,
+    sourceType: 'INPUT' as const,
+    componentKey,
+  };
+}
 
 function uuid(value: string) {
   return sql.raw(`'${value}'::uuid`);
@@ -78,6 +105,18 @@ describe('template publish spike against seeded PostgreSQL', () => {
       unit: 'VND',
       sign_convention: 'NATURAL',
     }))).execute();
+    await testDatabase.database.insertInto('indicator').values({
+      indicator_id: REGISTRY_BOOTSTRAP_INDICATOR_ID,
+      tenant_id: SEED_IDS.tenant,
+      code: 'REGISTRY_BOOTSTRAP',
+      name: 'Registry bootstrap indicator',
+      parent_id: null,
+      agg_method: 'SUM',
+      input_mode: 'INPUT_ONLY',
+      value_type: 'MONEY',
+      unit: 'VND',
+      sign_convention: 'NATURAL',
+    }).execute();
     await testDatabase.database.insertInto('template').values({
       template_id: MANUAL_TEMPLATE_ID,
       tenant_id: SEED_IDS.tenant,
@@ -110,6 +149,34 @@ describe('template publish spike against seeded PostgreSQL', () => {
         template_id: MANUAL_TEMPLATE_ID,
         tenant_id: SEED_IDS.tenant,
         version_no: 3,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+    ]).execute();
+    await testDatabase.database.insertInto('template').values({
+      template_id: REGISTRY_TEMPLATE_ID,
+      tenant_id: SEED_IDS.tenant,
+      code: 'REGISTRY_SPIKE',
+      name: 'Registry spike',
+    }).execute();
+    await testDatabase.database.insertInto('template_version').values([
+      {
+        tv_id: REGISTRY_BOOTSTRAP_VERSION_ID,
+        template_id: REGISTRY_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 1,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: REGISTRY_DIVERGENT_VERSION_ID,
+        template_id: REGISTRY_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 2,
         status: 'DRAFT',
         workbook_file_id: null,
         published_at: null,
@@ -322,5 +389,105 @@ describe('template publish spike against seeded PostgreSQL', () => {
       .where('tv_id', '=', FAILED_TEMPLATE_VERSION_ID)
       .executeTakeFirstOrThrow();
     expect(version.status).toBe('DRAFT');
+  });
+
+  it('bootstraps an indicator component on its first publish', async () => {
+    await new BindingService(repository, new InMemoryWorkbookFileStore()).publish({
+      tvId: REGISTRY_BOOTSTRAP_VERSION_ID,
+      workbook: registryWorkbook,
+      bindings: [registryBinding('registered-component')],
+      publishedBy: 'registry-author',
+    });
+
+    const components = await testDatabase.database
+      .selectFrom('indicator_component')
+      .select(['component_key', 'name'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('indicator_id', '=', REGISTRY_BOOTSTRAP_INDICATOR_ID)
+      .execute();
+    expect(components).toEqual([{ component_key: 'registered-component', name: 'registered-component' }]);
+  });
+
+  it('adds a new component only through the deliberate registration path', async () => {
+    await expect(registerIndicatorComponents(testDatabase.database, {
+      tenantId: SEED_IDS.tenant,
+      components: [{
+        indicatorId: MANUAL_INDICATOR_IDS[1]!,
+        componentKey: 'cli-component',
+        name: 'CLI component',
+      }],
+    })).resolves.toEqual({ registered: 1 });
+
+    const component = await testDatabase.database
+      .selectFrom('indicator_component')
+      .select(['component_key', 'name'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('indicator_id', '=', MANUAL_INDICATOR_IDS[1]!)
+      .executeTakeFirstOrThrow();
+    expect(component).toEqual({ component_key: 'cli-component', name: 'CLI component' });
+  });
+
+  it('rejects a divergent component spelling and names the registered keys', async () => {
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+    let failure: PublishValidationError | undefined;
+    try {
+      await service.publish({
+        tvId: REGISTRY_DIVERGENT_VERSION_ID,
+        workbook: registryWorkbook,
+        bindings: [registryBinding('different-spelling')],
+        publishedBy: 'registry-author',
+      });
+    } catch (error) {
+      failure = error as PublishValidationError;
+    }
+
+    expect(failure).toBeInstanceOf(PublishValidationError);
+    expect(failure?.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'BINDING_COMPONENT_UNREGISTERED',
+        cellRef: 'A1',
+        params: {
+          indicatorId: REGISTRY_BOOTSTRAP_INDICATOR_ID,
+          componentKey: 'different-spelling',
+          registeredComponents: ['registered-component'],
+        },
+      }),
+    ]));
+    expect(await countRows(testDatabase.database, 'cell_binding', REGISTRY_DIVERGENT_VERSION_ID)).toBe(0);
+    const components = await testDatabase.database
+      .selectFrom('indicator_component')
+      .select('component_key')
+      .where('indicator_id', '=', REGISTRY_BOOTSTRAP_INDICATOR_ID)
+      .execute();
+    expect(components.map((row) => row.component_key)).toEqual(['registered-component']);
+  });
+
+  it('publishes the demo with both registered CASH_OPENING components', async () => {
+    await testDatabase.database.insertInto('indicator_component').values([
+      {
+        tenant_id: SEED_IDS.tenant,
+        indicator_id: SEED_IDS.indicators.cashOpening,
+        component_key: 'opening-balance',
+        name: 'opening-balance',
+      },
+      {
+        tenant_id: SEED_IDS.tenant,
+        indicator_id: SEED_IDS.indicators.cashOpening,
+        component_key: 'legacy-coefficient',
+        name: 'legacy-coefficient',
+      },
+    ]).execute();
+    await publishDemoWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
+    const components = await testDatabase.database
+      .selectFrom('indicator_component')
+      .select('component_key')
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('indicator_id', '=', SEED_IDS.indicators.cashOpening)
+      .orderBy('component_key')
+      .execute();
+    expect(components.map((row) => row.component_key)).toEqual([
+      'legacy-coefficient',
+      'opening-balance',
+    ]);
   });
 });
