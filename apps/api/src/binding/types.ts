@@ -219,7 +219,9 @@ export interface BindingRepository {
   createTemplateVersion(input: {
     readonly templateId: string;
     readonly tenantId: string;
-    readonly versionNo: number;
+    /** Omit to allocate the next version under the template lock. */
+    readonly versionNo?: number;
+    readonly authoredDocumentFileId?: string | null;
   }): Promise<CreateTemplateVersionResult>;
   getIndicators(tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]>;
   getIndicatorComponents(

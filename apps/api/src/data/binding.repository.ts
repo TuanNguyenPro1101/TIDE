@@ -129,7 +129,8 @@ export class PostgresBindingRepository implements BindingRepository {
   async createTemplateVersion(input: {
     readonly templateId: string;
     readonly tenantId: string;
-    readonly versionNo: number;
+    readonly versionNo?: number;
+    readonly authoredDocumentFileId?: string | null;
   }): Promise<import('../binding/types').CreateTemplateVersionResult> {
     const template = await this.db
       .selectFrom('template')
@@ -153,15 +154,23 @@ export class PostgresBindingRepository implements BindingRepository {
       return { kind: 'DRAFT_EXISTS', draftTvId: openDraft.tv_id };
     }
 
+    const maxVersion = await this.db
+      .selectFrom('template_version')
+      .select(sql<number>`coalesce(max(version_no), 0)`.as('max_version_no'))
+      .where('template_id', '=', input.templateId)
+      .where('tenant_id', '=', input.tenantId)
+      .executeTakeFirstOrThrow();
+    const versionNo = input.versionNo ?? Number(maxVersion.max_version_no) + 1;
+
     const existingVersion = await this.db
       .selectFrom('template_version')
       .select('tv_id')
       .where('template_id', '=', input.templateId)
       .where('tenant_id', '=', input.tenantId)
-      .where('version_no', '=', input.versionNo)
+      .where('version_no', '=', versionNo)
       .executeTakeFirst();
     if (existingVersion) {
-      return { kind: 'VERSION_CONFLICT', versionNo: input.versionNo };
+      return { kind: 'VERSION_CONFLICT', versionNo };
     }
 
     const row = await this.db
@@ -169,10 +178,10 @@ export class PostgresBindingRepository implements BindingRepository {
       .values({
         template_id: input.templateId,
         tenant_id: input.tenantId,
-        version_no: input.versionNo,
+        version_no: versionNo,
         status: 'DRAFT',
         workbook_file_id: null,
-        authored_document_file_id: null,
+        authored_document_file_id: input.authoredDocumentFileId ?? null,
         published_at: null,
         published_by: null,
       })

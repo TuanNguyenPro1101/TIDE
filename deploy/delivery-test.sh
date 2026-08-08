@@ -854,6 +854,165 @@ prove_template_versioning() {
   echo "[delivery-test] template v2 create/publish and retired v1 read through ingress: HTTP 201/200; v1=RETIRED v2=PUBLISHED; submission=${DEMO_APPROVED_SUBMISSION_ID}"
 }
 
+prove_template_draft() {
+  local token="$1"
+  local list_response="$TMP_DIR/templates-list.body"
+  local list_error="$TMP_DIR/templates-list.error"
+  local list_status=""
+
+  if ! list_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$list_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates" 2>"$list_error")"; then
+    echo "[delivery-test] template list request could not reach the API" >&2
+    sed -n '1,4p' "$list_error" >&2 || true
+    return 1
+  fi
+  if [ "$list_status" != "200" ]; then
+    echo "[delivery-test] template list returned HTTP $list_status" >&2
+    cat "$list_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$list_response', 'utf8'));
+    const template = response.templates?.find((item) => item.templateId === '$DEMO_TEMPLATE_ID');
+    if (!template || !template.versions?.some((version) => version.tvId === '$DEMO_TEMPLATE_VERSION_ID')) process.exit(1);
+  "
+
+  local create_response="$TMP_DIR/template-draft-create.body"
+  local create_error="$TMP_DIR/template-draft-create.error"
+  local create_status=""
+  if ! create_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"sourceVersionId\":\"${DEMO_TEMPLATE_VERSION_ID}\"}" \
+    --output "$create_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates/${DEMO_TEMPLATE_ID}/versions" 2>"$create_error")"; then
+    echo "[delivery-test] authoring draft creation request could not reach the API" >&2
+    sed -n '1,4p' "$create_error" >&2 || true
+    return 1
+  fi
+  if [ "$create_status" != "201" ]; then
+    echo "[delivery-test] authoring draft creation returned HTTP $create_status" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+
+  local created_tv_id=""
+  created_tv_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.status !== 'DRAFT' || response.versionNo !== 3 || !response.document) process.exit(1);
+    process.stdout.write(response.tvId || '');
+  " < "$create_response")"
+  if [ -z "$created_tv_id" ]; then
+    echo "[delivery-test] authoring draft creation returned no version id" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+
+  local draft_document="$TMP_DIR/template-draft-document.json"
+  node -e "
+    const fs = require('node:fs');
+    const response = JSON.parse(fs.readFileSync('$create_response', 'utf8'));
+    const document = response.document;
+    const sheet = document.sheets?.[0];
+    if (!sheet) process.exit(1);
+    const cell = sheet.cells?.find((item) => item.addr.row === 0 && item.addr.col === 0);
+    if (cell) cell.value = 'DRAFT_SAVED';
+    else sheet.cells = [...(sheet.cells || []), { addr: { sheet: sheet.name, row: 0, col: 0 }, value: 'DRAFT_SAVED' }];
+    fs.writeFileSync('$draft_document', JSON.stringify(document));
+  "
+
+  local save_response="$TMP_DIR/template-draft-save.body"
+  local save_error="$TMP_DIR/template-draft-save.error"
+  local save_status=""
+  if ! save_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PUT \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@$draft_document" \
+    --output "$save_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${created_tv_id}/document" 2>"$save_error")"; then
+    echo "[delivery-test] draft document save request could not reach the API" >&2
+    sed -n '1,4p' "$save_error" >&2 || true
+    return 1
+  fi
+  if [ "$save_status" != "200" ]; then
+    echo "[delivery-test] draft document save returned HTTP $save_status" >&2
+    cat "$save_response" >&2
+    return 1
+  fi
+
+  local read_response="$TMP_DIR/template-draft-read.body"
+  local read_error="$TMP_DIR/template-draft-read.error"
+  local read_status=""
+  if ! read_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$read_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${created_tv_id}" 2>"$read_error")"; then
+    echo "[delivery-test] saved draft read request could not reach the API" >&2
+    sed -n '1,4p' "$read_error" >&2 || true
+    return 1
+  fi
+  if [ "$read_status" != "200" ]; then
+    echo "[delivery-test] saved draft read returned HTTP $read_status" >&2
+    cat "$read_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$read_response', 'utf8'));
+    const hasMarker = response.document?.sheets?.some((sheet) => sheet.cells?.some((cell) => cell.value === 'DRAFT_SAVED'));
+    if (response.tvId !== '$created_tv_id' || response.status !== 'DRAFT' || !hasMarker) process.exit(1);
+    require('node:fs').writeFileSync('$draft_document', JSON.stringify(response.document));
+  "
+
+  local publish_response="$TMP_DIR/template-draft-publish.body"
+  local publish_error="$TMP_DIR/template-draft-publish.error"
+  local publish_status=""
+  if ! publish_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@$draft_document" \
+    --output "$publish_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${created_tv_id}/publish" 2>"$publish_error")"; then
+    echo "[delivery-test] saved draft publish request could not reach the API" >&2
+    sed -n '1,4p' "$publish_error" >&2 || true
+    return 1
+  fi
+  if [ "$publish_status" != "200" ]; then
+    echo "[delivery-test] saved draft publish returned HTTP $publish_status" >&2
+    cat "$publish_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$publish_response', 'utf8'));
+    if (response.tvId !== '$created_tv_id' || response.status !== 'PUBLISHED' || !response.workbookFileId) process.exit(1);
+  "
+  echo "[delivery-test] template catalogue/list + draft save/reload/publish through ingress: HTTP 200/201/200/200; tvId=${created_tv_id}"
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -1053,6 +1212,10 @@ PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_catalogue "$ACCESS_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"
+# Watched-red condition: remove the PUT or make it point at a non-DRAFT row;
+# the GET below must fail its DRAFT_SAVED marker assertion instead of claiming
+# that a document was persisted. This is the proof for the authoring path.
+prove_template_draft "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
 # independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
 # point a generated publish at the read-only image filesystem and watch the
