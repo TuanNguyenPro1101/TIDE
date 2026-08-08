@@ -17,8 +17,19 @@ here and the code follows from it**, never the reverse.
   browser bundle; anything Node-only added here breaks the web build.
 - No business logic, no I/O, no database access, no engine access. Types and
   validation only.
-- Money is an integer of minor units plus a currency code — never a float,
-  never a bare number whose currency is implied by context (D24).
+- **Anything that lands in `fact_value.value_num` crosses this boundary as a
+  decimal string, in its native currency, with its currency code** (D24, D60).
+  Never a float, never a bare number whose currency is implied by context, and
+  never an integer of minor units — the column carries 9 decimal places and
+  `currency.minor_unit` stops at 6, so a minor-unit integer cannot say what the
+  store can hold. `minor_unit` is for display and rounding, never for storage.
+  The rule attaches to the **column**, not to the value type: MONEY, RATIO and
+  QUANTITY all live there and all cross as strings.
+- The one place a figure becomes a JS number is the **calc engine boundary**,
+  and it is one-way. The engine is IEEE-754, so a `DERIVED` fact is
+  double-precision by construction. An `INPUT` fact loaded directly never
+  passes through it and keeps the column's precision. Do not add a second
+  conversion anywhere else.
 
 ## Ask first
 
