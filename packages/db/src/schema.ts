@@ -154,6 +154,7 @@ export interface TemplateVersionTable {
   version_no: number;
   status: string;
   workbook_file_id: string | null;
+  authored_document_file_id: string | null;
   published_at: Timestamp | null;
   published_by: string | null;
 }

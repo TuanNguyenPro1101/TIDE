@@ -28,6 +28,9 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
 const BINDING_ERROR_DEFINITIONS: Readonly<Record<BindingError['code'], ErrorDefinition>> = {
   TEMPLATE_VERSION_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'binding.error.templateVersionNotFound' },
   TEMPLATE_VERSION_NOT_DRAFT: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateVersionNotDraft' },
+  TEMPLATE_SOURCE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateSourceNotPublished' },
+  TEMPLATE_DRAFT_EXISTS: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateDraftExists' },
+  TEMPLATE_VERSION_CONFLICT: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateVersionConflict' },
   // 409, not 422: nothing is wrong with the request. The template has simply
   // not been published yet, and publishing it makes the same request succeed.
   TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },

@@ -1,8 +1,11 @@
 import { Body, Controller, HttpCode, HttpException, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import {
+  createTemplateVersionRequestSchema,
+  createTemplateVersionResponseSchema,
   publishTemplateRequestSchema,
   publishTemplateResponseSchema,
   publishTemplateValidationResponseSchema,
+  templateIdSchema,
   templateVersionIdSchema,
 } from '@tide/shared';
 
@@ -38,6 +41,27 @@ export class TemplatePublishController {
       if (error instanceof PublishValidationError) {
         throw validationPublishHttpError(error);
       }
+      throw mapApiError(error);
+    }
+  }
+}
+
+@Controller('templates')
+export class TemplateVersionController {
+  constructor(
+    @Inject(TemplatePublishApplicationService)
+    private readonly application: TemplatePublishApplicationService,
+  ) {}
+
+  @Post(':templateId/versions')
+  @HttpCode(HttpStatus.CREATED)
+  async createVersion(@Param('templateId') templateId: string, @Body() body: unknown) {
+    try {
+      const id = parseContract(templateIdSchema, templateId);
+      const request = parseContract(createTemplateVersionRequestSchema, body);
+      const result = await this.application.createVersion(id, request);
+      return createTemplateVersionResponseSchema.parse(result);
+    } catch (error) {
       throw mapApiError(error);
     }
   }

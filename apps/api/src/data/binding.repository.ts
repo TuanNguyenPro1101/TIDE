@@ -96,7 +96,15 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     const row = await this.db
       .selectFrom('template_version')
-      .select(['tv_id', 'tenant_id', 'status', 'workbook_file_id'])
+      .select([
+        'tv_id',
+        'template_id',
+        'tenant_id',
+        'version_no',
+        'status',
+        'workbook_file_id',
+        'authored_document_file_id',
+      ])
       .where('tv_id', '=', tvId)
       .where('tenant_id', '=', this.tenantId)
       .executeTakeFirst();
@@ -109,9 +117,87 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     return {
       tvId: row.tv_id,
+      templateId: row.template_id,
       tenantId: row.tenant_id,
+      versionNo: row.version_no,
       status: row.status,
       workbookFileId: row.workbook_file_id,
+      authoredDocumentFileId: row.authored_document_file_id,
+    };
+  }
+
+  async createTemplateVersion(input: {
+    readonly templateId: string;
+    readonly tenantId: string;
+    readonly versionNo: number;
+  }): Promise<import('../binding/types').CreateTemplateVersionResult> {
+    const template = await this.db
+      .selectFrom('template')
+      .select('template_id')
+      .where('template_id', '=', input.templateId)
+      .where('tenant_id', '=', input.tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!template) {
+      return { kind: 'TEMPLATE_NOT_FOUND' };
+    }
+
+    const openDraft = await this.db
+      .selectFrom('template_version')
+      .select('tv_id')
+      .where('template_id', '=', input.templateId)
+      .where('tenant_id', '=', input.tenantId)
+      .where('status', '=', 'DRAFT')
+      .executeTakeFirst();
+    if (openDraft) {
+      return { kind: 'DRAFT_EXISTS', draftTvId: openDraft.tv_id };
+    }
+
+    const existingVersion = await this.db
+      .selectFrom('template_version')
+      .select('tv_id')
+      .where('template_id', '=', input.templateId)
+      .where('tenant_id', '=', input.tenantId)
+      .where('version_no', '=', input.versionNo)
+      .executeTakeFirst();
+    if (existingVersion) {
+      return { kind: 'VERSION_CONFLICT', versionNo: input.versionNo };
+    }
+
+    const row = await this.db
+      .insertInto('template_version')
+      .values({
+        template_id: input.templateId,
+        tenant_id: input.tenantId,
+        version_no: input.versionNo,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        authored_document_file_id: null,
+        published_at: null,
+        published_by: null,
+      })
+      .returning([
+        'tv_id',
+        'template_id',
+        'tenant_id',
+        'version_no',
+        'status',
+        'workbook_file_id',
+        'authored_document_file_id',
+      ])
+      .executeTakeFirstOrThrow();
+
+    return {
+      kind: 'CREATED',
+      version: {
+        tvId: row.tv_id,
+        templateId: row.template_id,
+        tenantId: row.tenant_id,
+        versionNo: row.version_no,
+        status: row.status as TemplateVersionRecord['status'],
+        workbookFileId: row.workbook_file_id,
+        authoredDocumentFileId: row.authored_document_file_id,
+      },
     };
   }
 
@@ -874,14 +960,40 @@ export class PostgresBindingRepository implements BindingRepository {
     readonly tvId: string;
     readonly tenantId: string;
     readonly workbookFileId: string;
+    readonly authoredDocumentFileId: string;
     readonly publishedBy: string;
     readonly publishedAt: Date;
   }): Promise<void> {
+    const target = await this.db
+      .selectFrom('template_version')
+      .select(['template_id', 'status'])
+      .where('tv_id', '=', input.tvId)
+      .where('tenant_id', '=', input.tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!target || target.status !== 'DRAFT') {
+      throw new Error('Only one DRAFT template version may be published.');
+    }
+
+    // RETIRED is an issuance state, not a read barrier. Retire the previous
+    // published version in the same transaction that publishes its successor;
+    // a rollback therefore cannot leave two current versions behind.
+    await this.db
+      .updateTable('template_version')
+      .set({ status: 'RETIRED' })
+      .where('template_id', '=', target.template_id)
+      .where('tenant_id', '=', input.tenantId)
+      .where('status', '=', 'PUBLISHED')
+      .where('tv_id', '!=', input.tvId)
+      .execute();
+
     const result = await this.db
       .updateTable('template_version')
       .set({
         status: 'PUBLISHED',
         workbook_file_id: input.workbookFileId,
+        authored_document_file_id: input.authoredDocumentFileId,
         published_at: input.publishedAt,
         published_by: input.publishedBy,
       })

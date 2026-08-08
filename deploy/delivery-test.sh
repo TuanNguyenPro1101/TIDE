@@ -33,6 +33,9 @@ MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
 MANUAL_INVALID_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002003"
 MANUAL_GENERATED_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200e"
 MANUAL_GENERATED_SUBMISSION_ID="00000000-0000-4000-8000-000000003001"
+DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
+DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
+DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 
@@ -694,6 +697,124 @@ prove_template_publish() {
   echo "[delivery-test] generated workbook publish/read through ingress: HTTP 200 workbookFileId=${generated_file_id} submission=${MANUAL_GENERATED_SUBMISSION_ID}"
 }
 
+prove_template_versioning() {
+  local token="$1"
+  local create_response="$TMP_DIR/template-version-create.body"
+  local create_error="$TMP_DIR/template-version-create.error"
+  local create_status=""
+
+  if ! create_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"sourceVersionId\":\"${DEMO_TEMPLATE_VERSION_ID}\"}" \
+    --output "$create_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates/${DEMO_TEMPLATE_ID}/versions" 2>"$create_error")"; then
+    echo "[delivery-test] template version creation request could not reach the API" >&2
+    sed -n '1,4p' "$create_error" >&2 || true
+    return 1
+  fi
+  if [ "$create_status" != "201" ]; then
+    echo "[delivery-test] template version creation returned HTTP $create_status" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+
+  local created_tv_id=""
+  created_tv_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.templateId !== '$DEMO_TEMPLATE_ID'
+      || response.versionNo !== 2
+      || response.status !== 'DRAFT'
+      || !Array.isArray(response.document?.sheets)
+      || !Array.isArray(response.document?.bindings)
+      || !Array.isArray(response.document?.bands)) process.exit(1);
+    process.stdout.write(response.tvId || '');
+  " < "$create_response")"
+  if [ -z "$created_tv_id" ]; then
+    echo "[delivery-test] template version creation returned no version id" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+
+  local publish_document="$TMP_DIR/template-version-publish.json"
+  node -e "
+    const fs = require('node:fs');
+    const response = JSON.parse(fs.readFileSync('$create_response', 'utf8'));
+    fs.writeFileSync('$publish_document', JSON.stringify(response.document));
+  "
+  local publish_response="$TMP_DIR/template-version-publish.body"
+  local publish_error="$TMP_DIR/template-version-publish.error"
+  local publish_status=""
+  if ! publish_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@$publish_document" \
+    --output "$publish_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${created_tv_id}/publish" 2>"$publish_error")"; then
+    echo "[delivery-test] template version publish request could not reach the API" >&2
+    sed -n '1,4p' "$publish_error" >&2 || true
+    return 1
+  fi
+  if [ "$publish_status" != "200" ]; then
+    echo "[delivery-test] template version publish returned HTTP $publish_status" >&2
+    cat "$publish_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$publish_response', 'utf8'));
+    if (response.tvId !== '$created_tv_id' || response.status !== 'PUBLISHED' || !response.workbookFileId) process.exit(1);
+  "
+
+  local statuses=""
+  statuses="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --tuples-only --no-align --field-separator='|' \
+      --command="SELECT (SELECT status FROM template_version WHERE tenant_id = '00000000-0000-4000-8000-000000000001' AND tv_id = '${DEMO_TEMPLATE_VERSION_ID}'), (SELECT status FROM template_version WHERE tenant_id = '00000000-0000-4000-8000-000000000001' AND tv_id = '${created_tv_id}');" \
+    | tr -d '[:space:]')"
+  if [ "$statuses" != "RETIRED|PUBLISHED" ]; then
+    echo "[delivery-test] template version statuses are not RETIRED|PUBLISHED: $statuses" >&2
+    return 1
+  fi
+
+  local read_response="$TMP_DIR/template-version-retired-read.body"
+  local read_error="$TMP_DIR/template-version-retired-read.error"
+  local read_status=""
+  if ! read_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$read_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${DEMO_APPROVED_SUBMISSION_ID}" 2>"$read_error")"; then
+    echo "[delivery-test] retired v1 submission read request could not reach the API" >&2
+    sed -n '1,4p' "$read_error" >&2 || true
+    return 1
+  fi
+  if [ "$read_status" != "200" ]; then
+    echo "[delivery-test] retired v1 submission read returned HTTP $read_status" >&2
+    cat "$read_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$read_response', 'utf8'));
+    if (response.submission?.tvId !== '$DEMO_TEMPLATE_VERSION_ID'
+      || !Array.isArray(response.workbook?.sheets)
+      || response.workbook.sheets.length === 0) process.exit(1);
+  "
+  echo "[delivery-test] template v2 create/publish and retired v1 read through ingress: HTTP 201/200; v1=RETIRED v2=PUBLISHED; submission=${DEMO_APPROVED_SUBMISSION_ID}"
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -891,6 +1012,7 @@ echo "[delivery-test] step 5/7: prove template publish through ingress"
 # workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_template_publish "$PUBLISH_TOKEN"
+prove_template_versioning "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
 # independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
 # point a generated publish at the read-only image filesystem and watch the

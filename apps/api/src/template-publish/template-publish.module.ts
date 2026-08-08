@@ -2,7 +2,7 @@ import { DynamicModule, Module } from '@nestjs/common';
 
 import { RequestContextProvider } from '../http/request-context';
 import { TemplatePublishApplicationService } from './application.service';
-import { TemplatePublishController } from './template-publish.controller';
+import { TemplatePublishController, TemplateVersionController } from './template-publish.controller';
 import {
   TEMPLATE_BINDING_REPOSITORY_FACTORY,
   TEMPLATE_WORKBOOK_FILE_STORE,
@@ -14,7 +14,7 @@ export class TemplatePublishModule {
   static forRoot(options: TemplatePublishModuleOptions): DynamicModule {
     return {
       module: TemplatePublishModule,
-      controllers: [TemplatePublishController],
+      controllers: [TemplatePublishController, TemplateVersionController],
       providers: [
         RequestContextProvider,
         TemplatePublishApplicationService,

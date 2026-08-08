@@ -2,9 +2,13 @@ import { HttpException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PublishValidationError } from '../src/binding/binding.service';
-import { TemplatePublishController } from '../src/template-publish/template-publish.controller';
+import {
+  TemplatePublishController,
+  TemplateVersionController,
+} from '../src/template-publish/template-publish.controller';
 
 const TV_ID = '00000000-0000-4000-8000-000000002002';
+const TEMPLATE_ID = '00000000-0000-4000-8000-000000002001';
 
 function request() {
   return {
@@ -72,5 +76,32 @@ describe('TemplatePublishController contract boundary', () => {
       status: 400,
     });
     expect(application.publish).not.toHaveBeenCalled();
+  });
+
+  it('creates a draft version from a named source version and returns its document', async () => {
+    const document = {
+      sheets: [{ name: 'ManualForm', cells: [] }],
+      bindings: [],
+      bands: [],
+    };
+    const application = {
+      createVersion: vi.fn().mockResolvedValue({
+        tvId: '00000000-0000-4000-8000-000000002010',
+        templateId: TEMPLATE_ID,
+        versionNo: 2,
+        status: 'DRAFT',
+        document,
+      }),
+    };
+    const controller = new TemplateVersionController(application as never);
+
+    await expect(controller.createVersion(TEMPLATE_ID, { sourceVersionId: TV_ID })).resolves.toEqual({
+      tvId: '00000000-0000-4000-8000-000000002010',
+      templateId: TEMPLATE_ID,
+      versionNo: 2,
+      status: 'DRAFT',
+      document,
+    });
+    expect(application.createVersion).toHaveBeenCalledWith(TEMPLATE_ID, { sourceVersionId: TV_ID });
   });
 });

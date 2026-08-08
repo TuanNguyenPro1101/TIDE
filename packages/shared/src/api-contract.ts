@@ -160,6 +160,14 @@ export const publishBindingBandSchema = z.object({
 export type PublishBindingBandAxis = z.infer<typeof publishBindingBandAxisSchema>;
 export type PublishBindingBand = z.infer<typeof publishBindingBandSchema>;
 
+/** The canonical authored source kept with a published template version. */
+export const authoredTemplateDocumentSchema = z.object({
+  sheets: z.array(publishSheetSchema),
+  bindings: z.array(publishBindingDeclarationSchema).optional(),
+  bands: z.array(publishBindingBandSchema).optional(),
+}).passthrough();
+export type AuthoredTemplateDocument = z.infer<typeof authoredTemplateDocumentSchema>;
+
 /**
  * A publish request is the current hand-authored document shape: layout plus
  * bindings. `workbookFileId` is only for an already-mounted immutable file;
@@ -176,6 +184,23 @@ export const publishTemplateRequestSchema = z.object({
   { path: ['sheets'], message: 'A publish document must contain sheets or def.sheets.' },
 );
 export type PublishTemplateRequest = z.infer<typeof publishTemplateRequestSchema>;
+
+export const templateIdSchema = z.string().uuid();
+
+/** Seed a new editable version from a published or retired authored version. */
+export const createTemplateVersionRequestSchema = z.object({
+  sourceVersionId: templateVersionIdSchema,
+});
+export type CreateTemplateVersionRequest = z.infer<typeof createTemplateVersionRequestSchema>;
+
+export const createTemplateVersionResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  templateId: templateIdSchema,
+  versionNo: z.number().int().positive().safe(),
+  status: z.literal('DRAFT'),
+  document: authoredTemplateDocumentSchema,
+});
+export type CreateTemplateVersionResponse = z.infer<typeof createTemplateVersionResponseSchema>;
 
 export const publishTemplateResponseSchema = z.object({
   tvId: templateVersionIdSchema,

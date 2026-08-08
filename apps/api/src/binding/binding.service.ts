@@ -39,6 +39,7 @@ import type {
   PlatformCallRecord,
   PlatformResolutionRequest,
   PublishInput,
+  PublishWorkbookDocument,
   SubmissionOverlay,
   WorkbookFileStore,
 } from './types';
@@ -70,6 +71,20 @@ interface ParsedWorkbook {
   readonly def: WorkbookDef;
   readonly bindings: readonly BindingDeclaration[];
   readonly bands: readonly PublishBindingBand[];
+}
+
+function authoredDocument(
+  parsed: ParsedWorkbook,
+  bindings: readonly BindingDeclaration[],
+): PublishWorkbookDocument {
+  return {
+    // Binding ids are database identities, not authoring data. Omitting them
+    // lets a copied document publish as a new version without colliding with
+    // v1's primary keys while preserving every authored semantic field.
+    sheets: parsed.def.sheets,
+    bindings: bindings.map(({ bindingId: _bindingId, ...binding }) => binding),
+    bands: parsed.bands,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -623,7 +638,12 @@ export class BindingService {
       throw new PublishValidationError(issues);
     }
 
+    const authored = authoredDocument(parsed, input.bindings ?? parsed.bindings);
     const workbookFileId = input.workbookFileId ?? await this.fileStore.writeJson(parsed.def);
+    const authoredDocumentFileId = await this.fileStore.writeJson(
+      authored,
+      input.authoredDocumentFileId,
+    );
     const publishedAt = input.publishedAt ?? new Date();
     const persisted = persistedIssues(input.tvId, version.tenantId, issues);
 
@@ -637,6 +657,7 @@ export class BindingService {
         tvId: input.tvId,
         tenantId: version.tenantId,
         workbookFileId,
+        authoredDocumentFileId,
         publishedBy: input.publishedBy,
         publishedAt,
       });
@@ -646,7 +667,7 @@ export class BindingService {
         action: 'TEMPLATE_PUBLISHED',
         objectType: 'template_version',
         objectId: input.tvId,
-        payload: { workbookFileId },
+        payload: { workbookFileId, authoredDocumentFileId },
       });
     });
   }
@@ -664,10 +685,10 @@ export class BindingService {
         { tvId: input.tvId },
       );
     }
-    if (version.status !== 'PUBLISHED' || !version.workbookFileId) {
+    if ((version.status !== 'PUBLISHED' && version.status !== 'RETIRED') || !version.workbookFileId) {
       throw new BindingError(
         'TEMPLATE_NOT_PUBLISHED',
-        'materialise requires a PUBLISHED template version with a workbook file.',
+        'materialise requires a PUBLISHED or RETIRED template version with a workbook file.',
         { tvId: input.tvId, status: version.status },
       );
     }

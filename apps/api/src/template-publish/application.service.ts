@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PublishTemplateRequest } from '@tide/shared';
+import {
+  authoredTemplateDocumentSchema,
+  type CreateTemplateVersionRequest,
+  type PublishTemplateRequest,
+} from '@tide/shared';
 
 import { BindingError } from '../binding/binding.errors';
 import { BindingService } from '../binding/binding.service';
@@ -63,6 +67,65 @@ export class TemplatePublishApplicationService {
       workbookFileId: published.workbookFileId,
       bindingCount: bindings.length,
       platformCallCount: platformCalls.length,
+    };
+  }
+
+  async createVersion(templateId: string, request: CreateTemplateVersionRequest) {
+    const context = this.requestContext.get();
+    const repository = this.repositoryFactory.forTenant(context.tenantId);
+    const source = await repository.getTemplateVersion(request.sourceVersionId);
+    if (!source || source.templateId !== templateId) {
+      throw new BindingError(
+        'TEMPLATE_VERSION_NOT_FOUND',
+        `Template version not found: ${request.sourceVersionId}`,
+        { templateId, sourceVersionId: request.sourceVersionId },
+      );
+    }
+    if ((source.status !== 'PUBLISHED' && source.status !== 'RETIRED') || !source.authoredDocumentFileId) {
+      throw new BindingError(
+        'TEMPLATE_SOURCE_NOT_PUBLISHED',
+        'A new version must be seeded from a published or retired authored version.',
+        { templateId, sourceVersionId: source.tvId, status: source.status },
+      );
+    }
+
+    const document = authoredTemplateDocumentSchema.parse(
+      await this.fileStore.readJson(source.authoredDocumentFileId),
+    );
+    const result = await repository.withTransaction((transaction) => transaction.createTemplateVersion({
+      templateId,
+      tenantId: context.tenantId,
+      versionNo: source.versionNo + 1,
+    }));
+
+    if (result.kind === 'TEMPLATE_NOT_FOUND') {
+      throw new BindingError(
+        'TEMPLATE_VERSION_NOT_FOUND',
+        `Template not found: ${templateId}`,
+        { templateId },
+      );
+    }
+    if (result.kind === 'DRAFT_EXISTS') {
+      throw new BindingError(
+        'TEMPLATE_DRAFT_EXISTS',
+        'The template already has an open draft version.',
+        { templateId, existingDraftTvId: result.draftTvId },
+      );
+    }
+    if (result.kind === 'VERSION_CONFLICT') {
+      throw new BindingError(
+        'TEMPLATE_VERSION_CONFLICT',
+        'The next template version number is already in use.',
+        { templateId, versionNo: result.versionNo },
+      );
+    }
+
+    return {
+      tvId: result.version.tvId,
+      templateId: result.version.templateId,
+      versionNo: result.version.versionNo,
+      status: 'DRAFT' as const,
+      document,
     };
   }
 }

@@ -6,6 +6,7 @@ import type { WorkbookFileStore, PublishWorkbookDocument } from '../binding/type
 import { PostgresBindingRepository } from '../data/binding.repository';
 
 export const DEMO_WORKBOOK_FILE_ID = 'seed-workbook-cashflow-v1';
+export const DEMO_AUTHORED_DOCUMENT_FILE_ID = 'seed-authored-cashflow-v1';
 export const DEMO_PUBLISHED_AT = new Date('2026-01-21T07:00:00.000Z');
 
 /**
@@ -246,6 +247,7 @@ export async function publishDemoWorkbook(
     workbook: DEMO_WORKBOOK,
     publishedBy,
     workbookFileId: DEMO_WORKBOOK_FILE_ID,
+    authoredDocumentFileId: DEMO_AUTHORED_DOCUMENT_FILE_ID,
     publishedAt: DEMO_PUBLISHED_AT,
   });
 

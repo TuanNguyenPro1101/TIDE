@@ -54,6 +54,7 @@ import type {
 
 const IDS = {
   tenant: '00000000-0000-0000-0000-000000000001',
+  template: '00000000-0000-0000-0000-000000000011',
   submission: '00000000-0000-0000-0000-000000000002',
   tv: '00000000-0000-0000-0000-000000000003',
   entity: '00000000-0000-0000-0000-000000000004',
@@ -126,7 +127,19 @@ class ExportBindingRepository implements BindingRepository {
   }
 
   async getTemplateVersion(_tvId: string): Promise<TemplateVersionRecord> {
-    return { tvId: IDS.tv, tenantId: IDS.tenant, status: 'PUBLISHED', workbookFileId: 's1' };
+    return {
+      tvId: IDS.tv,
+      templateId: IDS.template,
+      tenantId: IDS.tenant,
+      versionNo: 1,
+      status: 'PUBLISHED',
+      workbookFileId: 's1',
+      authoredDocumentFileId: 'authored-s1',
+    };
+  }
+
+  async createTemplateVersion(): Promise<import('../src/binding/types').CreateTemplateVersionResult> {
+    return { kind: 'TEMPLATE_NOT_FOUND' };
   }
 
   async getIndicators(): Promise<readonly []> { return []; }
@@ -179,6 +192,7 @@ class ExportBindingRepository implements BindingRepository {
     readonly tvId: string;
     readonly tenantId: string;
     readonly workbookFileId: string;
+    readonly authoredDocumentFileId: string;
     readonly publishedBy: string;
     readonly publishedAt: Date;
   }): Promise<void> {}
