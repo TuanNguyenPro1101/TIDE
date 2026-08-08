@@ -710,22 +710,42 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   });
 
   it('uses the binding reason when an unchanged adjustment has no prior fact', async () => {
-    const result = await service().approve(BINDING_REASON.submissionId, {
-      userId: 'binding-reason-approver',
-      entityId: SEED_IDS.unitA,
-    });
-    expect(result.factsWritten).toBe(3);
-    const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
-      SELECT value_num::text, reason
-        FROM fact_value
-       WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
-         AND created_by = 'binding-reason-approver'
-         AND source_type = 'ADJUSTMENT'
+    await sql`
+      UPDATE cell_binding
+         SET currency_code = 'USD'
+       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND binding_id = ${sql.raw(`'${SEED_IDS.bindings[3]}'::uuid`)}
     `.execute(database);
-    expect(fact).toEqual({
-      value_num: '0.000000000',
-      reason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
-    });
+    try {
+      const result = await service().approve(BINDING_REASON.submissionId, {
+        userId: 'binding-reason-approver',
+        entityId: SEED_IDS.unitA,
+      });
+      expect(result.factsWritten).toBe(3);
+      const { rows: [fact] } = await sql<{
+        value_num: string;
+        currency_code: string;
+        reason: string;
+      }>`
+        SELECT value_num::text, currency_code, reason
+          FROM fact_value
+         WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
+           AND created_by = 'binding-reason-approver'
+           AND source_type = 'ADJUSTMENT'
+      `.execute(database);
+      expect(fact).toEqual({
+        value_num: '0.000000000',
+        currency_code: 'USD',
+        reason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
+      });
+    } finally {
+      await sql`
+        UPDATE cell_binding
+           SET currency_code = NULL
+         WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+           AND binding_id = ${sql.raw(`'${SEED_IDS.bindings[3]}'::uuid`)}
+      `.execute(database);
+    }
   });
 
   it('drives the returned loop without changing version or bypassing submit/approve rules', async () => {

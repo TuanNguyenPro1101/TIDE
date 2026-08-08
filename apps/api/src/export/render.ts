@@ -60,7 +60,10 @@ export function numberFormatForCell(
   const binding = bindingByCell.get(key);
   if (binding?.valueType !== 'MONEY') return cell.numberFormat;
 
-  const currencyCode = materialised.currencyByCell.get(key) ?? binding.currencyCode ?? null;
+  const currencyCode = materialised.currencyByCell.get(key)
+    ?? binding.currencyCode
+    ?? binding.indicatorUnit
+    ?? null;
   if (!currencyCode && typeof value === 'number') {
     throw new ExportError(
       'CURRENCY_UNRESOLVED',

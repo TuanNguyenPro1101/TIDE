@@ -153,6 +153,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'cell_binding.input_mode',
         'cell_binding.source_type',
         'cell_binding.component_key',
+        'cell_binding.currency_code as binding_currency_code',
         'cell_binding.adjustment_reason',
         'i.value_type as indicator_value_type',
         'i.unit as indicator_unit',
@@ -179,7 +180,8 @@ export class PostgresBindingRepository implements BindingRepository {
       componentKey: row.component_key,
       adjustmentReason: row.adjustment_reason,
       valueType: row.indicator_value_type as BindingRecord['valueType'],
-      currencyCode: row.indicator_unit,
+      currencyCode: row.binding_currency_code,
+      indicatorUnit: row.indicator_unit,
     }));
   }
 
@@ -289,6 +291,7 @@ export class PostgresBindingRepository implements BindingRepository {
       entity_scope: binding.entityScope,
       source_type: binding.sourceType,
       component_key: binding.componentKey,
+      currency_code: binding.currencyCode,
     }));
 
     const query = sql<{
@@ -303,7 +306,8 @@ export class PostgresBindingRepository implements BindingRepository {
         SELECT *
         FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
           AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,
-              period_offset integer, entity_scope text, source_type text, component_key text)
+              period_offset integer, entity_scope text, source_type text, component_key text,
+              currency_code text)
       ),
       request_methods AS (
         SELECT r.*, i.agg_method, i.unit AS indicator_unit
@@ -439,8 +443,9 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.period_id = ps.period_id
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
-         AND fv.dim_tuple_id = r.dim_tuple_id
-         AND fv.valid_from <= es.fact_watermark
+           AND fv.dim_tuple_id = r.dim_tuple_id
+           AND fv.valid_from <= es.fact_watermark
+         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
@@ -527,6 +532,7 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
          AND fv.valid_from <= es.fact_watermark
+         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)
            OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
@@ -759,6 +765,7 @@ export class PostgresBindingRepository implements BindingRepository {
       input_mode: binding.inputMode,
       source_type: binding.sourceType,
       component_key: binding.componentKey,
+      currency_code: binding.currencyCode,
       adjustment_reason: binding.adjustmentReason ?? null,
     }))).execute();
   }

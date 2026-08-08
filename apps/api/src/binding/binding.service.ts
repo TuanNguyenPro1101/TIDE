@@ -212,7 +212,8 @@ function bindingRecord(
     periodOffset: declaration.periodOffset ?? 0,
     entityScope: declaration.entityScope ?? 'SELF',
     valueType: indicator.valueType,
-    currencyCode: indicator.unit ?? null,
+    currencyCode: declaration.currencyCode ?? null,
+    indicatorUnit: indicator.unit ?? null,
   };
 }
 

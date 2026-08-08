@@ -35,6 +35,8 @@ export interface BindingDeclaration {
   readonly inputMode: BindingInputMode;
   readonly sourceType: BindingSourceType | null;
   readonly componentKey: string | null;
+  /** D24 — NULL means the cell accepts the resolver's multi-currency guard. */
+  readonly currencyCode?: string | null;
   /** D52 - the template's standing explanation for an adjustment. */
   readonly adjustmentReason?: string | null;
 }
@@ -126,8 +128,10 @@ export interface BindingRecord extends BindingDeclaration {
   readonly periodOffset: number;
   readonly entityScope: BindingEntityScope;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
-  /** Indicator unit is the only safe fallback when a new input has no fact yet. */
+  /** D24 — the currency explicitly named by this binding, if any. */
   readonly currencyCode?: string | null;
+  /** Indicator unit remains a display/default hint, not fact identity. */
+  readonly indicatorUnit?: string | null;
   /** D52 - the template's standing explanation, when one exists. */
   readonly adjustmentReason?: string | null;
 }

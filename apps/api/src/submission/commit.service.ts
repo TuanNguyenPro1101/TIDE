@@ -195,8 +195,8 @@ function currencyFor(
   const address = addressFor(binding);
   const direct = materialised.currencyByCell.get(cellKey(address));
   if (direct) return direct;
-  if (currencies.size === 1) return [...currencies][0]!;
   if (binding.currencyCode) return binding.currencyCode;
+  if (currencies.size === 1) return [...currencies][0]!;
   throw new SubmissionCommitError(
     'CURRENCY_UNRESOLVED',
     `No native currency can be resolved for binding ${binding.bindingId}.`,

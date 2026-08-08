@@ -27,7 +27,9 @@ async function seed(target: Pool) {
   );
 
   await target.query(
-    `INSERT INTO currency (tenant_id, code, minor_unit, name) VALUES ($1, 'VND', 0, 'Vietnamese dong')`,
+    `INSERT INTO currency (tenant_id, code, minor_unit, name) VALUES
+       ($1, 'VND', 0, 'Vietnamese dong'),
+       ($1, 'USD', 2, 'United States dollar')`,
     [tenant.tenant_id],
   );
 
@@ -241,6 +243,60 @@ describe('D5 — a cell is the sum of its live components', () => {
     await expect(
       insertFact(pool, { sourceType: 'ADJUSTMENT', componentKey: 'x', value: '1', reason: null }),
     ).rejects.toThrow(/fact_value_check|violates check constraint/i);
+  });
+});
+
+describe('D24 — currency is part of a fact coordinate', () => {
+  it('keeps currencies visible while same-currency corrections still supersede', async () => {
+    await pool.query('DELETE FROM fact_value');
+    await pool.query(
+      `INSERT INTO fact_value (
+         tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+         fiscal_year, source_type, component_key, value_num, currency_code,
+         valid_from, created_by
+       ) VALUES
+         ($1, $2, $3, $4, $5, $6, 2026, 'INPUT', 'currency-coordinate', 90, 'VND',
+          TIMESTAMPTZ '2026-01-15 08:00:00+00', 'currency-fixture'),
+         ($1, $2, $3, $4, $5, $6, 2026, 'INPUT', 'currency-coordinate', 200, 'USD',
+          TIMESTAMPTZ '2026-01-15 08:00:00+00', 'currency-fixture'),
+         ($1, $2, $3, $4, $5, $6, 2026, 'INPUT', 'currency-coordinate', 100, 'VND',
+          TIMESTAMPTZ '2026-01-16 08:00:00+00', 'currency-fixture')`,
+      [
+        seeded.tenantId,
+        seeded.entityId,
+        seeded.monthId,
+        seeded.indicatorId,
+        seeded.scenarioId,
+        seeded.tupleId,
+      ],
+    );
+
+    const { rows } = await pool.query<{ currency_code: string; value_num: string }>(
+      `SELECT currency_code, value_num::text
+         FROM fact_current
+        WHERE tenant_id = $1
+          AND entity_id = $2
+          AND period_id = $3
+          AND indicator_id = $4
+          AND scenario_id = $5
+          AND dim_tuple_id = $6
+          AND source_type = 'INPUT'
+          AND component_key = 'currency-coordinate'
+        ORDER BY currency_code`,
+      [
+        seeded.tenantId,
+        seeded.entityId,
+        seeded.monthId,
+        seeded.indicatorId,
+        seeded.scenarioId,
+        seeded.tupleId,
+      ],
+    );
+
+    expect(rows).toEqual([
+      { currency_code: 'USD', value_num: '200.000000000' },
+      { currency_code: 'VND', value_num: '100.000000000' },
+    ]);
   });
 });
 
@@ -544,18 +600,20 @@ describe('D50 — a bound cell addresses one component', () => {
     inputMode?: string;
     componentKey?: string | null;
     sourceType?: string | null;
+    currencyCode?: string | null;
   }) {
     return pool.query(
       `INSERT INTO cell_binding (
          tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
-         input_mode, component_key, source_type
-       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9)`,
+         input_mode, component_key, source_type, currency_code
+       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         seeded.tenantId, tvId, fields.cellRef, fields.direction,
         seeded.indicatorId, seeded.tupleId,
         fields.inputMode ?? 'INPUT_ONLY',
         fields.componentKey ?? null,
         fields.sourceType ?? null,
+        fields.currencyCode ?? null,
       ],
     );
   }
@@ -638,6 +696,19 @@ describe('D50 — a bound cell addresses one component', () => {
         [seeded.tenantId, tvId, seeded.indicatorId, seeded.tupleId],
       ),
     ).rejects.toThrow(/cell_binding_fact_owner_coordinate/);
+  });
+
+  it('refuses a binding currency that belongs to another tenant', async () => {
+    const { rows: [otherTenant] } = await pool.query<{ tenant_id: string }>(
+      `INSERT INTO tenant (code, name) VALUES ('T_CURRENCY_OTHER', 'Other tenant') RETURNING tenant_id`,
+    );
+    await pool.query(
+      `INSERT INTO currency (tenant_id, code, minor_unit, name) VALUES ($1, 'EUR', 2, 'Other currency')`,
+      [otherTenant.tenant_id],
+    );
+
+    await expect(bind({ cellRef: 'C11', direction: 'READ', currencyCode: 'EUR' }))
+      .rejects.toThrow(/cell_binding_currency_tenant_fk|foreign key/i);
   });
 });
 
