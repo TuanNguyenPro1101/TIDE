@@ -48,7 +48,14 @@ dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
 comes from production-like infrastructure. (Univer's console noise moved to
 `packages/calc-engine/AGENTS.md`, which owns it.)
 
-**Named debt R1-WORKBOOK-STORE:** HTTP publish without `workbookFileId` has no writable production target: the ConfigMap mount is read-only at `deploy/helm/tide/templates/api-deployment.yaml:42-70`, while `/app/var/workbooks` is the Docker default at `apps/api/Dockerfile:25`; Ask first, do not fix here.
+**Named debt R1-WORKBOOK-STORE.** A publish without `workbookFileId` calls
+`writeJson` (`binding.service.ts:533`) into `/app/var/workbooks` — which the
+chart mounts `readOnly: true` from a ConfigMap
+(`deploy/helm/tide/templates/api-deployment.yaml:42-70`) and never overrides
+with `WORKBOOK_DIRECTORY`. So a real author publishing a new template gets a
+5xx in the cluster, while the delivery test passes because its fixture supplies
+the id and the harness pre-places the file. **D61 settles where these live;
+until it lands, no round may treat HTTP authoring as deployable.**
 
 **Two properties worth more than the rounds that produced them.** No token claim
 is ever consulted for tenant, entity or role — they come from `app_user`, so the
