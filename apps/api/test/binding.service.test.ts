@@ -27,6 +27,7 @@ import type {
 
 const IDS = {
   tenant: '00000000-0000-4000-8000-000000000001',
+  template: '00000000-0000-4000-8000-000000000012',
   tv: '00000000-0000-4000-8000-000000000002',
   entity: '00000000-0000-4000-8000-000000000003',
   period: '00000000-0000-4000-8000-000000000004',
@@ -119,9 +120,12 @@ const indicators: readonly IndicatorRecord[] = [
 class CountingRepository implements BindingRepository {
   version: TemplateVersionRecord = {
     tvId: IDS.tv,
+    templateId: IDS.template,
     tenantId: IDS.tenant,
+    versionNo: 1,
     status: 'PUBLISHED',
     workbookFileId: 'published-s1',
+    authoredDocumentFileId: 'authored-s1',
   };
 
   bindings: readonly BindingRecord[] = declarations.map((declaration, index) => ({
@@ -159,6 +163,10 @@ class CountingRepository implements BindingRepository {
   async getTemplateVersion(): Promise<TemplateVersionRecord | undefined> {
     this.queryCounts.templateVersion += 1;
     return this.version;
+  }
+
+  async createTemplateVersion(): Promise<import('../src/binding/types').CreateTemplateVersionResult> {
+    return { kind: 'TEMPLATE_NOT_FOUND' };
   }
 
   async getIndicators(_tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]> {
@@ -252,8 +260,14 @@ class CountingRepository implements BindingRepository {
 
   async publishTemplateVersion(input: {
     readonly workbookFileId: string;
+    readonly authoredDocumentFileId: string;
   }): Promise<void> {
-    this.version = { ...this.version, status: 'PUBLISHED', workbookFileId: input.workbookFileId };
+    this.version = {
+      ...this.version,
+      status: 'PUBLISHED',
+      workbookFileId: input.workbookFileId,
+      authoredDocumentFileId: input.authoredDocumentFileId,
+    };
   }
 
   async insertAuditLog(): Promise<void> {}

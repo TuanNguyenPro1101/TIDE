@@ -57,6 +57,8 @@ export interface PublishInput {
   readonly bindings?: readonly BindingDeclaration[];
   readonly publishedBy: string;
   readonly workbookFileId?: string;
+  /** Test/demo bootstrap may supply a stable id; real authors omit it. */
+  readonly authoredDocumentFileId?: string;
   readonly publishedAt?: Date;
 }
 
@@ -111,10 +113,19 @@ export interface MaterialisedWorkbook {
 
 export interface TemplateVersionRecord {
   readonly tvId: string;
+  readonly templateId: string;
   readonly tenantId: string;
+  readonly versionNo: number;
   readonly status: 'DRAFT' | 'PUBLISHED' | 'RETIRED';
   readonly workbookFileId: string | null;
+  readonly authoredDocumentFileId: string | null;
 }
+
+export type CreateTemplateVersionResult =
+  | { readonly kind: 'CREATED'; readonly version: TemplateVersionRecord }
+  | { readonly kind: 'TEMPLATE_NOT_FOUND' }
+  | { readonly kind: 'DRAFT_EXISTS'; readonly draftTvId: string }
+  | { readonly kind: 'VERSION_CONFLICT'; readonly versionNo: number };
 
 export interface IndicatorRecord {
   readonly indicatorId: string;
@@ -205,6 +216,11 @@ export interface BindingRepository {
   withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T>;
 
   getTemplateVersion(tvId: string): Promise<TemplateVersionRecord | undefined>;
+  createTemplateVersion(input: {
+    readonly templateId: string;
+    readonly tenantId: string;
+    readonly versionNo: number;
+  }): Promise<CreateTemplateVersionResult>;
   getIndicators(tenantId: string, indicatorIds: readonly string[]): Promise<readonly IndicatorRecord[]>;
   getIndicatorComponents(
     tenantId: string,
@@ -254,6 +270,7 @@ export interface BindingRepository {
     readonly tvId: string;
     readonly tenantId: string;
     readonly workbookFileId: string;
+    readonly authoredDocumentFileId: string;
     readonly publishedBy: string;
     readonly publishedAt: Date;
   }): Promise<void>;

@@ -278,6 +278,9 @@ export const resources = {
         error: {
           templateVersionNotFound: 'Không tìm thấy phiên bản biểu mẫu của hồ sơ này.',
           templateNotPublished: 'Biểu mẫu chưa được phát hành nên chưa dựng được số liệu.',
+          templateSourceNotPublished: 'Chỉ có thể tạo phiên bản mới từ biểu mẫu đã phát hành hoặc đã ngừng phát hành.',
+          templateDraftExists: 'Biểu mẫu đã có một bản nháp đang mở. Hãy hoàn tất bản nháp đó trước.',
+          templateVersionConflict: 'Số phiên bản tiếp theo đã tồn tại. Hãy tải lại biểu mẫu trước khi tiếp tục.',
         },
         materialise: {
           periodOffsetOutOfRange: 'Ô này trỏ tới một kỳ nằm ngoài lịch kỳ đã khai báo.',
