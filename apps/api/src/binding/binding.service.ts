@@ -29,6 +29,7 @@ import type {
   BindingRecord,
   BindingRepository,
   IndicatorAggMethod,
+  IndicatorComponentRecord,
   IndicatorRecord,
   MaterialiseInput,
   MaterialisedWorkbook,
@@ -297,6 +298,7 @@ export class BindingService {
     const validBindings: BindingRecord[] = [];
     const seenAddresses = new Set<string>();
     const componentsByIndicator = new Map<string, Set<string>>();
+    const declaredComponentLocations = new Map<string, { readonly sheetName: string; readonly cellRef: string }>();
 
     for (const declaration of declarations) {
       const address = bindingAddress(declaration);
@@ -345,6 +347,20 @@ export class BindingService {
           tvId: input.tvId,
         }));
         continue;
+      }
+
+      if (declaration.componentKey !== null && declaration.componentKey.trim().length === 0) {
+        issues.push(issue({
+          code: 'BINDING_COMPONENT_KEY_INVALID',
+          messageKey: 'binding.publish.componentKeyInvalid',
+          ...location,
+          params: { indicatorId: indicator.indicatorId },
+          tvId: input.tvId,
+        }));
+      }
+      if (declaration.componentKey !== null && declaration.componentKey.trim().length > 0) {
+        const componentLocationKey = `${indicator.indicatorId}\u0000${declaration.componentKey}`;
+        declaredComponentLocations.set(componentLocationKey, location);
       }
 
       if (!IMPLEMENTED_AGG_METHODS.has(indicator.aggMethod)) {
@@ -461,6 +477,46 @@ export class BindingService {
       }
     }
 
+    const registeredComponents = await this.repository.getIndicatorComponents(
+      version.tenantId,
+      indicators.map((indicator) => indicator.indicatorId),
+    );
+    const registeredByIndicator = new Map<string, Set<string>>();
+    for (const component of registeredComponents) {
+      const keys = registeredByIndicator.get(component.indicatorId) ?? new Set<string>();
+      keys.add(component.componentKey);
+      registeredByIndicator.set(component.indicatorId, keys);
+    }
+    const componentsToRegister: IndicatorComponentRecord[] = [];
+    for (const [componentLocationKey, location] of declaredComponentLocations) {
+      const separator = componentLocationKey.indexOf('\u0000');
+      const indicatorId = componentLocationKey.slice(0, separator);
+      const componentKey = componentLocationKey.slice(separator + 1);
+      const registered = registeredByIndicator.get(indicatorId);
+      if (!registered || registered.size === 0) {
+        componentsToRegister.push({
+          tenantId: version.tenantId,
+          indicatorId,
+          componentKey,
+          name: componentKey,
+        });
+        continue;
+      }
+      if (!registered.has(componentKey)) {
+        issues.push(issue({
+          code: 'BINDING_COMPONENT_UNREGISTERED',
+          messageKey: 'binding.publish.componentUnregistered',
+          ...location,
+          params: {
+            indicatorId,
+            componentKey,
+            registeredComponents: [...registered].sort(),
+          },
+          tvId: input.tvId,
+        }));
+      }
+    }
+
     const platform = resolvePlatformCalls(parsed.def);
     for (const violation of platform.violations) {
       issues.push(issue({
@@ -537,6 +593,7 @@ export class BindingService {
 
     await this.repository.withTransaction(async (transaction) => {
       await transaction.clearPublishedRows(input.tvId, version.tenantId);
+      await transaction.insertIndicatorComponents(componentsToRegister);
       await transaction.insertBindings(validBindings);
       await transaction.insertPlatformCalls(calls);
       await transaction.insertIssues(persisted);

@@ -125,6 +125,13 @@ async function insertTemplate(database: TideDatabase): Promise<void> {
       ${WORKBOOK_FILE_ID}, TIMESTAMPTZ '2026-01-01 08:00:00+00', 'period-fixture'
     )
   `.execute(database);
+  await sql`
+    INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
+    VALUES (
+      ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.indicators.cashReceipts)},
+      'forecast', 'forecast'
+    )
+  `.execute(database);
 
   for (const [index, bindingId] of BINDING_IDS.entries()) {
     await sql`

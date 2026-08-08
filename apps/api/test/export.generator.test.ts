@@ -130,6 +130,7 @@ class ExportBindingRepository implements BindingRepository {
   }
 
   async getIndicators(): Promise<readonly []> { return []; }
+  async getIndicatorComponents(): Promise<readonly []> { return []; }
   async getBindings(): Promise<readonly BindingRecord[]> { return bindings; }
   async getPlatformCalls(): Promise<readonly PlatformCallRecord[]> { return []; }
   async getSubmissionOverlay(): Promise<SubmissionOverlay> { return { state: 'APPROVED', cells: [] }; }
@@ -170,6 +171,7 @@ class ExportBindingRepository implements BindingRepository {
   ): Promise<readonly PlatformResolution[]> { return []; }
 
   async clearPublishedRows(): Promise<void> {}
+  async insertIndicatorComponents(): Promise<void> {}
   async insertBindings(_bindings: readonly BindingRecord[]): Promise<void> {}
   async insertPlatformCalls(_calls: readonly PlatformCallRecord[]): Promise<void> {}
   async insertIssues(_issues: readonly PersistedTemplateIssue[]): Promise<void> {}

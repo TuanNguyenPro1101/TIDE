@@ -50,6 +50,10 @@ describe('controlled opening-balance load against PostgreSQL', () => {
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
     await sql`
+      INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
+      VALUES (${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.indicators.cashOpening)}, 'opening-balance', 'opening-balance')
+    `.execute(testDatabase.database);
+    await sql`
       INSERT INTO tenant (tenant_id, code, name)
       VALUES (${uuid(OTHER_TENANT)}, 'OTHER', 'Other Tenant')
     `.execute(testDatabase.database);
@@ -247,6 +251,40 @@ describe('controlled opening-balance load against PostgreSQL', () => {
         FROM audit_log
        WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
          AND actor = 'opening-loader-missing-approver'
+    `.execute(testDatabase.database);
+    expect(Number(facts!.count)).toBe(0);
+    expect(Number(audits!.count)).toBe(0);
+  });
+
+  it('rejects an unregistered opening-balance component before writing a fact or audit row', async () => {
+    await expect(loader.load({
+      ...loadInput({
+        actor: 'opening-loader-unregistered',
+        approvedBy: 'opening-approver-unregistered',
+        value: '100',
+        validFrom: '2026-02-08T08:00:00.000Z',
+      }),
+      entries: [{
+        ...loadInput({
+          actor: 'ignored',
+          value: '100',
+          validFrom: '2026-02-08T08:00:00.000Z',
+        }).entries[0],
+        indicatorId: SEED_IDS.indicators.cashPayments,
+      }],
+    })).rejects.toThrow(/Opening-balance component is not registered/);
+
+    const { rows: [facts] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND created_by = 'opening-loader-unregistered'
+    `.execute(testDatabase.database);
+    const { rows: [audits] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM audit_log
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND actor = 'opening-loader-unregistered'
     `.execute(testDatabase.database);
     expect(Number(facts!.count)).toBe(0);
     expect(Number(audits!.count)).toBe(0);
