@@ -565,7 +565,7 @@ prove_template_publish() {
       || response.bindingCount !== 120
       || response.platformCallCount !== 0) process.exit(1);
   "
-  echo "[delivery-test] template publish through ingress: HTTP 200 tvId=${MANUAL_TEMPLATE_VERSION_ID} bindings=120"
+  echo "[delivery-test] template publish through ingress (database publish with supplied workbookFileId): HTTP 200 tvId=${MANUAL_TEMPLATE_VERSION_ID} bindings=120"
 
   local invalid_file="$TMP_DIR/template-publish-invalid.json"
   local invalid_response="$TMP_DIR/template-publish-invalid.body"

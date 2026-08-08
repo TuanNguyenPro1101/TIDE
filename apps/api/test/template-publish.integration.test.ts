@@ -20,6 +20,7 @@ import { createTestDatabase } from './support/test-database';
 const MANUAL_TEMPLATE_ID = '00000000-0000-4000-8000-000000002001';
 const MANUAL_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002002';
 const FAILED_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002003';
+const WRITTEN_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002004';
 const MANUAL_INDICATOR_IDS = Array.from(
   { length: 10 },
   (_, index) => `00000000-0000-4000-8000-00000000210${(index + 1).toString(16)}`,
@@ -104,6 +105,16 @@ describe('template publish spike against seeded PostgreSQL', () => {
         published_at: null,
         published_by: null,
       },
+      {
+        tv_id: WRITTEN_TEMPLATE_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 3,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
     ]).execute();
   }, 60_000);
 
@@ -143,6 +154,37 @@ describe('template publish spike against seeded PostgreSQL', () => {
       .where('tv_id', '=', MANUAL_TEMPLATE_VERSION_ID)
       .executeTakeFirstOrThrow();
     expect(version).toEqual({ published_by: 'spike-author', tenant_id: SEED_IDS.tenant });
+  });
+
+  it('writes and reads the workbook when no workbookFileId is supplied', async () => {
+    const fileStore = new InMemoryWorkbookFileStore();
+    const requestWithoutFileId: PublishTemplateRequest = {
+      ...request,
+      bindings: request.bindings?.map((binding) => {
+        const withoutId = { ...binding };
+        delete withoutId.bindingId;
+        return withoutId;
+      }),
+    };
+    delete requestWithoutFileId.workbookFileId;
+    const application = new TemplatePublishApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: 'spike-author', entityId: SEED_IDS.parent },
+          roleCode: 'PARENT_APPROVER',
+        },
+      }),
+      { forTenant: (tenantId) => PostgresBindingRepository.fromDatabase(testDatabase.database, tenantId) },
+      fileStore,
+    );
+
+    const result = await application.publish(WRITTEN_TEMPLATE_VERSION_ID, requestWithoutFileId);
+
+    expect(result.workbookFileId).toMatch(/^workbook-/);
+    await expect(fileStore.readJson(result.workbookFileId)).resolves.toEqual({
+      sheets: manualDocument.sheets,
+    });
   });
 
   it('does not guess between VND and USD facts for a binding with no currency coordinate', async () => {

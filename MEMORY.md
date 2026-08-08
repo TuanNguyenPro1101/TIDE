@@ -48,6 +48,8 @@ dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
 comes from production-like infrastructure. (Univer's console noise moved to
 `packages/calc-engine/AGENTS.md`, which owns it.)
 
+**Named debt R1-WORKBOOK-STORE:** HTTP publish without `workbookFileId` has no writable production target: the ConfigMap mount is read-only at `deploy/helm/tide/templates/api-deployment.yaml:42-70`, while `/app/var/workbooks` is the Docker default at `apps/api/Dockerfile:25`; Ask first, do not fix here.
+
 **Two properties worth more than the rounds that produced them.** No token claim
 is ever consulted for tenant, entity or role — they come from `app_user`, so the
 org structure stays in the model that owns it. And a consolidated figure is
@@ -55,8 +57,8 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**CI is green on all four jobs**, confirmed on `2a5eb89`. Every recorded debt is
-paid: pg-boss is current, exports expire, columns fit, PDF ships.
+**CI is green on all four jobs**, confirmed on `2a5eb89`. Pg-boss is current,
+exports expire, columns fit, and PDF ships; R1-WORKBOOK-STORE remains open.
 
 **Next:** two presentation nits, both mine to have missed. The PDF's provenance
 labels mix `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, so
@@ -196,4 +198,3 @@ O3b/O13/O15/O16/O17.
 which suits average-balance ones and then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes
 until an `AVG` indicator exists.
-
