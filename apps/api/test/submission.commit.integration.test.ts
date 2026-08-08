@@ -537,8 +537,9 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       payload: { snapshotId: string; factCount: number };
       prev_hash: string;
       entry_hash: string;
+      seq: string;
     }>`
-      SELECT action, actor, object_type, object_id, payload, prev_hash, entry_hash
+      SELECT seq, action, actor, object_type, object_id, payload, prev_hash, entry_hash
         FROM audit_log
        WHERE object_id = ${PRIMARY.submissionId}
        ORDER BY seq DESC
@@ -552,7 +553,15 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     }));
     expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 3 });
     expect(audit!.entry_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(audit!.prev_hash).toBe('');
+    const { rows: [previousAudit] } = await sql<{ entry_hash: string }>`
+      SELECT entry_hash
+        FROM audit_log
+       WHERE seq < ${audit!.seq}
+       ORDER BY seq DESC
+       LIMIT 1
+    `.execute(database);
+    expect(previousAudit).toBeDefined();
+    expect(audit!.prev_hash).toBe(previousAudit!.entry_hash);
   });
 
   it('lets one concurrent approval win and refuses the second and every later retry', async () => {

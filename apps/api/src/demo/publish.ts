@@ -6,6 +6,7 @@ import type { WorkbookFileStore, PublishWorkbookDocument } from '../binding/type
 import { PostgresBindingRepository } from '../data/binding.repository';
 
 export const DEMO_WORKBOOK_FILE_ID = 'seed-workbook-cashflow-v1';
+export const DEMO_PUBLISHED_AT = new Date('2026-01-21T07:00:00.000Z');
 
 /**
  * The demo is deliberately one publish document. The workbook layout and the
@@ -245,6 +246,7 @@ export async function publishDemoWorkbook(
     workbook: DEMO_WORKBOOK,
     publishedBy,
     workbookFileId: DEMO_WORKBOOK_FILE_ID,
+    publishedAt: DEMO_PUBLISHED_AT,
   });
 
   return { published: true, fileId: DEMO_WORKBOOK_FILE_ID };

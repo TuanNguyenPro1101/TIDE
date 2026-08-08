@@ -1,0 +1,18 @@
+{
+  "tenantId": "00000000-0000-4000-8000-000000000001",
+  "actor": "opening-loader-cli",
+  "entries": [
+    {
+      "entityId": "00000000-0000-4000-8000-000000000104",
+      "periodId": "00000000-0000-4000-8000-000000000402",
+      "indicatorId": "00000000-0000-4000-8000-000000000501",
+      "scenarioId": "00000000-0000-4000-8000-000000000601",
+      "dimTupleId": "00000000-0000-4000-8000-000000000701",
+      "fiscalYear": 2026,
+      "value": 777000000,
+      "currencyCode": "VND",
+      "validFrom": "2026-02-10T08:00:00.000Z",
+      "reason": "Opening balance from the controlled opening statement."
+    }
+  ]
+}

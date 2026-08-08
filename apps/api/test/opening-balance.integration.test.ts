@@ -1,0 +1,223 @@
+import { createHash } from 'node:crypto';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { SEED_IDS } from '@tide/db';
+
+import { PostgresOpeningBalanceRepository } from '../src/data/opening-balance.repository';
+import { OpeningBalanceLoaderService } from '../src/opening-balance/loader.service';
+import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+const OTHER_TENANT = '00000000-0000-4000-8000-00000000d901';
+const OTHER_ENTITY = '00000000-0000-4000-8000-00000000d902';
+
+function uuid(value: string) {
+  return sql.raw(`'${value}'::uuid`);
+}
+
+function loadInput(input: {
+  readonly actor: string;
+  readonly value: number;
+  readonly validFrom: string;
+  readonly entityId?: string;
+  readonly periodId?: string;
+}) {
+  return {
+    tenantId: SEED_IDS.tenant,
+    actor: input.actor,
+    entries: [{
+      entityId: input.entityId ?? SEED_IDS.unitA,
+      periodId: input.periodId ?? SEED_IDS.januaryDays[0],
+      indicatorId: SEED_IDS.indicators.cashOpening,
+      scenarioId: SEED_IDS.scenarioPlan,
+      dimTupleId: SEED_IDS.emptyTuple,
+      fiscalYear: 2026,
+      value: input.value,
+      currencyCode: 'VND',
+      validFrom: input.validFrom,
+      reason: 'Opening balance from the controlled opening statement.',
+    }],
+  };
+}
+
+describe('controlled opening-balance load against PostgreSQL', () => {
+  let testDatabase: TestDatabase;
+  let loader: OpeningBalanceLoaderService;
+
+  beforeAll(async () => {
+    testDatabase = await createTestDatabase();
+    await sql`
+      INSERT INTO tenant (tenant_id, code, name)
+      VALUES (${uuid(OTHER_TENANT)}, 'OTHER', 'Other Tenant')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from)
+      VALUES (${uuid(OTHER_ENTITY)}, ${uuid(OTHER_TENANT)}, 'OTHER_UNIT', 'Other Unit', 'MEMBER_UNIT', DATE '2026-01-01')
+    `.execute(testDatabase.database);
+    loader = new OpeningBalanceLoaderService(
+      new PostgresOpeningBalanceRepository(testDatabase.database),
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    await testDatabase?.cleanup();
+  });
+
+  it('writes a controlled INPUT with no submission or snapshot, then resolves the newer reload', async () => {
+    const first = await loader.load(loadInput({
+      actor: 'opening-loader-a',
+      value: 1_000_000_000,
+      validFrom: '2026-02-01T08:00:00.000Z',
+    }));
+    const second = await loader.load(loadInput({
+      actor: 'opening-loader-b',
+      value: 1_200_000_000,
+      validFrom: '2026-02-02T08:00:00.000Z',
+    }));
+
+    const { rows: facts } = await sql<{
+      fact_id: string;
+      value_num: string;
+      source_type: string;
+      component_key: string;
+      created_by: string;
+      submission_id: string | null;
+      snapshot_id: string | null;
+    }>`
+      SELECT fact_id::text, value_num::text, source_type, component_key, created_by,
+             submission_id, snapshot_id
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND entity_id = ${uuid(SEED_IDS.unitA)}
+         AND period_id = ${uuid(SEED_IDS.januaryDays[0])}
+         AND indicator_id = ${uuid(SEED_IDS.indicators.cashOpening)}
+         AND component_key = 'opening-balance'
+         AND created_by IN ('opening-loader-a', 'opening-loader-b')
+       ORDER BY valid_from
+    `.execute(testDatabase.database);
+    expect(facts).toHaveLength(2);
+    expect(facts.map((fact) => fact.fact_id)).toEqual([first.factIds[0], second.factIds[0]]);
+    expect(facts.every((fact) => (
+      fact.source_type === 'INPUT'
+      && fact.component_key === 'opening-balance'
+      && fact.submission_id === null
+      && fact.snapshot_id === null
+    ))).toBe(true);
+
+    const { rows: [current] } = await sql<{ value_num: string }>`
+      SELECT value_num::text
+        FROM fact_current
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND entity_id = ${uuid(SEED_IDS.unitA)}
+         AND period_id = ${uuid(SEED_IDS.januaryDays[0])}
+         AND indicator_id = ${uuid(SEED_IDS.indicators.cashOpening)}
+         AND scenario_id = ${uuid(SEED_IDS.scenarioPlan)}
+         AND dim_tuple_id = ${uuid(SEED_IDS.emptyTuple)}
+         AND source_type = 'INPUT'
+         AND component_key = 'opening-balance'
+    `.execute(testDatabase.database);
+    expect(current!.value_num).toBe('1200000000.000000000');
+  });
+
+  it('rolls back every fact and the audit row when a later coordinate is invalid', async () => {
+    const invalidInput = {
+      tenantId: SEED_IDS.tenant,
+      actor: 'opening-loader-invalid',
+      entries: [
+        loadInput({
+          actor: 'ignored',
+          value: 800_000_000,
+          validFrom: '2026-02-03T08:00:00.000Z',
+          periodId: SEED_IDS.januaryDays[1],
+        }).entries[0],
+        {
+          ...loadInput({
+            actor: 'ignored',
+            value: 900_000_000,
+            validFrom: '2026-02-03T08:00:00.000Z',
+          }).entries[0],
+          entityId: OTHER_ENTITY,
+        },
+      ],
+    };
+
+    await expect(loader.load(invalidInput)).rejects.toThrow(/foreign key|violates/i);
+
+    const { rows: [facts] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND created_by = 'opening-loader-invalid'
+    `.execute(testDatabase.database);
+    const { rows: [audits] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM audit_log
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND actor = 'opening-loader-invalid'
+    `.execute(testDatabase.database);
+    expect(Number(facts!.count)).toBe(0);
+    expect(Number(audits!.count)).toBe(0);
+  });
+
+  it('rejects a schema-invalid row before opening a write transaction', async () => {
+    await expect(loader.load({
+      ...loadInput({
+        actor: 'opening-loader-schema-invalid',
+        value: 100,
+        validFrom: '2026-02-04T08:00:00.000Z',
+      }),
+      entries: [{
+        ...loadInput({
+          actor: 'ignored',
+          value: 100,
+          validFrom: '2026-02-04T08:00:00.000Z',
+        }).entries[0],
+        value: 100.5,
+      }],
+    })).rejects.toThrow(/expected integer|invalid/i);
+  });
+
+  it('records the actor and verifies the complete audit chain', async () => {
+    const { rows } = await sql<{
+      tenant_id: string;
+      at_text: string;
+      actor: string;
+      action: string;
+      object_type: string;
+      object_id: string;
+      payload_text: string;
+      payload_hash: string;
+      prev_hash: string;
+      entry_hash: string;
+    }>`
+      SELECT tenant_id::text, at::text AS at_text, actor, action, object_type, object_id,
+             payload::text AS payload_text, payload_hash, prev_hash, entry_hash
+        FROM audit_log
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+       ORDER BY seq
+    `.execute(testDatabase.database);
+    expect(rows.at(-1)?.actor).toBe('opening-loader-b');
+    expect(rows.at(-1)?.action).toBe('OPENING_BALANCE_LOADED');
+
+    let previous = '';
+    for (const row of rows) {
+      expect(row.prev_hash).toBe(previous);
+      const payloadHash = createHash('sha256').update(row.payload_text, 'utf8').digest('hex');
+      expect(row.payload_hash).toBe(payloadHash);
+      const entryHash = createHash('sha256')
+        .update([
+          row.prev_hash,
+          row.tenant_id,
+          row.at_text,
+          row.actor,
+          row.action,
+          row.object_type,
+          row.object_id,
+          row.payload_hash,
+        ].join('|'), 'utf8')
+        .digest('hex');
+      expect(row.entry_hash).toBe(entryHash);
+      previous = row.entry_hash;
+    }
+  });
+});

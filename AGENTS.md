@@ -198,6 +198,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted under `SET ROLE` | #1 — D45 moved it out of prose |
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13 |
 | composite foreign keys carrying `tenant_id` on `fact_value` and `record` | #2 — a cross-tenant fact is rejected by the database |
+| `cell_binding_fact_owner_coordinate` CHECK, asserted by a negative fixture | Fact-owning bindings must use the submission's own period and entity coordinate |
 | *(pending)* a linter for `-- up`/`-- down` symmetry | migrations now roll back in CI, but nothing checks the pairing statically |
 
 **Every guard ships with a negative fixture that has been watched to fail.** A

@@ -165,6 +165,7 @@ class ExportBindingRepository implements BindingRepository {
     readonly publishedBy: string;
     readonly publishedAt: Date;
   }): Promise<void> {}
+  async insertAuditLog(): Promise<void> {}
 }
 
 class ExportSubmissionRepository implements TenantSubmissionRepository {

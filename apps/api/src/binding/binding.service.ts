@@ -546,6 +546,14 @@ export class BindingService {
         publishedBy: input.publishedBy,
         publishedAt,
       });
+      await transaction.insertAuditLog({
+        at: publishedAt,
+        actor: input.publishedBy,
+        action: 'TEMPLATE_PUBLISHED',
+        objectType: 'template_version',
+        objectId: input.tvId,
+        payload: { workbookFileId },
+      });
     });
   }
 

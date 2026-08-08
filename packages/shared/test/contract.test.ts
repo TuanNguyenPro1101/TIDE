@@ -17,6 +17,7 @@ import {
   transitionRequiresComment,
   materialisedWorkbookSchema,
   createExportRequestSchema,
+  openingBalanceLoadSchema,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
@@ -103,6 +104,30 @@ describe('shared submission contract', () => {
   it('accepts both asynchronous export formats', () => {
     expect(createExportRequestSchema.parse({ format: 'XLSX' })).toEqual({ format: 'XLSX' });
     expect(createExportRequestSchema.parse({ format: 'PDF' })).toEqual({ format: 'PDF' });
+  });
+
+  it('validates a controlled opening-balance load before persistence', () => {
+    const load = openingBalanceLoadSchema.parse({
+      tenantId: '00000000-0000-0000-0000-000000000901',
+      actor: 'opening-loader',
+      entries: [{
+        entityId: '00000000-0000-0000-0000-000000000902',
+        periodId: '00000000-0000-0000-0000-000000000903',
+        indicatorId: '00000000-0000-0000-0000-000000000904',
+        scenarioId: '00000000-0000-0000-0000-000000000905',
+        dimTupleId: '00000000-0000-0000-0000-000000000906',
+        fiscalYear: 2026,
+        value: 1_000_000,
+        currencyCode: 'VND',
+        validFrom: '2026-01-01T08:00:00.000Z',
+        reason: 'Opening balance from the signed opening statement.',
+      }],
+    });
+    expect(load.entries[0]?.value).toBe(1_000_000);
+    expect(openingBalanceLoadSchema.safeParse({
+      ...load,
+      entries: [{ ...load.entries[0], value: 1.5 }],
+    }).success).toBe(false);
   });
 
   it('requires unit and period provenance on a submission summary', () => {

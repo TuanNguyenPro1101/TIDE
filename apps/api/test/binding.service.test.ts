@@ -236,6 +236,8 @@ class CountingRepository implements BindingRepository {
   }): Promise<void> {
     this.version = { ...this.version, status: 'PUBLISHED', workbookFileId: input.workbookFileId };
   }
+
+  async insertAuditLog(): Promise<void> {}
 }
 
 function materialiseInput(watermark = new Date('2026-01-01T00:00:00.000Z')): MaterialiseInput {
