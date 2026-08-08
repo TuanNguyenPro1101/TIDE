@@ -28,6 +28,8 @@ DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
 WORKBOOK_CONFIGMAP="${RELEASE_NAME}-workbooks"
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
 APP_USER_CHECK_JOB="${RELEASE_NAME}-app-user-check"
+MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
+MANUAL_INVALID_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002003"
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 WORKBOOK_MARKER_BEGIN="---TIDE-WORKBOOK-BEGIN---"
@@ -528,6 +530,93 @@ prove_export() {
   echo "[delivery-test] $export_format export through ingress: HTTP 200 bytes=$export_bytes magic=$export_magic"
 }
 
+prove_template_publish() {
+  local token="$1"
+  local request_file="$REPOSITORY_ROOT/apps/api/test/fixtures/manual-template-10x6x2.json"
+  local response_file="$TMP_DIR/template-publish.body"
+  local error_file="$TMP_DIR/template-publish.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@${request_file}" \
+    --output "$response_file" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${MANUAL_TEMPLATE_VERSION_ID}/publish" 2>"$error_file")"; then
+    echo "[delivery-test] template publish request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] template publish returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    if (response.tvId !== '$MANUAL_TEMPLATE_VERSION_ID'
+      || response.status !== 'PUBLISHED'
+      || response.workbookFileId !== 'manual-template-10x6x2'
+      || response.bindingCount !== 120
+      || response.platformCallCount !== 0) process.exit(1);
+  "
+  echo "[delivery-test] template publish through ingress (database publish with supplied workbookFileId): HTTP 200 tvId=${MANUAL_TEMPLATE_VERSION_ID} bindings=120"
+
+  local invalid_file="$TMP_DIR/template-publish-invalid.json"
+  local invalid_response="$TMP_DIR/template-publish-invalid.body"
+  local invalid_error="$TMP_DIR/template-publish-invalid.error"
+  local invalid_status=""
+  node -e "
+    const fs = require('node:fs');
+    const document = JSON.parse(fs.readFileSync('$request_file', 'utf8'));
+    document.bindings[0].cellRef = 'Z99';
+    fs.writeFileSync('$invalid_file', JSON.stringify(document));
+  "
+  if ! invalid_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@${invalid_file}" \
+    --output "$invalid_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${MANUAL_INVALID_TEMPLATE_VERSION_ID}/publish" 2>"$invalid_error")"; then
+    echo "[delivery-test] invalid template publish request could not reach the API" >&2
+    sed -n '1,4p' "$invalid_error" >&2 || true
+    return 1
+  fi
+  if [ "$invalid_status" != "422" ]; then
+    echo "[delivery-test] invalid template publish returned HTTP $invalid_status" >&2
+    cat "$invalid_response" >&2
+    return 1
+  fi
+  local invalid_cell=""
+  invalid_cell="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.issues?.[0]?.cellRef || '');" < "$invalid_response")"
+  if [ "$invalid_cell" != "Z99" ]; then
+    echo "[delivery-test] invalid publish did not return the located Z99 issue" >&2
+    cat "$invalid_response" >&2
+    return 1
+  fi
+  local invalid_counts=""
+  invalid_counts="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --tuples-only --no-align --field-separator='|' \
+      --command="SELECT (SELECT count(*) FROM cell_binding WHERE tenant_id = '00000000-0000-4000-8000-000000000001' AND tv_id = '${MANUAL_INVALID_TEMPLATE_VERSION_ID}'), (SELECT count(*) FROM platform_call WHERE tenant_id = '00000000-0000-4000-8000-000000000001' AND tv_id = '${MANUAL_INVALID_TEMPLATE_VERSION_ID}');" \
+    | tr -d '[:space:]')"
+  if [ "$invalid_counts" != "0|0" ]; then
+    echo "[delivery-test] invalid publish left rows behind: cell_binding|platform_call=$invalid_counts" >&2
+    return 1
+  fi
+  echo "[delivery-test] invalid publish through ingress: HTTP 422 cell=Z99; rows cell_binding|platform_call=0|0"
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -666,9 +755,14 @@ kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
   " > "$TMP_DIR/seed-workbook-cashflow-v1.json"
 test -s "$TMP_DIR/seed-workbook-cashflow-v1.json"
 node -e "JSON.parse(require('node:fs').readFileSync('$TMP_DIR/seed-workbook-cashflow-v1.json', 'utf8'))"
+MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
+kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+  env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+    --command="$MANUAL_TEMPLATE_SQL"
 kubectl create configmap "$WORKBOOK_CONFIGMAP" \
   --namespace "$NAMESPACE" \
   --from-file="seed-workbook-cashflow-v1.json=$TMP_DIR/seed-workbook-cashflow-v1.json" \
+  --from-file="manual-template-10x6x2.json=$REPOSITORY_ROOT/apps/api/test/fixtures/manual-template-10x6x2.json" \
   --dry-run=client \
   --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
 verify_realm_users_and_app_users
@@ -726,7 +820,13 @@ if [ -z "$ACCESS_TOKEN" ]; then
   echo "[delivery-test] direct grant returned an empty bearer token" >&2
   exit 1
 fi
-echo "[delivery-test] step 5/7: prove queued export through ingress"
+echo "[delivery-test] step 5/7: prove template publish through ingress"
+# The hand-authored workbook is pre-mounted because this chart's workbook store
+# is an immutable ConfigMap. The request still proves the real production
+# adapter, tenant context, validator response and database transaction; a
+# durable store for HTTP-authored workbooks remains a design gap for this spike.
+PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
+prove_template_publish "$PUBLISH_TOKEN"
 # This is the step that exists because round 21 shipped an export the cluster
 # could not write: the chart runs the API with readOnlyRootFilesystem and no
 # volume, so the filesystem driver fails at the first write while every unit

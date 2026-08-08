@@ -61,6 +61,7 @@ describe('the application boots with its routes mounted', () => {
       'POST /submissions/:submissionId/export',
       'GET /exports/:exportId',
       'GET /exports/:exportId/file',
+      'POST /template-versions/:tvId/publish',
     ]));
   }, 30_000);
 

@@ -29,13 +29,13 @@ packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 38 tables, migrations `0001`–`0015`, 60 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/db` | 38 tables, migrations `0001`–`0016`, 62 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
 | `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Keycloak in production, header context in development only |
 | `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves five things: the API answers, **both export formats download**, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves six: the API answers, **both export formats download**, a template publishes and an invalid one writes nothing, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -48,6 +48,15 @@ dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
 comes from production-like infrastructure. (Univer's console noise moved to
 `packages/calc-engine/AGENTS.md`, which owns it.)
 
+**Named debt R1-WORKBOOK-STORE.** A publish without `workbookFileId` calls
+`writeJson` (`binding.service.ts:533`) into `/app/var/workbooks` — which the
+chart mounts `readOnly: true` from a ConfigMap
+(`deploy/helm/tide/templates/api-deployment.yaml:42-70`) and never overrides
+with `WORKBOOK_DIRECTORY`. So a real author publishing a new template gets a
+5xx in the cluster, while the delivery test passes because its fixture supplies
+the id and the harness pre-places the file. **D61 settles where these live;
+until it lands, no round may treat HTTP authoring as deployable.**
+
 **Two properties worth more than the rounds that produced them.** No token claim
 is ever consulted for tenant, entity or role — they come from `app_user`, so the
 org structure stays in the model that owns it. And a consolidated figure is
@@ -55,14 +64,12 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**CI is green on all four jobs**, confirmed on `2a5eb89`. Every recorded debt is
-paid: pg-boss is current, exports expire, columns fit, PDF ships.
-
-**Next:** two presentation nits, both mine to have missed. The PDF's provenance
-labels mix `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, so
-half the block reads as debug output to a finance reader. And an empty figure
-prints as nothing, where the round-25 prototype printed `—` — in an evidence
-document, blank is ambiguous between zero, missing and not applicable.
+**Next:** R1-WORKBOOK-STORE above, then two presentation nits in the PDF — its
+provenance block mixes `đơn vị` and `kỳ` with `submission_id` and
+`approval_timestamp`, so half of it reads as debug output to a finance reader;
+and an empty figure prints blank where the round-25 prototype printed `—`,
+which in an evidence document is ambiguous between zero, missing and not
+applicable.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
@@ -196,4 +203,3 @@ O3b/O13/O15/O16/O17.
 which suits average-balance ones and then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes
 until an `AVG` indicator exists.
-
