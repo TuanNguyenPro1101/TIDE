@@ -19,21 +19,22 @@ RELEASE_NAME="${TIDE_RELEASE_NAME:-tide-delivery}"
 IMAGE_TAG="${TIDE_IMAGE_TAG:-delivery-$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tide-delivery.XXXXXX")"
 EXPORT_STORAGE_DRIVER="${TIDE_EXPORT_STORAGE_DRIVER:-minio}"
+WORKBOOK_STORAGE_DRIVER="${TIDE_WORKBOOK_STORAGE_DRIVER:-minio}"
 DELIVERY_DATABASE_URL="postgresql://tide:tide_dev_password@postgresql:5432/tide"
 DELIVERY_S3_ENDPOINT="http://minio:9000"
 DELIVERY_S3_BUCKET="tide-exports"
+DELIVERY_WORKBOOK_BUCKET="tide-workbooks"
 DELIVERY_S3_REGION="us-east-1"
 DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
 DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
-WORKBOOK_CONFIGMAP="${RELEASE_NAME}-workbooks"
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
 APP_USER_CHECK_JOB="${RELEASE_NAME}-app-user-check"
 MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
 MANUAL_INVALID_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002003"
+MANUAL_GENERATED_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200e"
+MANUAL_GENERATED_SUBMISSION_ID="00000000-0000-4000-8000-000000003001"
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
-WORKBOOK_MARKER_BEGIN="---TIDE-WORKBOOK-BEGIN---"
-WORKBOOK_MARKER_END="---TIDE-WORKBOOK-END---"
 
 CLUSTER_WAS_PRESENT=0
 REGISTRY_WAS_PRESENT=0
@@ -77,6 +78,7 @@ diagnostics() {
   kubectl get events --all-namespaces --sort-by=.lastTimestamp >&2 || true
   kubectl describe deployment --namespace "$NAMESPACE" \
     "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" keycloak >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" >&2 || true
   kubectl logs --namespace "$NAMESPACE" deployment/keycloak >&2 || true
@@ -615,6 +617,81 @@ prove_template_publish() {
     return 1
   fi
   echo "[delivery-test] invalid publish through ingress: HTTP 422 cell=Z99; rows cell_binding|platform_call=0|0"
+
+  local generated_file="$TMP_DIR/template-publish-generated.json"
+  local generated_response="$TMP_DIR/template-publish-generated.body"
+  local generated_error="$TMP_DIR/template-publish-generated.error"
+  local generated_status=""
+  node -e "
+    const fs = require('node:fs');
+    const { randomUUID } = require('node:crypto');
+    const document = JSON.parse(fs.readFileSync('$request_file', 'utf8'));
+    delete document.workbookFileId;
+    // The same hand-authored document is published to a second template
+    // version. Binding ids are database identities, so give this independent
+    // publish its own ids instead of turning the D61 proof into a duplicate
+    // primary-key failure before the workbook store is reached.
+    document.bindings = document.bindings.map((binding) => ({ ...binding, bindingId: randomUUID() }));
+    fs.writeFileSync('$generated_file', JSON.stringify(document));
+  "
+  if ! generated_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@${generated_file}" \
+    --output "$generated_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${MANUAL_GENERATED_TEMPLATE_VERSION_ID}/publish" 2>"$generated_error")"; then
+    echo "[delivery-test] generated-workbook publish request could not reach the API" >&2
+    sed -n '1,4p' "$generated_error" >&2 || true
+    return 1
+  fi
+  if [ "$generated_status" != "200" ]; then
+    echo "[delivery-test] generated-workbook publish returned HTTP $generated_status" >&2
+    cat "$generated_response" >&2
+    return 1
+  fi
+  local generated_file_id=""
+  generated_file_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const fileId = response.workbookFileId || '';
+    if (response.tvId !== '$MANUAL_GENERATED_TEMPLATE_VERSION_ID'
+      || response.status !== 'PUBLISHED'
+      || !/^workbook-[0-9a-f-]{36}$/.test(fileId)
+      || fileId === 'manual-template-10x6x2') process.exit(1);
+    process.stdout.write(fileId);
+  " < "$generated_response")"
+
+  local read_response="$TMP_DIR/template-publish-generated-read.body"
+  local read_error="$TMP_DIR/template-publish-generated-read.error"
+  local read_status=""
+  if ! read_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$read_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${MANUAL_GENERATED_SUBMISSION_ID}" 2>"$read_error")"; then
+    echo "[delivery-test] generated workbook read request could not reach the API" >&2
+    sed -n '1,4p' "$read_error" >&2 || true
+    return 1
+  fi
+  if [ "$read_status" != "200" ]; then
+    echo "[delivery-test] generated workbook read returned HTTP $read_status" >&2
+    cat "$read_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$read_response', 'utf8'));
+    if (response.submission?.tvId !== '$MANUAL_GENERATED_TEMPLATE_VERSION_ID'
+      || !Array.isArray(response.workbook?.sheets)
+      || response.workbook.sheets.length === 0) process.exit(1);
+  "
+  echo "[delivery-test] generated workbook publish/read through ingress: HTTP 200 workbookFileId=${generated_file_id} submission=${MANUAL_GENERATED_SUBMISSION_ID}"
 }
 
 require_command docker
@@ -629,6 +706,14 @@ case "$EXPORT_STORAGE_DRIVER" in
   minio|filesystem) ;;
   *)
     echo "[delivery-test] TIDE_EXPORT_STORAGE_DRIVER must be minio or filesystem" >&2
+    exit 1
+    ;;
+esac
+
+case "$WORKBOOK_STORAGE_DRIVER" in
+  minio|filesystem) ;;
+  *)
+    echo "[delivery-test] TIDE_WORKBOOK_STORAGE_DRIVER must be minio or filesystem" >&2
     exit 1
     ;;
 esac
@@ -650,7 +735,7 @@ fi
 trap on_error ERR
 trap cleanup EXIT
 
-echo "[delivery-test] image tag=$IMAGE_TAG publish-registry=$PUBLISH_REGISTRY cluster-registry=$CLUSTER_REGISTRY platform=$BUILD_PLATFORM"
+echo "[delivery-test] image tag=$IMAGE_TAG publish-registry=$PUBLISH_REGISTRY cluster-registry=$CLUSTER_REGISTRY platform=$BUILD_PLATFORM workbook-storage=$WORKBOOK_STORAGE_DRIVER export-storage=$EXPORT_STORAGE_DRIVER"
 
 echo "[delivery-test] step 1/7: build API image (platform=$BUILD_PLATFORM)"
 docker build --platform "$BUILD_PLATFORM" \
@@ -734,37 +819,16 @@ echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_DIRECTORY=/tmp/tide-workbooks EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; echo '$WORKBOOK_MARKER_BEGIN'; base64 /tmp/tide-workbooks/seed-workbook-cashflow-v1.json; echo '$WORKBOOK_MARKER_END'"
+  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
-# The job's pod is Succeeded by the time the wait returns, and you cannot exec
-# into a completed pod — `kubectl exec` answers "current phase is Succeeded".
-# Logs outlive the pod, so the job emits the published workbook as base64
-# between markers and we decode it here. Decoding through node because BSD and
-# GNU `base64` disagree on the decode flag.
-kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
-  | node -e "
-    const source = require('node:fs').readFileSync(0, 'utf8');
-    const begin = source.indexOf('$WORKBOOK_MARKER_BEGIN');
-    const end = source.indexOf('$WORKBOOK_MARKER_END');
-    if (begin === -1 || end === -1) {
-      console.error('bootstrap job did not emit the published workbook');
-      process.exit(1);
-    }
-    const encoded = source.slice(begin + '$WORKBOOK_MARKER_BEGIN'.length, end);
-    process.stdout.write(Buffer.from(encoded.replace(/\s+/g, ''), 'base64'));
-  " > "$TMP_DIR/seed-workbook-cashflow-v1.json"
-test -s "$TMP_DIR/seed-workbook-cashflow-v1.json"
-node -e "JSON.parse(require('node:fs').readFileSync('$TMP_DIR/seed-workbook-cashflow-v1.json', 'utf8'))"
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
 kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
   env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
     --command="$MANUAL_TEMPLATE_SQL"
-kubectl create configmap "$WORKBOOK_CONFIGMAP" \
-  --namespace "$NAMESPACE" \
-  --from-file="seed-workbook-cashflow-v1.json=$TMP_DIR/seed-workbook-cashflow-v1.json" \
-  --from-file="manual-template-10x6x2.json=$REPOSITORY_ROOT/apps/api/test/fixtures/manual-template-10x6x2.json" \
-  --dry-run=client \
-  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+# The rollout only proves that the Keycloak pod is ready.  Its ingress route
+# can still be serving a transient 503 while nginx discovers the new backend,
+# so wait on the browser-facing OIDC endpoint before asking for demo tokens.
+wait_for_keycloak
 verify_realm_users_and_app_users
 
 echo "[delivery-test] step 3/7: install Helm release (storage-driver=$EXPORT_STORAGE_DRIVER)"
@@ -783,7 +847,8 @@ helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --set-string "api.exportS3Endpoint=${DELIVERY_S3_ENDPOINT}" \
   --set-string "api.exportS3Bucket=${DELIVERY_S3_BUCKET}" \
   --set-string "api.exportS3Region=${DELIVERY_S3_REGION}" \
-  --set-string "api.workbookConfigMap=${WORKBOOK_CONFIGMAP}" \
+  --set-string "api.workbookStorageDriver=${WORKBOOK_STORAGE_DRIVER}" \
+  --set-string "api.workbookS3Bucket=${DELIVERY_WORKBOOK_BUCKET}" \
   --set-string "web.image.repository=${CLUSTER_REGISTRY}/tide-web" \
   --set-string "web.image.tag=${IMAGE_TAG}" \
   --set-string web.image.pullPolicy=Always \
@@ -821,16 +886,15 @@ if [ -z "$ACCESS_TOKEN" ]; then
   exit 1
 fi
 echo "[delivery-test] step 5/7: prove template publish through ingress"
-# The hand-authored workbook is pre-mounted because this chart's workbook store
-# is an immutable ConfigMap. The request still proves the real production
-# adapter, tenant context, validator response and database transaction; a
-# durable store for HTTP-authored workbooks remains a design gap for this spike.
+# The first publish keeps the existing supplied-file proof. The generated
+# publish immediately after it is the D61 proof: the API writes to the separate
+# workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_template_publish "$PUBLISH_TOKEN"
-# This is the step that exists because round 21 shipped an export the cluster
-# could not write: the chart runs the API with readOnlyRootFilesystem and no
-# volume, so the filesystem driver fails at the first write while every unit
-# suite stays green.
+# This remains the export-storage negative proof. The workbook driver is now
+# independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
+# point a generated publish at the read-only image filesystem and watch the
+# D61 publish/read assertion fail before the export checks.
 #
 # What red looks like, watched on purpose before this was committed: run with
 # TIDE_EXPORT_STORAGE_DRIVER=filesystem and the poll ends

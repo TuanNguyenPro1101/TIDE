@@ -49,6 +49,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tide-minio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
+    ports:
+      - "127.0.0.1:9000:9000"
     volumes:
       - minio-data:/data
     networks:
@@ -69,7 +71,8 @@ services:
       - >-
         for attempt in $$(seq 1 60); do
         mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1 &&
-        mc mb --ignore-existing local/tide-exports && exit 0;
+        mc mb --ignore-existing local/tide-exports &&
+        mc mb --ignore-existing local/tide-workbooks && exit 0;
         sleep 2;
         done;
         echo 'timed out creating the Compose MinIO bucket' >&2;
@@ -90,7 +93,8 @@ services:
       DATABASE_URL: postgresql://tide:${POSTGRES_PASSWORD:-tide_dev_password}@postgres:5432/tide
       KEYCLOAK_ISSUER_URL: http://keycloak.localhost:8081/realms/tide
       KEYCLOAK_AUDIENCE: tide-api
-      WORKBOOK_DIRECTORY: /app/var/workbooks
+      WORKBOOK_STORAGE_DRIVER: minio
+      WORKBOOK_S3_BUCKET: tide-workbooks
       EXPORT_RETENTION_DAYS: ${EXPORT_RETENTION_DAYS:-30}
       EXPORT_STORAGE_DRIVER: minio
       EXPORT_S3_ENDPOINT: http://minio:9000
@@ -98,8 +102,6 @@ services:
       EXPORT_S3_REGION: us-east-1
       EXPORT_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-tide-minio}
       EXPORT_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
-    volumes:
-      - ./var/workbooks:/app/var/workbooks:ro
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

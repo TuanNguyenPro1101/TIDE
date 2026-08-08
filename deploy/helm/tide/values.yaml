@@ -29,8 +29,9 @@ api:
   exportS3Endpoint: https://minio.example.internal:9000
   exportS3Bucket: tide-exports
   exportS3Region: us-east-1
+  workbookStorageDriver: minio
+  workbookS3Bucket: tide-workbooks
   workbookDirectory: /app/var/workbooks
-  workbookConfigMap: ""
   resources:
     requests:
       cpu: 100m

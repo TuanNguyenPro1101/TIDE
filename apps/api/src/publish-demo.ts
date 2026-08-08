@@ -1,13 +1,14 @@
 import { createDatabase } from '@tide/db';
 
-import { FilesystemWorkbookFileStore } from './binding/file-store';
+import { createWorkbookFileStore } from './binding/file-store';
 import { publishDemoWorkbook } from './demo/publish';
 import { loadEnvironment } from './config';
 
 async function main(): Promise<void> {
-  // The publisher is a local bootstrap command, not the API process. Keep the
-  // documented three-command demo convenient while the API boot schema still
-  // rejects a filesystem driver with no explicit writable directory.
+  // The publisher is a bootstrap command, not the API process. It uses the
+  // same selected workbook driver so a cluster bootstrap can publish into the
+  // durable bucket while the documented local command keeps its filesystem
+  // defaults.
   const environment = loadEnvironment({
     ...process.env,
     ...(process.env.EXPORT_STORAGE_DRIVER === undefined && process.env.EXPORT_DIRECTORY === undefined
@@ -18,7 +19,7 @@ async function main(): Promise<void> {
   try {
     const result = await publishDemoWorkbook(
       database,
-      new FilesystemWorkbookFileStore(environment.WORKBOOK_DIRECTORY),
+      createWorkbookFileStore(environment),
     );
     process.stdout.write(JSON.stringify({
       event: result.published ? 'demo_publish_complete' : 'demo_publish_already_complete',

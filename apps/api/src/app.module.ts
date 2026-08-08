@@ -4,7 +4,7 @@ import { createDatabase } from '@tide/db';
 import type { ApiEnvironment } from '@tide/shared';
 
 import { AppController } from './app.controller';
-import { FilesystemWorkbookFileStore } from './binding/file-store';
+import { createWorkbookFileStore } from './binding/file-store';
 import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresBindingRepository } from './data/binding.repository';
 import { PostgresExportRepositoryFactory } from './data/export.repository';
@@ -60,10 +60,7 @@ export class AppModule implements NestModule {
     const bindingRepositoryFactory = {
       forTenant: (tenantId: string) => PostgresBindingRepository.fromDatabase(database, tenantId),
     };
-    // Published workbooks stay on the immutable read-only mount. Only
-    // runtime-generated exports use MinIO; moving the workbook artefact here
-    // would change the publication contract and is deliberately out of scope.
-    const workbookFileStore = new FilesystemWorkbookFileStore(environment.WORKBOOK_DIRECTORY);
+    const workbookFileStore = createWorkbookFileStore(environment);
     const exportFileStore = environment.EXPORT_STORAGE_DRIVER === 'minio'
       ? new MinioExportFileStore({
         endpoint: environment.EXPORT_S3_ENDPOINT ?? (() => {
