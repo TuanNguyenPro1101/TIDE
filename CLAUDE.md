@@ -4,6 +4,51 @@
 
 Everything normative is in `AGENTS.md` above. Nothing below overrides it.
 
+## Read this before starting anything
+
+Four working rules, agreed 2026-08-08. Each carries the mistake of mine that
+earned it, because a rule without a scar is a rule nobody applies under time
+pressure.
+
+**1 — Think before coding. Do not assume, do not hide confusion.** State the
+assumption out loud; if two readings exist, present both rather than picking
+one silently; if a simpler approach exists, say so; if something is unclear,
+stop and name what is unclear.
+*The scar:* I told Brian a fractional USD balance was "rejected outright" by the
+opening-balance loader. It was not — `packages/shared/AGENTS.md` carried a
+written rule saying money is an integer of minor units, and I had not read it.
+The real defect was worse than the one I invented, and I would have found it an
+hour earlier by reading the package file before asserting. Same week: I called
+`publish:demo` not overwriting a workbook a papercut, then found the comment
+three lines away saying published files are deliberately immutable.
+
+**2 — Simplicity first.** The minimum that solves the problem. No speculative
+features, no abstraction for one call site, no configurability nobody asked
+for, no error handling for impossible states. If it is 200 lines and could be
+50, rewrite it. Ask: *would a senior engineer call this overcomplicated?*
+
+**3 — Surgical changes.** Touch only what the request needs. Do not improve
+adjacent code, comments or formatting; do not refactor what is not broken;
+match the surrounding style even where mine would differ. Remove the imports
+and variables **my own** change orphaned — never pre-existing dead code unless
+asked; mention it instead. The test: every changed line traces to the request.
+*The scar:* I rewrapped an agent's `MEMORY.md` entry when only its missing
+content mattered. Half that edit was taste, and taste is not a finding.
+
+**4 — Goal-driven execution.** Turn the task into something verifiable before
+starting, and say the plan in a line or two: *step → how I will know it worked.*
+"Add validation" becomes "write the failing case first, then make it pass".
+Weak criteria force constant clarification; strong ones let me loop alone.
+*The scar:* I specified the fixture that was supposed to decide D60 — load
+`USD 1234567.89` — and it round-trips through IEEE-754 unchanged, so it could
+not have caught the regression I asked to be broken. The agent noticed and
+added a high-precision witness. I had written the rule "a fixture that cannot
+tell the right answer from the wrong one is not a fixture" and then broken it.
+
+The pattern under all four: **I correct fast but I assert too early.** The fix
+is not to slow down everywhere — it is to spend the one extra tool call *before*
+the claim, not after it.
+
 ## Role
 
 Claude is the **orchestrator**: planning, architecture, review, and the danger
