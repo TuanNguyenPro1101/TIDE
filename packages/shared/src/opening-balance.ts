@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { decimalStringSchema } from './values';
+
 const openingBalanceReasonSchema = z.string().trim().min(1).max(4_000);
 
 /** One initial INPUT component at a fully declared fact coordinate. */
@@ -10,7 +12,7 @@ export const openingBalanceEntrySchema = z.object({
   scenarioId: z.string().uuid(),
   dimTupleId: z.string().uuid(),
   fiscalYear: z.number().int().min(1).max(9_999),
-  value: z.number().int().safe(),
+  value: decimalStringSchema,
   currencyCode: z.string().trim().regex(/^[A-Z]{3}$/),
   validFrom: z.string().datetime({ offset: true }),
   reason: openingBalanceReasonSchema,
@@ -25,6 +27,7 @@ export type OpeningBalanceEntry = z.infer<typeof openingBalanceEntrySchema>;
 export const openingBalanceLoadSchema = z.object({
   tenantId: z.string().uuid(),
   actor: z.string().trim().min(1).max(255),
+  approvedBy: z.string().trim().min(1).max(255),
   entries: z.array(openingBalanceEntrySchema).min(1).max(10_000),
 });
 export type OpeningBalanceLoad = z.infer<typeof openingBalanceLoadSchema>;

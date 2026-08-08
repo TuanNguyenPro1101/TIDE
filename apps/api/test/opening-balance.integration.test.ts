@@ -17,14 +17,17 @@ function uuid(value: string) {
 
 function loadInput(input: {
   readonly actor: string;
-  readonly value: number;
+  readonly approvedBy?: string;
+  readonly value: string;
   readonly validFrom: string;
+  readonly currencyCode?: string;
   readonly entityId?: string;
   readonly periodId?: string;
 }) {
   return {
     tenantId: SEED_IDS.tenant,
     actor: input.actor,
+    approvedBy: input.approvedBy ?? 'opening-approver',
     entries: [{
       entityId: input.entityId ?? SEED_IDS.unitA,
       periodId: input.periodId ?? SEED_IDS.januaryDays[0],
@@ -33,7 +36,7 @@ function loadInput(input: {
       dimTupleId: SEED_IDS.emptyTuple,
       fiscalYear: 2026,
       value: input.value,
-      currencyCode: 'VND',
+      currencyCode: input.currencyCode ?? 'VND',
       validFrom: input.validFrom,
       reason: 'Opening balance from the controlled opening statement.',
     }],
@@ -66,12 +69,12 @@ describe('controlled opening-balance load against PostgreSQL', () => {
   it('writes a controlled INPUT with no submission or snapshot, then resolves the newer reload', async () => {
     const first = await loader.load(loadInput({
       actor: 'opening-loader-a',
-      value: 1_000_000_000,
+      value: '1000000000',
       validFrom: '2026-02-01T08:00:00.000Z',
     }));
     const second = await loader.load(loadInput({
       actor: 'opening-loader-b',
-      value: 1_200_000_000,
+      value: '1200000000',
       validFrom: '2026-02-02T08:00:00.000Z',
     }));
 
@@ -119,21 +122,67 @@ describe('controlled opening-balance load against PostgreSQL', () => {
     expect(current!.value_num).toBe('1200000000.000000000');
   });
 
+  it('preserves a fractional non-VND native amount as a decimal string', async () => {
+    await loader.load(loadInput({
+      actor: 'opening-loader-usd',
+      approvedBy: 'opening-approver-usd',
+      value: '1234567.89',
+      currencyCode: 'USD',
+      entityId: SEED_IDS.unitB,
+      periodId: SEED_IDS.januaryDays[2],
+      validFrom: '2026-02-05T08:00:00.000Z',
+    }));
+
+    const { rows: [fact] } = await sql<{ value_num: string; currency_code: string }>`
+      SELECT value_num::text, currency_code
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND entity_id = ${uuid(SEED_IDS.unitB)}
+         AND period_id = ${uuid(SEED_IDS.januaryDays[2])}
+         AND created_by = 'opening-loader-usd'
+    `.execute(testDatabase.database);
+    expect(fact).toEqual({ value_num: '1234567.890000000', currency_code: 'USD' });
+  });
+
+  it('keeps NUMERIC(38,9) precision without a JavaScript number boundary', async () => {
+    const value = '12345678901234567890.123456789';
+    await loader.load(loadInput({
+      actor: 'opening-loader-precision',
+      approvedBy: 'opening-approver-precision',
+      value,
+      currencyCode: 'USD',
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.januaryDays[3],
+      validFrom: '2026-02-06T08:00:00.000Z',
+    }));
+
+    const { rows: [fact] } = await sql<{ value_num: string }>`
+      SELECT value_num::text
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND entity_id = ${uuid(SEED_IDS.unitC)}
+         AND period_id = ${uuid(SEED_IDS.januaryDays[3])}
+         AND created_by = 'opening-loader-precision'
+    `.execute(testDatabase.database);
+    expect(fact!.value_num).toBe('12345678901234567890.123456789');
+  });
+
   it('rolls back every fact and the audit row when a later coordinate is invalid', async () => {
     const invalidInput = {
       tenantId: SEED_IDS.tenant,
       actor: 'opening-loader-invalid',
+      approvedBy: 'opening-approver-invalid',
       entries: [
         loadInput({
           actor: 'ignored',
-          value: 800_000_000,
+          value: '800000000',
           validFrom: '2026-02-03T08:00:00.000Z',
           periodId: SEED_IDS.januaryDays[1],
         }).entries[0],
         {
           ...loadInput({
             actor: 'ignored',
-            value: 900_000_000,
+            value: '900000000',
             validFrom: '2026-02-03T08:00:00.000Z',
           }).entries[0],
           entityId: OTHER_ENTITY,
@@ -163,18 +212,44 @@ describe('controlled opening-balance load against PostgreSQL', () => {
     await expect(loader.load({
       ...loadInput({
         actor: 'opening-loader-schema-invalid',
-        value: 100,
+        value: '100',
         validFrom: '2026-02-04T08:00:00.000Z',
       }),
       entries: [{
         ...loadInput({
           actor: 'ignored',
-          value: 100,
+          value: '100',
           validFrom: '2026-02-04T08:00:00.000Z',
         }).entries[0],
         value: 100.5,
       }],
-    })).rejects.toThrow(/expected integer|invalid/i);
+    })).rejects.toThrow(/expected string|invalid/i);
+  });
+
+  it('rejects a load without an approver before writing a fact or audit row', async () => {
+    const missingApprover = loadInput({
+      actor: 'opening-loader-missing-approver',
+      value: '100',
+      validFrom: '2026-02-07T08:00:00.000Z',
+    });
+    Reflect.deleteProperty(missingApprover, 'approvedBy');
+
+    await expect(loader.load(missingApprover)).rejects.toThrow(/approvedBy|expected string/i);
+
+    const { rows: [facts] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM fact_value
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND created_by = 'opening-loader-missing-approver'
+    `.execute(testDatabase.database);
+    const { rows: [audits] } = await sql<{ count: string }>`
+      SELECT count(*)
+        FROM audit_log
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND actor = 'opening-loader-missing-approver'
+    `.execute(testDatabase.database);
+    expect(Number(facts!.count)).toBe(0);
+    expect(Number(audits!.count)).toBe(0);
   });
 
   it('records the actor and verifies the complete audit chain', async () => {
@@ -185,19 +260,25 @@ describe('controlled opening-balance load against PostgreSQL', () => {
       action: string;
       object_type: string;
       object_id: string;
+      payload: { actor: string; approvedBy: string };
       payload_text: string;
       payload_hash: string;
       prev_hash: string;
       entry_hash: string;
     }>`
       SELECT tenant_id::text, at::text AS at_text, actor, action, object_type, object_id,
-             payload::text AS payload_text, payload_hash, prev_hash, entry_hash
+             payload, payload::text AS payload_text, payload_hash, prev_hash, entry_hash
         FROM audit_log
        WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
        ORDER BY seq
     `.execute(testDatabase.database);
-    expect(rows.at(-1)?.actor).toBe('opening-loader-b');
-    expect(rows.at(-1)?.action).toBe('OPENING_BALANCE_LOADED');
+    const auditedLoad = rows.find((row) => row.actor === 'opening-loader-b');
+    expect(auditedLoad).toBeDefined();
+    expect(auditedLoad?.action).toBe('OPENING_BALANCE_LOADED');
+    expect(auditedLoad?.payload).toMatchObject({
+      actor: 'opening-loader-b',
+      approvedBy: 'opening-approver',
+    });
 
     let previous = '';
     for (const row of rows) {

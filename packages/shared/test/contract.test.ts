@@ -4,10 +4,10 @@ import {
   apiErrorSchema,
   adjustmentReasonRequired,
   canTransition,
+  decimalStringSchema,
   indicatorValueSchema,
   isSubmissionCellEditable,
   legalNextStates,
-  moneySchema,
   nextVersionNo,
   patchDraftCellsRequestSchema,
   returnSubmissionRequestSchema,
@@ -84,11 +84,20 @@ describe('shared submission contract', () => {
   });
 
   it('makes currency explicit and discriminates non-money indicator values', () => {
-    expect(moneySchema.safeParse({ amountMinor: 1000, currencyCode: 'VND' }).success).toBe(true);
-    expect(moneySchema.safeParse({ amountMinor: 10.5, currencyCode: 'VND' }).success).toBe(false);
-    expect(moneySchema.safeParse({ amountMinor: 1000 }).success).toBe(false);
-    expect(indicatorValueSchema.safeParse({ valueType: 'RATIO', value: 0.25 }).success).toBe(true);
-    expect(indicatorValueSchema.safeParse({ valueType: 'MONEY', value: 1000 }).success).toBe(false);
+    expect(decimalStringSchema.safeParse('1234567.89').success).toBe(true);
+    expect(decimalStringSchema.safeParse('12345678901234567890123456789.123456789').success).toBe(true);
+    expect(decimalStringSchema.safeParse('123456789012345678901234567890.00').success).toBe(false);
+    expect(indicatorValueSchema.safeParse({
+      valueType: 'MONEY',
+      value: '1234567.89',
+      currencyCode: 'USD',
+    }).success).toBe(true);
+    expect(indicatorValueSchema.safeParse({ valueType: 'MONEY', value: 1000, currencyCode: 'VND' }).success).toBe(false);
+    expect(indicatorValueSchema.safeParse({ valueType: 'RATIO', value: '0.25' }).success).toBe(true);
+    expect(indicatorValueSchema.safeParse({ valueType: 'RATIO', value: 0.25 }).success).toBe(false);
+    expect(indicatorValueSchema.safeParse({ valueType: 'QUANTITY', value: '-12.500' }).success).toBe(true);
+    expect(indicatorValueSchema.safeParse({ valueType: 'COUNT', value: 12 }).success).toBe(true);
+    expect(indicatorValueSchema.safeParse({ valueType: 'COUNT', value: '12' }).success).toBe(false);
   });
 
   it('uses one i18n-backed error shape', () => {
@@ -110,6 +119,7 @@ describe('shared submission contract', () => {
     const load = openingBalanceLoadSchema.parse({
       tenantId: '00000000-0000-0000-0000-000000000901',
       actor: 'opening-loader',
+      approvedBy: 'opening-approver',
       entries: [{
         entityId: '00000000-0000-0000-0000-000000000902',
         periodId: '00000000-0000-0000-0000-000000000903',
@@ -117,13 +127,13 @@ describe('shared submission contract', () => {
         scenarioId: '00000000-0000-0000-0000-000000000905',
         dimTupleId: '00000000-0000-0000-0000-000000000906',
         fiscalYear: 2026,
-        value: 1_000_000,
+        value: '1000000.00',
         currencyCode: 'VND',
         validFrom: '2026-01-01T08:00:00.000Z',
         reason: 'Opening balance from the signed opening statement.',
       }],
     });
-    expect(load.entries[0]?.value).toBe(1_000_000);
+    expect(load.entries[0]?.value).toBe('1000000.00');
     expect(openingBalanceLoadSchema.safeParse({
       ...load,
       entries: [{ ...load.entries[0], value: 1.5 }],

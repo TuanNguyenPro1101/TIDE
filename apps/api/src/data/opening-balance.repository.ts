@@ -22,6 +22,8 @@ export class PostgresOpeningBalanceRepository {
       entryCount: input.entries.length,
       sourceType: 'INPUT',
       componentKey: 'opening-balance',
+      actor: input.actor,
+      approvedBy: input.approvedBy,
     });
 
     return this.db.transaction().execute(async (transaction) => {
@@ -40,7 +42,7 @@ export class PostgresOpeningBalanceRepository {
           fiscal_year: entry.fiscalYear,
           source_type: 'INPUT',
           component_key: 'opening-balance',
-          value_num: String(entry.value),
+          value_num: entry.value,
           currency_code: entry.currencyCode,
           valid_from: new Date(entry.validFrom),
           created_by: input.actor,
