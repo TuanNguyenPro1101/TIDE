@@ -9,6 +9,7 @@ import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresBindingRepository } from './data/binding.repository';
 import { PostgresExportRepositoryFactory } from './data/export.repository';
 import { PostgresSubmissionRepositoryFactory } from './data/submission.repository';
+import { CatalogueModule } from './catalogue/catalogue.module';
 import { ExportModule } from './export/export.module';
 import { FilesystemExportFileStore, MinioExportFileStore } from './export/file-store';
 import {
@@ -98,6 +99,7 @@ export class AppModule implements NestModule {
       controllers: [AppController],
       providers: [{ provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware }],
       imports: [
+        CatalogueModule.forRoot({ database }),
         SubmissionModule.forRoot({
           repositoryFactory: submissionRepositoryFactory,
           fileStore: workbookFileStore,

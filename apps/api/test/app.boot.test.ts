@@ -51,6 +51,7 @@ describe('the application boots with its routes mounted', () => {
 
     expect(routes).toEqual(expect.arrayContaining([
       'GET /healthz',
+      'GET /catalogue',
       'GET /submissions',
       'GET /submissions/:submissionId',
       'GET /submissions/:submissionId/events',
