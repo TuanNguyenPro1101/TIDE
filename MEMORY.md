@@ -35,7 +35,7 @@ packages. What exists:
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
 | `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Keycloak in production, header context in development only |
 | `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves six: the API answers, **both export formats download**, a template publishes and an invalid one writes nothing, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves seven: the API answers, **both export formats download**, a template publishes and an invalid one writes nothing, **an author's publish with no supplied file id round-trips through the object store**, a real token is accepted, dev headers are refused, and the SPA's bundle is served as JavaScript |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -48,15 +48,6 @@ dev M4 against D28's 2–3 s trigger: comfortable, and **not a gate number** —
 comes from production-like infrastructure. (Univer's console noise moved to
 `packages/calc-engine/AGENTS.md`, which owns it.)
 
-**Named debt R1-WORKBOOK-STORE.** A publish without `workbookFileId` calls
-`writeJson` (`binding.service.ts:533`) into `/app/var/workbooks` — which the
-chart mounts `readOnly: true` from a ConfigMap
-(`deploy/helm/tide/templates/api-deployment.yaml:42-70`) and never overrides
-with `WORKBOOK_DIRECTORY`. So a real author publishing a new template gets a
-5xx in the cluster, while the delivery test passes because its fixture supplies
-the id and the harness pre-places the file. **D61 settles where these live;
-until it lands, no round may treat HTTP authoring as deployable.**
-
 **Two properties worth more than the rounds that produced them.** No token claim
 is ever consulted for tenant, entity or role — they come from `app_user`, so the
 org structure stays in the model that owns it. And a consolidated figure is
@@ -64,7 +55,7 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**Next:** R1-WORKBOOK-STORE above, then two presentation nits in the PDF — its
+**Next:** two presentation nits in the PDF — its
 provenance block mixes `đơn vị` and `kỳ` with `submission_id` and
 `approval_timestamp`, so half of it reads as debug output to a finance reader;
 and an empty figure prints blank where the round-25 prototype printed `—`,
