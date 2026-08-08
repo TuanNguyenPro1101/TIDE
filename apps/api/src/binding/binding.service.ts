@@ -392,7 +392,7 @@ export class BindingService {
       const declaredEntityScope = declaration.entityScope ?? 'SELF';
       if (
         declaration.componentKey !== null
-        && (declaredPeriodOffset !== 0 || declaredEntityScope !== 'SELF')
+        && (declaredPeriodOffset < 0 || declaredEntityScope !== 'SELF')
       ) {
         issues.push(issue({
           code: 'BINDING_FACT_OWNER_COORDINATE_INVALID',
@@ -587,7 +587,7 @@ export class BindingService {
 
     const bindings = await this.repository.getBindings(input.tvId, version.tenantId);
     const calls = await this.repository.getPlatformCalls(input.tvId, version.tenantId);
-    const facts = await this.repository.resolveFacts({
+    const resolution = await this.repository.resolveBindings({
       tenantId: version.tenantId,
       entityId: input.entityId,
       periodId: input.periodId,
@@ -596,6 +596,7 @@ export class BindingService {
       watermark: input.watermark,
       consolidatedSubmissionId: input.consolidatedSubmissionId,
     });
+    const facts = resolution.facts;
     const overlay = input.submissionOverlay ?? await this.repository.getSubmissionOverlay({
       tvId: input.tvId,
       tenantId: version.tenantId,
@@ -605,6 +606,30 @@ export class BindingService {
     });
 
     const issues: TemplateIssue[] = [];
+    const bindingById = new Map(bindings.map((binding) => [binding.bindingId, binding]));
+    const periodByBinding = new Map<string, { readonly periodId: string; readonly fiscalYear: number }>();
+    for (const period of resolution.periods) {
+      const binding = bindingById.get(period.bindingId);
+      if (period.periodId === null || period.fiscalYear === null) {
+        const address = binding ? bindingAddress(binding) : undefined;
+        issues.push(issue({
+          code: 'PERIOD_OFFSET_OUT_OF_RANGE',
+          messageKey: 'binding.materialise.periodOffsetOutOfRange',
+          sheetName: address?.sheet ?? binding?.sheetName ?? null,
+          cellRef: address ? cellRef(address) : binding?.cellRef ?? null,
+          params: {
+            periodOffset: binding?.periodOffset ?? null,
+            requestedPeriodId: input.periodId,
+          },
+          tvId: input.tvId,
+        }));
+        continue;
+      }
+      periodByBinding.set(period.bindingId, {
+        periodId: period.periodId,
+        fiscalYear: period.fiscalYear,
+      });
+    }
     const cells = workbookCellMap(def);
     const bindingByCell = new Map<string, BindingRecord>();
     for (const binding of bindings) {
@@ -850,6 +875,7 @@ export class BindingService {
       }),
       issues,
       currencyByCell,
+      periodByBinding,
       reasonByCell,
       adjustments,
     };

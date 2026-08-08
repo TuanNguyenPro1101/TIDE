@@ -91,6 +91,8 @@ export interface MaterialisedWorkbook {
   readonly issues: readonly TemplateIssue[];
   /** Native currency provenance for values resolved from the fact store. */
   readonly currencyByCell: ReadonlyMap<string, string>;
+  /** Owned fact coordinates resolved with the same period rule as reads. */
+  readonly periodByBinding: ReadonlyMap<string, { readonly periodId: string; readonly fiscalYear: number }>;
   /** D52 - the values and reasons needed by both submit and approve. */
   readonly adjustments: readonly AdjustmentMaterialisation[];
   /**
@@ -157,6 +159,17 @@ export interface FactBindingValue {
   readonly errorDetail?: string | null;
 }
 
+export interface BindingPeriodResolution {
+  readonly bindingId: string;
+  readonly periodId: string | null;
+  readonly fiscalYear: number | null;
+}
+
+export interface BindingResolution {
+  readonly facts: readonly FactBindingValue[];
+  readonly periods: readonly BindingPeriodResolution[];
+}
+
 export interface SubmissionOverlay {
   readonly state: SubmissionState;
   readonly cells: readonly {
@@ -203,6 +216,16 @@ export interface BindingRepository {
     /** When set, CHILDREN is resolved from this consolidation's pins. */
     readonly consolidatedSubmissionId?: string;
   }): Promise<readonly FactBindingValue[]>;
+  /** Facts and period coordinates resolved in the same database statement. */
+  resolveBindings(input: {
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly scenarioId: string;
+    readonly watermark: Date;
+    readonly consolidatedSubmissionId?: string;
+  }): Promise<BindingResolution>;
   resolvePlatformFamily(
     family: PlatformFunctionName,
     requests: readonly PlatformResolutionRequest[],

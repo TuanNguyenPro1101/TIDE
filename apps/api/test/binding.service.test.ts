@@ -208,6 +208,21 @@ class CountingRepository implements BindingRepository {
     return rows;
   }
 
+  async resolveBindings(input: {
+    readonly periodId: string;
+    readonly bindings: readonly BindingRecord[];
+    readonly watermark: Date;
+  }) {
+    return {
+      facts: await this.resolveFacts(input),
+      periods: input.bindings.map((binding) => ({
+        bindingId: binding.bindingId,
+        periodId: input.periodId,
+        fiscalYear: 2026,
+      })),
+    };
+  }
+
   async resolvePlatformFamily(
     _family: PlatformCallRecord['fnName'] & 'AGG',
     _requests: readonly PlatformResolutionRequest[],
@@ -353,6 +368,23 @@ describe('BindingService', () => {
         cellRef: 'B10',
         params: expect.objectContaining({ periodOffset: -1, entityScope: 'SELF' }),
       }),
+    ]));
+  });
+
+  it('allows a fact-owning binding at a future period coordinate', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [declarations[0]!, { ...declarations[1]!, periodOffset: 3 }],
+      publishedBy: 'author-1',
+    });
+
+    expect(repository.publishedBindings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ cellRef: 'B11', periodOffset: 3 }),
     ]));
   });
 

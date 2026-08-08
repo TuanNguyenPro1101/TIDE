@@ -279,8 +279,11 @@ export const resources = {
           templateVersionNotFound: 'Không tìm thấy phiên bản biểu mẫu của hồ sơ này.',
           templateNotPublished: 'Biểu mẫu chưa được phát hành nên chưa dựng được số liệu.',
         },
+        materialise: {
+          periodOffsetOutOfRange: 'Ô này trỏ tới một kỳ nằm ngoài lịch kỳ đã khai báo.',
+        },
         publish: {
-          factOwnerCoordinateInvalid: 'Binding ghi số liệu phải dùng đúng kỳ và đơn vị của hồ sơ.',
+          factOwnerCoordinateInvalid: 'Binding ghi số liệu không được trỏ về kỳ trước và phải giữ đúng đơn vị của hồ sơ.',
         },
       },
       qa: {
