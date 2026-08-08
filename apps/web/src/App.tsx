@@ -21,12 +21,14 @@ import {
 } from './features/submissions/api';
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
+import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
+import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
 import './design/tokens.css';
 import './styles.css';
 import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 
-type View = 'queue' | 'detail';
+type View = 'queue' | 'detail' | 'templates' | 'template-editor';
 
 const navItems = [
   { key: 'overview', icon: 'grid' as const },
@@ -115,6 +117,7 @@ function AuthenticationScreen({ auth }: { auth: AuthContextValue }) {
 function AppShell({ auth }: { auth: AuthContextValue }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>('queue');
+  const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState<string | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
@@ -204,6 +207,13 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   }
 
   const showQueue = () => setView('queue');
+
+  const showTemplates = () => setView('templates');
+
+  const openTemplateVersion = (tvId: string) => {
+    setSelectedTemplateVersionId(tvId);
+    setView('template-editor');
+  };
 
   const openDetail = (submissionId: string) => {
     setSelectedId(submissionId);
@@ -347,15 +357,18 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
         <nav className="primary-nav" aria-label={t('nav.submissions')}>
           <p className="nav-section-label">{t('app.workspace')}</p>
           {navItems.map((item) => {
-            const isActive = item.key === 'submissions';
+            const isActive = item.key === 'submissions'
+              ? view === 'queue' || view === 'detail'
+              : item.key === 'catalog' && (view === 'templates' || view === 'template-editor');
+            const onClick = item.key === 'submissions' ? showQueue : item.key === 'catalog' ? showTemplates : undefined;
             return (
               <button
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={t(`nav.${item.key}`)}
                 className={`nav-item ${isActive ? 'is-active' : 'is-unavailable'}`}
-                disabled={!isActive}
+                disabled={onClick === undefined}
                 key={item.key}
-                onClick={isActive ? showQueue : undefined}
+                onClick={onClick}
                 type="button"
               >
                 <Icon name={item.icon} />
@@ -388,7 +401,11 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
             <button className="mobile-menu" aria-label={t('common.menu')} type="button"><Icon name="menu" /></button>
             <div>
               <p className="topbar__eyebrow">{t('app.title')}</p>
-              <p className="topbar__context">{view === 'queue' ? t('app.queue') : t('app.detail')}</p>
+              <p className="topbar__context">{
+                view === 'queue' ? t('app.queue')
+                  : view === 'detail' ? t('app.detail')
+                    : t('app.templates')
+              }</p>
             </div>
           </div>
           <div className="topbar__actions">
@@ -416,6 +433,14 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               onSelect={setSelectedId}
               selectedId={selectedId}
               submissions={submissions}
+            />
+          ) : view === 'templates' ? (
+            <TemplateCatalogue onOpenVersion={openTemplateVersion} />
+          ) : view === 'template-editor' && selectedTemplateVersionId ? (
+            <TemplateEditor
+              onBack={showTemplates}
+              onOpenSubmissions={showQueue}
+              tvId={selectedTemplateVersionId}
             />
           ) : detailLoading ? (
             <section className="content-card grid-loading">{t('detail.gridLoading')}</section>

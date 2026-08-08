@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authoredTemplateDocumentSchema } from '@tide/shared';
+
+vi.mock('@tide/grid', () => ({
+  Grid: ({ markedCells = [], onSelectionChanged, readOnly }: {
+    markedCells?: readonly { sheet: string; row: number; col: number }[];
+    onSelectionChanged?: (address: { sheet: string; row: number; col: number }) => void;
+    readOnly?: boolean;
+  }) => (
+    <div data-read-only={readOnly ? 'true' : 'false'} data-testid="template-grid">
+      <button data-testid="select-cell" onClick={() => onSelectionChanged?.({ sheet: 'Sheet A', row: 0, col: 1 })} type="button" />
+      <output data-testid="marked-cells">{markedCells.map((cell) => `${cell.sheet}:${cell.row}:${cell.col}`).join(',')}</output>
+    </div>
+  ),
+}));
+
+import { TemplateEditor } from '../src/features/templates/TemplateEditor';
+
+const ids = {
+  template: '00000000-0000-4000-8000-000000000701',
+  tv: '00000000-0000-4000-8000-000000000702',
+  indicator: '00000000-0000-4000-8000-000000000703',
+  indicatorTwo: '00000000-0000-4000-8000-000000000704',
+  tuple: '00000000-0000-4000-8000-000000000705',
+} as const;
+
+const catalogue = {
+  indicators: [{
+    indicatorId: ids.indicator,
+    code: 'IND_A',
+    name: 'Chỉ tiêu A',
+    aggMethod: 'SUM',
+    inputMode: 'INPUT',
+    valueType: 'MONEY',
+    unit: 'VND',
+    signConvention: 'NATURAL',
+    parentId: null,
+    components: [],
+  }, {
+    indicatorId: ids.indicatorTwo,
+    code: 'IND_B',
+    name: 'Chỉ tiêu B',
+    aggMethod: 'SUM',
+    inputMode: 'INPUT',
+    valueType: 'MONEY',
+    unit: 'VND',
+    signConvention: 'NATURAL',
+    parentId: null,
+    components: [],
+  }],
+  currencies: [{ code: 'VND', minorUnit: 0, name: 'Đồng Việt Nam' }, { code: 'USD', minorUnit: 2, name: 'Đô la Mỹ' }],
+  dimensionTuples: [{ tupleId: ids.tuple, signature: 'DEFAULT' }],
+};
+
+const document = authoredTemplateDocumentSchema.parse({
+  sheets: [{
+    name: 'Sheet A',
+    cells: [{ addr: { sheet: 'Sheet A', row: 0, col: 0 }, value: 'Nhãn', locked: false }],
+  }],
+  bindings: [{
+    sheetName: 'Sheet A',
+    cellRef: 'B1',
+    direction: 'READ',
+    indicatorId: ids.indicator,
+    dimTupleId: ids.tuple,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    inputMode: 'INPUT_ONLY',
+    sourceType: 'INPUT',
+    componentKey: null,
+    currencyCode: null,
+  }],
+  bands: [{
+    sheetName: 'Sheet A',
+    anchorCellRef: 'B1',
+    direction: 'READ',
+    indicatorId: ids.indicator,
+    dimTupleId: ids.tuple,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    inputMode: 'INPUT_ONLY',
+    sourceType: 'INPUT',
+    componentKey: null,
+    currencyCode: null,
+    axes: [
+      { direction: 'ROW', field: 'periodOffset', values: [0, 1] },
+      { direction: 'COLUMN', field: 'currencyCode', values: ['VND', 'USD'] },
+    ],
+  }],
+});
+
+function response(body: unknown, status = 200): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+}
+
+function version(status: 'DRAFT' | 'PUBLISHED' | 'RETIRED' = 'DRAFT') {
+  return { tvId: ids.tv, templateId: ids.template, versionNo: 2, status, document };
+}
+
+function setupFetch(status: 'DRAFT' | 'PUBLISHED' | 'RETIRED' = 'DRAFT') {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(response(version(status)))
+    .mockResolvedValueOnce(response(catalogue));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('template designer', () => {
+  it('round-trips a two-axis band through save and publish without UUID inputs', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));
+    fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, status: 'PUBLISHED', workbookFileId: 'workbook-1', bindingCount: 4, platformCallCount: 0 }));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const saveBody = JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body));
+    expect(saveBody.bands).toEqual(document.bands);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    const publishBody = JSON.parse(String((fetchMock.mock.calls[3] as [string, RequestInit])[1].body));
+    expect(publishBody.bands).toEqual(document.bands);
+    expect(publishBody.bindings).toEqual(document.bindings);
+  });
+
+  it('marks the located cell and renders the translated issue returned by publish', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ issues: [{
+      severity: 'ERROR',
+      code: 'BINDING_ADDRESS_INVALID',
+      sheetName: 'Sheet A',
+      cellRef: 'B1',
+      messageKey: 'binding.publish.bindingAddressInvalid',
+      params: {},
+    }] }, 422));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+
+    expect(await screen.findByText('Địa chỉ ô không hợp lệ.')).toBeTruthy();
+    expect(screen.getByTestId('marked-cells').textContent).toBe('Sheet A:0:1');
+  });
+
+  it('keeps published versions read-only and offers no draft actions', async () => {
+    setupFetch('PUBLISHED');
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    expect(screen.getByText('Đã phát hành · chỉ xem')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Phát hành' })).toBeNull();
+    expect(screen.getByTestId('template-grid').getAttribute('data-read-only')).toBe('true');
+  });
+});

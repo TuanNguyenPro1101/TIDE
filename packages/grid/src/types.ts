@@ -26,6 +26,8 @@ export interface GridInstance {
     workbook: WorkbookDef,
     readOnly: boolean,
     onCellsChanged: (cells: CellEdit[]) => void,
+    onSelectionChanged?: (addr: CellAddr | null) => void,
+    markedCells?: readonly CellAddr[],
   ): void | Promise<void>;
   /** Resize the existing engine surface without rebuilding its workbook. */
   resize(): void;
@@ -47,6 +49,10 @@ export interface GridProps {
   onReasonPanelOpenChange?: (open: boolean) => void;
   reasonPanelOpenLabel?: string;
   reasonPanelCloseLabel?: string;
+  /** Cells with publish issues are marked without changing the authored workbook. */
+  markedCells?: readonly CellAddr[];
+  /** The selected cell drives the authoring inspector. */
+  onSelectionChanged?: (addr: CellAddr | null) => void;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

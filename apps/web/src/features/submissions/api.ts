@@ -36,6 +36,7 @@ export class ApiRequestError extends Error {
     readonly params: Readonly<Record<string, unknown>> = {},
     readonly status = 0,
     readonly code: string | null = null,
+    readonly payload: unknown = null,
   ) {
     super(messageKey);
     this.name = 'ApiRequestError';
@@ -97,6 +98,18 @@ async function request<T>(
   return schema.parse(payload);
 }
 
+/**
+ * The one browser-to-API boundary. Feature clients use this wrapper instead
+ * of recreating token, JSON and auth-unavailable handling.
+ */
+export function apiRequest<T>(
+  path: string,
+  schema: ParseSchema<T>,
+  init?: RequestInit,
+): Promise<T> {
+  return request(path, schema, init);
+}
+
 function requestHeaders(init?: RequestInit): Headers {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
@@ -118,6 +131,7 @@ function errorFromResponse(response: Response, payload: unknown): ApiRequestErro
     typeof error?.params === 'object' && error.params !== null ? error.params as Record<string, unknown> : {},
     response.status,
     code,
+    payload,
   );
 }
 
