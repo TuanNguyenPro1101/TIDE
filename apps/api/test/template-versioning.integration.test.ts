@@ -312,4 +312,48 @@ describe('template versioning against seeded PostgreSQL', () => {
     })).rejects.toMatchObject({ code: 'TEMPLATE_VERSION_NOT_DRAFT' });
     expect(source?.status).toBe('RETIRED');
   });
+
+  // Every other case here publishes a v2 that is a byte copy of v1, so a
+  // resolution that leaked from the submission's pinned version to "the current
+  // published one" would produce identical numbers and stay green. This one
+  // publishes a version that computes differently and asserts the approved
+  // figures do not move.
+  it('does not move approved v1 figures when a later version computes differently', async () => {
+    const generator = new XlsxExportGenerator(
+      { forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId) },
+      fileStore,
+      (await import('@tide/calc-engine')).createCalcEngine,
+    );
+    const before = exportedFigureCells(await generator.generate({
+      tenantId: SEED_IDS.tenant,
+      submissionId: SEED_IDS.submissions.unitC,
+    }));
+
+    // An earlier case in this file deliberately leaves an open draft behind.
+    await testDatabase.database
+      .deleteFrom('template_version')
+      .where('template_id', '=', SEED_IDS.template)
+      .where('status', '=', 'DRAFT')
+      .execute();
+
+    const created = await application.createVersion(SEED_IDS.template, {
+      sourceVersionId: demoV2Id,
+    });
+    const changed = JSON.parse(JSON.stringify(created.document));
+    let touched = 0;
+    for (const sheet of changed.sheets ?? []) {
+      for (const cell of sheet.cells ?? []) {
+        if (cell.formula === 'B10+B11+B12') { cell.formula = 'B10+B11'; touched += 1; }
+      }
+    }
+    expect(touched).toBe(1);
+    await application.publish(created.tvId, changed);
+
+    const v3Export = exportedFigureCells(await generator.generate({
+      tenantId: SEED_IDS.tenant,
+      submissionId: SEED_IDS.submissions.unitC,
+    }));
+    expect(v3Export).toEqual(before);
+  }, 60_000);
+
 });
