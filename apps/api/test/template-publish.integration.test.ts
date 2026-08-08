@@ -30,6 +30,8 @@ const BAND_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002008';
 const BAND_OVERLAP_VERSION_ID = '00000000-0000-4000-8000-000000002009';
 const BAND_COMPONENT_VERSION_ID = '00000000-0000-4000-8000-00000000200a';
 const BAND_OWNER_VERSION_ID = '00000000-0000-4000-8000-00000000200b';
+const BAND_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200c';
+const BAND_INVALID_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200d';
 const REGISTRY_BOOTSTRAP_INDICATOR_ID = '00000000-0000-4000-8000-000000002201';
 const MANUAL_INDICATOR_IDS = Array.from(
   { length: 10 },
@@ -270,6 +272,26 @@ describe('template publish spike against seeded PostgreSQL', () => {
         template_id: MANUAL_TEMPLATE_ID,
         tenant_id: SEED_IDS.tenant,
         version_no: 7,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_CURRENCY_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 8,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_INVALID_CURRENCY_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 9,
         status: 'DRAFT',
         workbook_file_id: null,
         published_at: null,
@@ -524,6 +546,67 @@ describe('template publish spike against seeded PostgreSQL', () => {
       ]),
     });
     expect(await countRows(testDatabase.database, 'cell_binding', BAND_OWNER_VERSION_ID)).toBe(0);
+  });
+
+  it('expands and persists each currency axis value at its own cell', async () => {
+    const currencyBand = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        currencyCode: 'VND',
+        axes: [{ direction: 'COLUMN', field: 'currencyCode', values: ['VND', 'USD'] }],
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await service.publish({
+      tvId: BAND_CURRENCY_VERSION_ID,
+      workbook: currencyBand,
+      publishedBy: 'spike-author',
+    });
+
+    const persisted = await testDatabase.database
+      .selectFrom('cell_binding')
+      .select(['cell_ref', 'currency_code'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('tv_id', '=', BAND_CURRENCY_VERSION_ID)
+      .orderBy('cell_ref')
+      .execute();
+    expect(persisted).toEqual([
+      { cell_ref: 'B2', currency_code: 'VND' },
+      { cell_ref: 'C2', currency_code: 'USD' },
+    ]);
+  });
+
+  it('rejects an axis currency the tenant does not have through the binding FK', async () => {
+    const invalidCurrencyBand = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        currencyCode: 'VND',
+        axes: [{ direction: 'COLUMN', field: 'currencyCode', values: ['VND', 'EUR'] }],
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await expect(service.publish({
+      tvId: BAND_INVALID_CURRENCY_VERSION_ID,
+      workbook: invalidCurrencyBand,
+      publishedBy: 'spike-author',
+    })).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'cell_binding_currency_tenant_fk',
+    });
+    expect(await countRows(testDatabase.database, 'cell_binding', BAND_INVALID_CURRENCY_VERSION_ID)).toBe(0);
+    expect(await countRows(testDatabase.database, 'platform_call', BAND_INVALID_CURRENCY_VERSION_ID)).toBe(0);
   });
 
   it('does not guess between VND and USD facts for a binding with no currency coordinate', async () => {
