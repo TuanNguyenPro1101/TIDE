@@ -22,8 +22,19 @@ schema — read them before touching anything here.
 - The `-- down` section is executed, not decoration: `pnpm -F @tide/db test`
   rolls every migration back and re-applies it. Write it as carefully as the
   `-- up`.
-- Grants live in one migration (`0008`), never beside the table they apply to.
-  Scattered grants are how a permission ends up granted twice and revoked once.
+- `0008` owns the **role** and the baseline grants. A table created later
+  carries its own grant **in the migration that creates it** — `0009` does this
+  for `consolidation_input`, `0014` for `app_user`. The rule used to say all
+  grants live in `0008`; that was never true after `0008` was applied, because
+  editing an applied migration is rewriting history, and an agent stopped on
+  the contradiction rather than guess. **A new table with no grant line is an
+  unfinished migration.**
+- The reason the old rule existed — scattered grants get granted twice and
+  revoked once — is real, and the answer is a check rather than a prohibition:
+  every table must be granted to `tide_app` or named in the exclusion list, and
+  a test asserts it. The exclusions today are the `fact_value` partitions,
+  which are deliberately reachable only through the parent, and
+  `schema_migrations`, which the app role must never touch.
 
 ## Running the tests
 
