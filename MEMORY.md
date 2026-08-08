@@ -64,14 +64,12 @@ pinned by each child's **own snapshot watermark**, not just its submission id;
 pinning the id alone would not hold, because facts are INSERT-only and a later
 correction at the same coordinate wins `ordinal = 1`.
 
-**CI is green on all four jobs**, confirmed on `2a5eb89`. Pg-boss is current,
-exports expire, columns fit, and PDF ships; R1-WORKBOOK-STORE remains open.
-
-**Next:** two presentation nits, both mine to have missed. The PDF's provenance
-labels mix `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, so
-half the block reads as debug output to a finance reader. And an empty figure
-prints as nothing, where the round-25 prototype printed `—` — in an evidence
-document, blank is ambiguous between zero, missing and not applicable.
+**Next:** R1-WORKBOOK-STORE above, then two presentation nits in the PDF — its
+provenance block mixes `đơn vị` and `kỳ` with `submission_id` and
+`approval_timestamp`, so half of it reads as debug output to a finance reader;
+and an empty figure prints blank where the round-25 prototype printed `—`,
+which in an evidence document is ambiguous between zero, missing and not
+applicable.
 
 ## How we work — what the protocol in `CLAUDE.md` cannot say
 
