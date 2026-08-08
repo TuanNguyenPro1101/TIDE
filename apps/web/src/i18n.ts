@@ -286,6 +286,9 @@ export const resources = {
           factOwnerCoordinateInvalid: 'Binding ghi số liệu không được trỏ về kỳ trước và phải giữ đúng đơn vị của hồ sơ.',
           componentKeyInvalid: 'Binding ghi số liệu phải có mã thành phần không rỗng.',
           componentUnregistered: 'Thành phần {{componentKey}} của chỉ tiêu này chưa được đăng ký. Các thành phần đã đăng ký: {{registeredComponents}}.',
+          bandAnchorInvalid: 'Ô neo của dải liên kết không hợp lệ.',
+          bandAxisDuplicate: 'Dải liên kết chỉ được thay đổi mỗi thuộc tính một lần.',
+          bandOverlap: 'Các dải liên kết chồng lấn tại {{cell}}: {{firstBand}} và {{secondBand}}.',
         },
       },
       qa: {

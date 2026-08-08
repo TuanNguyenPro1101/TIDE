@@ -8,6 +8,7 @@ import type {
 } from '@tide/calc-engine';
 import type {
   EvalContext,
+  PublishBindingBand,
   SubmissionState,
   TemplateIssue,
   TemplateIssueSeverity,
@@ -46,6 +47,7 @@ export interface PublishWorkbookDocument {
   readonly def?: WorkbookDef;
   readonly sheets?: WorkbookDef['sheets'];
   readonly bindings?: readonly BindingDeclaration[];
+  readonly bands?: readonly PublishBindingBand[];
   readonly [key: string]: unknown;
 }
 

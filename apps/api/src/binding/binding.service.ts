@@ -17,10 +17,12 @@ import {
 import {
   evalContextSchema,
   isSubmissionCellEditable,
+  type PublishBindingBand,
   type SubmissionState,
   type TemplateIssue,
 } from '@tide/shared';
 
+import { expandBindingBands } from './bands';
 import { BindingError } from './binding.errors';
 import { PublishedWorkbookCache } from './file-store';
 import type {
@@ -67,6 +69,7 @@ export class PublishValidationError extends Error {
 interface ParsedWorkbook {
   readonly def: WorkbookDef;
   readonly bindings: readonly BindingDeclaration[];
+  readonly bands: readonly PublishBindingBand[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -115,7 +118,10 @@ function parseWorkbook(value: unknown): ParsedWorkbook {
   const bindings = Array.isArray(parsed.bindings)
     ? parsed.bindings as BindingDeclaration[]
     : [];
-  return { def: { sheets }, bindings };
+  const bands = Array.isArray(parsed.bands)
+    ? parsed.bands as PublishBindingBand[]
+    : [];
+  return { def: { sheets }, bindings, bands };
 }
 
 function normalizedCellRef(value: string): string {
@@ -287,14 +293,44 @@ export class BindingService {
     }
 
     const parsed = parseWorkbook(input.workbook);
-    const declarations = input.bindings ?? parsed.bindings;
+    const expandedBands = expandBindingBands(parsed.bands);
+    const declarations = [
+      ...(input.bindings ?? parsed.bindings),
+      ...expandedBands.bindings.map((expanded) => expanded.declaration),
+    ];
     const cells = workbookCellMap(parsed.def);
+    const issues: TemplateIssue[] = [];
+    for (const expansionIssue of expandedBands.issues) {
+      issues.push(issue({
+        code: expansionIssue.code,
+        messageKey: expansionIssue.code === 'BINDING_BAND_ANCHOR_INVALID'
+          ? 'binding.publish.bandAnchorInvalid'
+          : 'binding.publish.bandAxisDuplicate',
+        sheetName: expansionIssue.sheetName,
+        cellRef: expansionIssue.cellRef,
+        params: expansionIssue.params,
+        tvId: input.tvId,
+      }));
+    }
+    for (const collision of expandedBands.collisions) {
+      issues.push(issue({
+        code: 'BINDING_BAND_OVERLAP',
+        messageKey: 'binding.publish.bandOverlap',
+        sheetName: collision.sheetName,
+        cellRef: collision.cellRef,
+        params: {
+          cell: `${collision.sheetName}!${collision.cellRef}`,
+          firstBand: `band[${collision.firstBandIndex}]`,
+          secondBand: `band[${collision.secondBandIndex}]`,
+        },
+        tvId: input.tvId,
+      }));
+    }
     const indicators = await this.repository.getIndicators(
       version.tenantId,
       [...new Set(declarations.map((binding) => binding.indicatorId))],
     );
     const indicatorById = new Map(indicators.map((indicator) => [indicator.indicatorId, indicator]));
-    const issues: TemplateIssue[] = [];
     const validBindings: BindingRecord[] = [];
     const seenAddresses = new Set<string>();
     const componentsByIndicator = new Map<string, Set<string>>();

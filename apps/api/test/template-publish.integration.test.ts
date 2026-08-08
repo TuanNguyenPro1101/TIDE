@@ -8,6 +8,7 @@ import {
 
 import manualDocument from './fixtures/manual-template-10x6x2.json';
 import { BindingService, PublishValidationError } from '../src/binding/binding.service';
+import { expandBindingBands } from '../src/binding/bands';
 import { registerIndicatorComponents } from '../src/binding/component-registry.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { BindingRepository, PublishWorkbookDocument } from '../src/binding/types';
@@ -25,6 +26,12 @@ const WRITTEN_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002004';
 const REGISTRY_TEMPLATE_ID = '00000000-0000-4000-8000-000000002005';
 const REGISTRY_BOOTSTRAP_VERSION_ID = '00000000-0000-4000-8000-000000002006';
 const REGISTRY_DIVERGENT_VERSION_ID = '00000000-0000-4000-8000-000000002007';
+const BAND_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-000000002008';
+const BAND_OVERLAP_VERSION_ID = '00000000-0000-4000-8000-000000002009';
+const BAND_COMPONENT_VERSION_ID = '00000000-0000-4000-8000-00000000200a';
+const BAND_OWNER_VERSION_ID = '00000000-0000-4000-8000-00000000200b';
+const BAND_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200c';
+const BAND_INVALID_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200d';
 const REGISTRY_BOOTSTRAP_INDICATOR_ID = '00000000-0000-4000-8000-000000002201';
 const MANUAL_INDICATOR_IDS = Array.from(
   { length: 10 },
@@ -69,6 +76,82 @@ async function countRows(
        AND tv_id = ${uuid(tvId)}
   `.execute(database);
   return Number(result.rows[0]?.count ?? '0');
+}
+
+const bindingComparisonColumns = [
+  'sheet_name',
+  'cell_ref',
+  'direction',
+  'indicator_id',
+  'dim_tuple_id',
+  'period_offset',
+  'entity_scope',
+  'input_mode',
+  'source_type',
+  'component_key',
+  'currency_code',
+  'adjustment_reason',
+] as const;
+
+async function bindingRows(
+  database: TestDatabase['database'],
+  tvId: string,
+) {
+  return database
+    .selectFrom('cell_binding')
+    .select(bindingComparisonColumns)
+    .where('tenant_id', '=', SEED_IDS.tenant)
+    .where('tv_id', '=', tvId)
+    .orderBy('sheet_name')
+    .orderBy('cell_ref')
+    .execute();
+}
+
+function manualBand(indicatorIds = MANUAL_INDICATOR_IDS) {
+  return {
+    sheetName: 'ManualForm',
+    anchorCellRef: 'B2',
+    direction: 'READ' as const,
+    indicatorId: indicatorIds[0]!,
+    dimTupleId: SEED_IDS.emptyTuple,
+    periodOffset: 0,
+    entityScope: 'SELF' as const,
+    inputMode: 'INPUT_ONLY' as const,
+    sourceType: null,
+    componentKey: null,
+    currencyCode: null,
+    axes: [
+      { direction: 'ROW' as const, field: 'indicatorId' as const, values: indicatorIds },
+      { direction: 'COLUMN' as const, field: 'periodOffset' as const, values: [0, -1, -2, -3, -4, -5] },
+      { direction: 'COLUMN' as const, field: 'currencyCode' as const, values: [null, null] },
+    ],
+  };
+}
+
+function bandRequest(overrides: Record<string, unknown> = {}): PublishTemplateRequest {
+  return publishTemplateRequestSchema.parse({
+    sheets: manualDocument.sheets,
+    bands: [manualBand()],
+    workbookFileId: 'manual-template-10x6x2',
+    ...overrides,
+  });
+}
+
+function applicationFor(
+  database: TestDatabase['database'],
+  fileStore: InMemoryWorkbookFileStore,
+) {
+  return new TemplatePublishApplicationService(
+    new RequestContextProvider({
+      tideContext: {
+        tenantId: SEED_IDS.tenant,
+        actor: { userId: 'spike-author', entityId: SEED_IDS.parent },
+        roleCode: 'PARENT_APPROVER',
+      },
+    }),
+    { forTenant: (tenantId) => PostgresBindingRepository.fromDatabase(database, tenantId) },
+    fileStore,
+  );
 }
 
 function failingAfterWrites(root: PostgresBindingRepository): BindingRepository {
@@ -154,7 +237,73 @@ describe('template publish spike against seeded PostgreSQL', () => {
         published_at: null,
         published_by: null,
       },
+      {
+        tv_id: BAND_TEMPLATE_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 4,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_OVERLAP_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 5,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_COMPONENT_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 6,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_OWNER_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 7,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_CURRENCY_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 8,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_INVALID_CURRENCY_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 9,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
     ]).execute();
+    await testDatabase.database.insertInto('indicator_component').values({
+      tenant_id: SEED_IDS.tenant,
+      indicator_id: MANUAL_INDICATOR_IDS[0]!,
+      component_key: 'registered-band-component',
+      name: 'registered-band-component',
+    }).execute();
     await testDatabase.database.insertInto('template').values({
       template_id: REGISTRY_TEMPLATE_ID,
       tenant_id: SEED_IDS.tenant,
@@ -264,6 +413,200 @@ describe('template publish spike against seeded PostgreSQL', () => {
       .where('cell_ref', '=', declared!.cellRef)
       .executeTakeFirstOrThrow();
     expect(persistedBinding.currency_code).toBe('USD');
+  });
+
+  it('expands the 10x6x2 band to the same persisted bindings as the manual document', async () => {
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['manual-template-10x6x2', manualDocument],
+    ]));
+    const result = await applicationFor(testDatabase.database, fileStore).publish(
+      BAND_TEMPLATE_VERSION_ID,
+      bandRequest(),
+    );
+
+    expect(result.bindingCount).toBe(120);
+    expect(await bindingRows(testDatabase.database, BAND_TEMPLATE_VERSION_ID))
+      .toEqual(await bindingRows(testDatabase.database, MANUAL_TEMPLATE_VERSION_ID));
+  });
+
+  it('measures one band and at most twelve authored UUIDs for the R1 shape', () => {
+    const authoredBand = manualBand();
+    const manualAuthoredUuids = new Set([
+      ...(request.bindings ?? []).flatMap((binding) => binding.bindingId ? [binding.bindingId] : []),
+      ...(request.bindings ?? []).map((binding) => binding.indicatorId),
+      ...(request.bindings ?? []).map((binding) => binding.dimTupleId),
+    ]);
+    const authoredUuids = new Set([
+      BAND_TEMPLATE_VERSION_ID,
+      authoredBand.dimTupleId,
+      ...authoredBand.axes
+        .filter((axis) => axis.field === 'indicatorId')
+        .flatMap((axis) => axis.values),
+    ]);
+
+    expect(request.bindings).toHaveLength(120);
+    expect(manualAuthoredUuids.size).toBe(131);
+    expect([authoredBand]).toHaveLength(1);
+    expect(authoredUuids.size).toBe(12);
+    expect(expandBindingBands([authoredBand]).bindings).toHaveLength(120);
+  });
+
+  it('rejects overlapping bands with both locations and writes no rows', async () => {
+    const overlapping = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [manualBand(), { ...manualBand([MANUAL_INDICATOR_IDS[1]!]), anchorCellRef: 'B2' }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+    let failure: PublishValidationError | undefined;
+    try {
+      await service.publish({
+        tvId: BAND_OVERLAP_VERSION_ID,
+        workbook: overlapping,
+        publishedBy: 'spike-author',
+      });
+    } catch (error) {
+      failure = error as PublishValidationError;
+    }
+
+    expect(failure).toBeInstanceOf(PublishValidationError);
+    expect(failure?.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'BINDING_BAND_OVERLAP',
+        cellRef: 'B2',
+        params: expect.objectContaining({
+          firstBand: 'band[0]',
+          secondBand: 'band[1]',
+        }),
+      }),
+    ]));
+    expect(await countRows(testDatabase.database, 'cell_binding', BAND_OVERLAP_VERSION_ID)).toBe(0);
+    expect(await countRows(testDatabase.database, 'platform_call', BAND_OVERLAP_VERSION_ID)).toBe(0);
+  });
+
+  it('sends an expanded unregistered component through the existing registry validator', async () => {
+    const invalidComponent = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        componentKey: 'unregistered-band-component',
+        sourceType: 'INPUT',
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await expect(service.publish({
+      tvId: BAND_COMPONENT_VERSION_ID,
+      workbook: invalidComponent,
+      publishedBy: 'spike-author',
+    })).rejects.toMatchObject({
+      issues: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'BINDING_COMPONENT_UNREGISTERED',
+          params: expect.objectContaining({
+            registeredComponents: ['registered-band-component'],
+          }),
+        }),
+      ]),
+    });
+    expect(await countRows(testDatabase.database, 'cell_binding', BAND_COMPONENT_VERSION_ID)).toBe(0);
+  });
+
+  it('sends a fact owner at a negative offset through the existing coordinate validator', async () => {
+    const invalidOwner = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        direction: 'WRITE',
+        componentKey: 'registered-band-component',
+        sourceType: 'INPUT',
+        axes: [{ direction: 'COLUMN', field: 'periodOffset', values: [-1] }],
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await expect(service.publish({
+      tvId: BAND_OWNER_VERSION_ID,
+      workbook: invalidOwner,
+      publishedBy: 'spike-author',
+    })).rejects.toMatchObject({
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: 'BINDING_FACT_OWNER_COORDINATE_INVALID', cellRef: 'B2' }),
+      ]),
+    });
+    expect(await countRows(testDatabase.database, 'cell_binding', BAND_OWNER_VERSION_ID)).toBe(0);
+  });
+
+  it('expands and persists each currency axis value at its own cell', async () => {
+    const currencyBand = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        currencyCode: 'VND',
+        axes: [{ direction: 'COLUMN', field: 'currencyCode', values: ['VND', 'USD'] }],
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await service.publish({
+      tvId: BAND_CURRENCY_VERSION_ID,
+      workbook: currencyBand,
+      publishedBy: 'spike-author',
+    });
+
+    const persisted = await testDatabase.database
+      .selectFrom('cell_binding')
+      .select(['cell_ref', 'currency_code'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('tv_id', '=', BAND_CURRENCY_VERSION_ID)
+      .orderBy('cell_ref')
+      .execute();
+    expect(persisted).toEqual([
+      { cell_ref: 'B2', currency_code: 'VND' },
+      { cell_ref: 'C2', currency_code: 'USD' },
+    ]);
+  });
+
+  it('rejects an axis currency the tenant does not have through the binding FK', async () => {
+    const invalidCurrencyBand = publishTemplateRequestSchema.parse({
+      sheets: manualDocument.sheets,
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        currencyCode: 'VND',
+        axes: [{ direction: 'COLUMN', field: 'currencyCode', values: ['VND', 'EUR'] }],
+      }],
+      workbookFileId: 'manual-template-10x6x2',
+    });
+    const service = new BindingService(
+      repository,
+      new InMemoryWorkbookFileStore(new Map([['manual-template-10x6x2', manualDocument]])),
+    );
+
+    await expect(service.publish({
+      tvId: BAND_INVALID_CURRENCY_VERSION_ID,
+      workbook: invalidCurrencyBand,
+      publishedBy: 'spike-author',
+    })).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'cell_binding_currency_tenant_fk',
+    });
+    expect(await countRows(testDatabase.database, 'cell_binding', BAND_INVALID_CURRENCY_VERSION_ID)).toBe(0);
+    expect(await countRows(testDatabase.database, 'platform_call', BAND_INVALID_CURRENCY_VERSION_ID)).toBe(0);
   });
 
   it('does not guess between VND and USD facts for a binding with no currency coordinate', async () => {
