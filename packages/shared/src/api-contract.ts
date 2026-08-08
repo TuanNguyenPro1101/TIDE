@@ -112,6 +112,54 @@ export const publishBindingDeclarationSchema = z.object({
 });
 export type PublishBindingDeclaration = z.infer<typeof publishBindingDeclarationSchema>;
 
+const publishBindingBandAxisDirectionSchema = z.enum(['ROW', 'COLUMN']);
+
+export const publishBindingBandAxisSchema = z.discriminatedUnion('field', [
+  z.object({
+    direction: publishBindingBandAxisDirectionSchema,
+    field: z.literal('periodOffset'),
+    values: z.array(z.number().int()).min(1),
+  }),
+  z.object({
+    direction: publishBindingBandAxisDirectionSchema,
+    field: z.literal('currencyCode'),
+    values: z.array(currencyCodeSchema.nullable()).min(1),
+  }),
+  z.object({
+    direction: publishBindingBandAxisDirectionSchema,
+    field: z.literal('indicatorId'),
+    values: z.array(z.string().uuid()).min(1),
+  }),
+]);
+
+export const publishBindingBandSchema = z.object({
+  sheetName: cellNameSchema,
+  anchorCellRef: cellRefSchema,
+  direction: publishBindingDirectionSchema,
+  indicatorId: z.string().uuid(),
+  dimTupleId: z.string().uuid(),
+  periodOffset: z.number().int().optional(),
+  entityScope: publishBindingEntityScopeSchema.optional(),
+  inputMode: publishBindingInputModeSchema,
+  sourceType: publishBindingSourceTypeSchema,
+  componentKey: z.string().trim().min(1).max(255).nullable(),
+  /** D24 — a nullable system dimension; omitted means currency-agnostic. */
+  currencyCode: currencyCodeSchema.nullable().optional(),
+  adjustmentReason: z.string().trim().min(1).max(4_000).nullable().optional(),
+  axes: z.array(publishBindingBandAxisSchema).min(1).max(3),
+}).superRefine((band, context) => {
+  const fields = band.axes.map((axis) => axis.field);
+  if (new Set(fields).size !== fields.length) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['axes'],
+      message: 'A band may vary each field at most once.',
+    });
+  }
+});
+export type PublishBindingBandAxis = z.infer<typeof publishBindingBandAxisSchema>;
+export type PublishBindingBand = z.infer<typeof publishBindingBandSchema>;
+
 /**
  * A publish request is the current hand-authored document shape: layout plus
  * bindings. `workbookFileId` is only for an already-mounted immutable file;
@@ -121,6 +169,7 @@ export const publishTemplateRequestSchema = z.object({
   def: publishWorkbookDefinitionSchema.optional(),
   sheets: z.array(publishSheetSchema).optional(),
   bindings: z.array(publishBindingDeclarationSchema).optional(),
+  bands: z.array(publishBindingBandSchema).optional(),
   workbookFileId: z.string().trim().min(1).max(255).optional(),
 }).passthrough().refine(
   (request) => request.def !== undefined || request.sheets !== undefined,
