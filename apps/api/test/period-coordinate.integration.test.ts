@@ -311,6 +311,50 @@ describe('fact-owning period coordinates against PostgreSQL', () => {
     });
   });
 
+
+  // The one fixture that proves both users of the shared period rule agree.
+  // Every other case here asserts the write side only, so a divergence between
+  // reads and writes would leave them all green.
+  it('resolves a reader at +3 onto what the owner at +3 wrote', async () => {
+    const submissionId = '00000000-0000-4000-8000-00000000cf01';
+    await insertSubmission({
+      database,
+      submissionId,
+      periodId: SEED_IDS.months[6],
+      entityId: SEED_IDS.unitA,
+      state: 'UNDER_REVIEW',
+      values: [700, 701, 702, 703, 704, 705],
+    });
+    await approve(database, fileStore, submissionId);
+
+    const repository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    const resolved = await repository.bindingRepository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitA,
+      periodId: SEED_IDS.months[6],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2027-01-01T00:00:00.000Z'),
+      bindings: [{
+        bindingId: '00000000-0000-4000-8000-00000000cf02',
+        tenantId: SEED_IDS.tenant,
+        tvId: TEMPLATE_VERSION_ID,
+        sheetName: SHEET,
+        cellRef: 'Z1',
+        direction: 'READ',
+        indicatorId: SEED_IDS.indicators.cashReceipts,
+        dimTupleId: SEED_IDS.emptyTuple,
+        periodOffset: 3,
+        entityScope: 'SELF',
+        inputMode: 'INPUT_ONLY',
+        sourceType: null,
+        componentKey: null,
+        currencyCode: null,
+      } as never],
+    });
+    expect(resolved).toHaveLength(1);
+    expect((resolved[0] as { valueNum?: string }).valueNum).toBe('703.000000000');
+  }, 60_000);
+
   it('carries the resolved fiscal year across November into February', async () => {
     await insertFuturePeriods(database);
     await insertSubmission({
