@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import type { Pool } from 'pg';
@@ -67,7 +68,11 @@ async function captureSeedSnapshot(pool: Pool) {
     counts[table] = Number(row!.count);
   }
 
-  return { ids, counts };
+  const { rows: auditRows } = await pool.query<{ entry_hash: string }>(
+    'SELECT entry_hash FROM audit_log ORDER BY seq',
+  );
+
+  return { ids, counts, auditHashes: auditRows.map((row) => row.entry_hash) };
 }
 
 let pool: Pool;
@@ -344,6 +349,47 @@ describe('deterministic demo seed', () => {
       );
       expect(Number(row!.total), table).toBeGreaterThan(0);
       expect(Number(row!.missing), table).toBe(0);
+    }
+  });
+
+  it('seeds a deterministic audit chain for the returned and approved submissions', async () => {
+    const { rows } = await pool.query<{
+      tenant_id: string;
+      at_text: string;
+      actor: string;
+      action: string;
+      object_type: string;
+      object_id: string;
+      payload_text: string;
+      payload_hash: string;
+      prev_hash: string;
+      entry_hash: string;
+    }>(
+      `SELECT tenant_id::text, at::text AS at_text, actor, action, object_type, object_id,
+              payload::text AS payload_text, payload_hash, prev_hash, entry_hash
+         FROM audit_log ORDER BY seq`,
+    );
+    expect(rows.map((row) => row.action)).toEqual(['SUBMISSION_RETURNED', 'SUBMISSION_APPROVED']);
+
+    let previous = '';
+    for (const row of rows) {
+      expect(row.prev_hash).toBe(previous);
+      const payloadHash = createHash('sha256').update(row.payload_text, 'utf8').digest('hex');
+      expect(row.payload_hash).toBe(payloadHash);
+      const entryHash = createHash('sha256')
+        .update([
+          row.prev_hash,
+          row.tenant_id,
+          row.at_text,
+          row.actor,
+          row.action,
+          row.object_type,
+          row.object_id,
+          row.payload_hash,
+        ].join('|'), 'utf8')
+        .digest('hex');
+      expect(row.entry_hash).toBe(entryHash);
+      previous = row.entry_hash;
     }
   });
 

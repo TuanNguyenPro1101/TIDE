@@ -455,6 +455,26 @@ async function insertFacts(client: PoolClient): Promise<void> {
   );
 }
 
+async function insertSeedAuditEntries(client: PoolClient): Promise<void> {
+  const returnComment = 'Unverified coefficient needs confirmation before resubmission.';
+  await client.query(
+    `INSERT INTO audit_log (
+       tenant_id, at, actor, action, object_type, object_id, payload
+     ) VALUES
+       ($1, TIMESTAMPTZ '2026-01-22 08:00:00+00', 'seed-approver',
+        'SUBMISSION_RETURNED', 'submission', $2, $3::jsonb),
+       ($1, TIMESTAMPTZ '2026-01-31 08:00:00+00', 'seed-approver',
+        'SUBMISSION_APPROVED', 'submission', $4, $5::jsonb)`,
+    [
+      SEED_IDS.tenant,
+      SEED_IDS.submissions.unitB,
+      JSON.stringify({ comment: returnComment }),
+      SEED_IDS.submissions.unitC,
+      JSON.stringify({ decision: 'APPROVED', snapshotId: SEED_IDS.snapshot }),
+    ],
+  );
+}
+
 export async function seedDemo(connectionString: string): Promise<void> {
   const pool = new Pool({ connectionString });
   const client = await pool.connect();
@@ -634,6 +654,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
     );
 
     await insertFacts(client);
+    await insertSeedAuditEntries(client);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');

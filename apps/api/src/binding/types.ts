@@ -216,6 +216,14 @@ export interface BindingRepository {
     readonly publishedBy: string;
     readonly publishedAt: Date;
   }): Promise<void>;
+  insertAuditLog(input: {
+    readonly at: Date;
+    readonly actor: string;
+    readonly action: string;
+    readonly objectType: string;
+    readonly objectId: string;
+    readonly payload: Readonly<Record<string, unknown>>;
+  }): Promise<void>;
 }
 
 export interface PersistedTemplateIssue extends TemplateIssue {

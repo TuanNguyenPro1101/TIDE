@@ -627,6 +627,18 @@ describe('D50 — a bound cell addresses one component', () => {
     await expect(bind({ cellRef: 'C9', direction: 'READ', sourceType: 'INPUT' }))
       .rejects.toThrow(/cell_binding_component_pair/);
   });
+
+  it('refuses a fact owner at a period or entity coordinate it cannot write', async () => {
+    await expect(
+      pool.query(
+        `INSERT INTO cell_binding (
+           tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
+           period_offset, entity_scope, input_mode, component_key, source_type
+         ) VALUES ($1, $2, 'S1', 'C10', 'READ', $3, $4, -1, 'SELF', 'DERIVED_ONLY', 'closing-balance', 'DERIVED')`,
+        [seeded.tenantId, tvId, seeded.indicatorId, seeded.tupleId],
+      ),
+    ).rejects.toThrow(/cell_binding_fact_owner_coordinate/);
+  });
 });
 
 describe('rollback', () => {

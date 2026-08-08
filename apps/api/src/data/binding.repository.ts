@@ -820,4 +820,26 @@ export class PostgresBindingRepository implements BindingRepository {
       throw new Error('Only one DRAFT template version may be published.');
     }
   }
+
+  async insertAuditLog(input: {
+    readonly at: Date;
+    readonly actor: string;
+    readonly action: string;
+    readonly objectType: string;
+    readonly objectId: string;
+    readonly payload: Readonly<Record<string, unknown>>;
+  }): Promise<void> {
+    if (!this.tenantId) {
+      throw new Error('PostgresBindingRepository must be bound to a tenant.');
+    }
+    await this.db.insertInto('audit_log').values({
+      tenant_id: this.tenantId,
+      at: input.at,
+      actor: input.actor,
+      action: input.action,
+      object_type: input.objectType,
+      object_id: input.objectId,
+      payload: JSON.stringify(input.payload),
+    }).execute();
+  }
 }
