@@ -22,7 +22,13 @@ export type OpeningBalanceEntry = z.infer<typeof openingBalanceEntrySchema>;
 /**
  * A single-tenant controlled load. The loader fixes source_type to INPUT and
  * leaves submission/snapshot provenance empty because this is pre-submission
- * opening data; the audit row carries the actor for the load.
+ * opening data; the audit row carries both roles.
+ *
+ * `actor` ran the load, `approvedBy` accepted the figures. They are separate
+ * because at the client they are separate people, and a trail that cannot tell
+ * them apart cannot answer who stood behind a number. Nothing requires them to
+ * differ — whether to enforce separation of duty is a policy question, not a
+ * schema one.
  */
 export const openingBalanceLoadSchema = z.object({
   tenantId: z.string().uuid(),
