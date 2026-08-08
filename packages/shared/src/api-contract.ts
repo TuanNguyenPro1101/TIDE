@@ -65,6 +65,80 @@ export const materialisedWorkbookSchema = z.object({
 });
 export type MaterialisedWorkbook = z.infer<typeof materialisedWorkbookSchema>;
 
+const publishBindingDirectionSchema = z.enum(['READ', 'WRITE']);
+const publishBindingEntityScopeSchema = z.enum(['SELF', 'PARENT', 'CHILDREN', 'SUBTREE']);
+const publishBindingInputModeSchema = z.enum([
+  'INPUT_ONLY',
+  'DERIVED_ONLY',
+  'DERIVED_PLUS_ADJUSTMENT',
+  'CALCULATED',
+]);
+const publishBindingSourceTypeSchema = z.enum(['INPUT', 'DERIVED', 'ADJUSTMENT', 'ROLLUP']).nullable();
+
+/** The authoring wire shape is intentionally engine-neutral. */
+const publishCellSchema = z.object({
+  addr: materialisedCellAddressSchema,
+  formula: z.string().optional(),
+  value: materialisedCellValueSchema.optional(),
+  locked: z.boolean().optional(),
+  numberFormat: z.string().optional(),
+});
+
+const publishSheetSchema = z.object({
+  name: cellNameSchema,
+  cells: z.array(publishCellSchema),
+});
+
+const publishWorkbookDefinitionSchema = z.object({
+  sheets: z.array(publishSheetSchema),
+});
+
+export const publishBindingDeclarationSchema = z.object({
+  bindingId: z.string().uuid().optional(),
+  sheetName: cellNameSchema,
+  cellRef: cellRefSchema,
+  direction: publishBindingDirectionSchema,
+  indicatorId: z.string().uuid(),
+  dimTupleId: z.string().uuid(),
+  periodOffset: z.number().int().optional(),
+  entityScope: publishBindingEntityScopeSchema.optional(),
+  inputMode: publishBindingInputModeSchema,
+  sourceType: publishBindingSourceTypeSchema,
+  componentKey: z.string().trim().min(1).max(255).nullable(),
+  adjustmentReason: z.string().trim().min(1).max(4_000).nullable().optional(),
+});
+export type PublishBindingDeclaration = z.infer<typeof publishBindingDeclarationSchema>;
+
+/**
+ * A publish request is the current hand-authored document shape: layout plus
+ * bindings. `workbookFileId` is only for an already-mounted immutable file;
+ * normal callers omit it and the API writes the workbook through its store.
+ */
+export const publishTemplateRequestSchema = z.object({
+  def: publishWorkbookDefinitionSchema.optional(),
+  sheets: z.array(publishSheetSchema).optional(),
+  bindings: z.array(publishBindingDeclarationSchema).optional(),
+  workbookFileId: z.string().trim().min(1).max(255).optional(),
+}).passthrough().refine(
+  (request) => request.def !== undefined || request.sheets !== undefined,
+  { path: ['sheets'], message: 'A publish document must contain sheets or def.sheets.' },
+);
+export type PublishTemplateRequest = z.infer<typeof publishTemplateRequestSchema>;
+
+export const publishTemplateResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  status: z.literal('PUBLISHED'),
+  workbookFileId: z.string().min(1),
+  bindingCount: z.number().int().nonnegative().safe(),
+  platformCallCount: z.number().int().nonnegative().safe(),
+});
+export type PublishTemplateResponse = z.infer<typeof publishTemplateResponseSchema>;
+
+export const publishTemplateValidationResponseSchema = z.object({
+  issues: z.array(templateIssueSchema),
+});
+export type PublishTemplateValidationResponse = z.infer<typeof publishTemplateValidationResponseSchema>;
+
 /** D52 — the server-side adjustment context used by the typing-time guard. */
 export const adjustmentSchema = z.object({
   sheetName: cellNameSchema,

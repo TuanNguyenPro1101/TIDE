@@ -9,7 +9,7 @@
  */
 export class BindingError extends Error {
   constructor(
-    readonly code: 'TEMPLATE_VERSION_NOT_FOUND' | 'TEMPLATE_NOT_PUBLISHED',
+    readonly code: 'TEMPLATE_VERSION_NOT_FOUND' | 'TEMPLATE_NOT_PUBLISHED' | 'TEMPLATE_VERSION_NOT_DRAFT',
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
