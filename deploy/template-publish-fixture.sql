@@ -51,4 +51,37 @@ VALUES (
 )
 ON CONFLICT (tv_id, tenant_id) DO NOTHING;
 
+INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+VALUES (
+  '00000000-0000-4000-8000-00000000200e',
+  '00000000-0000-4000-8000-000000002001',
+  '00000000-0000-4000-8000-000000000001',
+  3,
+  'DRAFT',
+  NULL,
+  NULL,
+  NULL
+)
+ON CONFLICT (tv_id, tenant_id) DO NOTHING;
+
+INSERT INTO submission (
+  submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+  due_at, created_at, kind, version_no, is_current
+)
+VALUES (
+  '00000000-0000-4000-8000-000000003001',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-00000000200e',
+  '00000000-0000-4000-8000-000000000101',
+  '00000000-0000-4000-8000-000000000321',
+  '00000000-0000-4000-8000-000000000601',
+  'DRAFT',
+  TIMESTAMPTZ '2026-02-05 08:00:00+00',
+  TIMESTAMPTZ '2026-01-09 08:00:00+00',
+  'UNIT',
+  1,
+  TRUE
+)
+ON CONFLICT (submission_id, tenant_id) DO NOTHING;
+
 COMMIT;

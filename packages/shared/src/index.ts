@@ -55,8 +55,11 @@ export const apiEnvironmentSchema = z.object({
   DATABASE_URL: z.string().min(1),
   KEYCLOAK_ISSUER_URL: z.string().url(),
   KEYCLOAK_AUDIENCE: z.string().min(1),
-  /** Where immutable published workbook JSON is mounted; it is not export storage. */
+  /** Filesystem fallback for immutable published workbook JSON. */
   WORKBOOK_DIRECTORY: z.string().min(1).default('./var/workbooks'),
+  WORKBOOK_STORAGE_DRIVER: z.enum(['filesystem', 'minio']).default('filesystem'),
+  /** Published workbooks have a separate lifecycle from completed exports. */
+  WORKBOOK_S3_BUCKET: z.string().min(1).optional(),
   /** Completed export objects are retained for this many days. */
   EXPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   /** Required only by the local filesystem export driver. */
@@ -76,23 +79,41 @@ export const apiEnvironmentSchema = z.object({
         message: 'EXPORT_DIRECTORY is required when EXPORT_STORAGE_DRIVER=filesystem.',
       });
     }
-    return;
   }
 
-  const required = [
-    ['EXPORT_S3_ENDPOINT', environment.EXPORT_S3_ENDPOINT],
-    ['EXPORT_S3_BUCKET', environment.EXPORT_S3_BUCKET],
-    ['EXPORT_S3_ACCESS_KEY_ID', environment.EXPORT_S3_ACCESS_KEY_ID],
-    ['EXPORT_S3_SECRET_ACCESS_KEY', environment.EXPORT_S3_SECRET_ACCESS_KEY],
-  ] as const;
-  for (const [name, value] of required) {
-    if (value === undefined) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [name],
-        message: `${name} is required when EXPORT_STORAGE_DRIVER=minio.`,
-      });
+  if (environment.WORKBOOK_STORAGE_DRIVER === 'minio' && environment.WORKBOOK_S3_BUCKET === undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['WORKBOOK_S3_BUCKET'],
+      message: 'WORKBOOK_S3_BUCKET is required when WORKBOOK_STORAGE_DRIVER=minio.',
+    });
+  }
+
+  const needsS3Connection = environment.EXPORT_STORAGE_DRIVER === 'minio'
+    || environment.WORKBOOK_STORAGE_DRIVER === 'minio';
+  if (needsS3Connection) {
+    const required = [
+      ['EXPORT_S3_ENDPOINT', environment.EXPORT_S3_ENDPOINT],
+      ['EXPORT_S3_ACCESS_KEY_ID', environment.EXPORT_S3_ACCESS_KEY_ID],
+      ['EXPORT_S3_SECRET_ACCESS_KEY', environment.EXPORT_S3_SECRET_ACCESS_KEY],
+    ] as const;
+    for (const [name, value] of required) {
+      if (value === undefined) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [name],
+          message: `${name} is required when an S3 storage driver is enabled.`,
+        });
+      }
     }
+  }
+
+  if (environment.EXPORT_STORAGE_DRIVER === 'minio' && environment.EXPORT_S3_BUCKET === undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['EXPORT_S3_BUCKET'],
+      message: 'EXPORT_S3_BUCKET is required when EXPORT_STORAGE_DRIVER=minio.',
+    });
   }
 });
 

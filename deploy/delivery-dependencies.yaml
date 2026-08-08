@@ -157,7 +157,8 @@ spec:
             - >-
               for attempt in $(seq 1 60); do
               mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1 &&
-              mc mb --ignore-existing local/tide-exports && exit 0;
+              mc mb --ignore-existing local/tide-exports &&
+              mc mb --ignore-existing local/tide-workbooks && exit 0;
               sleep 2;
               done;
               echo 'timed out creating the delivery-test MinIO bucket' >&2;

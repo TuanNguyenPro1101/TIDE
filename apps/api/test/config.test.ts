@@ -16,7 +16,7 @@ const baseEnvironment = {
   EXPORT_S3_SECRET_ACCESS_KEY: 'fixture-secret',
 } as const;
 
-describe('API export storage configuration', () => {
+describe('API file storage configuration', () => {
   it.each([
     ['https://host:9000', { host: 'host', port: 9000, useSSL: true }],
     ['https://host', { host: 'host', port: 443, useSSL: true }],
@@ -32,6 +32,28 @@ describe('API export storage configuration', () => {
       EXPORT_S3_ENDPOINT: 'https://host:9000',
       EXPORT_S3_BUCKET: undefined,
     })).toThrow(/EXPORT_S3_BUCKET/);
+  });
+
+  it('requires a separate workbook bucket when the workbook driver is MinIO', () => {
+    expect(() => loadEnvironment({
+      ...baseEnvironment,
+      EXPORT_S3_ENDPOINT: 'https://host:9000',
+      WORKBOOK_STORAGE_DRIVER: 'minio',
+      WORKBOOK_S3_BUCKET: undefined,
+    })).toThrow(/WORKBOOK_S3_BUCKET/);
+  });
+
+  it('reuses the export S3 connection settings when exports stay on the filesystem', () => {
+    expect(() => loadEnvironment({
+      ...baseEnvironment,
+      EXPORT_STORAGE_DRIVER: 'filesystem',
+      EXPORT_S3_ENDPOINT: undefined,
+      EXPORT_S3_ACCESS_KEY_ID: undefined,
+      EXPORT_S3_SECRET_ACCESS_KEY: undefined,
+      EXPORT_S3_BUCKET: undefined,
+      WORKBOOK_STORAGE_DRIVER: 'minio',
+      WORKBOOK_S3_BUCKET: 'tide-workbooks',
+    })).toThrow(/EXPORT_S3_ENDPOINT/);
   });
 
   it('fails at boot and names the missing directory for a filesystem driver', () => {

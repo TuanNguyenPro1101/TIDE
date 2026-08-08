@@ -9,6 +9,9 @@ data:
   PORT: {{ .Values.api.port | quote }}
   KEYCLOAK_ISSUER_URL: {{ .Values.api.keycloakIssuerUrl | quote }}
   KEYCLOAK_AUDIENCE: {{ .Values.api.keycloakAudience | quote }}
+  WORKBOOK_STORAGE_DRIVER: {{ .Values.api.workbookStorageDriver | quote }}
+  WORKBOOK_S3_BUCKET: {{ .Values.api.workbookS3Bucket | quote }}
+  WORKBOOK_DIRECTORY: {{ .Values.api.workbookDirectory | quote }}
   EXPORT_STORAGE_DRIVER: {{ .Values.api.exportStorageDriver | quote }}
   EXPORT_RETENTION_DAYS: {{ .Values.api.exportRetentionDays | quote }}
   EXPORT_S3_ENDPOINT: {{ .Values.api.exportS3Endpoint | quote }}

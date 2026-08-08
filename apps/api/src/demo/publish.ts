@@ -202,7 +202,7 @@ function isAlreadyExists(error: unknown): boolean {
   return typeof error === 'object'
     && error !== null
     && 'code' in error
-    && (error as { code?: unknown }).code === 'EEXIST';
+    && ['EEXIST', 'FILE_ALREADY_EXISTS'].includes(String((error as { code?: unknown }).code));
 }
 
 async function ensureWorkbookFile(fileStore: WorkbookFileStore): Promise<void> {

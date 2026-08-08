@@ -113,7 +113,7 @@ the stack and obtain a token for the parent user:
 
 ```bash
 export DATABASE_URL=postgres://tide:tide_dev_password@127.0.0.1:5432/tide
-mkdir -p var/workbooks
+mkdir -p var/exports
 docker compose up -d
 pnpm -F @tide/db migrate
 pnpm -F @tide/db seed
@@ -121,7 +121,14 @@ NODE_ENV=development PORT=3117 \
   DATABASE_URL="$DATABASE_URL" \
   KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide \
   KEYCLOAK_AUDIENCE=tide-api \
-  WORKBOOK_DIRECTORY="$PWD/var/workbooks" \
+  WORKBOOK_STORAGE_DRIVER=minio \
+  WORKBOOK_S3_BUCKET=tide-workbooks \
+  EXPORT_S3_ENDPOINT=http://127.0.0.1:9000 \
+  EXPORT_S3_REGION=us-east-1 \
+  EXPORT_S3_ACCESS_KEY_ID=tide-minio \
+  EXPORT_S3_SECRET_ACCESS_KEY=tide_minio_password \
+  EXPORT_STORAGE_DRIVER=filesystem \
+  EXPORT_DIRECTORY="$PWD/var/exports" \
   pnpm -F api publish:demo
 
 TOKEN="$(curl -fsS -X POST http://keycloak.localhost:8081/realms/tide/protocol/openid-connect/token \
