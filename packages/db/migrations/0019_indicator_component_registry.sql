@@ -25,7 +25,10 @@ ALTER TABLE cell_binding
   FOREIGN KEY (tenant_id, indicator_id, component_key)
   REFERENCES indicator_component (tenant_id, indicator_id, component_key);
 
+GRANT SELECT, INSERT ON indicator_component TO tide_app;
+
 -- down
+REVOKE SELECT, INSERT ON indicator_component FROM tide_app;
 ALTER TABLE cell_binding
   DROP CONSTRAINT IF EXISTS cell_binding_component_registry_fk;
 DROP TABLE IF EXISTS indicator_component;

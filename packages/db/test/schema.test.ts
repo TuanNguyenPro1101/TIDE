@@ -217,6 +217,34 @@ describe('migrations', () => {
   });
 });
 
+describe('application-role grants', () => {
+  // The partitions are deliberately reached through the fact_value parent;
+  // schema_migrations is migration bookkeeping and the application must not
+  // touch it. Any other public table missing SELECT is an unfinished grant.
+  const grantExclusions: Readonly<Record<string, string>> = {
+    fact_value_2025: 'partition reachable through the fact_value parent only',
+    fact_value_2026: 'partition reachable through the fact_value parent only',
+    fact_value_2027: 'partition reachable through the fact_value parent only',
+    fact_value_2028: 'partition reachable through the fact_value parent only',
+    fact_value_default: 'partition reachable through the fact_value parent only',
+    schema_migrations: 'migration bookkeeping; the application must not touch it',
+  };
+
+  it('grants every public table or names an explicit exclusion with a reason', async () => {
+    const { rows } = await pool.query<{ relname: string }>(
+      `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+          AND NOT has_table_privilege('tide_app', c.oid, 'SELECT')
+       ORDER BY c.relname`,
+    );
+    const missingGrantNames = rows.map((row) => row.relname);
+    expect(missingGrantNames).toEqual(Object.keys(grantExclusions).sort());
+    for (const name of missingGrantNames) {
+      expect(grantExclusions[name], `${name} must have a documented exclusion reason`).toBeTruthy();
+    }
+  });
+});
+
 describe('rule #1 — fact_value is INSERT-only (D45)', () => {
   let client: PoolClient;
 
