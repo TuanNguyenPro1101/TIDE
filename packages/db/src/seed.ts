@@ -484,7 +484,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
          created_by, submission_id, snapshot_id, reason
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
                  'VND', TIMESTAMPTZ '2026-02-28 08:00:00+00', 'seed-demo', NULL, NULL,
-                 'Seeded prior-period closing balance for the demo opening.')`,
+                 'Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.')`,
       [
         factId,
         SEED_IDS.tenant,
@@ -545,10 +545,10 @@ export async function seedDemo(connectionString: string): Promise<void> {
 
     await client.query(
       `INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from) VALUES
-       ($1, $2, 'PARENT', 'Parent Company', 'PARENT', DATE '2026-01-01'),
-       ($3, $2, 'UNIT_A', 'Unit A', 'MEMBER_UNIT', DATE '2026-01-01'),
-       ($4, $2, 'UNIT_B', 'Unit B', 'MEMBER_UNIT', DATE '2026-01-01'),
-       ($5, $2, 'UNIT_C', 'Unit C', 'MEMBER_UNIT', DATE '2026-01-01')`,
+       ($1, $2, 'PARENT', 'Tổng công ty', 'PARENT', DATE '2026-01-01'),
+       ($3, $2, 'UNIT_A', 'Đơn vị A', 'MEMBER_UNIT', DATE '2026-01-01'),
+       ($4, $2, 'UNIT_B', 'Đơn vị B', 'MEMBER_UNIT', DATE '2026-01-01'),
+       ($5, $2, 'UNIT_C', 'Đơn vị C', 'MEMBER_UNIT', DATE '2026-01-01')`,
       [SEED_IDS.parent, SEED_IDS.tenant, SEED_IDS.unitA, SEED_IDS.unitB, SEED_IDS.unitC],
     );
 

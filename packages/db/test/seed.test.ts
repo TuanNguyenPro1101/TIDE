@@ -314,6 +314,31 @@ describe('deterministic demo seed', () => {
     ]);
   });
 
+  it('seeds Vietnamese demo entity labels and the opening-balance provenance reason', async () => {
+    const { rows: entities } = await pool.query<{ code: string; name: string }>(
+      `SELECT code, name FROM entity WHERE tenant_id = $1 ORDER BY code`,
+      [SEED_IDS.tenant],
+    );
+    expect(entities).toEqual([
+      { code: 'PARENT', name: 'Tổng công ty' },
+      { code: 'UNIT_A', name: 'Đơn vị A' },
+      { code: 'UNIT_B', name: 'Đơn vị B' },
+      { code: 'UNIT_C', name: 'Đơn vị C' },
+    ]);
+
+    const { rows: [closing] } = await pool.query<{ reason: string }>(
+      `SELECT reason
+         FROM fact_value
+        WHERE tenant_id = $1
+          AND entity_id = $2
+          AND period_id = $3
+          AND indicator_id = $4
+          AND component_key = 'closing-balance'`,
+      [SEED_IDS.tenant, SEED_IDS.unitA, SEED_IDS.months[1], SEED_IDS.indicators.cashClosing],
+    );
+    expect(closing?.reason).toBe('Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.');
+  });
+
   it('populates tenant_id on every seeded table', async () => {
     const tables = [
       'tenant',

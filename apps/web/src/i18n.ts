@@ -61,6 +61,7 @@ export const resources = {
         noResultsDescription: 'Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.',
         notAvailable: '—',
         separator: ' · ',
+        monthLabel: 'Tháng {{month}}/{{year}}',
       },
       templates: {
         title: 'Mẫu biểu',
@@ -185,18 +186,23 @@ export const resources = {
       queue: {
         description: 'Theo dõi các hồ sơ cần xử lý trong kỳ.',
         stateFilter: 'Lọc theo trạng thái',
-        searchPlaceholder: 'Tìm đơn vị, kỳ hoặc mã hồ sơ',
+        searchPlaceholder: 'Tìm đơn vị, kỳ, loại hồ sơ hoặc mã hồ sơ',
         refreshComplete: 'Danh sách đã được làm mới.',
         selectedCount: '{{count}} hồ sơ đang hiển thị',
         unit: 'Đơn vị',
-        unitFallback: 'Đơn vị · {{id}}',
+        entityValue: '{{name}} · {{code}}',
         period: 'Kỳ',
-        periodFallback: 'Kỳ · {{id}}',
+        periodValue: 'Kỳ · {{value}}',
+        kindLabel: 'Loại hồ sơ',
+        kindValues: {
+          UNIT: 'Hồ sơ đơn vị',
+          CONSOLIDATED: 'Hồ sơ hợp nhất',
+        },
         state: 'Trạng thái',
         version: 'Phiên bản',
         dueDate: 'Hạn xử lý',
         identifier: 'Mã hồ sơ',
-        openDetail: 'Mở chi tiết {{id}}',
+        openDetail: 'Mở chi tiết {{entity}} · {{period}} · {{kind}}',
         preview: 'Xem nhanh',
         tableCaption: 'Danh sách hồ sơ cần xử lý',
         loadingTitle: 'Đang tải danh sách',
@@ -243,7 +249,8 @@ export const resources = {
         actionRailOpen: 'Mở bảng thao tác',
         actionRailClose: 'Thu gọn bảng thao tác',
         workflow: 'Tiến trình xử lý',
-        overviewTab: 'Thông tin chung',
+        tabsLabel: 'Nội dung và lịch sử hồ sơ',
+        kindLabel: 'Loại hồ sơ',
         contentTab: 'Nội dung hồ sơ',
         historyTab: 'Lịch sử xử lý',
         summary: 'Tóm tắt hồ sơ',
@@ -550,4 +557,9 @@ export function formatMoney(value: number, currencyCode: string): string {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(value);
+}
+
+export function formatPeriodCode(value: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  return match ? i18n.t('common.monthLabel', { year: match[1], month: match[2] }) : value;
 }

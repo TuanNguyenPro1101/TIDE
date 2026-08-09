@@ -6,7 +6,7 @@ import { OpeningBalanceLoaderService } from '../opening-balance/loader.service';
 
 const DEMO_OPENING_PERIOD_ID = SEED_IDS.months[2];
 const DEMO_OPENING_VALID_FROM = '2026-03-01T08:00:00.000Z';
-const DEMO_OPENING_REASON = 'Opening balance carried from the approved prior-period closing statement.';
+const DEMO_OPENING_REASON = 'Số dư đầu kỳ tháng 03 lấy từ số dư cuối kỳ tháng 02 đã được phê duyệt.';
 
 /**
  * Prepare the March demo through the controlled opening-statement path. The

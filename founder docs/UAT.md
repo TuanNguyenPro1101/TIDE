@@ -46,7 +46,7 @@ Kết quả đúng: cả `postgres` và `keycloak` có trạng thái đang chạ
 Kiểm tra Keycloak thật sự phục vụ OIDC, không chỉ kiểm tra container:
 
 ```bash
-curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused http://keycloak.localhost:8081/realms/tide/.well-known/openid-configuration | node -e 'let body=""; process.stdin.on("data", (chunk) => { body += chunk; }).on("end", () => { const document = JSON.parse(body); const expected = "http://keycloak.localhost:8081/realms/tide"; if (document.issuer !== expected) { console.error(`unexpected issuer: ${document.issuer}`); process.exit(1); } console.log(`keycloak_oidc: HTTP 200; issuer=${document.issuer}`); });'
+curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://keycloak.localhost:8081/realms/tide/.well-known/openid-configuration | node -e 'let body=""; process.stdin.on("data", (chunk) => { body += chunk; }).on("end", () => { const document = JSON.parse(body); const expected = "http://keycloak.localhost:8081/realms/tide"; if (document.issuer !== expected) { console.error(`unexpected issuer: ${document.issuer}`); process.exit(1); } console.log(`keycloak_oidc: HTTP 200; issuer=${document.issuer}`); });'
 ```
 
 Kết quả đúng trong tối đa khoảng 30 giây: dòng
@@ -69,7 +69,7 @@ Các seed ID của tenant, template, kỳ và đơn vị là cố định. Chỉ
 sơ tháng 03 được tạo bởi lần issue là runtime-generated; không dùng hoặc ghi
 nhớ phần đuôi các UUID hồ sơ trong khi kiểm thử.
 
-### Terminal 2 — API môi trường phát triển
+### Terminal 2 — API với xác thực Keycloak thật
 
 Từ thư mục gốc repo, tạo hai thư mục lưu file local:
 
@@ -83,11 +83,14 @@ tại. API dùng filesystem local để không phụ thuộc MinIO trong bài UA
 Chạy API bằng đúng issuer có hostname `.localhost`:
 
 ```bash
-DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:5432/tide NODE_ENV=development PORT=3000 KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=filesystem WORKBOOK_DIRECTORY="$PWD/var/workbooks" EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY="$PWD/var/exports" pnpm -F api start:dev
+DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:5432/tide NODE_ENV=production PORT=3000 KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=filesystem WORKBOOK_DIRECTORY="$PWD/var/workbooks" EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY="$PWD/var/exports" pnpm -F api start:dev
 ```
 
-Kết quả đúng: process vẫn chạy foreground, không thoát với lỗi cấu hình. Mở
-terminal khác để kiểm tra health:
+Kết quả đúng: process vẫn chạy foreground, không thoát với lỗi cấu hình, và
+log bootstrap chọn adapter **`keycloak-jwks`**. Mọi request API trong lượt này
+phải mang bearer token lấy từ phiên Keycloak; các header `x-tide-dev-*` không
+được thay thế bearer token và phải bị từ chối. Mở terminal khác để kiểm tra
+health:
 
 ```bash
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/healthz
@@ -131,11 +134,13 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    nhìn thấy thanh điều hướng có **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**;
    nếu còn màn hình đăng nhập thì phiên chưa thành công.
 3. Trong bảng **`Danh sách hồ sơ cần xử lý`**, tìm đúng hàng có đủ các witness:
-   **`Đơn vị · 0102`**, **`Kỳ · 0323`**, trạng thái **`Bản nháp`**, hạn
+    **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`**,
+    trạng thái **`Bản nháp`**, hạn
    **`09/03/2026`**. Không dùng submission UUID làm tiêu chí vì UUID có thể khác
    sau mỗi lần reset.
 4. Bấm **`Xem chi tiết`** trên hàng đó. Trang đúng có phần **`Chi tiết hồ sơ`**,
-   kỳ **`Kỳ · 0323`**, và trạng thái trên badge là **`Bản nháp`**. Nếu mã đơn vị,
+    kỳ **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`**, và trạng thái trên badge
+    là **`Bản nháp`**. Nếu mã đơn vị,
    kỳ hoặc trạng thái khác, quay lại danh sách và không nhập số liệu vào hồ sơ
    đó.
 
@@ -187,7 +192,8 @@ trong lúc chỉ muốn chạy lại dữ liệu.
     Sau toast, tải lại trang. Phiên hiện tại có thể đưa trình duyệt về màn
     **`Đăng nhập TIDE`**; đó là hành vi đã biết, không phải mất dữ liệu. Đăng
     nhập lại bằng **`unit-a-demo` / `tide-demo-password`**, mở lại đúng hàng có
-    **`Đơn vị · 0102`**, **`Kỳ · 0323`**, **`Bản nháp`**, rồi xác nhận B11, B12,
+    **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng 03/2026`**, **`Hồ sơ đơn vị`**, **`Bản nháp`**,
+    rồi xác nhận B11, B12,
     B17 vẫn giữ đúng các giá trị đã nhập và B18 vẫn là
     **`5.072.000.000`**. Nếu refresh làm mất số liệu, dừng UAT.
 
@@ -236,6 +242,25 @@ hồ sơ của đơn vị khác; đổi người ở đây đúng ra phải bị
     **`Điều chỉnh theo số liệu rà soát tháng 03/2026.`**. Đây là bằng chứng
     provenance; không chấp nhận một panel chỉ hiển thị số cuối cùng mà không
     có thành phần, người tạo, thời gian và lý do.
+
+### 2.7 Kiểm tra phạm vi đọc và quyền thao tác
+
+Đây là pass tối thiểu riêng cho bốn tài khoản, không dùng đuôi UUID làm witness:
+
+- Đăng nhập **`unit-a-demo`**: danh sách có **`Đơn vị A · UNIT_A`**, không có
+  hàng **`Đơn vị B · UNIT_B`** hoặc **`Đơn vị C · UNIT_C`**.
+- Đăng nhập **`unit-b-demo`**: danh sách có **`Đơn vị B · UNIT_B`**, không có
+  hàng của A hoặc C.
+- Đăng nhập **`unit-c-demo`**: danh sách có **`Đơn vị C · UNIT_C`**, không có
+  hàng của A hoặc B.
+- Đăng nhập **`parent-demo`**: danh sách đọc được hồ sơ của A, B, C và
+  **`Tổng công ty · PARENT`**. Với kỳ tháng 03, hai hàng của parent phải tách
+  biệt bằng loại **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**.
+
+Parent được đọc mọi hồ sơ trong tenant để bảng tiến độ có ý nghĩa, nhưng chỉ
+được thao tác trên hồ sơ có entity **`PARENT`**. Mở hồ sơ đơn vị khác rồi thử
+thao tác phải nhận từ chối quyền (HTTP `403`, mã `UNAUTHORISED`), không phải
+đổi trạng thái. Không coi việc nhìn thấy hàng là được phép phê duyệt hàng đó.
 
 ## 3. Reset giữa các lượt và trạng thái DB phải đạt
 
@@ -299,17 +324,17 @@ chạy trước.
 
 ## 5. Biên bản thực thi
 
-Biên bản dưới đây ghi lại lượt chạy đã thực hiện bằng trình duyệt tích hợp
-trên macOS, sau khi reset sạch và với commit `c7cfc4d` (commit nguồn trước
-commit cập nhật biên bản này). Đây là bằng chứng của lượt chạy đó, không phải
-cam kết thay cho một lượt UAT độc lập của người nhận bàn giao.
+Phần này để Brian/CTO ghi kết quả của lượt chạy sau batch polish. Không điền
+PASS nếu chỉ đọc code hoặc chạy unit test; mỗi witness phải nhìn thấy trong
+trình duyệt hoặc terminal của đúng lượt chạy.
 
 | Phần | Ngày giờ | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
 |---|---|---|---|---|---|
-| Khởi động sạch | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | Node `v22.18.0`; `pnpm install --frozen-lockfile` exit `0`; `demo_reset_complete` cho `2026-03`, `issued: 5`; OIDC discovery HTTP `200` và issuer đúng. |
-| Click path và approval | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | `Đơn vị · 0102`, `Kỳ · 0323`, `Bản nháp` → `Đã nộp` → `Đang xử lý` → `Đã phê duyệt`; B18 `5.072.000.000`; B19 `0`; toast `Đã lưu nội dung hồ sơ.` |
-| Export XLSX/PDF | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | Toast `Đã tạo tệp.` cho cả hai lựa chọn; tệp mở được với phần mở rộng `.xlsx` và `.pdf`. |
-| Provenance và reset | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | B18 hiển thị `Tổng ô: 5072000000.000000000 VND`; chạy reset lần hai vẫn marker `issued: 5` và năm hồ sơ `DRAFT`; reload yêu cầu đăng nhập lại nhưng dữ liệu/no-op edit vẫn giữ B18 và B19. |
+| Khởi động sạch | ____ | `________` | __________________ | CHƯA CHẠY | Node `v22.18.0`; install exit ____; OIDC HTTP ____; issuer đúng/sai: ____ |
+| Phạm vi đọc và quyền | ____ | `________` | __________________ | CHƯA CHẠY | A/B/C thấy đúng hàng riêng; parent thấy UNIT và CONSOLIDATED của PARENT: ____ |
+| Click path và approval | ____ | `________` | __________________ | CHƯA CHẠY | `Đơn vị A · UNIT_A`, `Kỳ · Tháng 03/2026`, B18 `5.072.000.000`, B19 `0`: ____ |
+| Export XLSX/PDF | ____ | `________` | __________________ | CHƯA CHẠY | Toast `Đã tạo tệp.`; filename `.xlsx` / `.pdf`; mở được: ____ |
+| Provenance và reset | ____ | `________` | __________________ | CHƯA CHẠY | B18 `Tổng ô: 5072000000.000000000 VND`; reset lần hai giữ `issued: 5`: ____ |
 
 Nếu witness trên màn hình khác tài liệu, ghi nguyên văn label, số, HTTP status
 hoặc filename vào cột cuối trước khi quyết định sửa tài liệu.

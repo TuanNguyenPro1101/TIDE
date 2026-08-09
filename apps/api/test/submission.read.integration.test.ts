@@ -136,14 +136,14 @@ describe('submission detail query budget', () => {
     await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
       entityId: SEED_IDS.unitA,
       entityCode: 'UNIT_A',
-      entityName: 'Unit A',
+      entityName: 'Đơn vị A',
       periodId: SEED_IDS.months[0],
       periodCode: '2026-01',
     });
     await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitB)).resolves.toMatchObject({
       entityId: SEED_IDS.unitB,
       entityCode: 'UNIT_B',
-      entityName: 'Unit B',
+      entityName: 'Đơn vị B',
       periodCode: '2026-01',
     });
 
@@ -151,7 +151,7 @@ describe('submission detail query budget', () => {
     // must follow the submission's own tenant/entity pair, never a first or
     // global entity row.
     await expect(repository.getSubmissionDetail(SEED_IDS.submissions.unitA)).resolves.toMatchObject({
-      summary: { entityCode: 'UNIT_A', entityName: 'Unit A' },
+      summary: { entityCode: 'UNIT_A', entityName: 'Đơn vị A' },
     });
     await expect(repositoryFactory.forTenant(OTHER_TENANT).getSubmissionDetail(SEED_IDS.submissions.unitA))
       .resolves.toBeUndefined();

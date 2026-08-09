@@ -13,6 +13,7 @@ import {
 import { formatDate, formatDateTime } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, Select, TextArea } from '../../components/ui';
+import { submissionEntityLabel, submissionKindLabel, submissionPeriodLabel } from './labels';
 
 const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
 
@@ -95,7 +96,7 @@ export function SubmissionDetail({
   const [commentError, setCommentError] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [actionRailOpen, setActionRailOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'content' | 'history'>('content');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('XLSX');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -171,13 +172,14 @@ export function SubmissionDetail({
     void transition('CANCELLED', '');
   };
 
-  const selectTab = (tab: 'overview' | 'content' | 'history') => {
+  const selectTab = (tab: 'content' | 'history') => {
     setActiveTab(tab);
     if (tab === 'history') onHistoryOpen();
   };
 
-  const unitLabel = t('queue.unitFallback', { id: submission.submission.entityId.slice(-4) });
-  const periodLabel = t('queue.periodFallback', { id: submission.submission.periodId.slice(-4) });
+  const unitLabel = submissionEntityLabel(submission.submission, t);
+  const periodLabel = submissionPeriodLabel(submission.submission, t);
+  const kindLabel = submissionKindLabel(submission.submission, t);
 
   return (
     <div className={`detail-layout ${actionRailOpen ? '' : 'is-actions-collapsed'}`}>
@@ -206,7 +208,7 @@ export function SubmissionDetail({
             <h1 id="detail-heading">{unitLabel}</h1>
             <p>{t('detail.description')}</p>
           </div>
-          <div className="detail-heading__id numeric">{t('common.identifierValue', { id: submission.submission.submissionId.slice(-4) })}</div>
+          <div className="detail-heading__id">{kindLabel}</div>
         </div>
 
         <div className="detail-meta-grid">
@@ -281,8 +283,8 @@ export function SubmissionDetail({
           </section>
         )}
 
-        <div className="detail-tabs" role="tablist" aria-label={t('detail.overviewTab')}>
-          {(['overview', 'content', 'history'] as const).map((tab) => (
+        <div className="detail-tabs" role="tablist" aria-label={t('detail.tabsLabel')}>
+          {(['content', 'history'] as const).map((tab) => (
             <button
               aria-selected={activeTab === tab}
               className={activeTab === tab ? 'is-active' : ''}
@@ -291,7 +293,7 @@ export function SubmissionDetail({
               role="tab"
               type="button"
             >
-              {t(`detail.${tab === 'overview' ? 'overviewTab' : tab === 'content' ? 'contentTab' : 'historyTab'}`)}
+              {t(`detail.${tab === 'content' ? 'contentTab' : 'historyTab'}`)}
             </button>
           ))}
         </div>
