@@ -182,10 +182,10 @@ describe('submission detail query budget', () => {
     // 2025-12 fixture is deliberately distinct from every January figure.
     expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(2400000000);
     expect(result.materialised.inputs.get('Dòng tiền!10:1')).toBe(600000000);
-    // The approved snapshot is pinned at 2026-01-31, before the 300m
-    // correction became valid.  The live post-correction value is 475m; this
-    // form correctly shows 250m + 175m = 425m at its pinned watermark.
-    expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(425000000);
+    // B12 now owns the registered `receipts` component. The separate
+    // `receipts-follow-up` component remains visible to an unqualified cell
+    // (such as the CHILDREN roll-up), but it is not this unit's receipt input.
+    expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(250000000);
     expect(result.materialised.def.sheets[0]?.cells).toEqual(expect.arrayContaining([
       expect.objectContaining({
         addr: { sheet: 'Dòng tiền', row: 8, col: 0 },

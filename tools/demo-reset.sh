@@ -66,6 +66,8 @@ echo 'demo_reset: seeding reference data'
 pnpm -F @tide/db seed
 echo 'demo_reset: publishing the demo template'
 pnpm -F api publish:demo
+echo 'demo_reset: loading March opening balances through the controlled loader'
+pnpm -F api load:demo-opening-balances
 
 echo "demo_reset: starting temporary development API on ${api_url}"
 PORT="$api_port" pnpm -F api start:dev >"$api_log" 2>&1 &

@@ -92,6 +92,12 @@ export const SEED_IDS = {
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
+  demoOpeningBalances: {
+    parent: '4111000000',
+    unitA: '4222000000',
+    unitB: '4333000000',
+    unitC: '4444000000',
+  },
   template: '00000000-0000-4000-8000-000000000801',
   templateVersion: '00000000-0000-4000-8000-000000000802',
   bindings: [
@@ -104,6 +110,7 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000817',
     '00000000-0000-4000-8000-000000000818',
     '00000000-0000-4000-8000-000000000819',
+    '00000000-0000-4000-8000-000000000820',
   ],
   submissions: {
     unitA: '00000000-0000-4000-8000-000000000901',
@@ -125,6 +132,10 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001009',
     '00000000-0000-4000-8000-000000001010',
     '00000000-0000-4000-8000-000000001011',
+    '00000000-0000-4000-8000-000000001012',
+    '00000000-0000-4000-8000-000000001013',
+    '00000000-0000-4000-8000-000000001014',
+    '00000000-0000-4000-8000-000000001015',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -453,6 +464,39 @@ async function insertFacts(client: PoolClient): Promise<void> {
       SEED_IDS.snapshot,
     ],
   );
+
+  // The demo's March opening statement must have a prior-period closing for
+  // every entity. Keep the four values distinct from one another and from all
+  // other seed figures so the opening/carry reconciliation cannot pass by
+  // coincidence. These are deliberately seeded as pre-submission facts; the
+  // controlled March INPUT load supplies the matching B9 values later.
+  const februaryClosingBalances = [
+    [SEED_IDS.facts[11], SEED_IDS.parent, SEED_IDS.demoOpeningBalances.parent],
+    [SEED_IDS.facts[12], SEED_IDS.unitA, SEED_IDS.demoOpeningBalances.unitA],
+    [SEED_IDS.facts[13], SEED_IDS.unitB, SEED_IDS.demoOpeningBalances.unitB],
+    [SEED_IDS.facts[14], SEED_IDS.unitC, SEED_IDS.demoOpeningBalances.unitC],
+  ] as const;
+  for (const [factId, entityId, value] of februaryClosingBalances) {
+    await client.query(
+      `INSERT INTO fact_value (
+         fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+         created_by, submission_id, snapshot_id, reason
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
+                 'VND', TIMESTAMPTZ '2026-02-28 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'Seeded prior-period closing balance for the demo opening.')`,
+      [
+        factId,
+        SEED_IDS.tenant,
+        entityId,
+        SEED_IDS.months[1],
+        SEED_IDS.indicators.cashClosing,
+        SEED_IDS.scenarioPlan,
+        SEED_IDS.emptyTuple,
+        value,
+      ],
+    );
+  }
 }
 
 async function insertSeedAuditEntries(client: PoolClient): Promise<void> {

@@ -98,13 +98,25 @@ pnpm -F @tide/db seed
 pnpm -F api publish:demo    # skip this and opening a submission answers 409
 ```
 
-For a repeatable interactive demo, `pnpm demo:reset` composes those steps,
-then issues the seeded `2026-03` period through the API. Its fixed end state is
-four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) plus one
-`CONSOLIDATED` submission, all in `DRAFT`; the temporary development API is
-stopped before the command exits. It rolls back and reapplies the local
-database, so use it only against the demo database. The script refuses any
-non-local database URL.
+For a repeatable interactive demo, `pnpm demo:reset` composes those steps, loads
+March's opening balances through the controlled opening-statement path, then
+issues the seeded `2026-03` period through the API. Its fixed end state is four
+`UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) plus one `CONSOLIDATED`
+submission, all in `DRAFT`, and one opening-balance fact per unit matching the
+seeded February closing — the reconciliation row reads zero because those two
+agree. The temporary development API is stopped before the command exits. It
+rolls back and reapplies the local database, so use it only against the demo
+database. The script refuses any non-local database URL.
+
+The unit fills in **Tiền thu trong kỳ** and **Tiền chi trong kỳ**; both move the
+closing balance, and the adjustment cell still demands a reason. Every other
+figure on the sheet is served from the fact store.
+
+`pnpm -F web dev` serves on **8080**, not Vite's default, because that is the
+only origin the seeded Keycloak realm accepts as a redirect target — on 5173 the
+login ends at `Invalid parameter: redirect_uri`. The dev server also serves its
+own `/config.json`, which in production is written by the web container at
+start-up (D54); without it the SPA refuses to boot.
 
 Production is **on-premise Kubernetes ≥ v1.31.14** (R1), so the Helm chart is
 the delivery artifact, not an afterthought. The target is **x86_64** while dev

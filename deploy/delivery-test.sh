@@ -39,6 +39,7 @@ DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
 DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
+DEMO_PERIOD_ID="00000000-0000-4000-8000-000000000323"
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 
@@ -1030,6 +1031,146 @@ prove_template_draft() {
   echo "[delivery-test] template catalogue/list + draft save/reload/publish through ingress: HTTP 200/201/200/200; tvId=${created_tv_id}"
 }
 
+prove_demo_approval() {
+  local parent_token="$1"
+  local unit_token=""
+  local issue_response="$TMP_DIR/demo-approval-issue.body"
+  local issue_error="$TMP_DIR/demo-approval-issue.error"
+  local issue_status=""
+  local submission_id=""
+  local action_response="$TMP_DIR/demo-approval-action.body"
+  local action_error="$TMP_DIR/demo-approval-action.error"
+  local action_status=""
+  local history_response="$TMP_DIR/demo-approval-history.body"
+  local history_error="$TMP_DIR/demo-approval-history.error"
+  local history_status=""
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEMO_TEMPLATE_VERSION_ID}\",\"periodId\":\"${DEMO_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo "[delivery-test] demo issuance request could not reach the API" >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != "201" ]; then
+    echo "[delivery-test] demo issuance returned HTTP $issue_status" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const unit = response.issued.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  echo "[delivery-test] demo period issued through ingress: HTTP 201 unitA=${submission_id}"
+
+  unit_token="$(fetch_token_for_user unit-a-demo)"
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery demo adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B12\",\"rawValue\":\"300\",\"valueType\":\"NUMBER\",\"reason\":null},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B19\",\"rawValue\":\"120\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cells" 2>"$action_error")"; then
+    echo "[delivery-test] demo receipt/payment patch request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "200" ]; then
+    echo "[delivery-test] demo receipt/payment patch returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] demo receipt/payment inputs through ingress: HTTP 200"
+
+  for transition in submit under-review; do
+    local transition_target="SUBMITTED"
+    local transition_path="submit"
+    if [ "$transition" = "under-review" ]; then
+      transition_target="UNDER_REVIEW"
+      transition_path="transition"
+    fi
+    if ! action_status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request POST \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${unit_token}" \
+      --data "{\"submissionId\":\"${submission_id}\"$(if [ "$transition_path" = "transition" ]; then printf ',\"target\":\"%s\"' "$transition_target"; fi)}" \
+      --output "$action_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/${transition_path}" 2>"$action_error")"; then
+      echo "[delivery-test] demo ${transition} request could not reach the API" >&2
+      sed -n '1,4p' "$action_error" >&2 || true
+      return 1
+    fi
+    if [ "$action_status" != "201" ]; then
+      echo "[delivery-test] demo ${transition} returned HTTP $action_status" >&2
+      cat "$action_response" >&2
+      return 1
+    fi
+  done
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/approve" 2>"$action_error")"; then
+    echo "[delivery-test] demo approval request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "201" ]; then
+    echo "[delivery-test] demo approval returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
+    if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
+  "
+  echo "[delivery-test] demo approval through ingress: HTTP 201 state=APPROVED"
+
+  if ! history_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$history_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=D%C3%B2ng%20ti%E1%BB%81n&cellRef=B17" 2>"$history_error")"; then
+    echo "[delivery-test] demo closing history request could not reach the API" >&2
+    sed -n '1,4p' "$history_error" >&2 || true
+    return 1
+  fi
+  if [ "$history_status" != "200" ]; then
+    echo "[delivery-test] demo closing history returned HTTP $history_status" >&2
+    cat "$history_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$history_response', 'utf8'));
+    if (response.totalValue !== '4222000180.000000000'
+      || response.components?.length !== 1
+      || response.components[0]?.componentKey !== 'closing-balance') process.exit(1);
+  "
+  # Watched-red condition: with B19 added instead of subtracted, the same
+  # request returns 4222000420.000000000, so this exact persisted-value check
+  # catches the sign error through the ingress.
+  echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4222000180.000000000 (receipt 300 - payment 120)"
+}
+
 prove_period_cycle() {
   local parent_token="$1"
   local unit_a_token=""
@@ -1126,7 +1267,7 @@ prove_period_cycle() {
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_a_token}" \
-    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"}]}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B19\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] adjustment patch request could not reach the API" >&2
@@ -1524,7 +1665,7 @@ echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js"
+  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
 kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
@@ -1596,6 +1737,7 @@ echo "[delivery-test] step 5/7: prove template publish through ingress"
 # workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_catalogue "$ACCESS_TOKEN"
+prove_demo_approval "$PUBLISH_TOKEN"
 prove_period_cycle "$PUBLISH_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"

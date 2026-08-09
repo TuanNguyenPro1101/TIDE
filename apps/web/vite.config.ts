@@ -3,6 +3,30 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
+// `/config.json` is written by the web container at start-up (D54), so it does
+// not exist on a dev server and the SPA refuses to boot without it. It is
+// served from `configureServer` rather than from `public/`, because anything in
+// `public/` is copied into `dist/` and would ship a laptop's configuration
+// inside the image, overriding the one generated at run time.
+function serveDevelopmentRuntimeConfig(): Plugin {
+  return {
+    name: 'tide-development-runtime-config',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/config.json', (_request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({
+          apiBaseUrl: '/api',
+          keycloak: {
+            issuerUrl: process.env.VITE_KEYCLOAK_ISSUER_URL ?? 'http://localhost:8081/realms/tide',
+            clientId: process.env.VITE_KEYCLOAK_CLIENT_ID ?? 'tide-web',
+          },
+        }));
+      });
+    },
+  };
+}
+
 function resolveWorkspaceTypeScriptExtensions(): Plugin {
   const workspaceSourceRoots = [
     path.resolve(__dirname, '../../packages/shared/src'),
@@ -51,7 +75,12 @@ function stripUnusedHyphenationLocales(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [resolveWorkspaceTypeScriptExtensions(), stripUnusedHyphenationLocales(), react()],
+  plugins: [
+    serveDevelopmentRuntimeConfig(),
+    resolveWorkspaceTypeScriptExtensions(),
+    stripUnusedHyphenationLocales(),
+    react(),
+  ],
   resolve: {
     alias: {
       '@tide/grid': path.resolve(__dirname, '../../packages/grid/src/index.ts'),
@@ -59,7 +88,13 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    // 8080, because that is the only origin the seeded Keycloak realm accepts
+    // as a redirect target. On 5173 the login ends at "Invalid parameter:
+    // redirect_uri" and no amount of fixing the PKCE exchange can help. The
+    // alternative — widening `redirectUris` in `deploy/keycloak/tide-realm.json`
+    // — was rejected: that file also configures the delivery test's realm, and
+    // an auth allowlist is not the place to absorb a dev-server default.
+    port: 8080,
     proxy: {
       '/api': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:3000',

@@ -120,8 +120,9 @@ const workbook: WorkbookDef = {
       // calculation engine runs.
       { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
       { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
+      { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12-B19' },
       { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10' },
+      { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, value: null },
     ],
   }],
 };
@@ -163,20 +164,25 @@ class FixtureCalcEngine implements ICalcEngine {
     const adjustment = active.values.get('Dòng tiền!10:1');
     const receipts = active.values.get('Dòng tiền!11:1');
     const parentNet = active.values.get('Dòng tiền!12:1');
+    const payments = active.values.get('Dòng tiền!18:1');
     const adjustmentValue = adjustment === null ? 0 : adjustment;
     const receiptsValue = receipts === null ? 0 : receipts;
     const parentNetValue = parentNet === null ? 0 : parentNet;
+    const paymentsValue = payments === null ? 0 : payments;
     if (
       typeof opening !== 'number'
       || typeof adjustmentValue !== 'number'
       || typeof receiptsValue !== 'number'
       || typeof parentNetValue !== 'number'
+      || typeof paymentsValue !== 'number'
     ) {
       throw new Error('Fixture workbook did not receive numeric inputs.');
     }
     active.values.set('Dòng tiền!10:1', adjustmentValue);
-    active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue + parentNetValue);
-    active.values.set('Dòng tiền!16:1', opening + adjustmentValue + receiptsValue);
+    active.values.set('Dòng tiền!11:1', receiptsValue);
+    active.values.set('Dòng tiền!18:1', paymentsValue);
+    active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue - paymentsValue + parentNetValue);
+    active.values.set('Dòng tiền!16:1', opening + adjustmentValue + receiptsValue - paymentsValue);
     if (this.invalidCell === 'Dòng tiền!16:1') {
       active.values.set(this.invalidCell, null);
     }
@@ -188,8 +194,8 @@ class FixtureCalcEngine implements ICalcEngine {
   }
 
   getFormula(_session: CalcSession, addr: CellAddr): string | null {
-    if (cellKey(addr) === 'Dòng tiền!13:1') return 'B10+B11+B12+B13';
-    if (cellKey(addr) === 'Dòng tiền!16:1') return 'B10+B11+B12';
+    if (cellKey(addr) === 'Dòng tiền!13:1') return 'B10+B11+B12-B19+B13';
+    if (cellKey(addr) === 'Dòng tiền!16:1') return 'B10+B11+B12-B19';
     return null;
   }
 
@@ -355,6 +361,12 @@ async function insertApprovalFixture(
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
       (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B14',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '-999', 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00'),
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B12',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '0', 'NUMBER', 'fixture-owner',
+       TIMESTAMPTZ '2026-02-03 08:00:00+00'),
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B19',
+       ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '0', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00')
   `.execute(database);
   await sql`
@@ -514,7 +526,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'unit-a-approver',
       entityId: SEED_IDS.unitA,
     }, 'Approved after server recalculation.');
-    expect(result.factsWritten).toBe(3);
+    expect(result.factsWritten).toBe(5);
     expect(engine.disposedSessions).toBe(1);
 
     const { rows: facts } = await sql<{
@@ -533,6 +545,8 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       expect.objectContaining({ source_type: 'ADJUSTMENT', component_key: 'legacy-coefficient', value_num: '7.000000000' }),
       expect.objectContaining({ source_type: 'DERIVED', component_key: 'closing-balance', value_num: '130.000000000' }),
       expect.objectContaining({ source_type: 'DERIVED', component_key: 'net-movement', value_num: '130.000000000' }),
+      expect.objectContaining({ source_type: 'INPUT', component_key: 'payments', value_num: '0.000000000' }),
+      expect.objectContaining({ source_type: 'INPUT', component_key: 'receipts', value_num: '0.000000000' }),
     ]);
     expect(facts.find((fact) => fact.source_type === 'ADJUSTMENT')?.reason).toMatch(/unverified/i);
 
@@ -578,7 +592,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       object_type: 'submission',
       object_id: PRIMARY.submissionId,
     }));
-    expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 3 });
+    expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 5 });
     expect(audit!.entry_hash).toMatch(/^[0-9a-f]{64}$/);
     const { rows: [previousAudit] } = await sql<{ entry_hash: string }>`
       SELECT entry_hash
@@ -614,7 +628,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
        WHERE submission_id = ${sql.raw(`'${CONCURRENT.submissionId}'::uuid`)}
          AND created_by LIKE 'concurrent-approver-%'
     `.execute(database);
-    expect(Number(beforeRetry!.count)).toBe(3);
+    expect(Number(beforeRetry!.count)).toBe(5);
 
     await expect(service().approve(CONCURRENT.submissionId, {
       userId: 'concurrent-approver-late',
@@ -706,7 +720,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'valid-value-approver',
       entityId: SEED_IDS.unitA,
     });
-    expect(result.factsWritten).toBe(3);
+    expect(result.factsWritten).toBe(5);
   });
 
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
@@ -758,7 +772,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'unit-reason-approver',
       entityId: SEED_IDS.unitA,
     });
-    expect(result.factsWritten).toBe(3);
+    expect(result.factsWritten).toBe(5);
     const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
       SELECT value_num::text, reason
         FROM fact_value
@@ -784,7 +798,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         userId: 'binding-reason-approver',
         entityId: SEED_IDS.unitA,
       });
-      expect(result.factsWritten).toBe(3);
+      expect(result.factsWritten).toBe(5);
       const { rows: [fact] } = await sql<{
         value_num: string;
         currency_code: string;
@@ -885,7 +899,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'budget-approver',
       entityId: SEED_IDS.parent,
     });
-    expect(result.factsWritten).toBe(3);
+    expect(result.factsWritten).toBe(5);
     expect(queries).toBe(12);
   });
 });
