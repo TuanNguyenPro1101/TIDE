@@ -95,9 +95,13 @@ done)
 	# project is named, and a missing or stopped Docker must not block removal.
 	project="$(printf '%s' "$repo_name-$slug" | tr '[:upper:]' '[:lower:]')"
 	if command -v docker >/dev/null 2>&1; then
+		# `--rmi local` removes only images compose itself built and named
+		# `<project>-<service>` — the api and web services, which declare
+		# `build:` and no `image:`. Postgres, Keycloak and MinIO carry a custom
+		# tag and are left alone.
 		docker compose --project-directory "$path" --project-name "$project" \
-			down --volumes >/dev/null 2>&1 || true
-		echo "took down compose project $project (volumes included)"
+			down --volumes --rmi local >/dev/null 2>&1 || true
+		echo "took down compose project $project (volumes and built images included)"
 	fi
 
 	git worktree remove "$path"
