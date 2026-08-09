@@ -5,7 +5,14 @@ import { UniverDocsPlugin } from '@univerjs/docs';
 import { RichTextEditor, UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import viDocsUi from '@univerjs/docs-ui/locale/vi-VN';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
+import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
+import {
+  FormulaCalculationSessionController,
+  TriggerCalculationController,
+  UniverSheetsFormulaPlugin,
+} from '@univerjs/sheets-formula';
+import '@univerjs/sheets-formula/facade';
 import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
 import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
@@ -131,6 +138,12 @@ export function toWorkbookData(workbook: WorkbookDef, markedCells: readonly Cell
   };
 }
 
+export function registerFormulaPlugins(univer: Univer): void {
+  univer.registerPlugin(UniverFormulaEnginePlugin);
+  univer.registerPlugin(UniverSheetsPlugin);
+  univer.registerPlugin(UniverSheetsFormulaPlugin);
+}
+
 function installNumberFormatInterceptor(univer: Univer) {
   const sheetInterceptorService = univer.__getInjector().get(SheetInterceptorService);
   return sheetInterceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
@@ -197,7 +210,7 @@ export function createNativeGridInstance(): GridInstance {
   let unitId: string | undefined;
 
   return {
-    async mount(host, workbook, readOnly, onCellsChanged, onSelectionChanged, markedCells = []) {
+    async mount(host, workbook, readOnly, onCellsChanged, onSelectionChanged, markedCells = [], selectedCell = null) {
       disposed = false;
       await Promise.all([
         import('@univerjs/docs-ui/lib/index.css'),
@@ -232,7 +245,7 @@ export function createNativeGridInstance(): GridInstance {
         disableAutoFocus: true,
       });
       univer.registerPlugin(UniverDocsUIPlugin);
-      univer.registerPlugin(UniverSheetsPlugin);
+      registerFormulaPlugins(univer);
       univer.registerPlugin(UniverSheetsUIPlugin, {
         disableEdit: readOnly,
         formulaBar: false,
@@ -241,15 +254,26 @@ export function createNativeGridInstance(): GridInstance {
       });
       univer.__getInjector().get(ComponentManager).register(EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, RichTextEditor);
       univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbook, markedCells) as never);
-      unitId = FUniver.newAPI(univer).getActiveWorkbook()?.getId();
+      univer.__getInjector().get(TriggerCalculationController);
+      univer.__getInjector().get(FormulaCalculationSessionController);
+      const api = FUniver.newAPI(univer);
+      unitId = api.getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
-      const api = FUniver.newAPI(univer);
+      if (selectedCell) {
+        const selectedSheet = api.getActiveWorkbook()?.getSheetByName(selectedCell.sheet);
+        selectedSheet?.getRange(selectedCell.row, selectedCell.col).activate();
+      }
+
       const numericCells = new Set(
         workbook.sheets.flatMap((sheet) => sheet.cells
           .filter((cell) => cell.numberFormat !== undefined)
           .map((cell) => `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`)),
       );
+      // Formula calculation is display-only in the grid. Wait for native
+      // results before taking the baseline so the first calculation cannot be
+      // mistaken for a user edit and sent to the draft write path.
+      await api.getFormula().onCalculationResultApplied(30_000);
       const previous = new Map<string, CellValue>();
       for (const sheet of workbook.sheets) {
         for (const cell of sheet.cells) {
@@ -265,6 +289,10 @@ export function createNativeGridInstance(): GridInstance {
         const changed: CellEdit[] = [];
         for (const sheet of workbook.sheets) {
           for (const cell of sheet.cells) {
+            // Locked cells include server-owned formulas and reads. Native
+            // recalculation may change their displayed value, but it must
+            // never become a PATCH to the user's draft.
+            if (cell.locked) continue;
             const key = `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`;
             const before = previous.get(key) ?? null;
             const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericCells);

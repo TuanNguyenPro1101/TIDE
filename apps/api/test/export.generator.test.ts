@@ -64,6 +64,8 @@ const IDS = {
   adjustment: '00000000-0000-0000-0000-000000000008',
   tuple: '00000000-0000-0000-0000-000000000009',
   snapshot: '00000000-0000-0000-0000-000000000010',
+  empty: '00000000-0000-0000-0000-000000000013',
+  zero: '00000000-0000-0000-0000-000000000014',
 } as const;
 
 const snapshotWatermark = new Date('2026-01-31T08:00:00.000Z');
@@ -77,6 +79,8 @@ const workbook: WorkbookDef = {
       { addr: { sheet: 'S1', row: 0, col: 1 }, value: null },
       { addr: { sheet: 'S1', row: 0, col: 2 }, formula: 'A1+B1' },
       { addr: { sheet: 'S1', row: 0, col: 3 }, value: 'Số dư đầu kỳ ế ữ ợ ằ ẵ ọ đ' },
+      { addr: { sheet: 'S1', row: 0, col: 4 }, value: null, numberFormat: '#,##0' },
+      { addr: { sheet: 'S1', row: 0, col: 5 }, value: null, numberFormat: '#,##0' },
     ],
   }],
 };
@@ -109,6 +113,40 @@ const bindings: readonly BindingRecord[] = [
     inputMode: 'INPUT_ONLY',
     sourceType: 'INPUT',
     componentKey: 'adjustment',
+    tvId: IDS.tv,
+    tenantId: IDS.tenant,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    valueType: 'MONEY',
+    currencyCode: 'VND',
+  },
+  {
+    bindingId: IDS.empty,
+    sheetName: 'S1',
+    cellRef: 'E1',
+    direction: 'READ',
+    indicatorId: IDS.adjustment,
+    dimTupleId: IDS.tuple,
+    inputMode: 'INPUT_ONLY',
+    sourceType: 'INPUT',
+    componentKey: 'empty',
+    tvId: IDS.tv,
+    tenantId: IDS.tenant,
+    periodOffset: 0,
+    entityScope: 'SELF',
+    valueType: 'MONEY',
+    currencyCode: 'VND',
+  },
+  {
+    bindingId: IDS.zero,
+    sheetName: 'S1',
+    cellRef: 'F1',
+    direction: 'READ',
+    indicatorId: IDS.adjustment,
+    dimTupleId: IDS.tuple,
+    inputMode: 'INPUT_ONLY',
+    sourceType: 'INPUT',
+    componentKey: 'zero',
     tvId: IDS.tv,
     tenantId: IDS.tenant,
     periodOffset: 0,
@@ -155,11 +193,11 @@ class ExportBindingRepository implements BindingRepository {
     // This is the fixture's fact store: a later correction exists, but the
     // export is required to use the approved snapshot watermark.
     const opening = input.watermark <= snapshotWatermark ? this.openingValue : this.correctedValue;
-    return input.bindings.map((binding) => ({
+    return input.bindings.flatMap((binding) => binding.bindingId === IDS.empty ? [] : [{
       bindingId: binding.bindingId,
       currencyCode: 'VND',
-      valueNum: binding.bindingId === IDS.opening ? String(opening) : '25',
-    }));
+      valueNum: binding.bindingId === IDS.opening ? String(opening) : binding.bindingId === IDS.zero ? '0' : '25',
+    }]);
   }
 
   async resolveBindings(input: {
@@ -501,12 +539,16 @@ describe('pdf export generation', () => {
     expect(model.provenance).toEqual([
       { label: 'đơn vị', value: 'UNIT_FIXTURE — Fixture Unit' },
       { label: 'kỳ', value: '2026-01' },
-      { label: 'submission_id', value: IDS.submission },
-      { label: 'version_no', value: '1' },
-      { label: 'snapshot_id', value: IDS.snapshot },
-      { label: 'approver', value: 'approver-fixture' },
-      { label: 'approval_timestamp', value: '2026-02-01T08:00:00.000Z' },
+      { label: 'mã hồ sơ', value: IDS.submission },
+      { label: 'phiên bản', value: '1' },
+      { label: 'mã ảnh chụp', value: IDS.snapshot },
+      { label: 'người phê duyệt', value: 'approver-fixture' },
+      { label: 'thời điểm phê duyệt', value: '2026-02-01T08:00:00.000Z' },
     ]);
+
+    const cells = model.pages[0]?.rows[0]?.cells ?? [];
+    expect(cells.find((cell) => cell.col === 4)?.text).toBe('—');
+    expect(cells.find((cell) => cell.col === 5)?.text).toBe('VND 0');
 
     // A later correction must not move either renderer away from the approved
     // submission's snapshot watermark.

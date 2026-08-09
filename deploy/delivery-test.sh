@@ -1079,7 +1079,7 @@ prove_demo_approval() {
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery demo adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B12\",\"rawValue\":\"300\",\"valueType\":\"NUMBER\",\"reason\":null},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B19\",\"rawValue\":\"120\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery demo adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B12\",\"rawValue\":\"300\",\"valueType\":\"NUMBER\",\"reason\":null},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B17\",\"rawValue\":\"120\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] demo receipt/payment patch request could not reach the API" >&2
@@ -1149,7 +1149,7 @@ prove_demo_approval() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --header "Authorization: Bearer ${unit_token}" \
     --output "$history_response" --write-out '%{http_code}' \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=D%C3%B2ng%20ti%E1%BB%81n&cellRef=B17" 2>"$history_error")"; then
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=D%C3%B2ng%20ti%E1%BB%81n&cellRef=B18" 2>"$history_error")"; then
     echo "[delivery-test] demo closing history request could not reach the API" >&2
     sed -n '1,4p' "$history_error" >&2 || true
     return 1
@@ -1165,7 +1165,7 @@ prove_demo_approval() {
       || response.components?.length !== 1
       || response.components[0]?.componentKey !== 'closing-balance') process.exit(1);
   "
-  # Watched-red condition: with B19 added instead of subtracted, the same
+  # Watched-red condition: with B17 added instead of subtracted, the same
   # request returns 4222000420.000000000, so this exact persisted-value check
   # catches the sign error through the ingress.
   echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4222000180.000000000 (receipt 300 - payment 120)"
@@ -1267,7 +1267,7 @@ prove_period_cycle() {
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_a_token}" \
-    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B19\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B17\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] adjustment patch request could not reach the API" >&2

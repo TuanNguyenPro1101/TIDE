@@ -146,7 +146,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
 
    - **B9 — `Số dư đầu kỳ · đối chiếu số liệu nguồn`**: `4,222,000,000 VND`.
    - **B10 — `Số dư đầu kỳ · kỳ trước`**: `4,222,000,000 VND`.
-   - **B18 — `Chênh lệch số dư đầu kỳ`**: `0`.
+   - **B19 — `Chênh lệch số dư đầu kỳ`**: `0`.
 
    B9 và B10 phải bằng nhau theo giá trị, không chỉ cùng tồn tại. B9/B10 là
    số liệu đọc từ fact store, không phải ô để thay bằng số nhập tay trong lượt
@@ -155,7 +155,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
 ### 2.3 Nhập thu, chi, điều chỉnh và quan sát phép tính
 
 6. Tại **B12 — `Tiền thu trong kỳ`**, nhập chuỗi chữ số thô chính xác
-   **`1000000000`**. Tại **B19 — `Tiền chi trong kỳ`**, nhập chuỗi chữ số thô
+   **`1000000000`**. Tại **B17 — `Tiền chi trong kỳ`**, nhập chuỗi chữ số thô
    chính xác **`250000000`**. Đây là hai ô đơn vị được phép nhập.
 7. Tại **B11 — `Số dư đầu kỳ · điều chỉnh`**, nhập chuỗi chữ số thô chính xác
    **`100000000`**. B11 là adjustment bắt buộc; mở nút **`Mở cột lý do`**,
@@ -165,7 +165,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    Sau khi nhập, grid phải format theo locale `vi` thành lần lượt
    **`1.000.000.000`**, **`250.000.000`** và **`100.000.000`**. Dấu chấm này là
    định dạng hiển thị; không nhập các dấu phân cách vào ô.
-8. Sau khi cả ba ô đã có giá trị, quan sát hàng **B17 — `Số dư cuối kỳ`**.
+8. Sau khi cả ba ô đã có giá trị, quan sát hàng **B18 — `Số dư cuối kỳ`**.
    Witness đúng là số tiền **`5,072,000,000 VND`** và phép tính:
 
    ```text
@@ -174,7 +174,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    ```
 
    Thu làm tăng số dư đúng `1,000,000,000`; chi làm giảm đúng `250,000,000`.
-   Nếu B17 không ra số finite, hoặc B18 không còn `0`, dừng UAT và ghi lại
+   Nếu B18 không ra số finite, hoặc B19 không còn `0`, dừng UAT và ghi lại
    địa chỉ ô cùng giá trị đang hiển thị — không thay expected value để làm xanh
    kết quả.
 9. Sau khi sửa ô, có thể chờ chỉ báo batch **`Đã xếp ... ô vào một lần lưu.`**
@@ -182,7 +182,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    đây chỉ là tín hiệu autosave/batch.
 10. Bấm **`Lưu bản nháp`**. Kết quả đúng của thao tác explicit save là toast
     **`Đã cập nhật trạng thái hồ sơ.`**. Sau toast, tải lại trang/hồ sơ và xác
-    nhận B11, B12, B19 vẫn giữ đúng các giá trị đã nhập và B17 vẫn là
+    nhận B11, B12, B17 vẫn giữ đúng các giá trị đã nhập và B18 vẫn là
     **`5,072,000,000 VND`**. Nếu refresh làm mất số liệu, dừng UAT.
 
 ### 2.4 Gửi, tiếp nhận, phê duyệt
@@ -192,7 +192,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
     bước đã qua.
 12. Khi nút **`Nhận xử lý`** xuất hiện, bấm nút đó. Witness đúng: badge là
     **`Đang xử lý`**, không phải `Đã nộp`.
-13. Bấm **`Phê duyệt`**. Witness đúng: badge là **`Đã phê duyệt`**, B17 vẫn là
+13. Bấm **`Phê duyệt`**. Witness đúng: badge là **`Đã phê duyệt`**, B18 vẫn là
     **`5,072,000,000 VND`**, và biểu mẫu hiển thị trạng thái chỉ xem/không còn
     ô nhập. Đây là lúc server tính lại số liệu; không coi giá trị do trình
     duyệt gửi lên là nguồn sự thật.
@@ -216,11 +216,11 @@ hồ sơ của đơn vị khác; đổi người ở đây đúng ra phải bị
 
 ### 2.6 Mở provenance của một con số
 
-16. Trong **`Nội dung hồ sơ`**, chọn ô **B17 — `Số dư cuối kỳ`**. Đợi panel
+16. Trong **`Nội dung hồ sơ`**, chọn ô **B18 — `Số dư cuối kỳ`**. Đợi panel
     **`Nguồn hình thành số liệu`** xuất hiện. Cell-history không locale-format
     decimal string. Các witness đúng là:
 
-    - **`Ô Dòng tiền!B17`**.
+    - **`Ô Dòng tiền!B18`**.
     - **`Tổng ô: 5072000000.000000000 VND`**.
     - Thành phần **`Hệ thống tính`**, **`Mã thành phần: closing-balance`**.
     - **`Đang dùng: 5072000000.000000000 VND`** và dòng **`Đang dùng`** của
@@ -252,7 +252,7 @@ Sau reset, trạng thái dữ liệu chính xác phải là:
   trước.
 - Với mỗi đơn vị, opening balance của tháng 03 ở B9 bằng đúng closing balance
   của tháng 02 ở B10; trong demo Unit A, cả hai là **`4,222,000,000 VND`**.
-- Vì B9 bằng B10, B18 **`Chênh lệch số dư đầu kỳ`** là **`0`** cho từng đơn vị.
+- Vì B9 bằng B10, B19 **`Chênh lệch số dư đầu kỳ`** là **`0`** cho từng đơn vị.
 - B11 không được mô tả là “blank = zero”. O30 còn mở: adjustment rỗng vẫn có
   thể làm approval bị `VALUE_INVALID`, và fact store INSERT-only chưa có thiết
   kế để rút lại adjustment cũ bằng cách xoá trắng ô.
@@ -300,7 +300,7 @@ CTO điền bảng này sau khi chạy trên máy thật. Không đánh dấu `P
 | Phần | Ngày giờ | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
 |---|---|---|---|---|---|
 | Khởi động sạch |  |  |  |  | Node, install, OIDC HTTP 200/issuer |
-| Click path và approval |  |  |  |  | trạng thái, số B17, toast lưu |
+| Click path và approval |  |  |  |  | trạng thái, số B18, toast lưu |
 | Export XLSX/PDF |  |  |  |  | toast và filename có `.xlsx`/`.pdf` |
 | Provenance và reset |  |  |  |  | decimal string, marker `issued: 5`, DB end state |
 

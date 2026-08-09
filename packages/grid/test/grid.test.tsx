@@ -28,6 +28,7 @@ class FakeInstance implements GridInstance {
   resizeCount = 0;
   disposeCount = 0;
   selectionCallback: ((addr: CellAddr | null) => void) | undefined;
+  mountedSelectedCell: CellAddr | null | undefined;
 
   mount(
     _host: HTMLElement,
@@ -35,9 +36,12 @@ class FakeInstance implements GridInstance {
     _readOnly: boolean,
     _onCellsChanged: (cells: CellEdit[]) => void,
     onSelectionChanged?: (addr: CellAddr | null) => void,
+    _markedCells?: readonly CellAddr[],
+    selectedCell?: CellAddr | null,
   ): void {
     this.mountCount += 1;
     this.selectionCallback = onSelectionChanged;
+    this.mountedSelectedCell = selectedCell;
   }
 
   resize(): void {
@@ -46,6 +50,7 @@ class FakeInstance implements GridInstance {
 
   dispose(): void {
     this.disposeCount += 1;
+    this.selectionCallback?.(null);
   }
 }
 
@@ -165,6 +170,57 @@ describe('Grid lifecycle', () => {
     instances[0]?.selectionCallback?.({ sheet: 'S1', row: 0, col: 0 });
     expect(selected).toEqual([{ sheet: 'S1', row: 0, col: 0 }]);
     expect(instances).toHaveLength(1);
+  });
+
+  it('restores the latest selection only when a real lifecycle remount occurs', () => {
+    const instances: FakeInstance[] = [];
+    const factory = fakeFactory(instances);
+    const initial = { sheet: 'S1', row: 0, col: 0 };
+    const next = { sheet: 'S1', row: 2, col: 1 };
+    const view = render(<Grid {...props(factory)} selectedCell={initial} />);
+
+    view.rerender(<Grid {...props(factory)} selectedCell={next} />);
+    expect(instances).toHaveLength(1);
+
+    view.rerender(<Grid {...props(factory)} markedCells={[next]} selectedCell={next} />);
+    expect(instances).toHaveLength(2);
+    expect(instances[1]?.mountedSelectedCell).toEqual(next);
+    view.unmount();
+  });
+
+  it('keeps the selected cell when a remount reports a transient empty selection', async () => {
+    const instances: FakeInstance[] = [];
+    const factory = fakeFactory(instances);
+    const initial = { sheet: 'S1', row: 0, col: 0 };
+
+    function Harness() {
+      const [selectedCell, setSelectedCell] = useState<CellAddr | null>(initial);
+      const [markedCells, setMarkedCells] = useState<readonly CellAddr[]>([]);
+      return (
+        <>
+          <Grid
+            {...props(factory)}
+            markedCells={markedCells}
+            onSelectionChanged={setSelectedCell}
+            selectedCell={selectedCell}
+          />
+          <button data-testid="mark" onClick={() => setMarkedCells([initial])} type="button" />
+          <output data-testid="selected-after-remount">
+            {selectedCell ? `${selectedCell.sheet}:${selectedCell.row}:${selectedCell.col}` : ''}
+          </output>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    fireEvent.click(screen.getByTestId('mark'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(instances).toHaveLength(2);
+    expect(screen.getByTestId('selected-after-remount').textContent).toBe('S1:0:0');
+    view.unmount();
   });
 
   it('marks publish issue cells with a distinct background style', () => {

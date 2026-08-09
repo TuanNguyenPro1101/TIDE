@@ -56,12 +56,12 @@ describe('xlsx export against seeded PostgreSQL', () => {
 
     const firstBook = XLSX.read(first, { type: 'buffer', cellNF: true });
     const firstSheet = firstBook.Sheets['Dòng tiền'];
-    const firstCells = ['B10', 'B11', 'B12', 'B14', 'B19'].map((address) => ({
+    const firstCells = ['B10', 'B11', 'B12', 'B14', 'B17', 'B18'].map((address) => ({
       address,
       value: firstSheet?.[address]?.v,
       formula: firstSheet?.[address]?.f,
     }));
-    expect(firstCells.map((cell) => cell.address)).toEqual(['B10', 'B11', 'B12', 'B14', 'B19']);
+    expect(firstCells.map((cell) => cell.address)).toEqual(['B10', 'B11', 'B12', 'B14', 'B17', 'B18']);
     expect(firstSheet?.B10?.z).toContain('VND');
     expect(firstSheet?.B14?.f).toBeUndefined();
     expect(typeof firstSheet?.B14?.v).toBe('number');
@@ -83,7 +83,7 @@ describe('xlsx export against seeded PostgreSQL', () => {
     expect(firstSheet?.B10?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 9, col: 1 })));
     expect(firstSheet?.B11?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 10, col: 1 })));
     expect(firstSheet?.B12?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 11, col: 1 })));
-    expect(firstSheet?.B19?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 18, col: 1 })));
+    expect(firstSheet?.B17?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 16, col: 1 })));
 
     // This correction is at the same fact coordinate but is valid after the
     // approved watermark. A live/current query would change the export.
@@ -107,7 +107,7 @@ describe('xlsx export against seeded PostgreSQL', () => {
       submissionId: SEED_IDS.submissions.unitC,
     });
     const secondSheet = XLSX.read(second, { type: 'buffer', cellNF: true }).Sheets['Dòng tiền'];
-    expect(['B10', 'B11', 'B12', 'B14', 'B19'].map((address) => ({
+    expect(['B10', 'B11', 'B12', 'B14', 'B17', 'B18'].map((address) => ({
       address,
       value: secondSheet?.[address]?.v,
       formula: secondSheet?.[address]?.f,

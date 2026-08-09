@@ -28,23 +28,23 @@ const WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: SHEET, row: 10, col: 0 }, value: null },
         { addr: { sheet: SHEET, row: 11, col: 0 }, value: null },
         { addr: { sheet: SHEET, row: 12, col: 0 }, value: null },
-        { addr: { sheet: SHEET, row: 13, col: 0 }, formula: 'B10+B11+B12-B19+B13' },
+        { addr: { sheet: SHEET, row: 13, col: 0 }, formula: 'B10+B11+B12-B17+B13' },
         { addr: { sheet: SHEET, row: 14, col: 0 }, value: null },
         { addr: { sheet: SHEET, row: 15, col: 0 }, value: null },
-        { addr: { sheet: SHEET, row: 16, col: 0 }, formula: 'B10+B11+B12-B19' },
-        { addr: { sheet: SHEET, row: 17, col: 0 }, formula: 'IF(B9="","",B9-B10)' },
-        { addr: { sheet: SHEET, row: 18, col: 0 }, value: null },
+        { addr: { sheet: SHEET, row: 16, col: 0 }, value: null },
+        { addr: { sheet: SHEET, row: 17, col: 0 }, formula: 'B10+B11+B12-B17' },
+        { addr: { sheet: SHEET, row: 18, col: 0 }, formula: 'IF(B9="","",B9-B10)' },
         { addr: { sheet: SHEET, row: 8, col: 1 }, value: null },
         { addr: { sheet: SHEET, row: 9, col: 1 }, value: null },
         { addr: { sheet: SHEET, row: 10, col: 1 }, value: null },
         { addr: { sheet: SHEET, row: 11, col: 1 }, value: null },
         { addr: { sheet: SHEET, row: 12, col: 1 }, value: null },
-        { addr: { sheet: SHEET, row: 13, col: 1 }, formula: 'B10+B11+B12-B19+B13' },
+        { addr: { sheet: SHEET, row: 13, col: 1 }, formula: 'B10+B11+B12-B17+B13' },
         { addr: { sheet: SHEET, row: 14, col: 1 }, value: null },
         { addr: { sheet: SHEET, row: 15, col: 1 }, value: null },
-        { addr: { sheet: SHEET, row: 16, col: 1 }, formula: 'B10+B11+B12-B19' },
-        { addr: { sheet: SHEET, row: 17, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
-        { addr: { sheet: SHEET, row: 18, col: 1 }, value: null },
+        { addr: { sheet: SHEET, row: 16, col: 1 }, value: null },
+        { addr: { sheet: SHEET, row: 17, col: 1 }, formula: 'B10+B11+B12-B17' },
+        { addr: { sheet: SHEET, row: 18, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
       ],
     }],
   },
@@ -75,7 +75,7 @@ const WORKBOOK: PublishWorkbookDocument = {
       sourceType: 'INPUT', componentKey: 'receipts',
     },
     {
-      bindingId: SEED_IDS.bindings[9], sheetName: SHEET, cellRef: 'B19', direction: 'WRITE',
+      bindingId: SEED_IDS.bindings[9], sheetName: SHEET, cellRef: 'B17', direction: 'WRITE',
       indicatorId: SEED_IDS.indicators.cashPayments, dimTupleId: SEED_IDS.emptyTuple,
       periodOffset: 0, entityScope: 'SELF', inputMode: 'INPUT_ONLY',
       sourceType: 'INPUT', componentKey: 'payments',
@@ -93,7 +93,7 @@ const WORKBOOK: PublishWorkbookDocument = {
       sourceType: 'DERIVED', componentKey: 'net-movement',
     },
     {
-      bindingId: SEED_IDS.bindings[8], sheetName: SHEET, cellRef: 'B17', direction: 'READ',
+      bindingId: SEED_IDS.bindings[8], sheetName: SHEET, cellRef: 'B18', direction: 'READ',
       indicatorId: SEED_IDS.indicators.cashClosing, dimTupleId: SEED_IDS.emptyTuple,
       periodOffset: 0, entityScope: 'SELF', inputMode: 'DERIVED_ONLY',
       sourceType: 'DERIVED', componentKey: 'closing-balance',
@@ -168,7 +168,7 @@ async function patchInputs(
   const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
   const cells: DraftCellPatchInput[] = [
     { sheetName: SHEET, cellRef: 'B12', rawValue: String(input.receipts ?? 0), valueType: 'NUMBER' as const, reason: null },
-    { sheetName: SHEET, cellRef: 'B19', rawValue: String(input.payments ?? 0), valueType: 'NUMBER' as const, reason: null },
+    { sheetName: SHEET, cellRef: 'B17', rawValue: String(input.payments ?? 0), valueType: 'NUMBER' as const, reason: null },
   ];
   if (includeAdjustment) {
     cells.unshift({

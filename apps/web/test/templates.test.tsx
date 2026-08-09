@@ -5,14 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authoredTemplateDocumentSchema } from '@tide/shared';
 
 vi.mock('@tide/grid', () => ({
-  Grid: ({ markedCells = [], onSelectionChanged, readOnly }: {
+  Grid: ({ markedCells = [], onSelectionChanged, readOnly, selectedCell }: {
     markedCells?: readonly { sheet: string; row: number; col: number }[];
     onSelectionChanged?: (address: { sheet: string; row: number; col: number }) => void;
     readOnly?: boolean;
+    selectedCell?: { sheet: string; row: number; col: number } | null;
   }) => (
     <div data-read-only={readOnly ? 'true' : 'false'} data-testid="template-grid">
       <button data-testid="select-cell" onClick={() => onSelectionChanged?.({ sheet: 'Sheet A', row: 0, col: 1 })} type="button" />
       <output data-testid="marked-cells">{markedCells.map((cell) => `${cell.sheet}:${cell.row}:${cell.col}`).join(',')}</output>
+      <output data-testid="selected-cell">{selectedCell ? `${selectedCell.sheet}:${selectedCell.row}:${selectedCell.col}` : ''}</output>
     </div>
   ),
 }));
@@ -153,6 +155,57 @@ describe('template designer', () => {
 
     expect(await screen.findByText('Địa chỉ ô không hợp lệ.')).toBeTruthy();
     expect(screen.getByTestId('marked-cells').textContent).toBe('Sheet A:0:1');
+  });
+
+  it('keeps the selected cell visible after publish returns a located issue', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ issues: [{
+      severity: 'ERROR',
+      code: 'BINDING_ADDRESS_INVALID',
+      sheetName: 'Sheet A',
+      cellRef: 'B1',
+      messageKey: 'binding.publish.bindingAddressInvalid',
+      params: {},
+    }] }, 422));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByTestId('select-cell'));
+    expect(screen.getByTestId('selected-cell').textContent).toBe('Sheet A:0:1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+
+    await screen.findByText('Địa chỉ ô không hợp lệ.');
+    expect(screen.getByTestId('selected-cell').textContent).toBe('Sheet A:0:1');
+  });
+
+  it('explains why adding a band is disabled before a cell is selected', async () => {
+    setupFetch();
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+
+    expect(screen.getByRole('button', { name: 'Thêm dải' }).getAttribute('disabled')).not.toBeNull();
+    expect(screen.getByText('Hãy chọn một ô trên biểu mẫu trước khi thêm dải.')).toBeTruthy();
+  });
+
+  it('marks an issue for a cell absent from the workbook with a visible indicator', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ issues: [{
+      severity: 'ERROR',
+      code: 'BINDING_ADDRESS_INVALID',
+      sheetName: 'Missing sheet',
+      cellRef: 'Z99',
+      messageKey: 'binding.publish.bindingAddressInvalid',
+      params: {},
+    }] }, 422));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+
+    expect(await screen.findByText('Ô này không có trong biểu mẫu nên không thể tô dấu trên lưới.')).toBeTruthy();
+    expect(screen.getByTestId('marked-cells').textContent).toBe('');
   });
 
   it('keeps published versions read-only and offers no draft actions', async () => {

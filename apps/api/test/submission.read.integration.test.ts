@@ -192,7 +192,7 @@ describe('submission detail query budget', () => {
         value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn',
       }),
       expect.objectContaining({
-        addr: { sheet: 'Dòng tiền', row: 17, col: 1 },
+        addr: { sheet: 'Dòng tiền', row: 18, col: 1 },
         formula: 'IF(B9="","",B9-B10)',
       }),
     ]));

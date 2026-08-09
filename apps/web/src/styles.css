@@ -2161,6 +2161,17 @@ tbody tr:last-child td {
   flex-basis: 100%;
 }
 
+.template-editor__issues li[data-unplaced-issue='true'] {
+  border-left: 3px solid var(--color-status-warning-fg);
+  padding-left: var(--space-2);
+}
+
+.template-editor__issue-unplaced {
+  flex-basis: 100%;
+  color: var(--color-status-warning-fg);
+  font-weight: 600;
+}
+
 .progress-board {
   display: grid;
   gap: var(--space-5);

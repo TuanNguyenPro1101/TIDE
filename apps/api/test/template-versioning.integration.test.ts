@@ -343,7 +343,7 @@ describe('template versioning against seeded PostgreSQL', () => {
     let touched = 0;
     for (const sheet of changed.sheets ?? []) {
       for (const cell of sheet.cells ?? []) {
-        if (cell.formula === 'B10+B11+B12-B19') { cell.formula = 'B10+B11'; touched += 1; }
+        if (cell.formula === 'B10+B11+B12-B17') { cell.formula = 'B10+B11'; touched += 1; }
       }
     }
     expect(touched).toBe(1);

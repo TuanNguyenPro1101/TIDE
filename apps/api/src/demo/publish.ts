@@ -32,25 +32,25 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần' },
         { addr: { sheet: 'Dòng tiền', row: 14, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 0 }, value: 'Tiền thu kỳ trước · đơn vị con' },
-        { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Tiền chi trong kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Tiền chi trong kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Số dư cuối kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
         { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 12, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B19+B13' },
+        { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B17+B13' },
         { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12-B19' },
+        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, value: null },
+        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B10+B11+B12-B17' },
         // A reconciliation is undefined until the unit supplies its source
-        // figure. Without the guard February prints -3,425,000,000 — the whole
+        // figure. Without the guard March prints -4,222,000,000 — the whole
         // carried balance — on the one screen that exists to show the carry
         // working. `IF` is used because Gate 1 has a fixture for it; `ISBLANK`
         // has none, and an unmeasured function is not a thing to build on.
-        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
-        { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, value: null },
+        { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
       ],
     }],
   },
@@ -119,12 +119,11 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       componentKey: 'receipts',
     },
     {
-      // Keep B18 as the reconciliation guard. B19 is the unit's payment
-      // input so the closing formula can subtract it without moving any of
-      // the existing carry-forward or hierarchy probes.
+      // B17 is the unit's payment input. It sits before the closing and
+      // reconciliation rows so the statement reads in cash-flow order.
       bindingId: SEED_IDS.bindings[9],
       sheetName: 'Dòng tiền',
-      cellRef: 'B19',
+      cellRef: 'B17',
       direction: 'WRITE',
       indicatorId: SEED_IDS.indicators.cashPayments,
       dimTupleId: SEED_IDS.emptyTuple,
@@ -164,12 +163,12 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       componentKey: 'net-movement',
     },
     {
-      // B17 owns the server-derived closing balance. Like B14, it is READ in
+      // B18 owns the server-derived closing balance. Like B14, it is READ in
       // the binding model so a browser cannot supply the number; approval
       // writes the recalculated DERIVED component.
       bindingId: SEED_IDS.bindings[8],
       sheetName: 'Dòng tiền',
-      cellRef: 'B17',
+      cellRef: 'B18',
       direction: 'READ',
       indicatorId: SEED_IDS.indicators.cashClosing,
       dimTupleId: SEED_IDS.emptyTuple,
