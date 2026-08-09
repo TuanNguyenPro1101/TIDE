@@ -1,0 +1,1 @@
+export const ISSUANCE_REPOSITORY = Symbol('ISSUANCE_REPOSITORY');

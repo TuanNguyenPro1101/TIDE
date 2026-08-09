@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
 import { BindingError } from '../binding/binding.errors';
 import { ExportError } from '../export/export.errors';
+import { IssuanceError } from '../issuance/issuance.errors';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import { RequestContextError } from './request-context';
@@ -50,6 +51,13 @@ const EXPORT_ERROR_DEFINITIONS: Readonly<Record<ExportError['code'], ErrorDefini
   FORMAT_UNSUPPORTED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'export.error.formatUnsupported' },
 };
 
+const ISSUANCE_ERROR_DEFINITIONS: Readonly<Record<IssuanceError['code'], ErrorDefinition>> = {
+  TEMPLATE_VERSION_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'binding.error.templateVersionNotFound' },
+  TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },
+  ISSUANCE_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'submission.error.notFound' },
+  CALENDAR_UNAVAILABLE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.calendarUnavailable' },
+};
+
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {
   return { error: { code, messageKey, params } };
 }
@@ -66,6 +74,11 @@ export function bindingHttpError(error: BindingError): HttpException {
 
 export function exportHttpError(error: ExportError): HttpException {
   const definition = EXPORT_ERROR_DEFINITIONS[error.code];
+  return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
+}
+
+export function issuanceHttpError(error: IssuanceError): HttpException {
+  const definition = ISSUANCE_ERROR_DEFINITIONS[error.code];
   return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
 }
 
@@ -116,6 +129,7 @@ export function mapApiError(error: unknown): HttpException {
   if (error instanceof DraftPatchError) return draftPatchHttpError(error);
   if (error instanceof BindingError) return bindingHttpError(error);
   if (error instanceof ExportError) return exportHttpError(error);
+  if (error instanceof IssuanceError) return issuanceHttpError(error);
   if (error instanceof RequestContextError) return requestContextHttpError(error);
   // The response stays a key with no detail — a stack trace is not something a
   // finance department should receive (D29, and it leaks schema). But an

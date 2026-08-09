@@ -1,0 +1,278 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SEED_IDS } from '@tide/db';
+import { sql } from 'kysely';
+
+import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
+import { IssuanceApplicationService } from '../src/issuance/application.service';
+import { IssuanceError } from '../src/issuance/issuance.errors';
+import { RequestContextProvider } from '../src/http/request-context';
+import { publishDemoWorkbook } from '../src/demo/publish';
+import type { TestDatabase } from './support/test-database';
+import { createTestDatabase } from './support/test-database';
+
+const PLAIN_PERIOD_ID = '00000000-0000-4000-8000-00000000d101';
+const TET_PERIOD_ID = '00000000-0000-4000-8000-00000000d102';
+const REPEAT_PERIOD_ID = '00000000-0000-4000-8000-00000000d103';
+const SHAPE_PERIOD_ID = '00000000-0000-4000-8000-00000000d104';
+const UNCOVERED_PERIOD_ID = '00000000-0000-4000-8000-00000000d105';
+const DRAFT_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000d106';
+const FOREIGN_TENANT_ID = '00000000-0000-4000-8000-00000000d201';
+const FOREIGN_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d202';
+const FOREIGN_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000d203';
+const FOREIGN_HIERARCHY_ID = '00000000-0000-4000-8000-00000000d204';
+const FOREIGN_PARENT_ID = '00000000-0000-4000-8000-00000000d205';
+const FOREIGN_CHILD_ID = '00000000-0000-4000-8000-00000000d206';
+const FOREIGN_PERIOD_ID = '00000000-0000-4000-8000-00000000d207';
+const FOREIGN_SCENARIO_ID = '00000000-0000-4000-8000-00000000d208';
+const FOREIGN_ROUTE_ID = '00000000-0000-4000-8000-00000000d209';
+
+const PERIODS = [
+  [PLAIN_PERIOD_ID, 'FIXTURE_PLAIN', '2026-01-29', '2026-01-31'],
+  [TET_PERIOD_ID, 'FIXTURE_TET', '2026-02-12', '2026-02-28'],
+  [REPEAT_PERIOD_ID, 'FIXTURE_REPEAT', '2026-03-02', '2026-03-31'],
+  [SHAPE_PERIOD_ID, 'FIXTURE_SHAPE', '2026-04-02', '2026-04-30'],
+  [UNCOVERED_PERIOD_ID, 'FIXTURE_UNCOVERED', '2027-01-01', '2027-01-31'],
+] as const;
+
+function context(tenantId: string = SEED_IDS.tenant): RequestContextProvider {
+  return new RequestContextProvider({
+    tideContext: {
+      tenantId,
+      actor: { userId: 'issuance-fixture-actor', entityId: SEED_IDS.parent },
+      roleCode: 'PARENT_APPROVER',
+    },
+  });
+}
+
+function service(database: TestDatabase['database'], tenantId: string = SEED_IDS.tenant) {
+  return new IssuanceApplicationService(
+    context(tenantId),
+    new PostgresIssuanceRepository(database),
+  );
+}
+
+describe('period issuance against seeded PostgreSQL', () => {
+  let testDatabase: TestDatabase;
+
+  beforeAll(async () => {
+    testDatabase = await createTestDatabase();
+    await publishDemoWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
+    for (const [periodId, code, startDate, endDate] of PERIODS) {
+      await testDatabase.database.insertInto('period').values({
+        period_id: periodId,
+        tenant_id: SEED_IDS.tenant,
+        grain: 'MONTH',
+        code,
+        start_date: startDate,
+        end_date: endDate,
+        fiscal_year: startDate.startsWith('2027') ? 2027 : 2026,
+        parent_period_id: null,
+      }).execute();
+    }
+    await sql`
+      UPDATE workflow_route
+         SET sla_hours = 45
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND tv_id = ${SEED_IDS.templateVersion}::uuid
+         AND step_no = 1
+    `.execute(testDatabase.database);
+  }, 60_000);
+
+  afterAll(async () => {
+    await testDatabase?.cleanup();
+  });
+
+  it('moves the deadline by exactly the non-working days in the TET window', async () => {
+    const issue = service(testDatabase.database);
+    const plain = await issue.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: PLAIN_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+    const tet = await issue.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: TET_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+
+    expect(plain.issued).toHaveLength(5);
+    expect(tet.issued).toHaveLength(5);
+    const startGapDays = (Date.parse('2026-02-12') - Date.parse('2026-01-29')) / 86_400_000;
+    const dueGapDays = (
+      Date.parse(tet.issued[0]!.dueAt) - Date.parse(plain.issued[0]!.dueAt)
+    ) / 86_400_000;
+    expect(dueGapDays - startGapDays).toBe(7);
+  });
+
+  it('reports every slot as skipped on a second issuance and does not add live rows', async () => {
+    const issue = service(testDatabase.database);
+    const input = {
+      tvId: SEED_IDS.templateVersion,
+      periodId: REPEAT_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    } as const;
+    const first = await issue.issue(input);
+    const before = await testDatabase.database
+      .selectFrom('submission')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .where('period_id', '=', REPEAT_PERIOD_ID)
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .executeTakeFirstOrThrow();
+    const second = await issue.issue(input);
+    const after = await testDatabase.database
+      .selectFrom('submission')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .where('period_id', '=', REPEAT_PERIOD_ID)
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .executeTakeFirstOrThrow();
+
+    expect(first.issued).toHaveLength(5);
+    expect(second.issued).toHaveLength(0);
+    expect(second.skipped).toHaveLength(5);
+    expect(second.skipped.every((slot) => slot.reason === 'ALREADY_ISSUED')).toBe(true);
+    expect(Number(after.count)).toBe(Number(before.count));
+  });
+
+  it('issues child units, the parent unit, and one hierarchy-carrying consolidation', async () => {
+    const result = await service(testDatabase.database).issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: SHAPE_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+    const rows = await sql<{ kind: string; hv_id: string | null }>`
+      SELECT kind, hv_id
+        FROM submission
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND period_id = ${SHAPE_PERIOD_ID}::uuid
+       ORDER BY kind, entity_id
+    `.execute(testDatabase.database);
+
+    expect(result.issued.filter((row) => row.kind === 'UNIT')).toHaveLength(4);
+    expect(result.issued.filter((row) => row.kind === 'CONSOLIDATED')).toHaveLength(1);
+    expect(rows.rows.filter((row) => row.kind === 'CONSOLIDATED')).toEqual([{
+      kind: 'CONSOLIDATED',
+      hv_id: SEED_IDS.hierarchy,
+    }]);
+  });
+
+  it('refuses a DRAFT template version before creating submissions', async () => {
+    await testDatabase.database.insertInto('template_version').values({
+      tv_id: DRAFT_TEMPLATE_VERSION_ID,
+      template_id: SEED_IDS.template,
+      tenant_id: SEED_IDS.tenant,
+      version_no: 2,
+      status: 'DRAFT',
+      workbook_file_id: null,
+      authored_document_file_id: null,
+      published_at: null,
+      published_by: null,
+    }).execute();
+
+    await expect(service(testDatabase.database).issue({
+      tvId: DRAFT_TEMPLATE_VERSION_ID,
+      periodId: REPEAT_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    })).rejects.toMatchObject({
+      code: 'TEMPLATE_NOT_PUBLISHED',
+    });
+  });
+
+  it('keeps a distinguishable foreign tenant hierarchy and template out of issuance', async () => {
+    await testDatabase.database.insertInto('tenant').values({
+      tenant_id: FOREIGN_TENANT_ID,
+      code: 'FOREIGN_CYCLE_TENANT',
+      name: 'Foreign Cycle Tenant',
+    }).execute();
+    await testDatabase.database.insertInto('template').values({
+      template_id: FOREIGN_TEMPLATE_ID,
+      tenant_id: FOREIGN_TENANT_ID,
+      code: 'FOREIGN_CYCLE_TEMPLATE',
+      name: 'Foreign Cycle Template',
+    }).execute();
+    await testDatabase.database.insertInto('template_version').values({
+      tv_id: FOREIGN_TEMPLATE_VERSION_ID,
+      template_id: FOREIGN_TEMPLATE_ID,
+      tenant_id: FOREIGN_TENANT_ID,
+      version_no: 1,
+      status: 'PUBLISHED',
+      workbook_file_id: 'foreign-workbook',
+      authored_document_file_id: null,
+      published_at: '2026-01-01T08:00:00.000Z',
+      published_by: 'foreign-publisher',
+    }).execute();
+    await testDatabase.database.insertInto('entity').values([
+      {
+        entity_id: FOREIGN_PARENT_ID,
+        tenant_id: FOREIGN_TENANT_ID,
+        code: 'FOREIGN_PARENT',
+        name: 'Foreign Parent',
+        entity_type: 'PARENT',
+        valid_from: '2026-01-01',
+      },
+      {
+        entity_id: FOREIGN_CHILD_ID,
+        tenant_id: FOREIGN_TENANT_ID,
+        code: 'FOREIGN_CHILD',
+        name: 'Foreign Child',
+        entity_type: 'MEMBER_UNIT',
+        valid_from: '2026-01-01',
+      },
+    ]).execute();
+    await sql`
+      INSERT INTO hierarchy_version (hv_id, tenant_id, code, status, valid_from)
+      VALUES (${FOREIGN_HIERARCHY_ID}::uuid, ${FOREIGN_TENANT_ID}::uuid, 'FOREIGN_CYCLE_HV', 'ACTIVE', DATE '2026-01-01')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity_edge (hv_id, child_entity_id, parent_entity_id, tenant_id, ownership_pct, method)
+      VALUES (${FOREIGN_HIERARCHY_ID}::uuid, ${FOREIGN_CHILD_ID}::uuid, ${FOREIGN_PARENT_ID}::uuid, ${FOREIGN_TENANT_ID}::uuid, 100, 'FULL')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+      VALUES (${FOREIGN_ROUTE_ID}::uuid, ${FOREIGN_TENANT_ID}::uuid, ${FOREIGN_TEMPLATE_VERSION_ID}::uuid, 1, 'UNIT_APPROVER', 45, TRUE)
+    `.execute(testDatabase.database);
+    await testDatabase.database.insertInto('period').values({
+      period_id: FOREIGN_PERIOD_ID,
+      tenant_id: FOREIGN_TENANT_ID,
+      grain: 'MONTH',
+      code: 'FOREIGN_PERIOD',
+      start_date: '2026-03-02',
+      end_date: '2026-03-31',
+      fiscal_year: 2026,
+      parent_period_id: null,
+    }).execute();
+    await testDatabase.database.insertInto('scenario').values({
+      scenario_id: FOREIGN_SCENARIO_ID,
+      tenant_id: FOREIGN_TENANT_ID,
+      code: 'FOREIGN_SCENARIO',
+      kind: 'PLAN',
+      version_no: 1,
+    }).execute();
+
+    await expect(service(testDatabase.database).issue({
+      tvId: FOREIGN_TEMPLATE_VERSION_ID,
+      periodId: FOREIGN_PERIOD_ID,
+      scenarioId: FOREIGN_SCENARIO_ID,
+      hvId: FOREIGN_HIERARCHY_ID,
+    })).rejects.toMatchObject({ code: 'TEMPLATE_VERSION_NOT_FOUND' });
+    await expect(testDatabase.database
+      .selectFrom('submission')
+      .select('submission_id')
+      .where('tenant_id', '=', FOREIGN_TENANT_ID)
+      .execute()).resolves.toHaveLength(0);
+  });
+
+  it('refuses to fall back to wall-clock time when the calendar has no coverage', async () => {
+    await expect(service(testDatabase.database).issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: UNCOVERED_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    })).rejects.toMatchObject({ code: 'CALENDAR_UNAVAILABLE' });
+  });
+});
