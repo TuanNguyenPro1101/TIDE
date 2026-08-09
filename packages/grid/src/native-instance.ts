@@ -162,8 +162,20 @@ function valueAt(
   numericCells: ReadonlySet<string>,
 ): CellValue {
   const sheet = api.getActiveWorkbook()?.getSheetByName(sheetName);
-  const value = toCellValue(sheet?.getRange(row, col).getValue());
-  return numericCells.has(`${sheetName}:${row}:${col}`) ? numericCellValue(value) : value;
+  const value = readCellValue(sheet?.getRange(row, col), numericCells.has(`${sheetName}:${row}:${col}`));
+  return value;
+}
+
+export function readCellValue(
+  range: { getValue(): unknown; getRawValue(): unknown } | undefined,
+  numeric: boolean,
+): CellValue {
+  // getValue() runs CELL_CONTENT and therefore returns the localized render
+  // string for numeric cells; edits read the underlying number instead. Keep
+  // the existing getter for text, formulas and errors so their display/value
+  // semantics do not change.
+  const value = toCellValue(numeric ? range?.getRawValue() : range?.getValue());
+  return numeric ? numericCellValue(value) : value;
 }
 
 function sameValue(left: CellValue, right: CellValue): boolean {

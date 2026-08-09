@@ -1,6 +1,6 @@
 import { HorizontalAlign } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { toWorkbookData } from '../src/native-instance';
+import { readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
   it('uses the grid locale for number-format display and sizes columns to content', () => {
@@ -54,5 +54,23 @@ describe('native grid workbook adapter', () => {
 
     expect(sheet.columnData[0]?.w).toBe(180);
     expect(sheet.columnData[1]?.w).toBeGreaterThan(180);
+  });
+
+  it('emits a formatted numeric edit as a number, not localized text', () => {
+    const range = {
+      getValue: () => '1.000.000.000',
+      getRawValue: () => 1_000_000_000,
+    };
+
+    expect(readCellValue(range, true)).toBe(1_000_000_000);
+  });
+
+  it('keeps the existing display read for non-numeric cells', () => {
+    const range = {
+      getValue: () => 'calculated display',
+      getRawValue: () => 'stored raw value',
+    };
+
+    expect(readCellValue(range, false)).toBe('calculated display');
   });
 });
