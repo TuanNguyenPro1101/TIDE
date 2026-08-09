@@ -199,3 +199,10 @@ submission, is settled: **"hồ sơ"**, with the vocabulary in `apps/web/AGENTS.
 (10 and 20 → 15), suiting sparse flow indicators, or the calendar range, suiting
 average-balance ones — which then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes yet.
+
+**O29 is answered — D62.** Authorisation comes from the entity, not from
+`workflow_route.role_code`; the route supplies `sla_hours` and `is_final` only,
+and `role_code` stays in the schema with no reader until a real multi-step chain
+exists. Reopening it needs `kind` on the route, which is a migration and Ask
+first. What is still with the client is whether a unit approves internally
+before the parent — that answer is what would reopen it.
