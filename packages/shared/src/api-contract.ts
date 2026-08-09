@@ -88,6 +88,8 @@ const publishCellSchema = z.object({
 const publishSheetSchema = z.object({
   name: cellNameSchema,
   cells: z.array(publishCellSchema),
+  /** Zero-based authored widths; the grid auto-fits columns not listed here. */
+  columnWidths: z.record(z.string().regex(/^\d+$/), z.number().finite().positive().max(2_000)).optional(),
 });
 
 const publishWorkbookDefinitionSchema = z.object({
@@ -186,6 +188,45 @@ export const publishTemplateRequestSchema = z.object({
 export type PublishTemplateRequest = z.infer<typeof publishTemplateRequestSchema>;
 
 export const templateIdSchema = z.string().uuid();
+
+export const templateVersionStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'RETIRED']);
+export type TemplateVersionStatus = z.infer<typeof templateVersionStatusSchema>;
+
+export const templateVersionSummarySchema = z.object({
+  tvId: templateVersionIdSchema,
+  versionNo: z.number().int().positive().safe(),
+  status: templateVersionStatusSchema,
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+});
+export type TemplateVersionSummary = z.infer<typeof templateVersionSummarySchema>;
+
+export const templateSummarySchema = z.object({
+  templateId: templateIdSchema,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  versions: z.array(templateVersionSummarySchema),
+});
+export type TemplateSummary = z.infer<typeof templateSummarySchema>;
+
+export const templatesResponseSchema = z.object({
+  templates: z.array(templateSummarySchema),
+});
+export type TemplatesResponse = z.infer<typeof templatesResponseSchema>;
+
+export const templateVersionDocumentResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  templateId: templateIdSchema,
+  versionNo: z.number().int().positive().safe(),
+  status: templateVersionStatusSchema,
+  document: authoredTemplateDocumentSchema.nullable(),
+});
+export type TemplateVersionDocumentResponse = z.infer<typeof templateVersionDocumentResponseSchema>;
+
+export const saveTemplateDocumentResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  savedAt: z.string().datetime({ offset: true }),
+});
+export type SaveTemplateDocumentResponse = z.infer<typeof saveTemplateDocumentResponseSchema>;
 
 /** Seed a new editable version from a published or retired authored version. */
 export const createTemplateVersionRequestSchema = z.object({

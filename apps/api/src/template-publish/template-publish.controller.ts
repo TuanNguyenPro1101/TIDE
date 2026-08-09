@@ -1,5 +1,17 @@
-import { Body, Controller, HttpCode, HttpException, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
+import {
+  authoredTemplateDocumentSchema,
   createTemplateVersionRequestSchema,
   createTemplateVersionResponseSchema,
   publishTemplateRequestSchema,
@@ -12,6 +24,7 @@ import {
 import { PublishValidationError } from '../binding/binding.service';
 import { mapApiError, validationHttpError } from '../http/api-errors';
 import { TemplatePublishApplicationService } from './application.service';
+import { TemplateAuthoringApplicationService } from './authoring.service';
 
 function parseContract<T>(
   schema: { safeParse(input: unknown): { success: true; data: T } | { success: false; error: unknown } },
@@ -41,6 +54,53 @@ export class TemplatePublishController {
       if (error instanceof PublishValidationError) {
         throw validationPublishHttpError(error);
       }
+      throw mapApiError(error);
+    }
+  }
+}
+
+@Controller('templates')
+export class TemplateAuthoringController {
+  constructor(
+    @Inject(TemplateAuthoringApplicationService)
+    private readonly authoring: TemplateAuthoringApplicationService,
+  ) {}
+
+  @Get()
+  async listTemplates() {
+    try {
+      return await this.authoring.listTemplates();
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+}
+
+@Controller('template-versions')
+export class TemplateDocumentController {
+  constructor(
+    @Inject(TemplateAuthoringApplicationService)
+    private readonly authoring: TemplateAuthoringApplicationService,
+  ) {}
+
+  @Get(':tvId')
+  async getVersion(@Param('tvId') tvId: string) {
+    try {
+      const id = parseContract(templateVersionIdSchema, tvId);
+      return await this.authoring.getVersion(id);
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Put(':tvId/document')
+  @HttpCode(HttpStatus.OK)
+  async saveVersion(@Param('tvId') tvId: string, @Body() body: unknown) {
+    try {
+      const id = parseContract(templateVersionIdSchema, tvId);
+      const document = parseContract(authoredTemplateDocumentSchema, body);
+      return await this.authoring.saveVersion(id, document);
+    } catch (error) {
       throw mapApiError(error);
     }
   }

@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Grid } from '../src/Grid';
-import type { GridInstance, GridProps } from '../src/types';
+import { toWorkbookData } from '../src/native-instance';
+import type { CellAddr, WorkbookDef } from '@tide/calc-engine';
+import type { CellEdit, GridInstance, GridProps } from '../src/types';
 
 afterEach(() => cleanup());
 
@@ -25,9 +27,17 @@ class FakeInstance implements GridInstance {
   mountCount = 0;
   resizeCount = 0;
   disposeCount = 0;
+  selectionCallback: ((addr: CellAddr | null) => void) | undefined;
 
-  mount(): void {
+  mount(
+    _host: HTMLElement,
+    _workbook: WorkbookDef,
+    _readOnly: boolean,
+    _onCellsChanged: (cells: CellEdit[]) => void,
+    onSelectionChanged?: (addr: CellAddr | null) => void,
+  ): void {
     this.mountCount += 1;
+    this.selectionCallback = onSelectionChanged;
   }
 
   resize(): void {
@@ -142,5 +152,26 @@ describe('Grid lifecycle', () => {
       });
       TestResizeObserver.current = undefined;
     }
+  });
+
+  it('forwards the selected cell to the authoring inspector without remounting', () => {
+    const instances: FakeInstance[] = [];
+    const selected: Array<{ sheet: string; row: number; col: number } | null> = [];
+    render(<Grid
+      {...props(fakeFactory(instances))}
+      onSelectionChanged={(addr) => selected.push(addr)}
+    />);
+
+    instances[0]?.selectionCallback?.({ sheet: 'S1', row: 0, col: 0 });
+    expect(selected).toEqual([{ sheet: 'S1', row: 0, col: 0 }]);
+    expect(instances).toHaveLength(1);
+  });
+
+  it('marks publish issue cells with a distinct background style', () => {
+    const data = toWorkbookData(workbook, [{ sheet: 'S1', row: 0, col: 0 }]);
+    const cell = (data.sheets as Record<string, { cellData: Record<number, Record<number, { s?: string }>> }>).S1
+      ?.cellData[0]?.[0];
+    const style = cell?.s ? (data.styles as Record<string, { bg?: { rgb: string } }>)[cell.s] : undefined;
+    expect(style?.bg?.rgb).toBe('lightgoldenrodyellow');
   });
 });

@@ -46,9 +46,16 @@ function address(sheet: string, row: number, col: number): CellAddr {
   return { sheet, row, col };
 }
 
-function workbook(formula?: { readonly at: CellAddr; readonly value: string }): WorkbookDef {
+function workbook(
+  formula?: { readonly at: CellAddr; readonly value: string },
+  authoredNumberFormat?: string,
+): WorkbookDef {
   const cells: CellDef[] = [
-    { addr: address('S1', 9, 1), value: null },
+    {
+      addr: address('S1', 9, 1),
+      value: null,
+      ...(authoredNumberFormat === undefined ? {} : { numberFormat: authoredNumberFormat }),
+    },
     { addr: address('S1', 10, 1), value: null },
   ];
   if (formula) {
@@ -466,6 +473,20 @@ describe('BindingService', () => {
       expect.objectContaining({ addr: address('S1', 10, 1), locked: true }),
     ]));
     expect(underReview.inputs.get('S1!10:1')).toBe(600);
+  });
+
+  it('lets an authored format win while defaulting an unformatted bound cell', async () => {
+    const repository = new CountingRepository();
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['published-s1', workbook(undefined, '#,##0.00')],
+    ]));
+    const materialised = await new BindingService(repository, fileStore).materialise(materialiseInput());
+    const cells = materialised.def.sheets[0]?.cells ?? [];
+
+    expect(cells).toEqual(expect.arrayContaining([
+      expect.objectContaining({ addr: address('S1', 9, 1), numberFormat: '#,##0.00' }),
+      expect.objectContaining({ addr: address('S1', 10, 1), numberFormat: '#,##0' }),
+    ]));
   });
 
   it('pins fact resolution to the required watermark and keeps workbook cache read-only', async () => {

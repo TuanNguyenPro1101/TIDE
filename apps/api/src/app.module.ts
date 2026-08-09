@@ -117,6 +117,7 @@ export class AppModule implements NestModule {
           logger: new JsonLogger(),
         }),
         TemplatePublishModule.forRoot({
+          database,
           repositoryFactory: bindingRepositoryFactory,
           fileStore: workbookFileStore,
         }),

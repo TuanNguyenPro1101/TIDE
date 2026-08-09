@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createNativeGridInstance } from './native-instance';
+import type { CellAddr } from '@tide/calc-engine';
 import type { GridProps } from './types';
 
 const productionFactory = createNativeGridInstance;
+const NO_MARKED_CELLS: readonly CellAddr[] = [];
 
 export function Grid({
   workbook,
@@ -15,6 +17,8 @@ export function Grid({
   onReasonPanelOpenChange,
   reasonPanelOpenLabel,
   reasonPanelCloseLabel,
+  markedCells = NO_MARKED_CELLS,
+  onSelectionChanged,
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -23,6 +27,8 @@ export function Grid({
   const isReasonPanelOpen = reasonPanelOpen ?? internalReasonPanelOpen;
   const onCellsChangedRef = useRef(onCellsChanged);
   onCellsChangedRef.current = onCellsChanged;
+  const onSelectionChangedRef = useRef(onSelectionChanged);
+  onSelectionChangedRef.current = onSelectionChanged;
   const reasonByCellRef = useRef(new Map<string, string | null>());
   reasonByCellRef.current = new Map(reasonRows.map((row) => [
     `${row.addr.sheet}:${row.addr.row}:${row.addr.col}`,
@@ -36,6 +42,10 @@ export function Grid({
         ? reasonByCellRef.current.get(`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`) ?? null
         : cell.reason,
     })));
+  }, []);
+
+  const emitSelectionChanged = useCallback((addr: CellAddr | null) => {
+    onSelectionChangedRef.current?.(addr);
   }, []);
 
   useEffect(() => {
@@ -79,7 +89,14 @@ export function Grid({
     const instance = instanceFactory();
     instanceRef.current = instance;
     let active = true;
-    void Promise.resolve(instance.mount(host, workbook, readOnly, emitCellsChanged))
+    void Promise.resolve(instance.mount(
+      host,
+      workbook,
+      readOnly,
+      emitCellsChanged,
+      emitSelectionChanged,
+      markedCells,
+    ))
       .catch((error: unknown) => {
         if (active) {
           console.error(error);
@@ -93,7 +110,7 @@ export function Grid({
       }
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellsChanged, instanceFactory, locale, readOnly, workbook]);
+  }, [emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, workbook]);
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>

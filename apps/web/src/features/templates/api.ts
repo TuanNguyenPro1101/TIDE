@@ -1,0 +1,87 @@
+import {
+  authoredTemplateDocumentSchema,
+  catalogueResponseSchema,
+  createTemplateVersionRequestSchema,
+  createTemplateVersionResponseSchema,
+  publishTemplateRequestSchema,
+  publishTemplateResponseSchema,
+  publishTemplateValidationResponseSchema,
+  saveTemplateDocumentResponseSchema,
+  templateVersionDocumentResponseSchema,
+  templatesResponseSchema,
+  type AuthoredTemplateDocument,
+  type CatalogueResponse,
+  type CreateTemplateVersionResponse,
+  type PublishTemplateRequest,
+  type PublishTemplateResponse,
+  type TemplateIssue,
+  type TemplateVersionDocumentResponse,
+  type TemplatesResponse,
+} from '@tide/shared';
+
+import { apiRequest, ApiRequestError } from '../submissions/api';
+
+export { ApiRequestError } from '../submissions/api';
+
+export class TemplatePublishValidationError extends Error {
+  constructor(readonly issues: readonly TemplateIssue[]) {
+    super('template.publish.validation');
+    this.name = 'TemplatePublishValidationError';
+  }
+}
+
+export function listTemplates(): Promise<TemplatesResponse> {
+  return apiRequest('/templates', templatesResponseSchema);
+}
+
+export function getTemplateVersion(tvId: string): Promise<TemplateVersionDocumentResponse> {
+  return apiRequest(`/template-versions/${encodeURIComponent(tvId)}`, templateVersionDocumentResponseSchema);
+}
+
+export function getCatalogue(): Promise<CatalogueResponse> {
+  return apiRequest('/catalogue', catalogueResponseSchema);
+}
+
+export function createTemplateVersion(
+  templateId: string,
+  sourceVersionId: string,
+): Promise<CreateTemplateVersionResponse> {
+  const body = createTemplateVersionRequestSchema.parse({ sourceVersionId });
+  return apiRequest(
+    `/templates/${encodeURIComponent(templateId)}/versions`,
+    createTemplateVersionResponseSchema,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+export function saveTemplateDocument(
+  tvId: string,
+  document: AuthoredTemplateDocument,
+) {
+  const body = authoredTemplateDocumentSchema.parse(document);
+  return apiRequest(
+    `/template-versions/${encodeURIComponent(tvId)}/document`,
+    saveTemplateDocumentResponseSchema,
+    { method: 'PUT', body: JSON.stringify(body) },
+  );
+}
+
+export async function publishTemplateVersion(
+  tvId: string,
+  request: PublishTemplateRequest,
+): Promise<PublishTemplateResponse> {
+  const body = publishTemplateRequestSchema.parse(request);
+  try {
+    return await apiRequest(
+      `/template-versions/${encodeURIComponent(tvId)}/publish`,
+      publishTemplateResponseSchema,
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 422) {
+      const parsed = publishTemplateValidationResponseSchema.safeParse(error.payload);
+      if (parsed.success) throw new TemplatePublishValidationError(parsed.data.issues);
+    }
+    throw error;
+  }
+}

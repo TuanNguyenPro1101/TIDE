@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 import {
   authoredTemplateDocumentSchema,
@@ -92,11 +94,18 @@ export class TemplatePublishApplicationService {
     const document = authoredTemplateDocumentSchema.parse(
       await this.fileStore.readJson(source.authoredDocumentFileId),
     );
-    const result = await repository.withTransaction((transaction) => transaction.createTemplateVersion({
-      templateId,
-      tenantId: context.tenantId,
-      versionNo: source.versionNo + 1,
-    }));
+    const authoredDocumentFileId = `authored-${randomUUID()}`;
+    const result = await repository.withTransaction(async (transaction) => {
+      const created = await transaction.createTemplateVersion({
+        templateId,
+        tenantId: context.tenantId,
+        authoredDocumentFileId,
+      });
+      if (created.kind === 'CREATED') {
+        await this.fileStore.writeJson(document, authoredDocumentFileId);
+      }
+      return created;
+    });
 
     if (result.kind === 'TEMPLATE_NOT_FOUND') {
       throw new BindingError(
