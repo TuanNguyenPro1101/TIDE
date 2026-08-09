@@ -13,6 +13,7 @@
     "test": "pnpm -r --if-present test",
     "licence-check": "node tools/licence-check.mjs && node tools/licence-tests/check-licence-allowlist.mjs && node tools/licence-tests/check-spdx-expressions.mjs",
     "dep-check": "node tools/dep-check.mjs && node tools/dep-check-tests/check-banned-dependency.mjs",
+    "demo:reset": "bash tools/demo-reset.sh",
     "build": "pnpm -r --if-present build"
   },
   "devDependencies": {

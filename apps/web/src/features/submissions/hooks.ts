@@ -1,8 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import type { IssuanceProgressResponse } from '@tide/shared';
+import type { IssuancePeriodsResponse, IssuanceProgressResponse } from '@tide/shared';
 
-import { getIssuanceProgress } from './api';
+import { getIssuancePeriods, getIssuanceProgress } from './api';
+
+export function useIssuancePeriods() {
+  const [data, setData] = useState<IssuancePeriodsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await getIssuancePeriods());
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { data, loading, error, reload };
+}
 
 export function useIssuanceProgress(periodId: string | null, scenarioId: string | null) {
   const [data, setData] = useState<IssuanceProgressResponse | null>(null);

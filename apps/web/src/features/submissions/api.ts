@@ -1,5 +1,6 @@
 import {
   approveSubmissionResponseSchema,
+  cellHistoryResponseSchema,
   createExportRequestSchema,
   createExportResponseSchema,
   exportStatusResponseSchema,
@@ -14,7 +15,10 @@ import {
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
   issuanceProgressResponseSchema,
+  issuancePeriodsResponseSchema,
+  type IssuancePeriodsResponse,
   type IssuanceProgressResponse,
+  type CellHistoryResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
@@ -163,12 +167,28 @@ export function getIssuanceProgress(periodId: string, scenarioId: string): Promi
   return request(`/issuances/progress?${params.toString()}`, issuanceProgressResponseSchema);
 }
 
+export function getIssuancePeriods(): Promise<IssuancePeriodsResponse> {
+  return request('/issuances/periods', issuancePeriodsResponseSchema);
+}
+
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {
   return request(`/submissions/${encodeURIComponent(submissionId)}`, getSubmissionResponseSchema);
 }
 
 export function getSubmissionEvents(submissionId: string): Promise<SubmissionEventsResponse> {
   return request(`/submissions/${encodeURIComponent(submissionId)}/events`, submissionEventsResponseSchema);
+}
+
+export function getCellHistory(
+  submissionId: string,
+  sheetName: string,
+  cellRef: string,
+): Promise<CellHistoryResponse> {
+  const params = new URLSearchParams({ sheetName, cellRef });
+  return request(
+    `/submissions/${encodeURIComponent(submissionId)}/cell-history?${params.toString()}`,
+    cellHistoryResponseSchema,
+  );
 }
 
 export function refreshConsolidationInputs(

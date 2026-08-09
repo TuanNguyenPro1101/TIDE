@@ -33,6 +33,8 @@ MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
 MANUAL_INVALID_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002003"
 MANUAL_GENERATED_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200e"
 MANUAL_GENERATED_SUBMISSION_ID="00000000-0000-4000-8000-000000003001"
+INVALID_APPROVAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200f"
+INVALID_APPROVAL_SUBMISSION_ID="00000000-0000-4000-8000-00000000300f"
 DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
 DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
@@ -1042,6 +1044,7 @@ prove_period_cycle() {
   local action_response="$TMP_DIR/period-cycle-action.body"
   local action_error="$TMP_DIR/period-cycle-action.error"
   local action_status=""
+  local patch_status=""
 
   # Use a fresh period so this proof exercises creation rather than the
   # already-seeded live-version conflict. The seeded working_calendar covers
@@ -1060,6 +1063,7 @@ prove_period_cycle() {
         ) VALUES
           (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000501'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'opening-balance', 100, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
           (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000502'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'receipts', 20, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 20, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
           (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000101'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 0, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
           (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '00000000-0000-4000-8000-000000000325'::uuid, '00000000-0000-4000-8000-000000000505'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'closing-balance', 100, 'VND', TIMESTAMPTZ '2026-05-31 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL)
         ON CONFLICT DO NOTHING;
@@ -1211,6 +1215,188 @@ prove_period_cycle() {
     if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
   "
   echo "[delivery-test] right-entity approval through ingress: HTTP 201 state=APPROVED"
+
+  # The valid cycle above provides the two-component history fixture. Keep the
+  # refusal proof on a separate seeded submission so a blank DERIVED cell is
+  # still refused at approval rather than being made approvable as zero.
+  prove_cell_history "$unit_a_token" "$unit_a_submission_id"
+  prove_noncomputing_approval "$parent_token"
+}
+
+prove_cell_history() {
+  local token="$1"
+  local submission_id="$2"
+  local response_file="$TMP_DIR/cell-history.body"
+  local error_file="$TMP_DIR/cell-history.error"
+  local status=""
+  local sheet_name='Dòng tiền'
+  local encoded_sheet_name=""
+  encoded_sheet_name="$(node -p "encodeURIComponent(process.argv[1])" "$sheet_name")"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=${encoded_sheet_name}&cellRef=B9" 2>"$error_file")"; then
+    echo "[delivery-test] cell history request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] cell history returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const types = new Set(response.components?.map((component) => component.sourceType));
+    if (response.submissionId !== '$submission_id'
+      || response.sheetName !== '$sheet_name'
+      || response.cellRef !== 'B9'
+      || response.components?.length !== 2
+      || !types.has('INPUT')
+      || !types.has('ADJUSTMENT')
+      || response.components.some((component) => component.rows?.length !== 1)) process.exit(1);
+  "
+  # Watched-red condition: if history resolves only the selected binding, or
+  # if D5's component sum is replaced by a single live row, this exact
+  # two-component assertion fails instead of reporting a partial trace.
+  echo "[delivery-test] cell history through ingress: HTTP 200 cell=${sheet_name}!B9 components=INPUT+ADJUSTMENT"
+}
+
+prove_noncomputing_approval() {
+  local token="$1"
+  local request_file="$TMP_DIR/noncomputing-template.json"
+  local publish_response="$TMP_DIR/noncomputing-publish.body"
+  local publish_error="$TMP_DIR/noncomputing-publish.error"
+  local publish_status=""
+  local action_response="$TMP_DIR/noncomputing-action.body"
+  local action_error="$TMP_DIR/noncomputing-action.error"
+  local action_status=""
+  local invalid_template_version_id="$INVALID_APPROVAL_TEMPLATE_VERSION_ID"
+  local invalid_submission_id="$INVALID_APPROVAL_SUBMISSION_ID"
+
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --command="
+        INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+        VALUES ('${invalid_template_version_id}'::uuid, '00000000-0000-4000-8000-000000002001'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 4, 'DRAFT', NULL, NULL, NULL)
+        ON CONFLICT (tv_id, tenant_id) DO NOTHING;
+        INSERT INTO submission (
+          submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+          due_at, created_at, kind, version_no, is_current
+        ) VALUES (
+          '${invalid_submission_id}'::uuid, '00000000-0000-4000-8000-000000000001'::uuid,
+          '${invalid_template_version_id}'::uuid, '00000000-0000-4000-8000-000000000101'::uuid,
+          '00000000-0000-4000-8000-000000000321'::uuid, '00000000-0000-4000-8000-000000000601'::uuid,
+          'DRAFT', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-01-09 08:00:00+00', 'UNIT', 1, TRUE
+        )
+        ON CONFLICT (submission_id, tenant_id) DO NOTHING;
+        INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+        VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '${invalid_template_version_id}'::uuid, 1, 'UNIT_APPROVER', 48, TRUE)
+        ON CONFLICT (tv_id, step_no) DO NOTHING;
+      "
+
+  node -e "
+    const fs = require('node:fs');
+    fs.writeFileSync('$request_file', JSON.stringify({
+      sheets: [{ name: 'Probe', cells: [{ addr: { sheet: 'Probe', row: 0, col: 0 }, value: null }] }],
+      bindings: [{
+        bindingId: '00000000-0000-4000-8000-00000000f001',
+        sheetName: 'Probe',
+        cellRef: 'A1',
+        direction: 'READ',
+        indicatorId: '00000000-0000-4000-8000-000000000504',
+        dimTupleId: '00000000-0000-4000-8000-000000000701',
+        periodOffset: 0,
+        entityScope: 'SELF',
+        inputMode: 'DERIVED_ONLY',
+        sourceType: 'DERIVED',
+        componentKey: 'net-movement',
+        currencyCode: 'VND'
+      }]
+    }));
+  "
+  if ! publish_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@$request_file" \
+    --output "$publish_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${invalid_template_version_id}/publish" 2>"$publish_error")"; then
+    echo "[delivery-test] non-computing template publish request could not reach the API" >&2
+    sed -n '1,4p' "$publish_error" >&2 || true
+    return 1
+  fi
+  if [ "$publish_status" != "200" ]; then
+    echo "[delivery-test] non-computing template publish returned HTTP $publish_status" >&2
+    cat "$publish_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$publish_response', 'utf8'));
+    if (response.tvId !== '$invalid_template_version_id' || response.status !== 'PUBLISHED' || response.bindingCount !== 1) process.exit(1);
+  "
+
+  for transition in submit under-review; do
+    local transition_path="submit"
+    local transition_body="{\"submissionId\":\"${invalid_submission_id}\"}"
+    if [ "$transition" = "under-review" ]; then
+      transition_path="transition"
+      transition_body="{\"submissionId\":\"${invalid_submission_id}\",\"target\":\"UNDER_REVIEW\"}"
+    fi
+    if ! action_status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request POST \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${token}" \
+      --data "$transition_body" \
+      --output "$action_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${invalid_submission_id}/${transition_path}" 2>"$action_error")"; then
+      echo "[delivery-test] non-computing ${transition} request could not reach the API" >&2
+      sed -n '1,4p' "$action_error" >&2 || true
+      return 1
+    fi
+    if [ "$action_status" != "201" ]; then
+      echo "[delivery-test] non-computing ${transition} returned HTTP $action_status" >&2
+      cat "$action_response" >&2
+      return 1
+    fi
+  done
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"submissionId\":\"${invalid_submission_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${invalid_submission_id}/approve" 2>"$action_error")"; then
+    echo "[delivery-test] non-computing approval request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "422" ]; then
+    echo "[delivery-test] non-computing approval returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
+    const params = response.error?.params || {};
+    if (response.error?.code !== 'VALUE_INVALID'
+      || params.sheetName !== 'Probe'
+      || params.cellRef !== 'A1'
+      || params.cell !== 'Probe!A1') process.exit(1);
+  "
+  # Watched-red condition: before the Part 1 fix this was HTTP 422 with
+  # VALUE_INVALID but empty params, so the API could not identify the cell.
+  echo "[delivery-test] non-computing approval through ingress: HTTP 422 code=VALUE_INVALID cell=Probe!A1"
 }
 
 require_command docker

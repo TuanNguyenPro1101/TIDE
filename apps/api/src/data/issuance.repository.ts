@@ -1,6 +1,11 @@
 import { sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
-import type { IssueSubmissionsRequest, IssueSubmissionsResponse, SubmissionKind } from '@tide/shared';
+import type {
+  IssuancePeriodsResponse,
+  IssueSubmissionsRequest,
+  IssueSubmissionsResponse,
+  SubmissionKind,
+} from '@tide/shared';
 
 import { IssuanceError } from '../issuance/issuance.errors';
 import type { IssuanceRepository } from '../issuance/types';
@@ -32,11 +37,56 @@ interface EventRow {
   event_id: string;
 }
 
+interface IssuedPeriodRow {
+  period_id: string;
+  code: string;
+  scenario_id: string;
+  issued_at: Date;
+}
+
 export class PostgresIssuanceRepository implements IssuanceRepository {
   constructor(private readonly database: TideDatabase) {}
 
   async getProgress(input: Parameters<IssuanceRepository['getProgress']>[0]) {
     return new PostgresProgressRepository(this.database).getProgress(input);
+  }
+
+  async getPeriods(input: Parameters<IssuanceRepository['getPeriods']>[0]): Promise<IssuancePeriodsResponse> {
+    const entityScope = input.roleCode === 'PARENT_APPROVER'
+      ? sql``
+      : sql`AND submission.entity_id = ${input.actorEntityId}::uuid`;
+    const result = await sql<IssuedPeriodRow>`
+      SELECT period.period_id,
+             period.code,
+             submission.scenario_id,
+             MIN(event.at) AS issued_at
+        FROM submission
+        JOIN period
+          ON period.period_id = submission.period_id
+         AND period.tenant_id = submission.tenant_id
+        JOIN submission_event event
+          ON event.submission_id = submission.submission_id
+         AND event.tenant_id = submission.tenant_id
+         AND event.from_state IS NULL
+         AND event.to_state = 'DRAFT'
+       WHERE submission.tenant_id = ${input.tenantId}::uuid
+         AND submission.is_current = TRUE
+         ${entityScope}
+       GROUP BY period.period_id, period.code, submission.scenario_id
+       ORDER BY MIN(event.at) DESC,
+                MAX(period.start_date) DESC,
+                period.code DESC,
+                submission.scenario_id
+    `.execute(this.database);
+
+    return {
+      periods: result.rows.map((row) => ({
+        periodId: row.period_id,
+        code: row.code,
+        scenarioId: row.scenario_id,
+        issuedAt: row.issued_at.toISOString(),
+      })),
+    };
   }
 
   async issue(input: IssueSubmissionsRequest & { readonly tenantId: string; readonly actor: string }):

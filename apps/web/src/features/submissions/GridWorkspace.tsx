@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { CellAddr } from '@tide/calc-engine';
 import {
   adjustmentReasonRequired,
   isSubmissionCellEditable,
@@ -13,7 +14,8 @@ import {
   type GridReasonRow,
 } from '@tide/grid';
 
-import { ApiRequestError, patchDraftCells } from './api';
+import { ApiRequestError, getCellHistory, patchDraftCells } from './api';
+import { CellHistoryPanel } from './CellHistoryPanel';
 
 type GridWorkspaceProps = {
   submission: GetSubmissionResponse;
@@ -111,6 +113,10 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const [savedCells, setSavedCells] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reasonPanelOpen, setReasonPanelOpen] = useState(false);
+  const [selectedCell, setSelectedCell] = useState<CellAddr | null>(null);
+  const [cellHistory, setCellHistory] = useState<Awaited<ReturnType<typeof getCellHistory>> | null>(null);
+  const [cellHistoryLoading, setCellHistoryLoading] = useState(false);
+  const [cellHistoryError, setCellHistoryError] = useState<unknown>(null);
   const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
     () => new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
@@ -136,7 +142,34 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     ])));
     setSaveError(null);
     setReasonPanelOpen(false);
+    setSelectedCell(null);
   }, [submission.submission.submissionId, submission.adjustments]);
+
+  useEffect(() => {
+    if (selectedCell === null) {
+      setCellHistory(null);
+      setCellHistoryError(null);
+      return undefined;
+    }
+    let active = true;
+    setCellHistoryLoading(true);
+    setCellHistoryError(null);
+    void getCellHistory(
+      submission.submission.submissionId,
+      selectedCell.sheet,
+      cellRefFromAddress(selectedCell),
+    )
+      .then((result) => {
+        if (active) setCellHistory(result);
+      })
+      .catch((error: unknown) => {
+        if (active) setCellHistoryError(error);
+      })
+      .finally(() => {
+        if (active) setCellHistoryLoading(false);
+      });
+    return () => { active = false; };
+  }, [selectedCell, submission.submission.submissionId]);
 
   const missingCells = useMemo(() => submission.adjustments
     .filter((adjustment) => {
@@ -268,7 +301,14 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         reasonPanelOpenLabel={t('detail.reasonPanelOpen')}
         onReasonPanelOpenChange={setReasonPanelOpen}
         reasonRows={reasonRows}
+        onSelectionChanged={setSelectedCell}
         workbook={workbook}
+      />
+      <CellHistoryPanel
+        data={cellHistory}
+        error={cellHistoryError}
+        loading={cellHistoryLoading}
+        selectedCell={selectedCell === null ? null : `${selectedCell.sheet}!${cellRefFromAddress(selectedCell)}`}
       />
     </section>
   );

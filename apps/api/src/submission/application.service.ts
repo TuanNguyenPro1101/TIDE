@@ -5,6 +5,8 @@ import {
   type PatchDraftCellsRequest,
   type SubmitSubmissionRequest,
   type TransitionSubmissionRequest,
+  cellHistoryResponseSchema,
+  type CellHistoryRequest,
 } from '@tide/shared';
 import type { ICalcEngine } from '@tide/calc-engine';
 
@@ -130,6 +132,22 @@ export class SubmissionApplicationService {
       submissionId,
       events: await repository.getSubmissionEvents(submissionId),
     };
+  }
+
+  async cellHistory(input: CellHistoryRequest & { readonly submissionId: string }) {
+    const repository = this.repository();
+    const submission = await repository.getSubmissionSummary(input.submissionId);
+    if (!submission) {
+      throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', {
+        submissionId: input.submissionId,
+      });
+    }
+    this.assertCanRead(submission);
+    return cellHistoryResponseSchema.parse(await repository.getCellHistory({
+      submission,
+      sheetName: input.sheetName,
+      cellRef: input.cellRef,
+    }));
   }
 
   async patch(input: PatchDraftCellsRequest) {

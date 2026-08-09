@@ -213,10 +213,6 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
   const openDemoSubmission = () => setView(selectedId ? 'detail' : 'queue');
 
-  const boardSlot = submissions.find((submission) => submission.submissionId === selectedId)
-    ?? submissions[0]
-    ?? null;
-
   const showTemplates = () => setView('templates');
 
   const openTemplateVersion = (tvId: string) => {
@@ -453,10 +449,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               submissions={submissions}
             />
           ) : view === 'progress' ? (
-            <SubmissionProgressBoard
-              periodId={boardSlot?.periodId ?? null}
-              scenarioId={boardSlot?.scenarioId ?? null}
-            />
+            <SubmissionProgressBoard />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (

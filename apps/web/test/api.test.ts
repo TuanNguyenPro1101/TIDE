@@ -6,6 +6,7 @@ import {
   downloadExportFile,
   getExportStatus,
   getIssuanceProgress,
+  getIssuancePeriods,
   getSubmissionEvents,
   listSubmissions,
   patchDraftCells,
@@ -70,6 +71,26 @@ describe('submission API client', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       '/api/issuances/progress?periodId=00000000-0000-4000-8000-000000000321&scenarioId=00000000-0000-4000-8000-000000000601',
     );
+  });
+
+  it('reads only periods issued for the progress board', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        periods: [{
+          periodId: '00000000-0000-4000-8000-000000000321',
+          code: '2026-01',
+          scenarioId: '00000000-0000-4000-8000-000000000601',
+          issuedAt: '2026-01-05T01:00:00.000Z',
+        }],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getIssuancePeriods();
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/issuances/periods');
   });
 
   it('clears the session on 401 without retrying the expired request', async () => {

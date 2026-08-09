@@ -38,6 +38,18 @@ export const issueSubmissionsResponseSchema = z.object({
 });
 export type IssueSubmissionsResponse = z.infer<typeof issueSubmissionsResponseSchema>;
 
+export const issuedPeriodOptionSchema = z.object({
+  periodId: periodIdSchema,
+  code: z.string().min(1),
+  scenarioId: scenarioIdSchema,
+  issuedAt: z.string().datetime({ offset: true }),
+});
+
+export const issuancePeriodsResponseSchema = z.object({
+  periods: z.array(issuedPeriodOptionSchema),
+});
+export type IssuancePeriodsResponse = z.infer<typeof issuancePeriodsResponseSchema>;
+
 export const progressStateCountSchema = z.object({
   state: submissionStateSchema,
   count: z.number().int().nonnegative(),

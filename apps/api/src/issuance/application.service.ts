@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  issuancePeriodsResponseSchema,
   issuanceProgressResponseSchema,
   issueSubmissionsResponseSchema,
   type IssuanceProgressRequest,
@@ -50,5 +51,14 @@ export class IssuanceApplicationService {
       }
       throw error;
     }
+  }
+
+  async getPeriods() {
+    const context = this.requestContext.get();
+    return issuancePeriodsResponseSchema.parse(await this.repository.getPeriods({
+      tenantId: context.tenantId,
+      actorEntityId: context.actor.entityId,
+      roleCode: context.roleCode,
+    }));
   }
 }

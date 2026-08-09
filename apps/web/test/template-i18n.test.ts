@@ -17,6 +17,7 @@ const progressSources = [
 const progressMessageKeys = [
   'progress.emptyTitle',
   'progress.emptyDescription',
+  'progress.period',
   'progress.loadingTitle',
   'progress.loadingDescription',
   'progress.errorTitle',
