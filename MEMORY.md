@@ -56,14 +56,13 @@ coordinate would win `ordinal = 1`. And `BindingService` has no way to move
 `authored_document_file_id` without publishing, which is why a rejected publish
 cannot destroy the author's saved draft — a structural property, not luck.
 
-**Four things the schema has and no code uses.** Each is an *absence*, so no
-test fails and nothing in the code points at it; grep proves all four. Nothing
-issues a submission — there is no `POST /submissions`, and every hồ sơ that
-exists was inserted by `seed`. `submission.due_at` is written **only** by the
-seed. `working_calendar` has **zero** application readers, so D30's rule that
-Tết and holidays are rows rather than constants has never been exercised.
-`workflow_route` and `approval.step_no` are in the schema and read by nothing,
-so approval is single-step. Phase B is where all four get used.
+**Look for absences, not just defects.** Before phase B, four schema features
+had no caller at all — nothing issued a submission, only the seed wrote
+`due_at`, `working_calendar` had zero readers, and `workflow_route` was never
+opened. No test could fail for any of them and nothing in the code pointed at
+them; a grep for the table name was the only way to see it. B1–B3 gave three of
+them a reader, and D62 says why the fourth still has none. **When a round ends,
+ask which tables the schema promises and the code has never touched.**
 
 **Named debts, none blocking.** Three carried out of the designer round: a
 publish issue whose cell is *absent* from the sheet has nothing to tint, so it
