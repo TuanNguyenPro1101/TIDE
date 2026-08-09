@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { resources } from '../src/i18n';
+
+const designerSources = [
+  'src/features/templates/TemplateEditor.tsx',
+  'src/features/templates/TemplateCatalogue.tsx',
+];
 
 const publishMessageKeys = [
   'aggMethodUnsupported',
@@ -47,5 +55,32 @@ describe('template issue messages', () => {
       expect(binding.materialise[key], key).toEqual(expect.any(String));
       expect(binding.materialise[key], key).not.toBe(`binding.materialise.${key}`);
     }
+  });
+
+  // The list above is hand-copied, so it cannot see a key the designer screen
+  // uses and nobody defined — `t()` then renders the key itself, which is
+  // invisible to every green suite and obvious to a client. Read the source
+  // instead of a list.
+  it('defines every templates.* key the designer screens ask for', () => {
+    const used = new Set<string>();
+    for (const source of designerSources) {
+      const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
+      for (const match of text.matchAll(/\bt\(\s*'(templates\.[A-Za-z0-9_.]+)'/g)) {
+        used.add(match[1]!);
+      }
+    }
+    expect(used.size).toBeGreaterThan(20);
+
+    const missing = [...used].filter((key) => {
+      const value = key.split('.').reduce<unknown>(
+        (node, part) => (typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined),
+        resources.vi.translation,
+      );
+      return typeof value !== 'string' || value.length === 0;
+    });
+
+    expect(missing.sort()).toEqual([]);
   });
 });

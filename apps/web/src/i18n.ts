@@ -127,6 +127,12 @@ export const resources = {
         direction: 'Hướng liên kết',
         inputMode: 'Chế độ nhập',
         sourceType: 'Nguồn số liệu',
+        // The empty option in each picker. It is not "every value" — it is the
+        // null the binding stores: no component owned, no currency required,
+        // no source type fixed.
+        allComponents: 'Không gắn thành phần',
+        allCurrencies: 'Không ràng buộc tiền tệ',
+        allSourceTypes: 'Không ràng buộc nguồn',
         read: 'Đọc',
         write: 'Ghi',
         inputOnly: 'Chỉ nhập',
