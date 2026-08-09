@@ -61,6 +61,7 @@ describe('the application boots with its routes mounted', () => {
       'GET /issuances/progress',
       'GET /submissions/:submissionId',
       'GET /submissions/:submissionId/events',
+      'GET /submissions/:submissionId/cell-history',
       'POST /submissions/:submissionId/consolidation/refresh',
       'PATCH /submissions/:submissionId/cells',
       'POST /submissions/:submissionId/submit',

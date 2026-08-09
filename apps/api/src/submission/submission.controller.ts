@@ -11,6 +11,8 @@ import {
 import {
   approveSubmissionRequestSchema,
   approveSubmissionResponseSchema,
+  cellHistoryRequestSchema,
+  cellHistoryResponseSchema,
   getSubmissionRequestSchema,
   getSubmissionResponseSchema,
   listSubmissionsRequestSchema,
@@ -173,6 +175,20 @@ export class SubmissionController {
         submissionId: result.submissionId,
         events: result.events.map(eventResponse),
       });
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Get(':submissionId/cell-history')
+  async cellHistory(@Param('submissionId') submissionId: string, @Query() query: Record<string, unknown>) {
+    try {
+      const path = parseContract(getSubmissionRequestSchema, { submissionId });
+      const input = parseContract(cellHistoryRequestSchema, query);
+      return cellHistoryResponseSchema.parse(await this.application.cellHistory({
+        submissionId: path.submissionId,
+        ...input,
+      }));
     } catch (error) {
       throw mapApiError(error);
     }

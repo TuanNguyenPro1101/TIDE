@@ -1,5 +1,6 @@
 import {
   approveSubmissionResponseSchema,
+  cellHistoryResponseSchema,
   createExportRequestSchema,
   createExportResponseSchema,
   exportStatusResponseSchema,
@@ -17,6 +18,7 @@ import {
   issuancePeriodsResponseSchema,
   type IssuancePeriodsResponse,
   type IssuanceProgressResponse,
+  type CellHistoryResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
@@ -175,6 +177,18 @@ export function getSubmission(submissionId: string): Promise<GetSubmissionRespon
 
 export function getSubmissionEvents(submissionId: string): Promise<SubmissionEventsResponse> {
   return request(`/submissions/${encodeURIComponent(submissionId)}/events`, submissionEventsResponseSchema);
+}
+
+export function getCellHistory(
+  submissionId: string,
+  sheetName: string,
+  cellRef: string,
+): Promise<CellHistoryResponse> {
+  const params = new URLSearchParams({ sheetName, cellRef });
+  return request(
+    `/submissions/${encodeURIComponent(submissionId)}/cell-history?${params.toString()}`,
+    cellHistoryResponseSchema,
+  );
 }
 
 export function refreshConsolidationInputs(

@@ -251,6 +251,9 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
   }
 
   async getSubmissionEvents(): Promise<readonly []> { return []; }
+  async getCellHistory(): Promise<never> {
+    throw new Error('Not used by export generation.');
+  }
   async getConsolidationState(): Promise<null> { return null; }
 }
 

@@ -6,13 +6,19 @@ import { submissionSummarySchema } from '@tide/shared';
 import i18n from '../src/i18n';
 
 vi.mock('@tide/grid', () => ({
-  Grid: ({ reasonRows = [], workbook }: {
+  Grid: ({ onSelectionChanged, reasonRows = [], workbook }: {
     reasonRows?: readonly { ariaLabel: string; label: string; reason: string | null; editable: boolean }[];
-    workbook?: { sheets: readonly { cells: readonly { value?: unknown }[] }[] };
+    workbook?: { sheets: readonly { cells: readonly { value?: unknown; addr?: { sheet: string } }[] }[] };
+    onSelectionChanged?: (addr: { sheet: string; row: number; col: number } | null) => void;
   }) => (
     <div data-testid="mock-grid">
       {workbook?.sheets.flatMap((sheet) => sheet.cells).map((cell, index) => <span key={index}>{typeof cell.value === 'string' ? cell.value : null}</span>)}
       {reasonRows.map((row) => <div key={row.ariaLabel}><span>{row.label}</span><textarea aria-label={row.ariaLabel} disabled={!row.editable} value={row.reason ?? ''} readOnly /></div>)}
+      <button
+        data-testid="select-history-cell"
+        onClick={() => onSelectionChanged?.({ sheet: workbook?.sheets[0]?.cells[0]?.addr?.sheet ?? '', row: 8, col: 1 })}
+        type="button"
+      />
     </div>
   ),
   useSubmissionCellBatch: () => ({
@@ -344,6 +350,76 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Chênh lệch số dư đầu kỳ')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Tạo bản sửa mới' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.')).toBeTruthy();
+  });
+
+  it('loads cell history from the selected grid cell and shows both components', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.includes('/cell-history?')) {
+        return response({
+          submissionId: submissionIds[0],
+          sheetName: detail(0).workbook.sheets[0]!.name,
+          cellRef: 'B9',
+          bindingId: '00000000-0000-4000-8000-000000000701',
+          totalValue: '125.000000000',
+          currencyCode: 'VND',
+          components: [
+            {
+              sourceType: 'INPUT',
+              componentKey: 'opening-balance',
+              currencyCode: 'VND',
+              liveValue: '100.000000000',
+              rows: [{
+                factId: '00000000-0000-4000-8000-000000000711',
+                value: '100.000000000',
+                validFrom: '2026-01-20T01:00:00.000Z',
+                createdBy: 'unit-a',
+                reason: null,
+                isLive: true,
+              }],
+            },
+            {
+              sourceType: 'ADJUSTMENT',
+              componentKey: 'legacy-coefficient',
+              currencyCode: 'VND',
+              liveValue: '25.000000000',
+              rows: [{
+                factId: '00000000-0000-4000-8000-000000000712',
+                value: '25.000000000',
+                validFrom: '2026-01-21T01:00:00.000Z',
+                createdBy: 'unit-a',
+                reason: 'Điều chỉnh theo đối chiếu.',
+                isLive: true,
+              }],
+            },
+          ],
+        });
+      }
+      const id = submissionIds.find((candidate) => url.includes(candidate));
+      return response(detail(Math.max(0, submissionIds.indexOf(id ?? submissionIds[0]!))));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Biểu mẫu số liệu' })).toBeTruthy();
+    fireEvent.click(screen.getByTestId('select-history-cell'));
+
+    expect(await screen.findByRole('heading', { name: 'Nguồn hình thành số liệu' })).toBeTruthy();
+    expect(screen.getByText('Tổng ô: 125.000000000 VND')).toBeTruthy();
+    expect(screen.getByText('Mã thành phần: opening-balance')).toBeTruthy();
+    expect(screen.getByText('Mã thành phần: legacy-coefficient')).toBeTruthy();
+    expect(screen.getByText('Điều chỉnh theo đối chiếu.')).toBeTruthy();
+    const expectedHistoryQuery = new URLSearchParams({
+      sheetName: detail(0).workbook.sheets[0]!.name,
+      cellRef: 'B9',
+    }).toString();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/submissions/00000000-0000-4000-8000-000000000901/cell-history?${expectedHistoryQuery}`,
+      expect.anything(),
+    );
   });
 
   it('shows the reviewer sentence returned by the transition response', async () => {

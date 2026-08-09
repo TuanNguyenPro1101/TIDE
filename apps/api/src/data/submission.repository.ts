@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
 import {
+  cellHistorySourceTypeSchema,
   submissionKindSchema,
   isSubmissionCellEditable,
   submissionStateSchema,
@@ -11,6 +12,8 @@ import {
 } from '@tide/shared';
 
 import { PostgresBindingRepository } from './binding.repository';
+import { periodCoordinateCtes } from './period-coordinate';
+import { periodAggregateSql, periodScopeCte } from './period-rollup';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import type {
@@ -83,6 +86,22 @@ interface SubmissionEventRow {
   actor: string;
   comment: string | null;
   at: Date;
+}
+
+interface CellHistoryQueryRow {
+  binding_id: string;
+  fact_id: string;
+  source_type: string;
+  component_key: string;
+  currency_code: string;
+  value_num: string;
+  valid_from: Date;
+  created_by: string;
+  reason: string | null;
+  is_live: boolean;
+  live_value: string | null;
+  total_value: string | null;
+  total_currency_code: string | null;
 }
 
 interface ConsolidationStateRow {
@@ -656,6 +675,320 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
        ORDER BY at ASC, event_id ASC
     `.execute(this.db);
     return result.rows.map(eventFromRow);
+  }
+
+  async getCellHistory(input: Parameters<SubmissionReadRepository['getCellHistory']>[0]) {
+    const bindings = await this.bindingRepository.getBindings(
+      input.submission.tvId,
+      this.tenantId,
+    );
+    const binding = bindings.find((candidate) => (
+      candidate.sheetName === input.sheetName
+      && normalizeCellRef(candidate.cellRef) === normalizeCellRef(input.cellRef)
+    ));
+    const cellRef = normalizeCellRef(input.cellRef);
+    if (!binding) {
+      return {
+        submissionId: input.submission.submissionId,
+        sheetName: input.sheetName,
+        cellRef,
+        bindingId: null,
+        totalValue: null,
+        currencyCode: null,
+        components: [],
+      };
+    }
+
+    const snapshot = await this.db
+      .selectFrom('derivation_snapshot')
+      .select(['snapshot_id', 'fact_watermark'])
+      .where('submission_id', '=', input.submission.submissionId)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+    const watermark = snapshot?.fact_watermark ?? new Date();
+    // Approval writes its server-recalculated facts after the snapshot's
+    // clock watermark, but pins those rows to this snapshot_id. Include that
+    // output while keeping later, unpinned corrections outside the history.
+    const snapshotFacts = snapshot?.snapshot_id === undefined
+      ? sql`FALSE`
+      : sql`fact.snapshot_id = ${uuid(snapshot.snapshot_id)}`;
+    const consolidatedSubmissionId = input.submission.kind === 'CONSOLIDATED'
+      ? input.submission.submissionId
+      : null;
+
+    const result = await sql<CellHistoryQueryRow>`
+      WITH RECURSIVE
+      request_methods AS (
+        SELECT ${binding.bindingId}::uuid AS binding_id,
+               ${this.tenantId}::uuid AS tenant_id,
+               ${binding.indicatorId}::uuid AS indicator_id,
+               ${binding.dimTupleId}::uuid AS dim_tuple_id,
+               ${binding.periodOffset}::integer AS period_offset,
+               ${binding.entityScope}::text AS entity_scope,
+               ${binding.currencyCode ?? null}::text AS currency_code,
+               indicator.agg_method
+          FROM indicator
+         WHERE indicator.tenant_id = ${this.tenantId}::uuid
+           AND indicator.indicator_id = ${binding.indicatorId}::uuid
+      ),
+      ${periodCoordinateCtes({ tenantId: this.tenantId, periodId: input.submission.periodId })},
+      ${periodScopeCte(sql`
+        SELECT DISTINCT binding_period.period_id AS root_period_id,
+                        binding_period.tenant_id,
+                        binding_period.agg_method
+          FROM binding_period
+      `)},
+      active_hierarchy AS (
+        SELECT DISTINCT ON (hierarchy.tenant_id) hierarchy.hv_id, hierarchy.tenant_id
+          FROM hierarchy_version hierarchy
+         WHERE hierarchy.tenant_id = ${this.tenantId}::uuid
+           AND hierarchy.status = 'ACTIVE'
+         ORDER BY hierarchy.tenant_id, hierarchy.valid_from DESC, hierarchy.hv_id DESC
+      ),
+      pinned_children AS (
+        SELECT child.entity_id, child_snapshot.fact_watermark
+          FROM consolidation_input input_row
+          JOIN submission child
+            ON child.submission_id = input_row.child_submission_id
+           AND child.tenant_id = input_row.tenant_id
+           AND child.kind = 'UNIT'
+           AND child.state = 'APPROVED'
+          JOIN derivation_snapshot child_snapshot
+            ON child_snapshot.snapshot_id = child.snapshot_id
+           AND child_snapshot.tenant_id = child.tenant_id
+         WHERE input_row.consolidated_submission_id = ${consolidatedSubmissionId}::uuid
+           AND input_row.tenant_id = ${this.tenantId}::uuid
+      ),
+      subtree(binding_id, entity_id) AS (
+        SELECT request.binding_id, ${input.submission.entityId}::uuid
+          FROM request_methods request
+         WHERE request.entity_scope = 'SUBTREE'
+        UNION
+        SELECT subtree.binding_id, edge.child_entity_id
+          FROM subtree
+          JOIN active_hierarchy ON TRUE
+          JOIN entity_edge edge
+            ON edge.hv_id = active_hierarchy.hv_id
+           AND edge.tenant_id = ${this.tenantId}::uuid
+           AND edge.parent_entity_id = subtree.entity_id
+      ),
+      entity_scope AS (
+        SELECT request.binding_id,
+               ${input.submission.entityId}::uuid AS entity_id,
+               ${watermark}::timestamptz AS fact_watermark
+          FROM request_methods request
+         WHERE request.entity_scope = 'SELF'
+        UNION
+        SELECT request.binding_id,
+               edge.parent_entity_id,
+               ${watermark}::timestamptz
+          FROM request_methods request
+          JOIN active_hierarchy ON TRUE
+          JOIN entity_edge edge
+            ON edge.hv_id = active_hierarchy.hv_id
+           AND edge.tenant_id = ${this.tenantId}::uuid
+           AND edge.child_entity_id = ${input.submission.entityId}::uuid
+         WHERE request.entity_scope = 'PARENT'
+        UNION
+        SELECT request.binding_id,
+               edge.child_entity_id,
+               ${watermark}::timestamptz
+          FROM request_methods request
+          JOIN active_hierarchy ON TRUE
+          JOIN entity_edge edge
+            ON edge.hv_id = active_hierarchy.hv_id
+           AND edge.tenant_id = ${this.tenantId}::uuid
+           AND edge.parent_entity_id = ${input.submission.entityId}::uuid
+         WHERE request.entity_scope = 'CHILDREN'
+           AND ${consolidatedSubmissionId}::uuid IS NULL
+        UNION
+        SELECT request.binding_id,
+               pinned.entity_id,
+               pinned.fact_watermark
+          FROM request_methods request
+          JOIN pinned_children pinned ON TRUE
+         WHERE request.entity_scope = 'CHILDREN'
+           AND ${consolidatedSubmissionId}::uuid IS NOT NULL
+        UNION
+        SELECT subtree.binding_id,
+               subtree.entity_id,
+               ${watermark}::timestamptz
+          FROM subtree
+      ),
+      candidates AS (
+        SELECT request.binding_id,
+               fact.entity_id,
+               fact.period_id,
+               fact.fact_id,
+               fact.source_type,
+               fact.component_key,
+               fact.currency_code,
+               fact.value_num,
+               fact.valid_from,
+               fact.created_by,
+               fact.reason,
+               fact.is_void,
+               scope.start_date AS period_start_date,
+               request.agg_method,
+               row_number() OVER (
+                 PARTITION BY fact.entity_id, fact.period_id, fact.source_type,
+                              fact.component_key, fact.currency_code
+                 ORDER BY fact.valid_from DESC, fact.fact_id DESC
+               ) AS ordinal
+          FROM request_methods request
+          JOIN binding_period binding_period
+            ON binding_period.binding_id = request.binding_id
+           AND binding_period.tenant_id = request.tenant_id
+           AND binding_period.agg_method = request.agg_method
+          JOIN period_scope scope
+            ON scope.root_period_id = binding_period.period_id
+           AND scope.tenant_id = binding_period.tenant_id
+           AND scope.agg_method = binding_period.agg_method
+          JOIN entity_scope entity_scope
+            ON entity_scope.binding_id = request.binding_id
+          JOIN fact_value fact
+            ON fact.tenant_id = request.tenant_id
+           AND fact.entity_id = entity_scope.entity_id
+           AND fact.period_id = scope.period_id
+           AND fact.indicator_id = request.indicator_id
+           AND fact.scenario_id = ${input.submission.scenarioId}::uuid
+           AND fact.dim_tuple_id = request.dim_tuple_id
+           AND (
+             fact.valid_from <= entity_scope.fact_watermark
+             OR ${snapshotFacts}
+           )
+           AND (request.currency_code IS NULL OR fact.currency_code = request.currency_code)
+      ),
+      live_candidates AS (
+        SELECT candidates.*,
+               row_number() OVER (
+                 PARTITION BY candidates.entity_id, candidates.source_type,
+                              candidates.component_key, candidates.currency_code
+                 ORDER BY candidates.period_start_date, candidates.period_id, candidates.fact_id
+               ) AS first_ordinal,
+               row_number() OVER (
+                 PARTITION BY candidates.entity_id, candidates.source_type,
+                              candidates.component_key, candidates.currency_code
+                 ORDER BY candidates.period_start_date DESC, candidates.period_id DESC, candidates.fact_id DESC
+               ) AS last_ordinal
+          FROM candidates
+         WHERE candidates.ordinal = 1
+           AND candidates.is_void = FALSE
+      ),
+      component_values AS (
+        SELECT live_candidates.binding_id,
+               live_candidates.entity_id,
+               live_candidates.source_type,
+               live_candidates.component_key,
+               live_candidates.currency_code,
+               ${periodAggregateSql({
+                 method: sql`live_candidates.agg_method`,
+                 value: sql`live_candidates.value_num`,
+                 firstOrdinal: sql`live_candidates.first_ordinal`,
+                 lastOrdinal: sql`live_candidates.last_ordinal`,
+               })} AS live_value
+          FROM live_candidates
+         GROUP BY live_candidates.binding_id,
+                  live_candidates.entity_id,
+                  live_candidates.source_type,
+                  live_candidates.component_key,
+                  live_candidates.currency_code,
+                  live_candidates.agg_method
+      ),
+      component_totals AS (
+        SELECT component_values.binding_id,
+               component_values.source_type,
+               component_values.component_key,
+               component_values.currency_code,
+               SUM(component_values.live_value)::text AS live_value
+          FROM component_values
+         GROUP BY component_values.binding_id,
+                  component_values.source_type,
+                  component_values.component_key,
+                  component_values.currency_code
+      ),
+      currency_totals AS (
+        SELECT component_totals.binding_id,
+               component_totals.currency_code,
+               SUM(component_totals.live_value::numeric)::text AS total_value
+          FROM component_totals
+         GROUP BY component_totals.binding_id, component_totals.currency_code
+      ),
+      cell_total AS (
+        SELECT CASE WHEN COUNT(*) = 1 THEN MAX(currency_totals.total_value) ELSE NULL END AS total_value,
+               CASE WHEN COUNT(*) = 1 THEN MAX(currency_totals.currency_code) ELSE NULL END AS total_currency_code
+          FROM currency_totals
+      )
+      SELECT candidates.binding_id,
+             candidates.fact_id,
+             candidates.source_type,
+             candidates.component_key,
+             candidates.currency_code,
+             candidates.value_num,
+             candidates.valid_from,
+             candidates.created_by,
+             candidates.reason,
+             candidates.ordinal = 1 AND candidates.is_void = FALSE AS is_live,
+             component_totals.live_value,
+             cell_total.total_value,
+             cell_total.total_currency_code
+        FROM candidates
+        LEFT JOIN component_totals
+          ON component_totals.binding_id = candidates.binding_id
+         AND component_totals.source_type = candidates.source_type
+         AND component_totals.component_key = candidates.component_key
+         AND component_totals.currency_code = candidates.currency_code
+       CROSS JOIN cell_total
+       ORDER BY candidates.valid_from DESC, candidates.fact_id DESC
+    `.execute(this.db);
+
+    const componentMap = new Map<string, {
+      sourceType: import('@tide/shared').CellHistorySourceType;
+      componentKey: string;
+      currencyCode: string;
+      liveValue: string | null;
+      rows: {
+        factId: string;
+        value: string;
+        validFrom: string;
+        createdBy: string;
+        reason: string | null;
+        isLive: boolean;
+      }[];
+    }>();
+    for (const row of result.rows) {
+      const key = `${row.source_type}\u0000${row.component_key}\u0000${row.currency_code}`;
+      let component = componentMap.get(key);
+      if (!component) {
+        component = {
+          sourceType: cellHistorySourceTypeSchema.parse(row.source_type),
+          componentKey: row.component_key,
+          currencyCode: row.currency_code,
+          liveValue: row.live_value,
+          rows: [],
+        };
+        componentMap.set(key, component);
+      }
+      component.rows.push({
+        factId: row.fact_id,
+        value: row.value_num,
+        validFrom: row.valid_from.toISOString(),
+        createdBy: row.created_by,
+        reason: row.reason,
+        isLive: row.is_live,
+      });
+    }
+
+    const first = result.rows[0];
+    return {
+      submissionId: input.submission.submissionId,
+      sheetName: input.sheetName,
+      cellRef,
+      bindingId: binding.bindingId,
+      totalValue: first?.total_value ?? null,
+      currencyCode: first?.total_currency_code ?? null,
+      components: [...componentMap.values()],
+    };
   }
 
   private async getLatestSubmissionEvent(submissionId: string): Promise<SubmissionEventRecord | null> {

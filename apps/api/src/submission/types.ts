@@ -1,5 +1,7 @@
 import type { BindingRepository } from '../binding/types';
 import type {
+  CellHistoryRequest,
+  CellHistoryResponse,
   ListSubmissionsRequest,
   SubmissionCellValueType,
   SubmissionKind,
@@ -126,6 +128,9 @@ export interface SubmissionReadRepository {
   getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined>;
   getSubmissionDetail(submissionId: string): Promise<SubmissionDetailRecord | undefined>;
   getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]>;
+  getCellHistory(input: CellHistoryRequest & {
+    readonly submission: SubmissionSummaryRecord;
+  }): Promise<CellHistoryResponse>;
   getConsolidationState(submissionId: string): Promise<ConsolidationStateRecord | null>;
 }
 
