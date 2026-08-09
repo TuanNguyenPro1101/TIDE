@@ -57,13 +57,14 @@ coordinate would win `ordinal = 1`. And `BindingService` has no way to move
 `authored_document_file_id` without publishing, which is why a rejected publish
 cannot destroy the author's saved draft — a structural property, not luck.
 
-**Look for absences, not just defects.** Before phase B, four schema features
-had no caller at all — nothing issued a submission, only the seed wrote
-`due_at`, `working_calendar` had zero readers, and `workflow_route` was never
-opened. No test could fail for any of them and nothing in the code pointed at
-them; a grep for the table name was the only way to see it. B1–B3 gave three of
-them a reader, and D62 says why the fourth still has none. **When a round ends,
-ask which tables the schema promises and the code has never touched.**
+**Look for absences, not just defects.** Twice now the gap was a thing with no
+caller, invisible to every test: before phase B, four schema features had none —
+nothing issued a submission, `working_calendar` had zero readers — and before
+round D the demo form had exactly one writable cell while `cashPayments` was
+bound to nothing, so the product's whole promise had nowhere to be typed. A grep
+for the table name, and reading the `direction` column, were the only ways to
+see them. **Ask at the end of a round what the schema promises that no code has
+touched, and which cell a user is supposed to fill.**
 
 **Round D merged ahead of CI** (`7bcced1`) — its push was blocked, so the
 delivery test is the agent's claim, not a measurement. Read CI, then close it.
@@ -120,17 +121,15 @@ first.** The defect had shipped since round 21, where fixtures read cell
 in another.
 
 **A guard names one shape; the content moves to another.** Eight times now — a
-diacritics leak check against a name with none, a licence blocklist against a
-package declaring no licence, an allowlist walking `node_modules` while pnpm's
-store hid 200 of 253 packages, a string lint reading JSX while the strings sat
-in an object literal, an empty stratum printing `pass=0 mismatch=0`, and a
-delivery line reading as proof of HTTP authoring when the harness had supplied
-the file id. The newest is the sharpest: the designer shipped three i18n keys
-used in six places and defined nowhere, rendering as `templates.allComponents`
-on screen — the string lint only asks that a visible string go through `t()`,
-and the round's i18n test walked a hand-copied list of issue codes. Only
-opening the app found it. (The rule that came out of it is now in `/AGENTS.md`.)
-When adding a guard, ask what shape the same mistake takes next.
+diacritics check against a name with none, a licence blocklist against a package
+declaring no licence, an allowlist walking `node_modules` while pnpm's store hid
+200 of 253 packages, a string lint reading JSX while the strings sat in an object
+literal, an empty stratum printing `pass=0 mismatch=0`, a delivery line reading
+as proof of HTTP authoring when the harness had supplied the file id. The
+sharpest: three i18n keys used in six places and defined nowhere, rendering as
+`templates.allComponents` on screen — the lint only asks that a visible string
+go through `t()`. Only opening the app found it. **When adding a guard, ask what
+shape the same mistake takes next.**
 
 **A break that changes nothing may be an inert break, not a strong fixture.**
 Controlling the Tết deadline fixture, dropping `is_working_day = TRUE` left it
