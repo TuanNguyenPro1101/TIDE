@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submissionSummarySchema } from '@tide/shared';
+import i18n from '../src/i18n';
 
 vi.mock('@tide/grid', () => ({
   Grid: ({ reasonRows = [], workbook }: {
@@ -243,6 +244,11 @@ afterEach(() => {
 });
 
 describe('API-backed submission shell', () => {
+  it('renders the failed cell in the VALUE_INVALID translation', () => {
+    expect(i18n.t('submission.error.valueInvalid', { cell: 'Dòng tiền!B17' }))
+      .toContain('Dòng tiền!B17');
+  });
+
   it('opens the period progress board from Tổng quan and keeps the consolidated row separate', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });

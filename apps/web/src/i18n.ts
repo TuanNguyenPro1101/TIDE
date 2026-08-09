@@ -382,7 +382,7 @@ export const resources = {
           conflict: 'Hồ sơ đã thay đổi. Hãy tải lại trước khi tiếp tục.',
           snapshotMissing: 'Hồ sơ chưa có phiên bản dữ liệu được chốt.',
           materialiseFailed: 'Không thể dựng lại số liệu hồ sơ từ máy chủ.',
-          valueInvalid: 'Số liệu nhập không hợp lệ.',
+          valueInvalid: 'Số liệu tại ô {{cell}} không tạo ra một con số hợp lệ.',
           currencyUnresolved: 'Không xác định được tiền tệ gốc.',
           adjustmentReasonMissing: 'Khoản điều chỉnh chưa có lý do.',
           adjustmentReasonStale: 'Khoản điều chỉnh đã thay đổi nhưng chưa có lý do riêng của đơn vị.',

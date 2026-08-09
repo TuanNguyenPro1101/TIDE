@@ -64,12 +64,18 @@ export class SubmissionCommitError extends Error {
   }
 }
 
+function bindingCellParams(binding: Pick<BindingRecord, 'bindingId' | 'sheetName' | 'cellRef'>): Readonly<Record<string, unknown>> {
+  return {
+    bindingId: binding.bindingId,
+    sheetName: binding.sheetName,
+    cellRef: binding.cellRef,
+    cell: `${binding.sheetName}!${binding.cellRef}`,
+  };
+}
+
 function cellParams(adjustment: AdjustmentMaterialisation): Readonly<Record<string, unknown>> {
   return {
-    bindingId: adjustment.bindingId,
-    sheetName: adjustment.sheetName,
-    cellRef: adjustment.cellRef,
-    cell: `${adjustment.sheetName}!${adjustment.cellRef}`,
+    ...bindingCellParams(adjustment),
     originalValue: adjustment.originalValue,
     draftValue: adjustment.draftValue,
   };
@@ -142,6 +148,7 @@ function numericValue(value: CellValue, binding: BindingRecord): string {
     throw new SubmissionCommitError(
       'VALUE_INVALID',
       `Binding ${binding.bindingId} did not recalculate to a finite number.`,
+      bindingCellParams(binding),
     );
   }
   return String(value);
@@ -192,6 +199,7 @@ function addressFor(binding: BindingRecord) {
     throw new SubmissionCommitError(
       'VALUE_INVALID',
       `Binding ${binding.bindingId} has an invalid cell address.`,
+      bindingCellParams(binding),
     );
   }
 }

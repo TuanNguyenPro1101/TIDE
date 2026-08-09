@@ -18,6 +18,7 @@ import { SEED_IDS, type TideDatabase } from '@tide/db';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
+import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
 import type { SubmissionRepository, SubmissionTransactionRepository } from '../src/submission/types';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
@@ -84,9 +85,24 @@ const RETURN_LOOP = {
   adjustmentFactId: '00000000-0000-4000-8000-00000000a937',
 };
 
+const INVALID_VALUE = {
+  submissionId: '00000000-0000-0000-0000-00000000a910',
+  snapshotId: '00000000-0000-0000-0000-00000000a920',
+  inputFactId: '00000000-0000-0000-0000-00000000a930',
+  adjustmentFactId: '00000000-0000-0000-0000-00000000a931',
+};
+
+const VALID_VALUE = {
+  submissionId: '00000000-0000-0000-0000-00000000a911',
+  snapshotId: '00000000-0000-0000-0000-00000000a921',
+  inputFactId: '00000000-0000-0000-0000-00000000a932',
+  adjustmentFactId: '00000000-0000-0000-0000-00000000a933',
+};
+
 type ApprovalFixture =
   | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON
-  | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP;
+  | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP
+  | typeof INVALID_VALUE | typeof VALID_VALUE;
 
 const workbook: WorkbookDef = {
   sheets: [{
@@ -118,6 +134,8 @@ interface TestSession extends CalcSession {
 /** A test engine keeps the service contract real without changing calc-engine's public surface. */
 class FixtureCalcEngine implements ICalcEngine {
   disposedSessions = 0;
+
+  constructor(private readonly invalidCell?: string) {}
 
   async loadWorkbook(
     _def: WorkbookDef,
@@ -159,6 +177,9 @@ class FixtureCalcEngine implements ICalcEngine {
     active.values.set('Dòng tiền!10:1', adjustmentValue);
     active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue + parentNetValue);
     active.values.set('Dòng tiền!16:1', opening + adjustmentValue + receiptsValue);
+    if (this.invalidCell === 'Dòng tiền!16:1') {
+      active.values.set(this.invalidCell, null);
+    }
     return new Map(active.values);
   }
 
@@ -194,6 +215,8 @@ function fixtureEntity(fixture: ApprovalFixture): string {
     || fixture === SUBMIT_STALE_REASON
     || fixture === UNIT_REASON
     || fixture === RETURN_LOOP
+    || fixture === INVALID_VALUE
+    || fixture === VALID_VALUE
   ) {
     return SEED_IDS.unitA;
   }
@@ -208,6 +231,8 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === SUBMIT_STALE_REASON) return SEED_IDS.months[6];
   if (fixture === UNIT_REASON) return SEED_IDS.months[7];
   if (fixture === RETURN_LOOP) return SEED_IDS.months[9];
+  if (fixture === INVALID_VALUE) return SEED_IDS.months[10];
+  if (fixture === VALID_VALUE) return SEED_IDS.months[11];
   return SEED_IDS.months[3];
 }
 
@@ -418,6 +443,8 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await insertApprovalFixture(database, SUBMIT_STALE_REASON);
     await insertApprovalFixture(database, UNIT_REASON);
     await insertApprovalFixture(database, RETURN_LOOP);
+    await insertApprovalFixture(database, INVALID_VALUE);
+    await insertApprovalFixture(database, VALID_VALUE);
     await insertBindingReasonFixture(database);
     await sql`
       UPDATE submission
@@ -644,6 +671,42 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
        WHERE s.submission_id = ${sql.raw(`'${MULTI.submissionId}'::uuid`)}
     `.execute(database);
     expect(state).toEqual({ state: 'UNDER_REVIEW', fact_count: '0' });
+  });
+
+  it('keeps VALUE_INVALID at 422 and identifies the derived cell that failed', async () => {
+    let thrown: unknown;
+    try {
+      await service(database, new FixtureCalcEngine('Dòng tiền!16:1')).approve(INVALID_VALUE.submissionId, {
+        userId: 'invalid-value-approver',
+        entityId: SEED_IDS.unitA,
+      });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(SubmissionCommitError);
+    const httpError = submissionCommitHttpError(thrown as SubmissionCommitError);
+    expect(httpError.getStatus()).toBe(422);
+    expect(httpError.getResponse()).toEqual({
+      error: {
+        code: 'VALUE_INVALID',
+        messageKey: 'submission.error.valueInvalid',
+        params: {
+          bindingId: SEED_IDS.bindings[8],
+          sheetName: 'Dòng tiền',
+          cellRef: 'B17',
+          cell: 'Dòng tiền!B17',
+        },
+      },
+    });
+  });
+
+  it('still approves the same workbook shape when the derived cell computes', async () => {
+    const result = await service(database, new FixtureCalcEngine()).approve(VALID_VALUE.submissionId, {
+      userId: 'valid-value-approver',
+      entityId: SEED_IDS.unitA,
+    });
+    expect(result.factsWritten).toBe(3);
   });
 
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
