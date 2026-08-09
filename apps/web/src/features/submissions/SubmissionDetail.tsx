@@ -94,7 +94,7 @@ export function SubmissionDetail({
   const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [actionRailOpen, setActionRailOpen] = useState(false);
+  const [actionRailOpen, setActionRailOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'history'>('overview');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('XLSX');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
@@ -118,7 +118,7 @@ export function SubmissionDetail({
   );
 
   useEffect(() => {
-    setActionRailOpen(false);
+    setActionRailOpen(true);
   }, [submission.submission.submissionId]);
 
   const registerGridFlush = useCallback((flush: () => Promise<void>) => {

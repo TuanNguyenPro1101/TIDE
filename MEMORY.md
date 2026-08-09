@@ -63,28 +63,8 @@ nothing issued a submission, `working_calendar` had zero readers — and before
 round D the demo form had exactly one writable cell while `cashPayments` was
 bound to nothing, so the product's whole promise had nowhere to be typed. A grep
 for the table name, and reading the `direction` column, were the only ways to
-see them. **Ask at the end of a round what the schema promises that no code has
-touched, and which cell a user is supposed to fill.**
-
-**Round D merged ahead of CI** (`7bcced1`) — its push was blocked, so the
-delivery test is the agent's claim, not a measurement. Read CI, then close it.
-
-**The demo form's payments row is in the wrong place.** `B19` sits below the
-closing balance and below the reconciliation row, because the brief forbade
-moving the carry-forward and hierarchy probes at B10/B13/B15/B16. A cash-flow
-statement that prints an outflow after its closing balance reads as wrong to a
-finance eye. Moving it shifts every cell reference below it, so it is a round.
-
-**Named debts, none blocking.** The period picker lists only periods created
-through `POST /issuances`, so the seeded January and February submissions are
-invisible to the board; in production the readings converge, but a demo wanting
-January will not find it. From the designer: a publish issue whose cell is
-*absent* from the sheet has nothing to tint · publishing clears the grid
-selection, because new `markedCells` remount it · the add-band button gives no
-reason for being disabled until a cell is selected. The PDF's provenance block
-still mixes `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, and
-prints an empty figure blank where `—` would say which kind of empty. **O26** is
-with the client: may the parent force an approved submission onto v2.
+see them. **Ask at the end of a round what the schema promises that no code has touched, and which cell a user is supposed to fill.**
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). **O26** remains with client: may parent force an approved submission onto v2?
 
 ## How we work
 

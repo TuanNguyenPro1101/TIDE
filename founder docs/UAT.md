@@ -144,8 +144,8 @@ trong lúc chỉ muốn chạy lại dữ liệu.
 5. Mở tab **`Nội dung hồ sơ`** và sheet **`Dòng tiền`**. Nhận diện các hàng
    bằng cả địa chỉ ô và nhãn, không dựa vào vị trí màn hình:
 
-   - **B9 — `Số dư đầu kỳ · đối chiếu số liệu nguồn`**: `4,222,000,000 VND`.
-   - **B10 — `Số dư đầu kỳ · kỳ trước`**: `4,222,000,000 VND`.
+   - **B9 — `Số dư đầu kỳ · đối chiếu số liệu nguồn`**: `4.222.000.000`.
+   - **B10 — `Số dư đầu kỳ · kỳ trước`**: `4.222.000.000`.
    - **B19 — `Chênh lệch số dư đầu kỳ`**: `0`.
 
    B9 và B10 phải bằng nhau theo giá trị, không chỉ cùng tồn tại. B9/B10 là
@@ -166,14 +166,15 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    **`1.000.000.000`**, **`250.000.000`** và **`100.000.000`**. Dấu chấm này là
    định dạng hiển thị; không nhập các dấu phân cách vào ô.
 8. Sau khi cả ba ô đã có giá trị, quan sát hàng **B18 — `Số dư cuối kỳ`**.
-   Witness đúng là số tiền **`5,072,000,000 VND`** và phép tính:
+   Witness đúng trên grid là **`5.072.000.000`** (không có hậu tố tiền tệ) và
+   phép tính:
 
    ```text
-   4,222,000,000 + 100,000,000 + 1,000,000,000 - 250,000,000
-   = 5,072,000,000 VND
+   4.222.000.000 + 100.000.000 + 1.000.000.000 - 250.000.000
+   = 5.072.000.000
    ```
 
-   Thu làm tăng số dư đúng `1,000,000,000`; chi làm giảm đúng `250,000,000`.
+   Thu làm tăng số dư đúng `1.000.000.000`; chi làm giảm đúng `250.000.000`.
    Nếu B18 không ra số finite, hoặc B19 không còn `0`, dừng UAT và ghi lại
    địa chỉ ô cùng giá trị đang hiển thị — không thay expected value để làm xanh
    kết quả.
@@ -181,9 +182,14 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    nếu nó xuất hiện. Không cần coi chỉ báo này là kết quả của nút lưu explicit;
    đây chỉ là tín hiệu autosave/batch.
 10. Bấm **`Lưu bản nháp`**. Kết quả đúng của thao tác explicit save là toast
-    **`Đã cập nhật trạng thái hồ sơ.`**. Sau toast, tải lại trang/hồ sơ và xác
-    nhận B11, B12, B17 vẫn giữ đúng các giá trị đã nhập và B18 vẫn là
-    **`5,072,000,000 VND`**. Nếu refresh làm mất số liệu, dừng UAT.
+    **`Đã lưu nội dung hồ sơ.`**. Đây là kết quả của nút lưu tường minh; chỉ
+    báo batch ở bước trước là tín hiệu autosave, không phải toast của nút này.
+    Sau toast, tải lại trang. Phiên hiện tại có thể đưa trình duyệt về màn
+    **`Đăng nhập TIDE`**; đó là hành vi đã biết, không phải mất dữ liệu. Đăng
+    nhập lại bằng **`unit-a-demo` / `tide-demo-password`**, mở lại đúng hàng có
+    **`Đơn vị · 0102`**, **`Kỳ · 0323`**, **`Bản nháp`**, rồi xác nhận B11, B12,
+    B17 vẫn giữ đúng các giá trị đã nhập và B18 vẫn là
+    **`5.072.000.000`**. Nếu refresh làm mất số liệu, dừng UAT.
 
 ### 2.4 Gửi, tiếp nhận, phê duyệt
 
@@ -193,7 +199,7 @@ trong lúc chỉ muốn chạy lại dữ liệu.
 12. Khi nút **`Nhận xử lý`** xuất hiện, bấm nút đó. Witness đúng: badge là
     **`Đang xử lý`**, không phải `Đã nộp`.
 13. Bấm **`Phê duyệt`**. Witness đúng: badge là **`Đã phê duyệt`**, B18 vẫn là
-    **`5,072,000,000 VND`**, và biểu mẫu hiển thị trạng thái chỉ xem/không còn
+    **`5.072.000.000`**, và biểu mẫu hiển thị trạng thái chỉ xem/không còn
     ô nhập. Đây là lúc server tính lại số liệu; không coi giá trị do trình
     duyệt gửi lên là nguồn sự thật.
 
@@ -251,7 +257,8 @@ Sau reset, trạng thái dữ liệu chính xác phải là:
 - Cả năm hồ sơ đều là **`DRAFT`**. Không dùng lại hồ sơ đã phê duyệt từ pass
   trước.
 - Với mỗi đơn vị, opening balance của tháng 03 ở B9 bằng đúng closing balance
-  của tháng 02 ở B10; trong demo Unit A, cả hai là **`4,222,000,000 VND`**.
+  của tháng 02 ở B10; trong demo Unit A, cả hai hiển thị là
+  **`4.222.000.000`** và provenance/fact store mang currency code **`VND`**.
 - Vì B9 bằng B10, B19 **`Chênh lệch số dư đầu kỳ`** là **`0`** cho từng đơn vị.
 - B11 không được mô tả là “blank = zero”. O30 còn mở: adjustment rỗng vẫn có
   thể làm approval bị `VALUE_INVALID`, và fact store INSERT-only chưa có thiết
@@ -273,15 +280,13 @@ chạy trước.
 - **O30 — adjustment rỗng:** chưa có quyết định nghiệp vụ cho trường hợp kỳ
   không có điều chỉnh. Không thử “để trống = 0”, không ghi đè hay xoá fact để
   làm approval chạy.
-- **Bảng theo dõi kỳ:** period picker chỉ liệt kê các kỳ đã được tạo qua
-  `POST /issuances`; các hồ sơ seed của tháng 01 và 02 không tự xuất hiện ở đó.
-  `demo:reset` chủ động issue `2026-03`, nên kỳ này phải xuất hiện.
-- **Designer:** lỗi publish trỏ tới ô không tồn tại trong sheet chưa có ô để
-  tô; publish làm mất selection của grid; nút thêm band không giải thích lý do
-  disabled trước khi chọn ô. Các debt này không chặn đường UAT hồ sơ đã có.
-- **PDF:** provenance còn trộn nhãn tiếng Việt `đơn vị`, `kỳ` với tên kỹ thuật
-  `submission_id`, `approval_timestamp`; figure rỗng trong PDF hiện in trống
-  thay vì dấu `—`.
+- **Đăng nhập sau reload:** tải lại trang sau khi login có thể đưa về màn
+  **`Đăng nhập TIDE`** và yêu cầu nhập lại mật khẩu. UAT phải đăng nhập lại,
+  không coi đây là mất hồ sơ; issuer vẫn phải là
+  `http://keycloak.localhost:8081/realms/tide`.
+- **Bảng theo dõi kỳ (E(b)):** period picker hiện chỉ liệt kê các kỳ đã được
+  tạo qua `POST /issuances`; các hồ sơ seed của tháng 01 và 02 không tự xuất
+  hiện ở đó. `demo:reset` chủ động issue `2026-03`, nên kỳ này phải xuất hiện.
 - **Hiệu năng SPA:** bundle chính khoảng `1,537 kB gzip` theo ghi nhận hiện
   tại; số cold-load/calc cần đo đúng trước khi tối ưu, không suy ra từ riêng
   `dist`.

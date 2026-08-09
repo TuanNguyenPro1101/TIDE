@@ -295,7 +295,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const handleSaveDraft = async () => {
     try {
       await refreshAfterAction();
-      setToastMessage(null);
+      setToastMessage(t('detail.saveComplete'));
       setToastVisible(true);
     } catch (error) {
       setToastMessage(displayError(error, t));

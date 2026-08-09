@@ -326,6 +326,27 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Unverified coefficient needs confirmation before resubmission.')).toBeTruthy();
   });
 
+  it('keeps the draft primary action visible without opening the action rail', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0102' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
+    expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
+  });
+
+  it('labels an explicit draft save as saved content', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0102' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain('Đã lưu nội dung hồ sơ.');
+  });
+
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });

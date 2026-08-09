@@ -52,6 +52,24 @@ function numericCellValue(value: CellValue): CellValue {
   return Number.isFinite(number) ? number : value;
 }
 
+function numericEditValue(
+  value: CellValue,
+  numberFormat: string | undefined,
+  previous: CellValue | undefined,
+): CellValue {
+  // Univer can put the localized render string back into a numeric cell when
+  // a user presses Enter without changing the displayed value. Recognise only
+  // that exact no-op against the previous numeric value; arbitrary localized
+  // text remains text and is never parsed as a number globally.
+  if (typeof value === 'string' && typeof previous === 'number' && numberFormat !== undefined) {
+    const previousDisplay = formattedValue(previous, numberFormat);
+    if (previousDisplay === value) {
+      return previous;
+    }
+  }
+  return numericCellValue(value);
+}
+
 function formattedValue(value: unknown, numberFormat: string | undefined): string | undefined {
   if (typeof value !== 'number' || numberFormat === undefined) {
     return undefined;
@@ -168,27 +186,49 @@ function installNumberFormatInterceptor(univer: Univer) {
 }
 
 function valueAt(
-  api: ReturnType<typeof FUniver.newAPI>,
+  api: NativeApi,
   sheetName: string,
   row: number,
   col: number,
-  numericCells: ReadonlySet<string>,
+  numericFormats: ReadonlyMap<string, string>,
+  previous?: CellValue,
 ): CellValue {
   const sheet = api.getActiveWorkbook()?.getSheetByName(sheetName);
-  const value = readCellValue(sheet?.getRange(row, col), numericCells.has(`${sheetName}:${row}:${col}`));
+  const numberFormat = numericFormats.get(`${sheetName}:${row}:${col}`);
+  const value = readCellValue(
+    sheet?.getRange(row, col),
+    numberFormat !== undefined,
+    numberFormat,
+    previous,
+  );
   return value;
 }
+
+type NativeRange = {
+  getValue(): unknown;
+  getRawValue(): unknown;
+};
+
+type NativeApi = {
+  getActiveWorkbook(): {
+    getSheetByName(name: string): {
+      getRange(row: number, col: number): NativeRange | undefined;
+    } | null | undefined;
+  } | null | undefined;
+};
 
 export function readCellValue(
   range: { getValue(): unknown; getRawValue(): unknown } | undefined,
   numeric: boolean,
+  numberFormat?: string,
+  previous?: CellValue,
 ): CellValue {
   // getValue() runs CELL_CONTENT and therefore returns the localized render
-  // string for numeric cells; edits read the underlying number instead. Keep
-  // the existing getter for text, formulas and errors so their display/value
-  // semantics do not change.
+  // string for numeric cells. Numeric edits use the raw value plus the exact
+  // no-op comparison above; text, formulas and errors retain getValue() so
+  // their display/value semantics do not change.
   const value = toCellValue(numeric ? range?.getRawValue() : range?.getValue());
-  return numeric ? numericCellValue(value) : value;
+  return numeric ? numericEditValue(value, numberFormat, previous) : value;
 }
 
 function sameValue(left: CellValue, right: CellValue): boolean {
@@ -201,12 +241,52 @@ function sameValue(left: CellValue, right: CellValue): boolean {
   return false;
 }
 
+/**
+ * Reads one native command's editable cells and repairs a no-op formatted
+ * number before formula calculation can observe its localized render text.
+ * Keeping this beside the command listener makes the native edit path testable
+ * with a real Univer range rather than with a hand-built number.
+ */
+export function collectCellChanges(
+  api: NativeApi,
+  workbook: WorkbookDef,
+  numericFormats: ReadonlyMap<string, string>,
+  previous: Map<string, CellValue>,
+): CellEdit[] {
+  const changed: CellEdit[] = [];
+  for (const sheet of workbook.sheets) {
+    for (const cell of sheet.cells) {
+      if (cell.locked) continue;
+      const key = `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`;
+      const before = previous.get(key) ?? null;
+      const range = api.getActiveWorkbook()?.getSheetByName(cell.addr.sheet)?.getRange(cell.addr.row, cell.addr.col);
+      const rawAfter = cell.numberFormat === undefined
+        ? undefined
+        : toCellValue(range?.getRawValue());
+      const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericFormats, before);
+      const shouldRestoreNumericNoOp = cell.numberFormat !== undefined
+        && typeof rawAfter === 'string'
+        && typeof after === 'number'
+        && sameValue(before, after);
+      if (shouldRestoreNumericNoOp && range !== undefined) {
+        (range as NativeRange & { setValue(value: CellValue): unknown }).setValue(after);
+      }
+      if (!sameValue(before, after)) {
+        previous.set(key, after);
+        changed.push({ addr: cell.addr, value: after });
+      }
+    }
+  }
+  return changed;
+}
+
 export function createNativeGridInstance(): GridInstance {
   let univer: Univer | undefined;
   let commandListener: { dispose(): void } | undefined;
   let selectionListener: { dispose(): void } | undefined;
   let numberFormatInterceptor: { dispose(): void } | undefined;
   let disposed = false;
+  let normalizingNumericEdit = false;
   let unitId: string | undefined;
 
   return {
@@ -265,10 +345,10 @@ export function createNativeGridInstance(): GridInstance {
         selectedSheet?.getRange(selectedCell.row, selectedCell.col).activate();
       }
 
-      const numericCells = new Set(
+      const numericFormats = new Map(
         workbook.sheets.flatMap((sheet) => sheet.cells
-          .filter((cell) => cell.numberFormat !== undefined)
-          .map((cell) => `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`)),
+          .filter((cell): cell is typeof cell & { numberFormat: string } => cell.numberFormat !== undefined)
+          .map((cell) => [`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`, cell.numberFormat] as const)),
       );
       // Formula calculation is display-only in the grid. Wait for native
       // results before taking the baseline so the first calculation cannot be
@@ -279,28 +359,20 @@ export function createNativeGridInstance(): GridInstance {
         for (const cell of sheet.cells) {
           previous.set(
             `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`,
-            valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericCells),
+            valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericFormats),
           );
         }
       }
 
       const activeWorkbook = api.getActiveWorkbook();
       commandListener = activeWorkbook?.onCommandExecuted(() => {
-        const changed: CellEdit[] = [];
-        for (const sheet of workbook.sheets) {
-          for (const cell of sheet.cells) {
-            // Locked cells include server-owned formulas and reads. Native
-            // recalculation may change their displayed value, but it must
-            // never become a PATCH to the user's draft.
-            if (cell.locked) continue;
-            const key = `${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`;
-            const before = previous.get(key) ?? null;
-            const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericCells);
-            if (!sameValue(before, after)) {
-              previous.set(key, after);
-              changed.push({ addr: cell.addr, value: after });
-            }
-          }
+        if (normalizingNumericEdit) return;
+        let changed: CellEdit[] = [];
+        normalizingNumericEdit = true;
+        try {
+          changed = collectCellChanges(api, workbook, numericFormats, previous);
+        } finally {
+          normalizingNumericEdit = false;
         }
         if (changed.length > 0) {
           onCellsChanged(changed);
