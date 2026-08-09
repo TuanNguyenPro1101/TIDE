@@ -10,6 +10,31 @@ const designerSources = [
   'src/features/templates/TemplateCatalogue.tsx',
 ];
 
+const progressSources = [
+  'src/features/submissions/SubmissionProgressBoard.tsx',
+];
+
+const progressMessageKeys = [
+  'progress.emptyTitle',
+  'progress.emptyDescription',
+  'progress.loadingTitle',
+  'progress.loadingDescription',
+  'progress.errorTitle',
+  'progress.title',
+  'progress.description',
+  'progress.summaryLabel',
+  'progress.tableCaption',
+  'progress.entity',
+  'progress.kindLabel',
+  'progress.state',
+  'progress.dueAt',
+  'progress.workingDaysRemaining',
+  'progress.lastEvent',
+  'progress.noEvent',
+  'progress.kind.UNIT',
+  'progress.kind.CONSOLIDATED',
+] as const;
+
 const publishMessageKeys = [
   'aggMethodUnsupported',
   'bandOverlap',
@@ -78,7 +103,29 @@ describe('template issue messages', () => {
           : undefined),
         resources.vi.translation,
       );
-      return typeof value !== 'string' || value.length === 0;
+      return typeof value !== 'string' || value.length === 0 || value === key;
+    });
+
+    expect(missing.sort()).toEqual([]);
+  });
+
+  it('defines every progress.* key the progress board asks for', () => {
+    const used = new Set<string>(progressMessageKeys);
+    for (const source of progressSources) {
+      const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
+      for (const match of text.matchAll(/\bt\(\s*'(progress\.[A-Za-z0-9_.]+)'/g)) {
+        used.add(match[1]!);
+      }
+    }
+
+    const missing = [...used].filter((key) => {
+      const value = key.split('.').reduce<unknown>(
+        (node, part) => (typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined),
+        resources.vi.translation,
+      );
+      return typeof value !== 'string' || value.length === 0 || value === key;
     });
 
     expect(missing.sort()).toEqual([]);

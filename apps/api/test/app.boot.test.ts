@@ -57,6 +57,7 @@ describe('the application boots with its routes mounted', () => {
       'PUT /template-versions/:tvId/document',
       'GET /submissions',
       'POST /issuances',
+      'GET /issuances/progress',
       'GET /submissions/:submissionId',
       'GET /submissions/:submissionId/events',
       'POST /submissions/:submissionId/consolidation/refresh',

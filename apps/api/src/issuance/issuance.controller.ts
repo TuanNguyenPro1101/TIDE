@@ -1,5 +1,10 @@
-import { Body, Controller, Inject, Post } from '@nestjs/common';
-import { issueSubmissionsRequestSchema, issueSubmissionsResponseSchema } from '@tide/shared';
+import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
+import {
+  issuanceProgressRequestSchema,
+  issuanceProgressResponseSchema,
+  issueSubmissionsRequestSchema,
+  issueSubmissionsResponseSchema,
+} from '@tide/shared';
 
 import { mapApiError, validationHttpError } from '../http/api-errors';
 import { IssuanceApplicationService } from './application.service';
@@ -22,6 +27,16 @@ export class IssuanceController {
     try {
       const input = parseContract(issueSubmissionsRequestSchema, body);
       return issueSubmissionsResponseSchema.parse(await this.service.issue(input));
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Get('progress')
+  async progress(@Query() query: Record<string, unknown>) {
+    try {
+      const input = parseContract(issuanceProgressRequestSchema, query);
+      return issuanceProgressResponseSchema.parse(await this.service.getProgress(input));
     } catch (error) {
       throw mapApiError(error);
     }

@@ -16,6 +16,7 @@ const TET_PERIOD_ID = '00000000-0000-4000-8000-00000000d102';
 const REPEAT_PERIOD_ID = '00000000-0000-4000-8000-00000000d103';
 const SHAPE_PERIOD_ID = '00000000-0000-4000-8000-00000000d104';
 const UNCOVERED_PERIOD_ID = '00000000-0000-4000-8000-00000000d105';
+const PROGRESS_PERIOD_ID = '00000000-0000-4000-8000-00000000d107';
 const DRAFT_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000d106';
 const FOREIGN_TENANT_ID = '00000000-0000-4000-8000-00000000d201';
 const FOREIGN_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d202';
@@ -33,6 +34,7 @@ const PERIODS = [
   [REPEAT_PERIOD_ID, 'FIXTURE_REPEAT', '2026-03-02', '2026-03-31'],
   [SHAPE_PERIOD_ID, 'FIXTURE_SHAPE', '2026-04-02', '2026-04-30'],
   [UNCOVERED_PERIOD_ID, 'FIXTURE_UNCOVERED', '2027-01-01', '2027-01-31'],
+  [PROGRESS_PERIOD_ID, 'FIXTURE_PROGRESS', '2026-03-02', '2026-03-31'],
 ] as const;
 
 function context(tenantId: string = SEED_IDS.tenant): RequestContextProvider {
@@ -274,5 +276,42 @@ describe('period issuance against seeded PostgreSQL', () => {
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
     })).rejects.toMatchObject({ code: 'CALENDAR_UNAVAILABLE' });
+  });
+
+  it('reports overdue and future work in days and counts states separately', async () => {
+    const issue = service(testDatabase.database);
+    const result = await issue.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+    const unitA = result.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    const unitB = result.issued.find((row) => row.entityId === SEED_IDS.unitB && row.kind === 'UNIT');
+    expect(unitA).toBeDefined();
+    expect(unitB).toBeDefined();
+    await sql`
+      UPDATE submission
+         SET state = 'SUBMITTED', due_at = TIMESTAMPTZ '2026-03-05 17:00:00+00'
+       WHERE submission_id = ${unitA!.submissionId}::uuid
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET due_at = TIMESTAMPTZ '2026-03-20 17:00:00+00'
+       WHERE submission_id = ${unitB!.submissionId}::uuid
+    `.execute(testDatabase.database);
+
+    const progress = await issue.getProgress({
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+    }, new Date('2026-03-10T12:00:00.000Z'));
+    const overdue = progress.items.find((row) => row.submissionId === unitA!.submissionId);
+    const future = progress.items.find((row) => row.submissionId === unitB!.submissionId);
+    expect(overdue?.workingDaysRemaining).toBeLessThan(0);
+    expect(future?.workingDaysRemaining).toBeGreaterThan(0);
+    expect(progress.summary.find((row) => row.state === 'SUBMITTED')?.count).toBe(1);
+    expect(progress.summary.find((row) => row.state === 'DRAFT')?.count).toBe(4);
+    expect(progress.items.find((row) => row.kind === 'CONSOLIDATED')?.kind).toBe('CONSOLIDATED');
+    expect(overdue?.lastEvent?.actor).toBe('issuance-fixture-actor');
   });
 });

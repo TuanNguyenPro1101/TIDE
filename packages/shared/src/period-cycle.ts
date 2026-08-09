@@ -42,3 +42,34 @@ export const progressStateCountSchema = z.object({
   state: submissionStateSchema,
   count: z.number().int().nonnegative(),
 });
+
+export const issuanceProgressRequestSchema = z.object({
+  periodId: periodIdSchema,
+  scenarioId: scenarioIdSchema,
+});
+export type IssuanceProgressRequest = z.infer<typeof issuanceProgressRequestSchema>;
+
+export const progressEventSchema = z.object({
+  actor: z.string().min(1),
+  at: z.string().datetime({ offset: true }),
+});
+
+export const issuanceProgressItemSchema = z.object({
+  submissionId: submissionIdSchema,
+  entityId: entityIdSchema,
+  entityCode: z.string().min(1),
+  entityName: z.string().min(1),
+  kind: submissionKindSchema,
+  state: submissionStateSchema,
+  dueAt: z.string().datetime({ offset: true }).nullable(),
+  workingDaysRemaining: z.number().int().nullable(),
+  lastEvent: progressEventSchema.nullable(),
+});
+
+export const issuanceProgressResponseSchema = z.object({
+  periodId: periodIdSchema,
+  scenarioId: scenarioIdSchema,
+  items: z.array(issuanceProgressItemSchema),
+  summary: z.array(progressStateCountSchema),
+});
+export type IssuanceProgressResponse = z.infer<typeof issuanceProgressResponseSchema>;

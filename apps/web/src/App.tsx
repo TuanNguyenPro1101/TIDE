@@ -20,6 +20,7 @@ import {
   configureApiClient,
 } from './features/submissions/api';
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
+import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
@@ -28,7 +29,7 @@ import './design/tokens.css';
 import './styles.css';
 import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 
-type View = 'queue' | 'detail' | 'templates' | 'template-editor';
+type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor';
 
 const navItems = [
   { key: 'overview', icon: 'grid' as const },
@@ -208,7 +209,13 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
   const showQueue = () => setView('queue');
 
+  const showProgress = () => setView('progress');
+
   const openDemoSubmission = () => setView(selectedId ? 'detail' : 'queue');
+
+  const boardSlot = submissions.find((submission) => submission.submissionId === selectedId)
+    ?? submissions[0]
+    ?? null;
 
   const showTemplates = () => setView('templates');
 
@@ -361,8 +368,16 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           {navItems.map((item) => {
             const isActive = item.key === 'submissions'
               ? view === 'queue' || view === 'detail'
-              : item.key === 'catalog' && (view === 'templates' || view === 'template-editor');
-            const onClick = item.key === 'submissions' ? showQueue : item.key === 'catalog' ? showTemplates : undefined;
+              : item.key === 'overview'
+                ? view === 'progress'
+                : item.key === 'catalog' && (view === 'templates' || view === 'template-editor');
+            const onClick = item.key === 'overview'
+              ? showProgress
+              : item.key === 'submissions'
+                ? showQueue
+                : item.key === 'catalog'
+                  ? showTemplates
+                  : undefined;
             return (
               <button
                 aria-current={isActive ? 'page' : undefined}
@@ -404,7 +419,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
             <div>
               <p className="topbar__eyebrow">{t('app.title')}</p>
               <p className="topbar__context">{
-                view === 'queue' ? t('app.queue')
+              view === 'queue' ? t('app.queue')
+                  : view === 'progress' ? t('app.progress')
                   : view === 'detail' ? t('app.detail')
                     : t('app.templates')
               }</p>
@@ -435,6 +451,11 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               onSelect={setSelectedId}
               selectedId={selectedId}
               submissions={submissions}
+            />
+          ) : view === 'progress' ? (
+            <SubmissionProgressBoard
+              periodId={boardSlot?.periodId ?? null}
+              scenarioId={boardSlot?.scenarioId ?? null}
             />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />

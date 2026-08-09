@@ -10,6 +10,7 @@ import { ISSUANCE_REPOSITORY } from './issuance.tokens';
 @Module({})
 export class IssuanceModule {
   static forRoot(options: { readonly database: TideDatabase }): DynamicModule {
+    const issuanceRepository = new PostgresIssuanceRepository(options.database);
     return {
       module: IssuanceModule,
       controllers: [IssuanceController],
@@ -18,7 +19,7 @@ export class IssuanceModule {
         IssuanceApplicationService,
         {
           provide: ISSUANCE_REPOSITORY,
-          useValue: new PostgresIssuanceRepository(options.database),
+          useValue: issuanceRepository,
         },
       ],
     };

@@ -5,6 +5,7 @@ import {
   createExport,
   downloadExportFile,
   getExportStatus,
+  getIssuanceProgress,
   getSubmissionEvents,
   listSubmissions,
   patchDraftCells,
@@ -39,6 +40,36 @@ describe('submission API client', () => {
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer memory-only-token');
+  });
+
+  it('reads the period progress board with its period and scenario query', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        periodId: '00000000-0000-4000-8000-000000000321',
+        scenarioId: '00000000-0000-4000-8000-000000000601',
+        items: [],
+        summary: [
+          { state: 'DRAFT', count: 0 },
+          { state: 'SUBMITTED', count: 0 },
+          { state: 'UNDER_REVIEW', count: 0 },
+          { state: 'RETURNED', count: 0 },
+          { state: 'APPROVED', count: 0 },
+          { state: 'CANCELLED', count: 0 },
+        ],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getIssuanceProgress(
+      '00000000-0000-4000-8000-000000000321',
+      '00000000-0000-4000-8000-000000000601',
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/issuances/progress?periodId=00000000-0000-4000-8000-000000000321&scenarioId=00000000-0000-4000-8000-000000000601',
+    );
   });
 
   it('clears the session on 401 without retrying the expired request', async () => {

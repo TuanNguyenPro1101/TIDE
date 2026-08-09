@@ -13,6 +13,8 @@ import {
   submitSubmissionResponseSchema,
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
+  issuanceProgressResponseSchema,
+  type IssuanceProgressResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
@@ -154,6 +156,11 @@ async function requestFile(path: string, init?: RequestInit): Promise<Blob> {
 
 export function listSubmissions(): Promise<ListSubmissionsResponse> {
   return request('/submissions?page=1&pageSize=200', listSubmissionsResponseSchema);
+}
+
+export function getIssuanceProgress(periodId: string, scenarioId: string): Promise<IssuanceProgressResponse> {
+  const params = new URLSearchParams({ periodId, scenarioId });
+  return request(`/issuances/progress?${params.toString()}`, issuanceProgressResponseSchema);
 }
 
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {

@@ -4,6 +4,7 @@ import type { IssueSubmissionsRequest, IssueSubmissionsResponse, SubmissionKind 
 
 import { IssuanceError } from '../issuance/issuance.errors';
 import type { IssuanceRepository } from '../issuance/types';
+import { PostgresProgressRepository } from './progress.repository';
 import {
   calculateWorkingDeadline,
   WorkingCalendarUnavailableError,
@@ -33,6 +34,10 @@ interface EventRow {
 
 export class PostgresIssuanceRepository implements IssuanceRepository {
   constructor(private readonly database: TideDatabase) {}
+
+  async getProgress(input: Parameters<IssuanceRepository['getProgress']>[0]) {
+    return new PostgresProgressRepository(this.database).getProgress(input);
+  }
 
   async issue(input: IssueSubmissionsRequest & { readonly tenantId: string; readonly actor: string }):
     Promise<IssueSubmissionsResponse> {
