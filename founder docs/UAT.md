@@ -1,8 +1,9 @@
 # UAT — demo hồ sơ dòng tiền
 
 Tài liệu này dành cho Brian chạy một mình trên máy local. Mỗi bước đều có
-nhãn hoặc con số nhìn thấy để phân biệt đúng và sai. Đây là kịch bản UAT, không
-phải báo cáo rằng UAT đã được chạy; người thực hiện phải ghi lại kết quả thật.
+nhãn hoặc con số nhìn thấy để phân biệt đúng và sai. Các bước dưới đây vẫn là
+kịch bản có thể chạy lại; mục 5–6 ghi acceptance thực tế ngày **2026-08-10**,
+không thay thế cho việc ghi lại witness mới nếu chạy một lượt khác.
 
 ## 1. Khởi động sạch
 
@@ -312,6 +313,22 @@ chạy trước.
 - **Bảng theo dõi kỳ (E(b)):** period picker hiện chỉ liệt kê các kỳ đã được
   tạo qua `POST /issuances`; các hồ sơ seed của tháng 01 và 02 không tự xuất
   hiện ở đó. `demo:reset` chủ động issue `2026-03`, nên kỳ này phải xuất hiện.
+- **Hợp nhất parent — BLOCKED (acceptance 2026-08-10):** `parent-demo` làm mới
+  dữ liệu và thấy A/B/C đều được pin ở phiên bản 1, danh sách thiếu là rỗng,
+  nhưng B15 và B16 vẫn blank. Root cause được khoanh vào CTE
+  `pinned_children` trong `apps/api/src/data/binding.repository.ts`: nó dùng
+  `child_snapshot.fact_watermark`, nên các fact được ghi lúc child approve bị
+  loại bởi điều kiện watermark. Đây là `apps/api/src/data/` và
+  consolidation/roll-up danger zone; **report-only**, không submit hoặc approve
+  hồ sơ hợp nhất trong lượt này.
+- **Univer width:** console ghi lặp lỗi vendor
+  `The column width is less than 0, need to adjust page width to make it great than 0`
+  ở lần mount đầu và sau save/rerender. Không phát hiện `favicon.ico` 404 trong
+  lượt acceptance.
+- **Provenance B11 — report-only:** grid hiển thị B11 là `100.000.000`, nhưng
+  panel provenance hiển thị tổng ô `4.322.000.000` (opening `4.222.000.000`
+  cộng adjustment `100.000.000`). Query nằm trong đường dữ liệu bị cấm chạm;
+  không sửa trong UAT này.
 - **Hiệu năng SPA:** bundle chính khoảng `1,537 kB gzip` theo ghi nhận hiện
   tại; số cold-load/calc cần đo đúng trước khi tối ưu, không suy ra từ riêng
   `dist`.
@@ -322,19 +339,76 @@ chạy trước.
   `AVG` O28, và ký số/O12. Chúng không được giả định là đã giải quyết chỉ vì
   export hoặc approval chạy được.
 
-## 5. Biên bản thực thi
+## 5. Acceptance ngày 2026-08-10 và ma trận 12 bước
 
-Phần này để Brian/CTO ghi kết quả của lượt chạy sau batch polish. Không điền
-PASS nếu chỉ đọc code hoặc chạy unit test; mỗi witness phải nhìn thấy trong
-trình duyệt hoặc terminal của đúng lượt chạy.
+Kết luận có phạm vi: **GO cho demo hẹp một hồ sơ dòng tiền của đơn vị**;
+**NO-GO cho full 12 bước** vì bước hợp nhất đang BLOCKED và provenance B11
+chưa nhất quán. Không dùng kết quả GO của Unit A để tuyên bố hệ thống đã hoàn
+tất cả workflow doanh nghiệp.
 
-| Phần | Ngày giờ | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
+| # | Bước nhìn thấy | Trạng thái | Witness acceptance |
+|---:|---|---|---|
+| 1 | Khởi động sạch, reset và issue kỳ `2026-03` | PASS | DB có 5 hồ sơ được issue |
+| 2 | Đăng nhập Keycloak và xác lập quyền | PASS | Bearer thật; A/B/C/parent có phạm vi đúng |
+| 3 | Mở đúng kỳ và đúng hồ sơ đơn vị | PASS | Hàng Unit A: `Đơn vị A · UNIT_A`, `Tháng 03/2026`, `Hồ sơ đơn vị` |
+| 4 | Đọc opening/carry và nhận biết ô khóa | PASS | B9/B10 Unit A đều `4.222.000.000`; reconciliation bằng `0` |
+| 5 | Nhập thu, chi và adjustment có reason | PASS | A: `100m / 1.000m / 250m`; B: `200m / 900m / 150m`; C: `50m / 800m / 120m` |
+| 6 | Quan sát server-relevant cash-flow arithmetic | PASS | B18: A `5.072b`, B `5.283b`, C `5.174b` |
+| 7 | Lưu explicit và kiểm tra dữ liệu còn sau reload | PASS | Unit A giữ input/reason; reload có thể yêu cầu đăng nhập lại |
+| 8 | Gửi hồ sơ | PASS | `Bản nháp → Đã nộp` |
+| 9 | Nhận xử lý và review | PASS | `Đã nộp → Đang xử lý` |
+| 10 | Phê duyệt và chuyển chỉ xem | PASS | Unit A: `Đang xử lý → Đã phê duyệt` |
+| 11 | Xuất bằng chứng và mở provenance | PARTIAL | XLSX/PDF PASS; provenance B18 PASS, provenance B11 mismatch |
+| 12 | Parent refresh và đọc số liệu hợp nhất | BLOCKED | Pin A/B/C v1, missing none, nhưng B15/B16 blank; chưa submit/approve |
+
+### Bằng chứng từng đơn vị và phạm vi quyền
+
+| Tài khoản | B11 adjustment | B12 receipts | B17 payments | B18 closing |
+|---|---:|---:|---:|---:|
+| `unit-a-demo` | `100.000.000` | `1.000.000.000` | `250.000.000` | `5.072.000.000` |
+| `unit-b-demo` | `200.000.000` | `900.000.000` | `150.000.000` | `5.283.000.000` |
+| `unit-c-demo` | `50.000.000` | `800.000.000` | `120.000.000` | `5.174.000.000` |
+
+Các lượt Unit A/B/C đều đi tới **`APPROVED`**. Số hồ sơ nhìn thấy theo quyền là
+**A: 2, B: 2, C: 3, parent: 10**. `parent-demo` phân biệt được hai hồ sơ
+tháng 03 của PARENT bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**; parent có
+quyền đọc rộng nhưng không được thao tác trên hồ sơ đơn vị khác.
+
+### Phạm vi chưa đạt của full story
+
+Các capability sau vẫn thiếu và không được suy diễn từ pass của cash-flow unit:
+
+- email;
+- cảnh báo min-cash;
+- thuộc tính forecast theo contract;
+- narrative đầy đủ;
+- resubmit thực sự qua phiên bản v2;
+- chữ ký số;
+- reminders;
+- Data Platform writeback.
+
+Vì vậy quyết định hiện tại là **GO có điều kiện cho narrow cash-flow unit
+demo**, **NO-GO cho full 12-step enterprise story**, và **BLOCKED cho parent
+consolidation**.
+
+## 6. Biên bản thực thi
+
+Đây là execution record của lượt acceptance đã chạy, không phải placeholder
+chưa kiểm chứng. Nếu chạy lại với commit hoặc môi trường khác, tạo một dòng mới
+và ghi nguyên văn witness nhìn thấy được.
+
+| Phần | Ngày | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
 |---|---|---|---|---|---|
-| Khởi động sạch | ____ | `________` | __________________ | CHƯA CHẠY | Node `v22.18.0`; install exit ____; OIDC HTTP ____; issuer đúng/sai: ____ |
-| Phạm vi đọc và quyền | ____ | `________` | __________________ | CHƯA CHẠY | A/B/C thấy đúng hàng riêng; parent thấy UNIT và CONSOLIDATED của PARENT: ____ |
-| Click path và approval | ____ | `________` | __________________ | CHƯA CHẠY | `Đơn vị A · UNIT_A`, `Kỳ · Tháng 03/2026`, B18 `5.072.000.000`, B19 `0`: ____ |
-| Export XLSX/PDF | ____ | `________` | __________________ | CHƯA CHẠY | Toast `Đã tạo tệp.`; filename `.xlsx` / `.pdf`; mở được: ____ |
-| Provenance và reset | ____ | `________` | __________________ | CHƯA CHẠY | B18 `Tổng ô: 5072000000.000000000 VND`; reset lần hai giữ `issued: 5`: ____ |
+| Khởi động sạch | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Node `v22.18.0`; OIDC Keycloak hoạt động; kỳ `2026-03` có 5 hồ sơ |
+| Phạm vi đọc và quyền | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | A/B/C/parent lần lượt thấy `2/2/3/10`; parent tách UNIT/CONSOLIDATED |
+| Click path và approval | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Unit A B18 `5.072.000.000`; chuỗi `DRAFT → SUBMITTED → IN_REVIEW (code: UNDER_REVIEW, UI: Đang xử lý) → APPROVED` |
+| Unit B/C approval | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | B18 lần lượt `5.283.000.000` và `5.174.000.000` |
+| Export XLSX/PDF | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Excel và PDF tạo/mở thành công |
+| Provenance và consolidation | 2026-08-10 | `2aea7b3` | Browser UAT | PARTIAL | B18 provenance PASS; B11 mismatch; parent refresh BLOCKED ở B15/B16 |
 
-Nếu witness trên màn hình khác tài liệu, ghi nguyên văn label, số, HTTP status
-hoặc filename vào cột cuối trước khi quyết định sửa tài liệu.
+Lượt acceptance cũng ghi nhận console Univer width error ở initial mount và
+save/rerender, nhưng **không có favicon 404**. Các kết quả này là evidence để
+triage, không phải lý do để sửa danger zone trong tài liệu UAT.
+
+Nếu witness trên màn hình khác tài liệu ở một lượt sau, ghi nguyên văn label, số,
+HTTP status hoặc filename vào execution record trước khi quyết định sửa tài liệu.
