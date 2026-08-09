@@ -313,5 +313,22 @@ describe('period issuance against seeded PostgreSQL', () => {
     expect(progress.summary.find((row) => row.state === 'DRAFT')?.count).toBe(4);
     expect(progress.items.find((row) => row.kind === 'CONSOLIDATED')?.kind).toBe('CONSOLIDATED');
     expect(overdue?.lastEvent?.actor).toBe('issuance-fixture-actor');
+
+    const unitProgress = new IssuanceApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: 'unit-progress-reader', entityId: SEED_IDS.unitA },
+          roleCode: 'UNIT_APPROVER',
+        },
+      }),
+      new PostgresIssuanceRepository(testDatabase.database),
+    );
+    const unitView = await unitProgress.getProgress({
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+    }, new Date('2026-03-10T12:00:00.000Z'));
+    expect(unitView.items).not.toHaveLength(0);
+    expect(unitView.items.every((row) => row.entityId === SEED_IDS.unitA)).toBe(true);
   });
 });

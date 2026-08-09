@@ -244,7 +244,8 @@ describe('consolidated approval', () => {
     });
 
     expect(result.factsWritten).toBe(0);
-    expect(result.event.toState).toBe('APPROVED');
+    expect(result.event).not.toBeNull();
+    expect(result.event!.toState).toBe('APPROVED');
     const summary = await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated);
     expect(summary?.state).toBe('APPROVED');
   });

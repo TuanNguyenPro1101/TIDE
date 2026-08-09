@@ -25,8 +25,16 @@ interface ProgressRow {
 export class PostgresProgressRepository {
   constructor(private readonly database: TideDatabase) {}
 
-  async getProgress(input: IssuanceProgressRequest & { readonly tenantId: string; readonly now: Date }):
+  async getProgress(input: IssuanceProgressRequest & {
+    readonly tenantId: string;
+    readonly now: Date;
+    readonly actorEntityId: string;
+    readonly roleCode: string;
+  }):
     Promise<IssuanceProgressResponse> {
+    const entityScope = input.roleCode === 'PARENT_APPROVER'
+      ? sql``
+      : sql`AND s.entity_id = ${input.actorEntityId}::uuid`;
     const result = await sql<ProgressRow>`
       SELECT s.submission_id,
              s.entity_id,
@@ -53,6 +61,7 @@ export class PostgresProgressRepository {
          AND s.period_id = ${input.periodId}::uuid
          AND s.scenario_id = ${input.scenarioId}::uuid
          AND s.is_current = TRUE
+         ${entityScope}
        ORDER BY CASE WHEN s.kind = 'CONSOLIDATED' THEN 1 ELSE 0 END,
                 entity.code,
                 s.submission_id

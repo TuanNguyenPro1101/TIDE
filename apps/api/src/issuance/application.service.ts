@@ -41,6 +41,8 @@ export class IssuanceApplicationService {
         ...input,
         tenantId: context.tenantId,
         now,
+        actorEntityId: context.actor.entityId,
+        roleCode: context.roleCode,
       }));
     } catch (error) {
       if (error instanceof Error && error.name === 'WorkingCalendarUnavailableError') {

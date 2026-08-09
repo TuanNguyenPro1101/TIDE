@@ -287,7 +287,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
         });
       }
       await refreshAfterAction();
-      setReturnComment(target === 'RETURNED' ? action.event.comment : null);
+      setReturnComment(target === 'RETURNED' ? action.event?.comment ?? null : null);
       setToastMessage(null);
       setToastVisible(true);
     } catch (error) {

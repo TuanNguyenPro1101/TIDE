@@ -31,6 +31,7 @@ import type {
   SubmissionRepositoryFactory,
   SubmissionSummaryRecord,
   SubmissionTransactionRepository,
+  WorkflowRouteRecord,
 } from '../submission/types';
 
 interface SubmissionRow {
@@ -124,6 +125,13 @@ interface SnapshotRow {
   snapshot_id: string;
   fact_watermark: Date;
   eval_context: unknown;
+}
+
+interface WorkflowRouteRow {
+  step_no: number;
+  role_code: string;
+  sla_hours: number;
+  is_final: boolean;
 }
 
 function evalContext(value: unknown): { readonly today: string } {
@@ -726,6 +734,25 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     return row ? rowToSubmission(row) : undefined;
   }
 
+  async getWorkflowRoute(tvId: string, stepNo: number): Promise<WorkflowRouteRecord | undefined> {
+    const result = await sql<WorkflowRouteRow>`
+      SELECT step_no, role_code, sla_hours, is_final
+        FROM workflow_route
+       WHERE tv_id = ${uuid(tvId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+         AND step_no = ${stepNo}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+        stepNo: row.step_no,
+        roleCode: row.role_code,
+        slaHours: row.sla_hours,
+        isFinal: row.is_final,
+      };
+  }
+
   async refreshConsolidationInputs(input: {
     readonly submissionId: string;
     readonly actor: { readonly entityId: string };
@@ -978,6 +1005,7 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
 
   async insertApproval(input: {
     readonly submissionId: string;
+    readonly stepNo: number;
     readonly actor: string;
     readonly comment: string | null;
     readonly onBehalfOf: string | null;
@@ -989,7 +1017,7 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         signature_ref, on_behalf_of
       ) VALUES (
         ${uuid(randomUUID())}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
-        1, ${input.actor}, 'APPROVED', ${input.comment},
+        ${input.stepNo}, ${input.actor}, 'APPROVED', ${input.comment},
         ${input.signatureRef}, ${input.onBehalfOf}
       )
     `.execute(this.db);

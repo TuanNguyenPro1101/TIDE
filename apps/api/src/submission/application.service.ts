@@ -17,7 +17,6 @@ import {
   SubmissionCommitService,
 } from './commit.service';
 import type {
-  SubmissionActor,
   SubmissionDetailRecord,
   SubmissionRepositoryFactory,
   SubmissionSummaryRecord,
@@ -39,7 +38,7 @@ function currentEvalContext(): { readonly today: string } {
 
 export interface SubmissionActionRecord {
   readonly submission: SubmissionSummaryRecord;
-  readonly event: import('./types').SubmissionEventRecord;
+  readonly event: import('./types').SubmissionEventRecord | null;
 }
 
 /** Application boundary shared by HTTP now and a future pg-boss handler. */
@@ -63,7 +62,7 @@ export class SubmissionApplicationService {
     private readonly engineFactory: () => ICalcEngine,
   ) {}
 
-  private context(): { readonly tenantId: string; readonly actor: SubmissionActor } {
+  private context() {
     return this.requestContext.get();
   }
 
@@ -72,7 +71,11 @@ export class SubmissionApplicationService {
   }
 
   async list(input: ListSubmissionsRequest) {
-    return this.repository().listSubmissions(input);
+    const context = this.context();
+    const scopedInput = context.roleCode === 'PARENT_APPROVER'
+      ? input
+      : { ...input, entityId: context.actor.entityId };
+    return this.repository().listSubmissions(scopedInput);
   }
 
   async detail(submissionId: string): Promise<SubmissionDetailResult> {
@@ -81,6 +84,7 @@ export class SubmissionApplicationService {
     if (!detail) {
       throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
     }
+    this.assertCanRead(detail.summary);
     const snapshot = detail.snapshot;
     const materialised = await new BindingService(
       repository.bindingRepository,
@@ -121,6 +125,7 @@ export class SubmissionApplicationService {
     if (!submission) {
       throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
     }
+    this.assertCanRead(submission);
     return {
       submissionId,
       events: await repository.getSubmissionEvents(submissionId),
@@ -193,12 +198,24 @@ export class SubmissionApplicationService {
   private async action(
     repository: ReturnType<SubmissionRepositoryFactory['forTenant']>,
     submissionId: string,
-    event: import('./types').SubmissionEventRecord,
+    event: import('./types').SubmissionEventRecord | null,
   ): Promise<SubmissionActionRecord> {
     const submission = await repository.getSubmissionSummary(submissionId);
     if (!submission) {
       throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
     }
     return { submission, event };
+  }
+
+  private assertCanRead(summary: SubmissionSummaryRecord): void {
+    const context = this.context();
+    if (context.roleCode === 'PARENT_APPROVER' || summary.entityId === context.actor.entityId) {
+      return;
+    }
+    throw new SubmissionCommitError(
+      'UNAUTHORISED',
+      'The actor entity cannot read this submission.',
+      { submissionId: summary.submissionId },
+    );
   }
 }

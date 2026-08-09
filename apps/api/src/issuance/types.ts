@@ -8,6 +8,11 @@ import type {
 export interface IssuanceRepository {
   issue(input: IssueSubmissionsRequest & { readonly tenantId: string; readonly actor: string }):
     Promise<IssueSubmissionsResponse>;
-  getProgress(input: IssuanceProgressRequest & { readonly tenantId: string; readonly now: Date }):
+  getProgress(input: IssuanceProgressRequest & {
+    readonly tenantId: string;
+    readonly now: Date;
+    readonly actorEntityId: string;
+    readonly roleCode: string;
+  }):
     Promise<IssuanceProgressResponse>;
 }

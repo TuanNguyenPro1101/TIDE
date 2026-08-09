@@ -36,6 +36,7 @@ MANUAL_GENERATED_SUBMISSION_ID="00000000-0000-4000-8000-000000003001"
 DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
 DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
+PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 
@@ -1013,6 +1014,191 @@ prove_template_draft() {
   echo "[delivery-test] template catalogue/list + draft save/reload/publish through ingress: HTTP 200/201/200/200; tvId=${created_tv_id}"
 }
 
+prove_period_cycle() {
+  local parent_token="$1"
+  local unit_a_token=""
+  local unit_b_token=""
+  local issue_response="$TMP_DIR/period-cycle-issue.body"
+  local issue_error="$TMP_DIR/period-cycle-issue.error"
+  local issue_status=""
+  local unit_a_submission_id=""
+  local progress_response="$TMP_DIR/period-cycle-progress.body"
+  local progress_error="$TMP_DIR/period-cycle-progress.error"
+  local progress_status=""
+  local action_response="$TMP_DIR/period-cycle-action.body"
+  local action_error="$TMP_DIR/period-cycle-action.error"
+  local action_status=""
+
+  # Use a fresh period so this proof exercises creation rather than the
+  # already-seeded live-version conflict. The seeded working_calendar covers
+  # this date, and these facts give the new unit row a native currency for the
+  # real approval calculation.
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --command="
+        INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id)
+        VALUES ('${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE', DATE '2026-06-01', DATE '2026-06-30', 2026, NULL)
+        ON CONFLICT DO NOTHING;
+        INSERT INTO fact_value (
+          fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+          dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+          currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+        ) VALUES
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000501'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'opening-balance', 100, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000502'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'receipts', 20, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000101'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 0, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '00000000-0000-4000-8000-000000000325'::uuid, '00000000-0000-4000-8000-000000000505'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'closing-balance', 100, 'VND', TIMESTAMPTZ '2026-05-31 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL)
+        ON CONFLICT DO NOTHING;
+      "
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEMO_TEMPLATE_VERSION_ID}\",\"periodId\":\"${PERIOD_CYCLE_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo "[delivery-test] period issuance request could not reach the API" >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != "201" ]; then
+    echo "[delivery-test] period issuance returned HTTP $issue_status" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  unit_a_submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const unit = response.issued.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  echo "[delivery-test] period issued through ingress: HTTP 201 submissions=5 unitA=${unit_a_submission_id}"
+
+  if ! progress_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$progress_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances/progress?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601" 2>"$progress_error")"; then
+    echo "[delivery-test] period progress request could not reach the API" >&2
+    sed -n '1,4p' "$progress_error" >&2 || true
+    return 1
+  fi
+  if [ "$progress_status" != "200" ]; then
+    echo "[delivery-test] period progress returned HTTP $progress_status" >&2
+    cat "$progress_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$progress_response', 'utf8'));
+    const unit = response.items?.find((row) => row.entityCode === 'UNIT_A' && row.kind === 'UNIT');
+    if (!unit || typeof unit.dueAt !== 'string' || response.summary?.length !== 6) process.exit(1);
+  "
+  echo "[delivery-test] period progress through ingress: HTTP 200 unit=UNIT_A dueAt present"
+
+  unit_a_token="$(fetch_token_for_user unit-a-demo)"
+  unit_b_token="$(fetch_token_for_user unit-b-demo)"
+  if ! patch_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_a_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"}]}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/cells" 2>"$action_error")"; then
+    echo "[delivery-test] adjustment patch request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$patch_status" != "200" ]; then
+    echo "[delivery-test] adjustment patch returned HTTP $patch_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] adjustment input through ingress: HTTP 200"
+  for transition in submit under-review; do
+    local transition_target="SUBMITTED"
+    local transition_path="submit"
+    local expected_status="201"
+    if [ "$transition" = "under-review" ]; then
+      transition_target="UNDER_REVIEW"
+      transition_path="transition"
+    fi
+    if ! action_status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request POST \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${unit_a_token}" \
+      --data "{\"submissionId\":\"${unit_a_submission_id}\"$(if [ "$transition_path" = "transition" ]; then printf ',\"target\":\"%s\"' "$transition_target"; fi)}" \
+      --output "$action_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/${transition_path}" 2>"$action_error")"; then
+      echo "[delivery-test] ${transition} request could not reach the API" >&2
+      sed -n '1,4p' "$action_error" >&2 || true
+      return 1
+    fi
+    if [ "$action_status" != "$expected_status" ]; then
+      echo "[delivery-test] ${transition} returned HTTP $action_status" >&2
+      cat "$action_response" >&2
+      return 1
+    fi
+    echo "[delivery-test] ${transition} through ingress: HTTP ${action_status}"
+  done
+
+  # Watched-red condition: if the entity guard is removed, this wrong-unit
+  # call returns HTTP 201 and the proof prints the accepted approval instead
+  # of the required 403/UNAUTHORISED response.
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_b_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/approve" 2>"$action_error")"; then
+    echo "[delivery-test] wrong-entity approval request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  local wrong_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$action_response")"
+  if [ "$action_status" != "403" ] || [ "$wrong_code" != "UNAUTHORISED" ]; then
+    echo "[delivery-test] wrong entity was allowed: HTTP $action_status code=$wrong_code" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] wrong-entity approval through ingress: HTTP 403 code=UNAUTHORISED"
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_a_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/approve" 2>"$action_error")"; then
+    echo "[delivery-test] right-entity approval request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "201" ]; then
+    echo "[delivery-test] right-entity approval returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
+    if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
+  "
+  echo "[delivery-test] right-entity approval through ingress: HTTP 201 state=APPROVED"
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -1210,6 +1396,7 @@ echo "[delivery-test] step 5/7: prove template publish through ingress"
 # workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_catalogue "$ACCESS_TOKEN"
+prove_period_cycle "$PUBLISH_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"
 # Watched-red condition: remove the PUT or make it point at a non-DRAFT row;

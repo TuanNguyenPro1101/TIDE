@@ -126,6 +126,14 @@ async function insertTemplate(database: TideDatabase): Promise<void> {
     )
   `.execute(database);
   await sql`
+    INSERT INTO workflow_route (
+      route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final
+    ) VALUES (
+      ${uuid('00000000-0000-4000-8000-00000000c401')}, ${uuid(SEED_IDS.tenant)},
+      ${uuid(TEMPLATE_VERSION_ID)}, 1, 'UNIT_APPROVER', 48, TRUE
+    )
+  `.execute(database);
+  await sql`
     INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
     VALUES (
       ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.indicators.cashReceipts)},
