@@ -18,6 +18,7 @@ export function Grid({
   reasonPanelOpenLabel,
   reasonPanelCloseLabel,
   markedCells = NO_MARKED_CELLS,
+  selectedCell = null,
   onSelectionChanged,
   instanceFactory = productionFactory,
 }: GridProps) {
@@ -29,6 +30,8 @@ export function Grid({
   onCellsChangedRef.current = onCellsChanged;
   const onSelectionChangedRef = useRef(onSelectionChanged);
   onSelectionChangedRef.current = onSelectionChanged;
+  const selectedCellRef = useRef(selectedCell);
+  selectedCellRef.current = selectedCell;
   const reasonByCellRef = useRef(new Map<string, string | null>());
   reasonByCellRef.current = new Map(reasonRows.map((row) => [
     `${row.addr.sheet}:${row.addr.row}:${row.addr.col}`,
@@ -45,6 +48,10 @@ export function Grid({
   }, []);
 
   const emitSelectionChanged = useCallback((addr: CellAddr | null) => {
+    // A publish validation update can remount the native surface. Univer may
+    // report a transient empty selection while the old surface is disposed;
+    // do not erase the authoring inspector's selection in that lifecycle gap.
+    if (addr === null && selectedCellRef.current !== null) return;
     onSelectionChangedRef.current?.(addr);
   }, []);
 
@@ -66,6 +73,7 @@ export function Grid({
       const nextWidth = Math.round(entry.contentRect.width);
       if (nextWidth === observedWidth) return;
       observedWidth = nextWidth;
+      if (nextWidth <= 0) return;
       // The native adapter delegates to Univer's public Engine.resize().
       // Keep the existing workbook alive so scroll position and selection are
       // not discarded while a window is being dragged.
@@ -96,6 +104,7 @@ export function Grid({
       emitCellsChanged,
       emitSelectionChanged,
       markedCells,
+      selectedCellRef.current,
     ))
       .catch((error: unknown) => {
         if (active) {

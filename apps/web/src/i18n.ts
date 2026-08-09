@@ -61,6 +61,7 @@ export const resources = {
         noResultsDescription: 'Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.',
         notAvailable: '—',
         separator: ' · ',
+        monthLabel: 'Tháng {{month}}/{{year}}',
       },
       templates: {
         title: 'Mẫu biểu',
@@ -92,6 +93,8 @@ export const resources = {
         bandBuilder: 'Dải liên kết',
         bandDescription: 'Khai báo một dải để lặp cấu hình theo hàng, cột hoặc kỳ.',
         addBand: 'Thêm dải',
+        addBandDisabled: 'Hãy chọn một ô trên biểu mẫu trước khi thêm dải.',
+        addBandReadOnly: 'Phiên bản đã phát hành chỉ xem; hãy tạo phiên bản mới để thêm dải.',
         updateBand: 'Cập nhật dải',
         newBand: 'Dải mới',
         existingBands: 'Dải đã khai báo',
@@ -117,6 +120,7 @@ export const resources = {
         issueError: 'Lỗi',
         issueWarning: 'Cảnh báo',
         issueInfo: 'Thông tin',
+        issueCellNotInWorkbook: 'Ô này không có trong biểu mẫu nên không thể tô dấu trên lưới.',
         invalidBand: 'Dải liên kết chưa hợp lệ.',
         duplicateAxisField: 'Mỗi thuộc tính chỉ được xuất hiện một lần trong một dải.',
         invalidDocument: 'Nội dung mẫu biểu không hợp lệ.',
@@ -182,18 +186,23 @@ export const resources = {
       queue: {
         description: 'Theo dõi các hồ sơ cần xử lý trong kỳ.',
         stateFilter: 'Lọc theo trạng thái',
-        searchPlaceholder: 'Tìm đơn vị, kỳ hoặc mã hồ sơ',
+        searchPlaceholder: 'Tìm đơn vị, kỳ, loại hồ sơ hoặc mã hồ sơ',
         refreshComplete: 'Danh sách đã được làm mới.',
         selectedCount: '{{count}} hồ sơ đang hiển thị',
         unit: 'Đơn vị',
-        unitFallback: 'Đơn vị · {{id}}',
+        entityValue: '{{name}} · {{code}}',
         period: 'Kỳ',
-        periodFallback: 'Kỳ · {{id}}',
+        periodValue: 'Kỳ · {{value}}',
+        kindLabel: 'Loại hồ sơ',
+        kindValues: {
+          UNIT: 'Hồ sơ đơn vị',
+          CONSOLIDATED: 'Hồ sơ hợp nhất',
+        },
         state: 'Trạng thái',
         version: 'Phiên bản',
         dueDate: 'Hạn xử lý',
         identifier: 'Mã hồ sơ',
-        openDetail: 'Mở chi tiết {{id}}',
+        openDetail: 'Mở chi tiết {{entity}} · {{period}} · {{kind}}',
         preview: 'Xem nhanh',
         tableCaption: 'Danh sách hồ sơ cần xử lý',
         loadingTitle: 'Đang tải danh sách',
@@ -240,7 +249,8 @@ export const resources = {
         actionRailOpen: 'Mở bảng thao tác',
         actionRailClose: 'Thu gọn bảng thao tác',
         workflow: 'Tiến trình xử lý',
-        overviewTab: 'Thông tin chung',
+        tabsLabel: 'Nội dung và lịch sử hồ sơ',
+        kindLabel: 'Loại hồ sơ',
         contentTab: 'Nội dung hồ sơ',
         historyTab: 'Lịch sử xử lý',
         summary: 'Tóm tắt hồ sơ',
@@ -256,7 +266,7 @@ export const resources = {
         adjustmentReason: 'Lý do điều chỉnh',
         adjustmentCellLabel: 'Ô {{cell}}',
         adjustmentReasonForCell: 'Lý do điều chỉnh cho ô {{cell}}',
-        adjustmentReasonRequired: 'Cần lý do cho ô đã thay đổi: {{cells}}.',
+        adjustmentReasonRequired: 'Cần nhập lý do cho ô đã thay đổi: {{cells}}. Mở cột lý do để bổ sung rồi gửi duyệt.',
         adjustmentReasonPrefix: 'Lý do điều chỉnh: ',
         serverCalculationNotice: 'Số liệu hiển thị để tham chiếu; máy chủ sẽ tính lại trước khi phê duyệt.',
         gridTitle: 'Biểu mẫu số liệu',
@@ -321,6 +331,7 @@ export const resources = {
         commentPlaceholder: 'Nhập nhận xét của bạn...',
         commentRequired: 'Vui lòng nhập nhận xét trước khi trả lại hồ sơ.',
         commentCounter: '{{count}}/1000',
+        saveComplete: 'Đã lưu nội dung hồ sơ.',
         transitionComplete: 'Đã cập nhật trạng thái hồ sơ.',
         cancelTitle: 'Hủy hồ sơ?',
         cancelDescription: 'Hồ sơ sẽ được đánh dấu là đã hủy và không thể tiếp tục xử lý.',
@@ -546,4 +557,9 @@ export function formatMoney(value: number, currencyCode: string): string {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(value);
+}
+
+export function formatPeriodCode(value: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  return match ? i18n.t('common.monthLabel', { year: match[1], month: match[2] }) : value;
 }

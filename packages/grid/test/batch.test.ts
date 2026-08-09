@@ -47,7 +47,7 @@ describe('submission cell batching', () => {
   it('keeps the latest adjustment reason beside the latest value in one payload', () => {
     const onFlush = vi.fn();
     const batcher = createSubmissionCellBatcher({ submissionId: 'submission-3', onFlush });
-    const addr = { sheet: 'Dòng tiền', row: 10, col: 1 };
+    const addr = { sheet: 'Sheet A', row: 10, col: 1 };
 
     batcher.push([{ addr, value: 700, reason: 'Giải trình lần một.' }]);
     batcher.push([{ addr, value: 800, reason: 'Giải trình lần hai.' }]);

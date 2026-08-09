@@ -81,7 +81,7 @@ async function patchCell(
 
 async function insertReceiptsInput(fixture: LoopFixture, value: number): Promise<void> {
   // A later row at the same INPUT coordinate supersedes the seed correction;
-  // the differing values make a broken B17 formula observable.
+  // the differing values make a broken B18 formula observable.
   await sql`
     INSERT INTO fact_value (
       fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
@@ -177,7 +177,7 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   await patchCell(
     fixture,
     fixture.februarySubmissionId,
-    'B19',
+    'B17',
     '0',
     null,
   );
@@ -259,7 +259,7 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     await expect(patchCell(
       fixture,
       fixture.januarySubmissionId,
-      'B17',
+      'B18',
       '-999',
       'This client value must not be accepted.',
     )).rejects.toMatchObject({

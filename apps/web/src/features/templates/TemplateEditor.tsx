@@ -93,12 +93,27 @@ function addressMatchesBinding(addr: CellAddr, binding: PublishBindingDeclaratio
   return bindingAddr?.sheet === addr.sheet && bindingAddr.row === addr.row && bindingAddr.col === addr.col;
 }
 
-function issueCells(issues: readonly TemplateIssue[]): CellAddr[] {
+function workbookHasCell(workbook: GridProps['workbook'], address: CellAddr): boolean {
+  return workbook.sheets.some((sheet) => sheet.name === address.sheet && sheet.cells.some((cell) => (
+    cell.addr.row === address.row && cell.addr.col === address.col
+  )));
+}
+
+function issueAddress(issue: TemplateIssue): CellAddr | null {
+  if (!issue.sheetName || !issue.cellRef) return null;
+  return cellRefToAddress(issue.sheetName, issue.cellRef);
+}
+
+function issueCells(issues: readonly TemplateIssue[], workbook: GridProps['workbook']): CellAddr[] {
   return issues.flatMap((issue) => {
-    if (!issue.sheetName || !issue.cellRef) return [];
-    const address = cellRefToAddress(issue.sheetName, issue.cellRef);
-    return address ? [address] : [];
+    const address = issueAddress(issue);
+    return address && workbookHasCell(workbook, address) ? [address] : [];
   });
+}
+
+function issueIsAbsentFromWorkbook(issue: TemplateIssue, workbook: GridProps['workbook']): boolean {
+  const address = issueAddress(issue);
+  return address !== null && !workbookHasCell(workbook, address);
 }
 
 function firstIndicator(catalogue: CatalogueResponse) {
@@ -220,7 +235,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
     () => document ? authoredWorkbook(document) : { sheets: [] },
     [document],
   );
-  const markedCells = useMemo(() => issueCells(issues), [issues]);
+  const markedCells = useMemo(() => issueCells(issues, workbook), [issues, workbook]);
   const bindings = document?.bindings ?? [];
   const bands = document?.bands ?? [];
   const selectedCellRef = selectedCell ? cellRefFromAddress(selectedCell) : null;
@@ -482,7 +497,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
       </div>
       {(error ?? loadError) && <InlineError>{error ?? loadError}</InlineError>}
       {savedAt && <p className="template-editor__saved">{t('templates.savedAt', { at: formatDateTime(savedAt) })}</p>}
-      {issues.length > 0 && <ValidationIssues issues={issues} />}
+      {issues.length > 0 && <ValidationIssues issues={issues} workbook={workbook} />}
       {version.status === 'PUBLISHED' && (
         <div className="template-editor__success">
           <span>{t('templates.afterPublish')}</span>
@@ -497,6 +512,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
             onCellsChanged={handleCellsChanged}
             onSelectionChanged={setSelectedCell}
             readOnly={readOnly}
+            selectedCell={selectedCell}
             workbook={workbook}
           />
         </div>
@@ -679,6 +695,11 @@ function BandBuilder({
         </div>
         <Button disabled={disabled || !canStart} variant="secondary" onClick={onStart}>{t('templates.addBand')}</Button>
       </div>
+      {disabled ? (
+        <p className="field__hint">{t('templates.addBandReadOnly')}</p>
+      ) : !canStart ? (
+        <p className="field__hint">{t('templates.addBandDisabled')}</p>
+      ) : null}
       {bands.length > 0 && (
         <div className="template-editor__band-list">
           <p className="field__label">{t('templates.existingBands')}</p>
@@ -833,7 +854,7 @@ function AxisEditor({
   );
 }
 
-function ValidationIssues({ issues }: { issues: readonly TemplateIssue[] }) {
+function ValidationIssues({ issues, workbook }: { issues: readonly TemplateIssue[]; workbook: GridProps['workbook'] }) {
   const { t } = useTranslation();
   return (
     <section className="template-editor__issues" aria-labelledby="template-issues-heading">
@@ -841,12 +862,18 @@ function ValidationIssues({ issues }: { issues: readonly TemplateIssue[] }) {
       <p>{t('templates.publishValidationCount', { count: issues.length })}</p>
       <ul>
         {issues.map((issue, index) => (
-          <li key={issue.issueId ?? `${issue.code}-${issue.sheetName}-${issue.cellRef}-${index}`}>
+          <li
+            data-unplaced-issue={issueIsAbsentFromWorkbook(issue, workbook) ? 'true' : 'false'}
+            key={issue.issueId ?? `${issue.code}-${issue.sheetName}-${issue.cellRef}-${index}`}
+          >
             <strong>{issue.sheetName && issue.cellRef
               ? t('templates.issueCell', { sheet: issue.sheetName, cell: issue.cellRef })
               : t('templates.issueGlobal')}</strong>
             <span>{t(`templates.issue${issue.severity[0]}${issue.severity.slice(1).toLowerCase()}`)}</span>
             <code>{issue.code}</code>
+            {issueIsAbsentFromWorkbook(issue, workbook) && (
+              <span className="template-editor__issue-unplaced">{t('templates.issueCellNotInWorkbook')}</span>
+            )}
             <span>{t(issue.messageKey, issue.params)}</span>
           </li>
         ))}

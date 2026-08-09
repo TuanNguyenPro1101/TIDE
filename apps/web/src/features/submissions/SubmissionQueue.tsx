@@ -4,6 +4,12 @@ import type { SubmissionState, SubmissionSummary } from '@tide/shared';
 import { formatDate } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, EmptyState, Select, Table, TextInput, Checkbox } from '../../components/ui';
+import {
+  submissionAccessibleLabel,
+  submissionEntityLabel,
+  submissionKindLabel,
+  submissionPeriodLabel,
+} from './labels';
 
 type QueueProps = {
   submissions: SubmissionSummary[];
@@ -39,14 +45,6 @@ function stageKey(state: SubmissionState): string {
             : 'cancelled';
 }
 
-function unitLabel(submission: SubmissionSummary, t: (key: string, options?: Record<string, unknown>) => string): string {
-  return t('queue.unitFallback', { id: submission.entityId.slice(-4) });
-}
-
-function periodLabel(submission: SubmissionSummary, t: (key: string, options?: Record<string, unknown>) => string): string {
-  return t('queue.periodFallback', { id: submission.periodId.slice(-4) });
-}
-
 export function SubmissionQueue({ submissions, selectedId, loading, error, onSelect, onOpen, onRefresh }: QueueProps) {
   const { t } = useTranslation();
   const [stateFilter, setStateFilter] = useState<SubmissionState | 'ALL'>('ALL');
@@ -57,8 +55,9 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
     return submissions.filter((submission) => {
       const matchesState = stateFilter === 'ALL' || submission.state === stateFilter;
       const haystack = [
-        unitLabel(submission, t),
-        periodLabel(submission, t),
+        submissionEntityLabel(submission, t),
+        submissionPeriodLabel(submission, t),
+        submissionKindLabel(submission, t),
         submission.submissionId,
       ].join(' ').toLocaleLowerCase('vi-VN');
       return matchesState && (!query || haystack.includes(query));
@@ -118,6 +117,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
                 <th scope="col" className="table__select"><span className="sr-only">{t('common.selected')}</span></th>
                 <th scope="col">{t('queue.unit')}</th>
                 <th scope="col">{t('queue.period')}</th>
+                <th scope="col">{t('queue.kindLabel')}</th>
                 <th scope="col">{t('queue.state')}</th>
                 <th scope="col" className="numeric-cell">{t('queue.version')}</th>
                 <th scope="col" className="numeric-cell">{t('queue.dueDate')}</th>
@@ -131,17 +131,17 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
                   <tr className={isSelected ? 'is-selected' : ''} key={submission.submissionId} onClick={() => onSelect(submission.submissionId)}>
                     <td className="table__select">
                       <Checkbox
-                        aria-label={t('queue.openDetail', { id: submission.submissionId.slice(-4) })}
+                        aria-label={submissionAccessibleLabel(submission, t)}
                         checked={isSelected}
                         onChange={() => onSelect(submission.submissionId)}
-                        label={<span className="sr-only">{t('queue.openDetail', { id: submission.submissionId.slice(-4) })}</span>}
+                        label={<span className="sr-only">{submissionAccessibleLabel(submission, t)}</span>}
                       />
                     </td>
                     <td>
-                      <div className="table-primary">{unitLabel(submission, t)}</div>
-                      <div className="table-secondary numeric">{t('common.identifierValue', { id: submission.submissionId.slice(-4) })}</div>
+                      <div className="table-primary">{submissionEntityLabel(submission, t)}</div>
                     </td>
-                    <td className="numeric">{periodLabel(submission, t)}</td>
+                    <td className="numeric">{submissionPeriodLabel(submission, t)}</td>
+                    <td>{submissionKindLabel(submission, t)}</td>
                     <td><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
                     <td className="numeric-cell">{submission.versionNo}</td>
                     <td className="numeric-cell">{formatDate(submission.dueAt)}</td>
@@ -164,12 +164,13 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
           <div className="preview-panel__header">
             <div>
               <p className="section-kicker">{t('queue.preview')}</p>
-              <h2 id="preview-heading">{unitLabel(selected, t)}</h2>
+              <h2 id="preview-heading">{submissionEntityLabel(selected, t)}</h2>
             </div>
             <Badge state={selected.state}>{t(`states.${selected.state}`)}</Badge>
           </div>
           <dl className="meta-list">
-            <div><dt>{t('queue.period')}</dt><dd>{periodLabel(selected, t)}</dd></div>
+            <div><dt>{t('queue.period')}</dt><dd>{submissionPeriodLabel(selected, t)}</dd></div>
+            <div><dt>{t('queue.kindLabel')}</dt><dd>{submissionKindLabel(selected, t)}</dd></div>
             <div><dt>{t('queue.version')}</dt><dd className="numeric">{selected.versionNo}</dd></div>
             <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.dueAt)}</dd></div>
             <div><dt>{t('detail.currentStage')}</dt><dd>{t(`stages.${stageKey(selected.state)}`)}</dd></div>

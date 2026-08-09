@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { configureApiClient } from './features/submissions/api';
+import { AuthUnavailableError } from './auth-errors';
 import type { RuntimeConfig } from './runtime-config';
 
 const SESSION_MARKER = 'tide.auth.active';
@@ -7,6 +8,8 @@ const PKCE_VERIFIER = 'tide.auth.pkce.verifier';
 const OAUTH_STATE = 'tide.auth.oauth.state';
 const REDIRECT_URI = 'tide.auth.redirect.uri';
 const AVAILABILITY_TIMEOUT_MS = 4_000;
+const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
+const DEFAULT_ACCESS_TOKEN_LIFETIME_MS = 5 * 60 * 1000;
 
 export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'unavailable';
 
@@ -15,7 +18,7 @@ export interface AuthContextValue {
   errorKey: string | null;
   serviceUnavailable: boolean;
   apiBaseUrl: string;
-  getAccessToken: () => string | null;
+  getAccessToken: () => string | null | Promise<string | null>;
   expireSession: () => void;
   markAuthUnavailable: () => void;
   login: () => void;
@@ -24,13 +27,6 @@ export interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-class AuthUnavailableError extends Error {
-  constructor() {
-    super('The identity provider is unavailable.');
-    this.name = 'AuthUnavailableError';
-  }
-}
 
 class AuthFlowError extends Error {
   constructor() {
@@ -122,7 +118,29 @@ async function assertKeycloakAvailable(issuerUrl: string): Promise<void> {
   }
 }
 
-async function exchangeCode(config: RuntimeConfig, code: string, state: string | null): Promise<string> {
+type AuthTokenSet = {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAt: number;
+};
+
+function authTokenSet(payload: unknown, fallbackRefreshToken: string | null = null): AuthTokenSet {
+  if (typeof payload !== 'object' || payload === null) throw new AuthFlowError();
+  const record = payload as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
+  if (typeof record.access_token !== 'string') throw new AuthFlowError();
+  const expiresIn = typeof record.expires_in === 'number'
+    && Number.isFinite(record.expires_in)
+    && record.expires_in >= 0
+    ? record.expires_in * 1000
+    : DEFAULT_ACCESS_TOKEN_LIFETIME_MS;
+  return {
+    accessToken: record.access_token,
+    refreshToken: typeof record.refresh_token === 'string' ? record.refresh_token : fallbackRefreshToken,
+    expiresAt: Date.now() + expiresIn,
+  };
+}
+
+async function exchangeCode(config: RuntimeConfig, code: string, state: string | null): Promise<AuthTokenSet> {
   const verifier = storageGet(PKCE_VERIFIER);
   const expectedState = storageGet(OAUTH_STATE);
   const redirectUri = storageGet(REDIRECT_URI) ?? `${window.location.origin}${window.location.pathname}`;
@@ -148,14 +166,30 @@ async function exchangeCode(config: RuntimeConfig, code: string, state: string |
 
     if (!response.ok) throw new AuthFlowError();
 
-    const payload: unknown = await response.json().catch(() => null);
-    if (typeof payload !== 'object' || payload === null || typeof (payload as { access_token?: unknown }).access_token !== 'string') {
-      throw new AuthFlowError();
-    }
-    return (payload as { access_token: string }).access_token;
+    return authTokenSet(await response.json().catch(() => null));
   } finally {
     clearOAuthStorage();
   }
+}
+
+async function refreshAccessToken(config: RuntimeConfig, refreshToken: string): Promise<AuthTokenSet> {
+  let response: Response;
+  try {
+    response = await fetch(`${config.keycloak.issuerUrl}/protocol/openid-connect/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: config.keycloak.clientId,
+        refresh_token: refreshToken,
+      }),
+    });
+  } catch {
+    throw new AuthUnavailableError();
+  }
+  if (response.status >= 500) throw new AuthUnavailableError();
+  if (!response.ok) throw new AuthFlowError();
+  return authTokenSet(await response.json().catch(() => null), refreshToken);
 }
 
 function authorizationUrl(config: RuntimeConfig, challenge: string, state: string, redirectUri: string): string {
@@ -181,13 +215,13 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
   ));
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [serviceUnavailable, setServiceUnavailable] = useState(false);
-  const accessTokenRef = useRef<string | null>(null);
-  const codeExchangeRef = useRef<{ code: string; promise: Promise<string> } | null>(null);
-
-  const getAccessToken = useCallback(() => accessTokenRef.current, []);
+  const tokenSetRef = useRef<AuthTokenSet | null>(null);
+  const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
+  const codeExchangeRef = useRef<{ code: string; promise: Promise<AuthTokenSet> } | null>(null);
 
   const expireSession = useCallback(() => {
-    accessTokenRef.current = null;
+    tokenSetRef.current = null;
+    refreshPromiseRef.current = null;
     clearSessionMarker();
     clearOAuthStorage();
     clearOAuthParams();
@@ -198,6 +232,39 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
   const markAuthUnavailable = useCallback(() => {
     setServiceUnavailable(true);
   }, []);
+
+  const getAccessToken = useCallback((): Promise<string | null> => {
+    const tokenSet = tokenSetRef.current;
+    if (!tokenSet) return Promise.resolve(null);
+    if (Date.now() + ACCESS_TOKEN_REFRESH_SKEW_MS < tokenSet.expiresAt) {
+      return Promise.resolve(tokenSet.accessToken);
+    }
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
+    if (tokenSet.refreshToken === null) {
+      expireSession();
+      return Promise.resolve(null);
+    }
+
+    const refreshPromise = refreshAccessToken(config, tokenSet.refreshToken)
+      .then((nextTokenSet) => {
+        tokenSetRef.current = nextTokenSet;
+        setServiceUnavailable(false);
+        return nextTokenSet.accessToken;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof AuthUnavailableError) {
+          markAuthUnavailable();
+          throw error;
+        }
+        expireSession();
+        return null;
+      })
+      .finally(() => {
+        refreshPromiseRef.current = null;
+      });
+    refreshPromiseRef.current = refreshPromise;
+    return refreshPromise;
+  }, [config, expireSession, markAuthUnavailable]);
 
   const retryAuthAvailability = useCallback(async () => {
     try {
@@ -216,7 +283,8 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
   }, [config.keycloak.issuerUrl, status]);
 
   const logout = useCallback(() => {
-    accessTokenRef.current = null;
+    tokenSetRef.current = null;
+    refreshPromiseRef.current = null;
     clearSessionMarker();
     clearOAuthStorage();
     clearOAuthParams();
@@ -275,9 +343,9 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
       }
 
       void exchange
-        .then((token) => {
+        .then((tokenSet) => {
           if (!active) return;
-          accessTokenRef.current = token;
+          tokenSetRef.current = tokenSet;
           setSessionMarker();
           clearOAuthParams();
           setErrorKey(null);
@@ -285,7 +353,7 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
         })
         .catch((error: unknown) => {
           if (!active) return;
-          accessTokenRef.current = null;
+          tokenSetRef.current = null;
           clearOAuthParams();
           if (error instanceof AuthUnavailableError) {
             setErrorKey('auth.unavailable');

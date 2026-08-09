@@ -56,15 +56,15 @@ class ApprovalFixtureCalcEngine implements ICalcEngine {
     const adjustmentValue = numberAt('Dòng tiền!10:1');
     const receiptsValue = numberAt('Dòng tiền!11:1');
     const parentNetValue = numberAt('Dòng tiền!12:1');
-    const paymentsValue = numberAt('Dòng tiền!18:1');
+    const paymentsValue = numberAt('Dòng tiền!16:1');
     for (const key of ['Dòng tiền!8:1', 'Dòng tiền!10:1', 'Dòng tiền!13:1', 'Dòng tiền!16:1']) {
       active.values.set(key, numberAt(key));
     }
     active.values.set('Dòng tiền!10:1', adjustmentValue);
     active.values.set('Dòng tiền!11:1', receiptsValue);
-    active.values.set('Dòng tiền!18:1', paymentsValue);
+    active.values.set('Dòng tiền!16:1', paymentsValue);
     active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue - paymentsValue + parentNetValue);
-    active.values.set('Dòng tiền!16:1', opening + adjustmentValue + receiptsValue - paymentsValue);
+    active.values.set('Dòng tiền!17:1', opening + adjustmentValue + receiptsValue - paymentsValue);
     return new Map(active.values);
   }
 

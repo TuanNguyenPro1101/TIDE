@@ -65,7 +65,7 @@ function summary(index: number) {
     tvId: IDs.tv,
     entityId: [IDs.unitA, IDs.unitB, IDs.unitC, IDs.unitP][index],
     entityCode: ['UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT'][index],
-    entityName: ['Unit A', 'Unit B', 'Unit C', 'Parent'][index],
+    entityName: ['Đơn vị A', 'Đơn vị B', 'Đơn vị C', 'Tổng công ty'][index],
     periodId: IDs.period,
     periodCode: '2026-01',
     scenarioId: IDs.scenario,
@@ -107,13 +107,13 @@ function detail(index: number) {
           { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh', locked: true },
           { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: 600_000_000, locked: !editable, numberFormat: '#,##0' },
           { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B19+B13', value: null, locked: true, numberFormat: '#,##0' },
-          { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12-B19', value: null, locked: true, numberFormat: '#,##0' },
-          { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Chênh lệch số dư đầu kỳ', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10', value: null, locked: true, numberFormat: '#,##0' },
-          { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Tiền chi trong kỳ', locked: true },
-          { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, value: null, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B17+B13', value: null, locked: true, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Tiền chi trong kỳ', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, value: null, locked: !editable, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Số dư cuối kỳ', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B10+B11+B12-B17', value: null, locked: true, numberFormat: '#,##0' },
+          { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Chênh lệch số dư đầu kỳ', locked: true },
+          { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, formula: 'B9-B10', value: null, locked: true, numberFormat: '#,##0' },
         ],
       }],
       values: [],
@@ -158,7 +158,7 @@ const progressPayload = {
       submissionId: submissionIds[0],
       entityId: IDs.unitA,
       entityCode: 'UNIT_A',
-      entityName: 'Unit A',
+      entityName: 'Đơn vị A',
       kind: 'UNIT' as const,
       state: 'DRAFT' as const,
       dueAt: '2026-02-05T01:00:00.000Z',
@@ -169,7 +169,7 @@ const progressPayload = {
       submissionId: submissionIds[3],
       entityId: IDs.unitP,
       entityCode: 'PARENT',
-      entityName: 'Parent',
+      entityName: 'Tổng công ty',
       kind: 'CONSOLIDATED' as const,
       state: 'APPROVED' as const,
       dueAt: '2026-02-15T01:00:00.000Z',
@@ -320,10 +320,41 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
-    expect(screen.getAllByText('Đơn vị · 0103').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Đơn vị B · UNIT_B').length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
-    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0103' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Đơn vị B · UNIT_B' })).toBeTruthy();
     expect(screen.getByText('Unverified coefficient needs confirmation before resubmission.')).toBeTruthy();
+  });
+
+  it('opens a submission on its content and history tabs only', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Thông tin chung' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Nội dung hồ sơ' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the draft primary action visible without opening the action rail', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
+    expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
+  });
+
+  it('labels an explicit draft save as saved content', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain('Đã lưu nội dung hồ sơ.');
   });
 
   it('requires a comment before attempting UNDER_REVIEW to RETURNED', async () => {
@@ -331,7 +362,7 @@ describe('API-backed submission shell', () => {
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
-    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0104' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Đơn vị C · UNIT_C' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
 
@@ -460,7 +491,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
-    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0104' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Đơn vị C · UNIT_C' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Nhận xét cho bước chuyển' }), {
       target: { value: reviewerComment },
@@ -496,7 +527,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
-    expect(await screen.findByRole('heading', { name: 'Đơn vị · 0103' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Đơn vị B · UNIT_B' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
 
     expect(await screen.findByText('Đang xử lý → Đã trả lại')).toBeTruthy();

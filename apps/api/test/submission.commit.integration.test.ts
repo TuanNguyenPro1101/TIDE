@@ -120,9 +120,9 @@ const workbook: WorkbookDef = {
       // calculation engine runs.
       { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
       { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12-B19' },
-      { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B9-B10' },
-      { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, value: null },
+      { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B10+B11+B12-B17' },
+      { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, formula: 'B9-B10' },
     ],
   }],
 };
@@ -164,7 +164,7 @@ class FixtureCalcEngine implements ICalcEngine {
     const adjustment = active.values.get('Dòng tiền!10:1');
     const receipts = active.values.get('Dòng tiền!11:1');
     const parentNet = active.values.get('Dòng tiền!12:1');
-    const payments = active.values.get('Dòng tiền!18:1');
+    const payments = active.values.get('Dòng tiền!16:1');
     const adjustmentValue = adjustment === null ? 0 : adjustment;
     const receiptsValue = receipts === null ? 0 : receipts;
     const parentNetValue = parentNet === null ? 0 : parentNet;
@@ -180,10 +180,10 @@ class FixtureCalcEngine implements ICalcEngine {
     }
     active.values.set('Dòng tiền!10:1', adjustmentValue);
     active.values.set('Dòng tiền!11:1', receiptsValue);
-    active.values.set('Dòng tiền!18:1', paymentsValue);
+    active.values.set('Dòng tiền!16:1', paymentsValue);
     active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue - paymentsValue + parentNetValue);
-    active.values.set('Dòng tiền!16:1', opening + adjustmentValue + receiptsValue - paymentsValue);
-    if (this.invalidCell === 'Dòng tiền!16:1') {
+    active.values.set('Dòng tiền!17:1', opening + adjustmentValue + receiptsValue - paymentsValue);
+    if (this.invalidCell === 'Dòng tiền!17:1') {
       active.values.set(this.invalidCell, null);
     }
     return new Map(active.values);
@@ -194,8 +194,8 @@ class FixtureCalcEngine implements ICalcEngine {
   }
 
   getFormula(_session: CalcSession, addr: CellAddr): string | null {
-    if (cellKey(addr) === 'Dòng tiền!13:1') return 'B10+B11+B12-B19+B13';
-    if (cellKey(addr) === 'Dòng tiền!16:1') return 'B10+B11+B12-B19';
+    if (cellKey(addr) === 'Dòng tiền!13:1') return 'B10+B11+B12-B17+B13';
+    if (cellKey(addr) === 'Dòng tiền!17:1') return 'B10+B11+B12-B17';
     return null;
   }
 
@@ -365,7 +365,7 @@ async function insertApprovalFixture(
       (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B12',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '0', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B19',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B17',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '0', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00')
   `.execute(database);
@@ -690,7 +690,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   it('keeps VALUE_INVALID at 422 and identifies the derived cell that failed', async () => {
     let thrown: unknown;
     try {
-      await service(database, new FixtureCalcEngine('Dòng tiền!16:1')).approve(INVALID_VALUE.submissionId, {
+      await service(database, new FixtureCalcEngine('Dòng tiền!17:1')).approve(INVALID_VALUE.submissionId, {
         userId: 'invalid-value-approver',
         entityId: SEED_IDS.unitA,
       });
@@ -708,8 +708,8 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         params: {
           bindingId: SEED_IDS.bindings[8],
           sheetName: 'Dòng tiền',
-          cellRef: 'B17',
-          cell: 'Dòng tiền!B17',
+          cellRef: 'B18',
+          cell: 'Dòng tiền!B18',
         },
       },
     });

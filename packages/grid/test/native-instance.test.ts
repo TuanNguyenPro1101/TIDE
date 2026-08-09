@@ -1,6 +1,9 @@
-import { HorizontalAlign } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
+import { HorizontalAlign, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { UniverSheetsPlugin } from '@univerjs/sheets';
+import '@univerjs/sheets/facade';
 import { describe, expect, it } from 'vitest';
-import { toWorkbookData } from '../src/native-instance';
+import { collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
   it('uses the grid locale for number-format display and sizes columns to content', () => {
@@ -54,5 +57,112 @@ describe('native grid workbook adapter', () => {
 
     expect(sheet.columnData[0]?.w).toBe(180);
     expect(sheet.columnData[1]?.w).toBeGreaterThan(180);
+  });
+
+  it('rejects an edit to a locked cell in the native command path', async () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [
+          { addr: { sheet: 'S1', row: 9, col: 1 }, value: 4_222_000_000, locked: true },
+          { addr: { sheet: 'S1', row: 11, col: 1 }, value: 100_000_000 },
+        ],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    const sheet = api.getActiveWorkbook()?.getSheetByName('S1');
+    const lockedRange = sheet?.getRange(9, 1);
+    const editableRange = sheet?.getRange(11, 1);
+
+    await protectLockedCells(api, workbookDef);
+    expect(lockedRange?.getRangePermission().isProtected()).toBe(true);
+    const rules = await lockedRange?.getRangePermission().listRules();
+    expect(rules?.[0]?.getPoint(api.Enum.RangePermissionPoint.Edit)).toBe(false);
+
+    lockedRange?.setValue(1_000_000_000);
+    expect(lockedRange?.getRawValue()).toBe(4_222_000_000);
+
+    editableRange?.setValue(250_000_000);
+    expect(editableRange?.getRawValue()).toBe(250_000_000);
+    expect(typeof editableRange?.getRawValue()).toBe('number');
+
+    univer.dispose();
+  });
+
+  it('keeps a native no-op re-edit numeric through the production change collector', () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [
+          {
+            addr: { sheet: 'S1', row: 10, col: 1 },
+            value: 250_000_000,
+            numberFormat: '#,##0',
+          },
+          {
+            addr: { sheet: 'S1', row: 17, col: 1 },
+            formula: 'B11+B12',
+            value: null,
+            locked: true,
+          },
+        ],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    const workbook = api.getActiveWorkbook();
+    const range = workbook?.getSheetByName('S1')?.getRange(10, 1);
+    const commands: string[] = [];
+    const commandSubscription = workbook?.onCommandExecuted((command) => {
+      commands.push(command.id);
+    });
+    const numericFormats = new Map([['S1:10:1', '#,##0']]);
+    const previous = new Map([['S1:10:1', 250_000_000] as const]);
+
+    expect(range).toBeDefined();
+    expect(readCellValue(range, true, '#,##0')).toBe(250_000_000);
+
+    // This is the native edit path: Univer stores the rendered localized text
+    // when the user confirms an unchanged formatted value with Enter. The
+    // production collector both restores the native number and emits no edit.
+    range?.setValue('250.000.000');
+    const noOpChanges = collectCellChanges(api, workbookDef, numericFormats, previous);
+    expect(noOpChanges).toEqual([]);
+    expect(range?.getRawValue()).toBe(250_000_000);
+
+    range?.setValue(300_000_000);
+    const changed = collectCellChanges(api, workbookDef, numericFormats, previous);
+    expect(changed).toEqual([{
+      addr: { sheet: 'S1', row: 10, col: 1 },
+      value: 300_000_000,
+    }]);
+    expect(typeof changed[0]?.value).toBe('number');
+
+    // A different localized string is actual text, not a second spelling of a
+    // number. Only the exact no-op display value may recover the prior number.
+    range?.setValue('250.000.000');
+    const differentLocalizedValue = readCellValue(range, true, '#,##0', 300_000_000);
+    expect(differentLocalizedValue).toBe('250.000.000');
+    expect(typeof differentLocalizedValue).toBe('string');
+    expect(commands.length).toBeGreaterThanOrEqual(2);
+
+    commandSubscription?.dispose();
+    univer.dispose();
+  });
+
+  it('keeps the existing display read for non-numeric cells', () => {
+    const range = {
+      getValue: () => 'calculated display',
+      getRawValue: () => 'stored raw value',
+    };
+
+    expect(readCellValue(range, false)).toBe('calculated display');
   });
 });

@@ -5,6 +5,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider, useAuth } from '../src/auth';
+import type { AuthContextValue } from '../src/auth';
+import { configureApiClient, listSubmissions, resetApiClient } from '../src/features/submissions/api';
 import type { RuntimeConfig } from '../src/runtime-config';
 
 const config: RuntimeConfig = {
@@ -21,6 +23,12 @@ const REDIRECT_URI = 'tide.auth.redirect.uri';
 
 function AuthStatusProbe() {
   const auth = useAuth();
+  return <output data-testid="auth-status">{auth.status}</output>;
+}
+
+function AuthCaptureProbe({ onCapture }: { onCapture: (auth: AuthContextValue) => void }) {
+  const auth = useAuth();
+  onCapture(auth);
   return <output data-testid="auth-status">{auth.status}</output>;
 }
 
@@ -42,6 +50,7 @@ function tokenResponse() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetApiClient();
   window.sessionStorage.clear();
   window.history.replaceState({}, '', '/');
 });
@@ -97,5 +106,120 @@ describe('authorization-code PKCE callback', () => {
     );
     await waitFor(() => expect(screen.getByTestId('auth-status').textContent).toBe('unauthenticated'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes an expired access token before the next API request', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/token')) {
+        const body = String(init?.body);
+        if (body.includes('grant_type=refresh_token')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              access_token: 'refreshed-access-token',
+              refresh_token: 'rotated-refresh-token',
+              expires_in: 300,
+            }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            access_token: 'expired-access-token',
+            refresh_token: 'memory-only-refresh-token',
+            expires_in: 0,
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ items: [], page: 1, pageSize: 200, total: 0, nextPage: null }),
+      } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    prepareCallback();
+    let captured: AuthContextValue | null = null;
+    let capturedStatus: AuthContextValue['status'] | null = null;
+
+    render(
+      <AuthProvider config={config}>
+        <AuthCaptureProbe onCapture={(auth) => { captured = auth; capturedStatus = auth.status; }} />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => expect(capturedStatus).toBe('authenticated'));
+    const auth = captured as unknown as AuthContextValue;
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => auth.getAccessToken(),
+      onUnauthorized: auth.expireSession,
+      onAuthUnavailable: auth.markAuthUnavailable,
+    });
+
+    await listSubmissions();
+
+    const tokenCalls = fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/token'));
+    expect(tokenCalls).toHaveLength(2);
+    const apiCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/submissions?page=1&pageSize=200'));
+    expect(apiCall).toBeDefined();
+    expect(new Headers(apiCall?.[1]?.headers).get('Authorization')).toBe('Bearer refreshed-access-token');
+    expect(auth.status).toBe('authenticated');
+  });
+
+  it('logs out and does not send an API request when refresh is rejected', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/token')) {
+        const body = String(init?.body);
+        if (body.includes('grant_type=refresh_token')) {
+          return {
+            ok: false,
+            status: 400,
+            json: async () => ({ error: 'invalid_grant' }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            access_token: 'expired-access-token',
+            refresh_token: 'memory-only-refresh-token',
+            expires_in: 0,
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ items: [], page: 1, pageSize: 200, total: 0, nextPage: null }),
+      } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    prepareCallback();
+    let captured: AuthContextValue | null = null;
+    let capturedStatus: AuthContextValue['status'] | null = null;
+
+    render(
+      <AuthProvider config={config}>
+        <AuthCaptureProbe onCapture={(auth) => { captured = auth; capturedStatus = auth.status; }} />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => expect(capturedStatus).toBe('authenticated'));
+    const auth = captured as unknown as AuthContextValue;
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => auth.getAccessToken(),
+      onUnauthorized: auth.expireSession,
+      onAuthUnavailable: auth.markAuthUnavailable,
+    });
+
+    await expect(listSubmissions()).rejects.toMatchObject({ messageKey: 'auth.sessionExpired', status: 401 });
+    await waitFor(() => expect(capturedStatus).toBe('unauthenticated'));
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/'))).toHaveLength(0);
   });
 });

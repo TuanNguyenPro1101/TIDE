@@ -290,7 +290,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         </p>
       )}
       {saveError && <p className="grid-workspace__error" role="alert">{t(saveError)}</p>}
-      {savedCells > 0 && <p className="grid-workspace__saved">{t('detail.savedCells', { count: savedCells })}</p>}
+      {savedCells > 0 && <p className="grid-workspace__saved" role="status">{t('detail.savedCells', { count: savedCells })}</p>}
       <Grid
         locale="vi"
         onCellsChanged={handleCellsChanged}
