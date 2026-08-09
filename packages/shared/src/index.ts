@@ -6,6 +6,7 @@ export * from './catalogue';
 export * from './component-registry';
 export * from './errors';
 export * from './opening-balance';
+export * from './period-cycle';
 export * from './submission';
 export * from './values';
 

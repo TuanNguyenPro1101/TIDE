@@ -141,6 +141,43 @@ const listPayload = {
   nextPage: null,
 };
 
+const progressPayload = {
+  periodId: IDs.period,
+  scenarioId: IDs.scenario,
+  items: [
+    {
+      submissionId: submissionIds[0],
+      entityId: IDs.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Unit A',
+      kind: 'UNIT' as const,
+      state: 'DRAFT' as const,
+      dueAt: '2026-02-05T01:00:00.000Z',
+      workingDaysRemaining: -2,
+      lastEvent: { actor: 'unit-a', at: '2026-01-05T01:00:00.000Z' },
+    },
+    {
+      submissionId: submissionIds[3],
+      entityId: IDs.unitP,
+      entityCode: 'PARENT',
+      entityName: 'Parent',
+      kind: 'CONSOLIDATED' as const,
+      state: 'APPROVED' as const,
+      dueAt: '2026-02-15T01:00:00.000Z',
+      workingDaysRemaining: 3,
+      lastEvent: { actor: 'parent', at: '2026-01-31T01:00:00.000Z' },
+    },
+  ],
+  summary: [
+    { state: 'DRAFT' as const, count: 1 },
+    { state: 'SUBMITTED' as const, count: 0 },
+    { state: 'UNDER_REVIEW' as const, count: 0 },
+    { state: 'RETURNED' as const, count: 0 },
+    { state: 'APPROVED' as const, count: 1 },
+    { state: 'CANCELLED' as const, count: 0 },
+  ],
+};
+
 const parentSummary = submissionSummarySchema.parse({
   ...summary(3),
   kind: 'CONSOLIDATED',
@@ -192,6 +229,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
+    if (url.includes('/issuances/progress?')) return response(progressPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
     if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
     if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, at: '2026-01-22T01:00:00.000Z' } });
@@ -205,6 +243,17 @@ afterEach(() => {
 });
 
 describe('API-backed submission shell', () => {
+  it('opens the period progress board from Tổng quan and keeps the consolidated row separate', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }));
+
+    expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
+    expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
+    expect(screen.getByText('-2')).toBeTruthy();
+    expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
+  });
+
   it('renders the Vietnamese queue and persisted return comment from the API payload', async () => {
     render(<App authOverride={testAuth} />);
 

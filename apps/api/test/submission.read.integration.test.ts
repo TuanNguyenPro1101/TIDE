@@ -162,8 +162,8 @@ describe('submission detail query budget', () => {
       new RequestContextProvider({
         tideContext: {
           tenantId: SEED_IDS.tenant,
-          actor: { userId: 'approved-reader', entityId: SEED_IDS.unitA },
-          roleCode: 'TEST',
+          actor: { userId: 'approved-reader', entityId: SEED_IDS.parent },
+          roleCode: 'PARENT_APPROVER',
         },
       }),
       new PostgresSubmissionRepositoryFactory(testDatabase.database),
@@ -216,7 +216,7 @@ describe('submission detail query budget', () => {
         tideContext: {
           tenantId: SEED_IDS.tenant,
           actor: { userId: 'draft-owner', entityId: SEED_IDS.unitA },
-          roleCode: 'TEST',
+          roleCode: 'UNIT_APPROVER',
         },
       }),
       new PostgresSubmissionRepositoryFactory(testDatabase.database),
@@ -248,18 +248,46 @@ describe('submission detail query budget', () => {
     });
 
     const listed = await application.list({ page: 1, pageSize: 50 });
-    expect(listed.total).toBe(5);
+    expect(listed.total).toBe(1);
     expect(listed.items.map((item) => item.tenantId)).toEqual([
       SEED_IDS.tenant,
-      SEED_IDS.tenant,
-      SEED_IDS.tenant,
-      SEED_IDS.tenant,
-      SEED_IDS.tenant,
     ]);
+    expect(listed.items.map((item) => item.entityId)).toEqual([SEED_IDS.unitA]);
 
     await expect(application.patch({
       submissionId: SEED_IDS.submissions.unitA,
       cells: [{ sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
     })).rejects.toBeInstanceOf(DraftPatchError);
+  });
+
+  it('scopes reads to the actor entity while a parent approver can read the tenant', async () => {
+    const factory = new PostgresSubmissionRepositoryFactory(testDatabase.database);
+    const unit = (entityId: string, roleCode: string) => new SubmissionApplicationService(
+      new RequestContextProvider({
+        tideContext: {
+          tenantId: SEED_IDS.tenant,
+          actor: { userId: `${roleCode.toLowerCase()}-reader`, entityId },
+          roleCode,
+        },
+      }),
+      factory,
+      fileStore,
+      () => { throw new Error('The read fixture must not load the calc engine.'); },
+    );
+
+    const unitReader = unit(SEED_IDS.unitA, 'UNIT_APPROVER');
+    const parentReader = unit(SEED_IDS.parent, 'PARENT_APPROVER');
+    await expect(unitReader.list({ page: 1, pageSize: 50 })).resolves.toMatchObject({
+      total: 1,
+      items: [expect.objectContaining({ entityId: SEED_IDS.unitA })],
+    });
+    await expect(parentReader.list({ page: 1, pageSize: 50 })).resolves.toMatchObject({
+      total: 5,
+    });
+    await expect(unitReader.detail(SEED_IDS.submissions.unitB))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(parentReader.detail(SEED_IDS.submissions.unitB)).resolves.toMatchObject({
+      detail: { summary: { entityId: SEED_IDS.unitB } },
+    });
   });
 });

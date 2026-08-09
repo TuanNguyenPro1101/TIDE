@@ -24,6 +24,7 @@ import {
 } from './http/keycloak-context.middleware';
 import type { RequestContext } from './http/request-context';
 import { JsonLogger } from './json.logger';
+import { IssuanceModule } from './issuance/issuance.module';
 import { SubmissionModule } from './submission/submission.module';
 import { TemplatePublishModule } from './template-publish/template-publish.module';
 
@@ -106,6 +107,7 @@ export class AppModule implements NestModule {
           // One engine per use, disposed by the service (D16). Never a singleton.
           engineFactory: createCalcEngine,
         }),
+        IssuanceModule.forRoot({ database }),
         ExportModule.forRoot({
           repositoryFactory: new PostgresExportRepositoryFactory(database),
           submissionRepositoryFactory,

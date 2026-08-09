@@ -1,0 +1,16 @@
+export type IssuanceErrorCode =
+  | 'TEMPLATE_VERSION_NOT_FOUND'
+  | 'TEMPLATE_NOT_PUBLISHED'
+  | 'ISSUANCE_NOT_FOUND'
+  | 'CALENDAR_UNAVAILABLE';
+
+export class IssuanceError extends Error {
+  constructor(
+    readonly code: IssuanceErrorCode,
+    message: string,
+    readonly params: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+    this.name = 'IssuanceError';
+  }
+}

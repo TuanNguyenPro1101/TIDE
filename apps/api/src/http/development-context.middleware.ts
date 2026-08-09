@@ -30,6 +30,10 @@ export const DEVELOPMENT_CONTEXT_HEADERS = {
   tenant: 'x-tide-dev-tenant',
   user: 'x-tide-dev-user',
   entity: 'x-tide-dev-entity',
+  // Reads are scoped by role now, so a context that cannot express one leaves
+  // the parent's whole view — the progress board included — unreachable
+  // without Keycloak. This header exists so a local demo can be the parent.
+  role: 'x-tide-dev-role',
 } as const;
 
 export function developmentContextMiddleware(fallback: RequestContext) {
@@ -45,7 +49,7 @@ export function developmentContextMiddleware(fallback: RequestContext) {
         userId: header(DEVELOPMENT_CONTEXT_HEADERS.user) ?? fallback.actor.userId,
         entityId: header(DEVELOPMENT_CONTEXT_HEADERS.entity) ?? fallback.actor.entityId,
       },
-      roleCode: fallback.roleCode,
+      roleCode: header(DEVELOPMENT_CONTEXT_HEADERS.role) ?? fallback.roleCode,
     };
     next();
   };

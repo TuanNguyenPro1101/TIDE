@@ -60,6 +60,13 @@ export interface SubmissionApprovalRecord {
   readonly at: Date;
 }
 
+export interface WorkflowRouteRecord {
+  readonly stepNo: number;
+  readonly roleCode: string;
+  readonly slaHours: number;
+  readonly isFinal: boolean;
+}
+
 export interface ConsolidationIncludedRecord {
   readonly childSubmissionId: string;
   readonly entityId: string;
@@ -169,6 +176,7 @@ export interface SubmissionTransactionRepository {
   readonly bindingRepository: BindingRepository;
 
   getSubmission(submissionId: string): Promise<SubmissionRecord | undefined>;
+  getWorkflowRoute(tvId: string, stepNo: number): Promise<WorkflowRouteRecord | undefined>;
   compareAndSetState(input: {
     readonly submissionId: string;
     readonly from: SubmissionState;
@@ -189,6 +197,7 @@ export interface SubmissionTransactionRepository {
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
   insertApproval(input: {
     readonly submissionId: string;
+    readonly stepNo: number;
     readonly actor: string;
     readonly comment: string | null;
     readonly onBehalfOf: string | null;

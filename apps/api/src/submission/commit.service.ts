@@ -33,7 +33,7 @@ export interface CommitResult {
   readonly submissionId: string;
   readonly snapshotId: string;
   readonly factsWritten: number;
-  readonly event: SubmissionEventRecord;
+  readonly event: SubmissionEventRecord | null;
 }
 
 export interface SubmissionApprovalOptions {
@@ -435,6 +435,36 @@ export class SubmissionCommitService {
         );
       }
 
+      const route = await transaction.getWorkflowRoute(submission.tvId, 1);
+      if (!route) {
+        throw new SubmissionCommitError(
+          'ILLEGAL_TRANSITION',
+          `No approval route exists for template version ${submission.tvId}.`,
+          { tvId: submission.tvId, stepNo: 1 },
+        );
+      }
+
+      // role_code is deliberately not matched here. workflow_route is keyed
+      // only by tv_id, so the same step currently describes both UNIT and
+      // CONSOLIDATED submissions. Entity ownership is the unambiguous rule
+      // for this round; role matching remains an open workflow decision.
+      if (!route.isFinal) {
+        await transaction.insertApproval({
+          submissionId,
+          stepNo: route.stepNo,
+          actor: actor.userId,
+          comment: approvalComment,
+          onBehalfOf,
+          signatureRef,
+        });
+        return {
+          submissionId,
+          snapshotId: submission.snapshot.snapshotId,
+          factsWritten: 0,
+          event: null,
+        };
+      }
+
       if (!await transaction.compareAndSetState({
         submissionId,
         from: submission.state,
@@ -483,6 +513,7 @@ export class SubmissionCommitService {
         await transaction.insertFacts(facts);
         await transaction.insertApproval({
           submissionId,
+          stepNo: route.stepNo,
           actor: actor.userId,
           comment: approvalComment,
           onBehalfOf,

@@ -807,7 +807,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     expect(state).toEqual({ state: 'APPROVED', version_no: 1, event_count: '4' });
   });
 
-  it('keeps approve to a fixed eleven-query budget', async () => {
+  it('keeps approve to a fixed twelve-query budget including the workflow route lookup', async () => {
     let queries = 0;
     const counter: KyselyPlugin = {
       transformQuery: ({ node }) => node,
@@ -823,6 +823,6 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       entityId: SEED_IDS.parent,
     });
     expect(result.factsWritten).toBe(3);
-    expect(queries).toBe(11);
+    expect(queries).toBe(12);
   });
 });

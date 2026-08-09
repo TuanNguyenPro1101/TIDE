@@ -43,6 +43,7 @@ function repository(initialState: SubmissionRecord['state']): {
     async getSubmission() {
       return { ...submission, state: currentState };
     },
+    async getWorkflowRoute() { throw new Error('not used by state-only transition tests'); },
     async compareAndSetState(input) {
       if (currentState !== input.from) return false;
       currentState = input.to;

@@ -442,7 +442,12 @@ export const submissionActionResponseSchema = z.object({
 });
 
 export const submitSubmissionResponseSchema = submissionActionResponseSchema;
-export const approveSubmissionResponseSchema = submissionActionResponseSchema;
+// A non-final workflow route records an approval without changing the
+// submission state. There is therefore no state-change event to return.
+export const approveSubmissionResponseSchema = z.object({
+  submission: submissionSummarySchema,
+  event: submissionEventSchema.nullable(),
+});
 export const returnSubmissionResponseSchema = submissionActionResponseSchema;
 export const transitionSubmissionResponseSchema = submissionActionResponseSchema;
 
