@@ -331,4 +331,23 @@ describe('period issuance against seeded PostgreSQL', () => {
     expect(unitView.items).not.toHaveLength(0);
     expect(unitView.items.every((row) => row.entityId === SEED_IDS.unitA)).toBe(true);
   });
+
+  it('lists only periods with an issuance event, newest first', async () => {
+    const periods = await service(testDatabase.database).getPeriods();
+    const ids = periods.periods.map((period) => period.periodId);
+
+    expect(ids).toEqual([
+      PROGRESS_PERIOD_ID,
+      SHAPE_PERIOD_ID,
+      REPEAT_PERIOD_ID,
+      TET_PERIOD_ID,
+      PLAIN_PERIOD_ID,
+    ]);
+    expect(ids).not.toContain(UNCOVERED_PERIOD_ID);
+    expect(periods.periods[0]).toMatchObject({
+      periodId: PROGRESS_PERIOD_ID,
+      code: 'FIXTURE_PROGRESS',
+      scenarioId: SEED_IDS.scenarioPlan,
+    });
+  });
 });

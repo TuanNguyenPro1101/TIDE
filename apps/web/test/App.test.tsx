@@ -179,6 +179,15 @@ const progressPayload = {
   ],
 };
 
+const issuedPeriodsPayload = {
+  periods: [{
+    periodId: IDs.period,
+    code: '2026-01',
+    scenarioId: IDs.scenario,
+    issuedAt: '2026-01-05T01:00:00.000Z',
+  }],
+};
+
 const parentSummary = submissionSummarySchema.parse({
   ...summary(3),
   kind: 'CONSOLIDATED',
@@ -230,6 +239,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
+    if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
     if (url.includes('/issuances/progress?')) return response(progressPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
     if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
@@ -258,6 +268,44 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
     expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
+  });
+
+  it('defaults to the newest issued period and switches only among issued periods', async () => {
+    const olderPeriodId = '00000000-0000-4000-8000-000000000320';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/issuances/periods')) {
+        return response({
+          periods: [
+            { periodId: IDs.period, code: '2026-02', scenarioId: IDs.scenario, issuedAt: '2026-02-05T01:00:00.000Z' },
+            { periodId: olderPeriodId, code: '2026-01', scenarioId: IDs.scenario, issuedAt: '2026-01-05T01:00:00.000Z' },
+          ],
+        });
+      }
+      if (url.includes('/issuances/progress?')) {
+        const query = new URL(url, 'http://test.local').searchParams;
+        return response({ ...progressPayload, periodId: query.get('periodId') });
+      }
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }));
+
+    const picker = await screen.findByRole('combobox', { name: 'Kỳ' }) as HTMLSelectElement;
+    expect(picker.value).toBe(`${IDs.period}:${IDs.scenario}`);
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(screen.getByRole('option', { name: '2026-02' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '2026-01' })).toBeTruthy();
+
+    fireEvent.change(picker, { target: { value: `${olderPeriodId}:${IDs.scenario}` } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      `/api/issuances/progress?periodId=${olderPeriodId}&scenarioId=${IDs.scenario}`,
+      expect.anything(),
+    ));
   });
 
   it('renders the Vietnamese queue and persisted return comment from the API payload', async () => {

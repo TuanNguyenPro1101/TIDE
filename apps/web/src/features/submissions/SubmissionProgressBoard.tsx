@@ -1,15 +1,11 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IssuanceProgressResponse, SubmissionState } from '@tide/shared';
 
-import { Badge, Button, EmptyState, Table } from '../../components/ui';
+import { Badge, Button, EmptyState, Select, Table } from '../../components/ui';
 import { ApiRequestError } from './api';
-import { useIssuanceProgress } from './hooks';
+import { useIssuancePeriods, useIssuanceProgress } from './hooks';
 import { formatDate, formatDateTime, formatNumber } from '../../i18n';
-
-type SubmissionProgressBoardProps = {
-  periodId: string | null;
-  scenarioId: string | null;
-};
 
 const states: readonly SubmissionState[] = [
   'DRAFT',
@@ -32,11 +28,41 @@ function kindLabel(kind: IssuanceProgressResponse['items'][number]['kind'], t: (
   return t(`progress.kind.${kind}`);
 }
 
-export function SubmissionProgressBoard({ periodId, scenarioId }: SubmissionProgressBoardProps) {
+export function SubmissionProgressBoard() {
   const { t } = useTranslation();
+  const periods = useIssuancePeriods();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const options = periods.data?.periods ?? [];
+  const selected = options.find((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)
+    ?? options[0]
+    ?? null;
+  const periodId = selected?.periodId ?? null;
+  const scenarioId = selected?.scenarioId ?? null;
   const { data, loading, error, reload } = useIssuanceProgress(periodId, scenarioId);
 
-  if (!periodId || !scenarioId) {
+  useEffect(() => {
+    if (options.length === 0) {
+      setSelectedKey(null);
+      return;
+    }
+    const firstKey = `${options[0]!.periodId}:${options[0]!.scenarioId}`;
+    if (selectedKey === null || !options.some((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)) {
+      setSelectedKey(firstKey);
+    }
+  }, [options, selectedKey]);
+
+  if (periods.loading && periods.data === null) {
+    return <EmptyState title={t('progress.loadingTitle')} description={t('progress.loadingDescription')} />;
+  }
+  if (periods.error && periods.data === null) {
+    return (
+      <section className="content-card">
+        <EmptyState title={t('progress.errorTitle')} description={errorMessage(periods.error, t)} icon="activity" />
+        <Button variant="secondary" onClick={() => { void periods.reload(); }}>{t('common.refresh')}</Button>
+      </section>
+    );
+  }
+  if (!selected) {
     return <EmptyState title={t('progress.emptyTitle')} description={t('progress.emptyDescription')} />;
   }
   if (loading && !data) {
@@ -61,7 +87,21 @@ export function SubmissionProgressBoard({ periodId, scenarioId }: SubmissionProg
             <h1 id="progress-heading">{t('progress.title')}</h1>
             <p className="panel-description">{t('progress.description')}</p>
           </div>
-          <Button icon="refresh" variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+          <div className="progress-board__controls">
+            <Select
+              id="progress-period"
+              label={t('progress.period')}
+              value={`${selected.periodId}:${selected.scenarioId}`}
+              onChange={(event) => setSelectedKey(event.target.value)}
+            >
+              {options.map((option) => (
+                <option key={`${option.periodId}:${option.scenarioId}`} value={`${option.periodId}:${option.scenarioId}`}>
+                  {option.code}
+                </option>
+              ))}
+            </Select>
+            <Button icon="refresh" variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+          </div>
         </div>
 
         <div className="progress-summary" aria-label={t('progress.summaryLabel')}>

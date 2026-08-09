@@ -208,6 +208,7 @@ export const resources = {
         errorTitle: 'Không tải được tiến độ',
         emptyTitle: 'Chưa có kỳ để theo dõi',
         emptyDescription: 'Hãy phát hành hồ sơ của một kỳ trước khi mở bảng theo dõi.',
+        period: 'Kỳ',
         summaryLabel: 'Tổng hợp trạng thái hồ sơ',
         tableCaption: 'Bảng theo dõi tiến độ hồ sơ',
         entity: 'Đơn vị',

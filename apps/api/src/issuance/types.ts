@@ -1,4 +1,5 @@
 import type {
+  IssuancePeriodsResponse,
   IssuanceProgressRequest,
   IssuanceProgressResponse,
   IssueSubmissionsRequest,
@@ -15,4 +16,9 @@ export interface IssuanceRepository {
     readonly roleCode: string;
   }):
     Promise<IssuanceProgressResponse>;
+  getPeriods(input: {
+    readonly tenantId: string;
+    readonly actorEntityId: string;
+    readonly roleCode: string;
+  }): Promise<IssuancePeriodsResponse>;
 }

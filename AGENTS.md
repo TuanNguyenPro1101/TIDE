@@ -98,6 +98,14 @@ pnpm -F @tide/db seed
 pnpm -F api publish:demo    # skip this and opening a submission answers 409
 ```
 
+For a repeatable interactive demo, `pnpm demo:reset` composes those steps,
+then issues the seeded `2026-03` period through the API. Its fixed end state is
+four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) plus one
+`CONSOLIDATED` submission, all in `DRAFT`; the temporary development API is
+stopped before the command exits. It rolls back and reapplies the local
+database, so use it only against the demo database. The script refuses any
+non-local database URL.
+
 Production is **on-premise Kubernetes ≥ v1.31.14** (R1), so the Helm chart is
 the delivery artifact, not an afterthought. The target is **x86_64** while dev
 machines are ARM64 (R2) — shipping images build in CI, never on a laptop.

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
 import {
+  issuancePeriodsResponseSchema,
   issuanceProgressRequestSchema,
   issuanceProgressResponseSchema,
   issueSubmissionsRequestSchema,
@@ -37,6 +38,15 @@ export class IssuanceController {
     try {
       const input = parseContract(issuanceProgressRequestSchema, query);
       return issuanceProgressResponseSchema.parse(await this.service.getProgress(input));
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Get('periods')
+  async periods() {
+    try {
+      return issuancePeriodsResponseSchema.parse(await this.service.getPeriods());
     } catch (error) {
       throw mapApiError(error);
     }

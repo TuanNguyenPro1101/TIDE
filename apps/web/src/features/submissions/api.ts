@@ -14,6 +14,8 @@ import {
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
   issuanceProgressResponseSchema,
+  issuancePeriodsResponseSchema,
+  type IssuancePeriodsResponse,
   type IssuanceProgressResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
@@ -161,6 +163,10 @@ export function listSubmissions(): Promise<ListSubmissionsResponse> {
 export function getIssuanceProgress(periodId: string, scenarioId: string): Promise<IssuanceProgressResponse> {
   const params = new URLSearchParams({ periodId, scenarioId });
   return request(`/issuances/progress?${params.toString()}`, issuanceProgressResponseSchema);
+}
+
+export function getIssuancePeriods(): Promise<IssuancePeriodsResponse> {
+  return request('/issuances/periods', issuancePeriodsResponseSchema);
 }
 
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {
