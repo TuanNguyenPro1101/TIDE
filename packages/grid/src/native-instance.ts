@@ -217,6 +217,24 @@ type NativeApi = {
   } | null | undefined;
 };
 
+export async function protectLockedCells(api: NativeApi, workbook: WorkbookDef): Promise<void> {
+  for (const sheet of workbook.sheets) {
+    const nativeSheet = api.getActiveWorkbook()?.getSheetByName(sheet.name);
+    for (const cell of sheet.cells) {
+      if (!cell.locked) continue;
+      const range = nativeSheet?.getRange(cell.addr.row, cell.addr.col);
+      if (range === undefined) continue;
+      const protectedRange = range as NativeRange & {
+        getRangePermission(): {
+          protect(): Promise<{ setPoint(point: string, value: boolean): Promise<void> }>;
+        };
+      };
+      const rule = await protectedRange.getRangePermission().protect();
+      await rule.setPoint('RangeEdit', false);
+    }
+  }
+}
+
 export function readCellValue(
   range: { getValue(): unknown; getRawValue(): unknown } | undefined,
   numeric: boolean,
@@ -337,6 +355,9 @@ export function createNativeGridInstance(): GridInstance {
       univer.__getInjector().get(TriggerCalculationController);
       univer.__getInjector().get(FormulaCalculationSessionController);
       const api = FUniver.newAPI(univer);
+      if (!readOnly) {
+        await protectLockedCells(api, workbook);
+      }
       unitId = api.getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 

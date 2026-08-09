@@ -3,7 +3,7 @@ import { HorizontalAlign, LocaleType, Univer, UniverInstanceType } from '@univer
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import '@univerjs/sheets/facade';
 import { describe, expect, it } from 'vitest';
-import { collectCellChanges, readCellValue, toWorkbookData } from '../src/native-instance';
+import { collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
   it('uses the grid locale for number-format display and sizes columns to content', () => {
@@ -57,6 +57,40 @@ describe('native grid workbook adapter', () => {
 
     expect(sheet.columnData[0]?.w).toBe(180);
     expect(sheet.columnData[1]?.w).toBeGreaterThan(180);
+  });
+
+  it('rejects an edit to a locked cell in the native command path', async () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [
+          { addr: { sheet: 'S1', row: 9, col: 1 }, value: 4_222_000_000, locked: true },
+          { addr: { sheet: 'S1', row: 11, col: 1 }, value: 100_000_000 },
+        ],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    const sheet = api.getActiveWorkbook()?.getSheetByName('S1');
+    const lockedRange = sheet?.getRange(9, 1);
+    const editableRange = sheet?.getRange(11, 1);
+
+    await protectLockedCells(api, workbookDef);
+    expect(lockedRange?.getRangePermission().isProtected()).toBe(true);
+    const rules = await lockedRange?.getRangePermission().listRules();
+    expect(rules?.[0]?.getPoint(api.Enum.RangePermissionPoint.Edit)).toBe(false);
+
+    lockedRange?.setValue(1_000_000_000);
+    expect(lockedRange?.getRawValue()).toBe(4_222_000_000);
+
+    editableRange?.setValue(250_000_000);
+    expect(editableRange?.getRawValue()).toBe(250_000_000);
+    expect(typeof editableRange?.getRawValue()).toBe('number');
+
+    univer.dispose();
   });
 
   it('keeps a native no-op re-edit numeric through the production change collector', () => {
