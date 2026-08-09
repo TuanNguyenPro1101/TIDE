@@ -207,5 +207,13 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 check nobody has seen go red is not a check — break it on purpose, watch it, then
 commit the fixture beside it. Every row above has one.
 
+**A guard's expected value belongs in a committed file, and the comparison in
+the tool.** Never read a pass condition out of a generated report — reports are
+regenerated as a matter of course, so the condition could be rewritten by
+rewriting prose. In its own file a change shows up alone in a diff, and putting
+the comparison in the tool means it fails on a laptop too, not only in CI.
+**And a guard that reads a hand-written list tests the list**: enumerate from
+the source, or the first thing nobody remembered to add passes in silence.
+
 If a rule here could be checked mechanically but isn't, say so — that is worth
 more than the feature you were asked for.
