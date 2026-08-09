@@ -1827,6 +1827,10 @@ tbody tr:last-child td {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .queue-layout .preview-panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(180px, 0.7fr);

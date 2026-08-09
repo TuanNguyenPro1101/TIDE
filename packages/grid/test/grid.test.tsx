@@ -159,6 +159,44 @@ describe('Grid lifecycle', () => {
     }
   });
 
+  it('does not resize Univer while the canvas has no positive layout width', async () => {
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    const originalResizeObserver = globalThis.ResizeObserver;
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: 900, height: 440 } as DOMRect),
+    });
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true,
+      value: TestResizeObserver,
+    });
+    try {
+      const instances: FakeInstance[] = [];
+      const view = render(<Grid {...props(fakeFactory(instances))} />);
+
+      await act(async () => {
+        TestResizeObserver.current?.emit(0);
+      });
+      expect(instances[0]?.resizeCount).toBe(0);
+
+      await act(async () => {
+        TestResizeObserver.current?.emit(900);
+      });
+      expect(instances[0]?.resizeCount).toBe(1);
+      view.unmount();
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+        configurable: true,
+        value: originalRect,
+      });
+      Object.defineProperty(globalThis, 'ResizeObserver', {
+        configurable: true,
+        value: originalResizeObserver,
+      });
+      TestResizeObserver.current = undefined;
+    }
+  });
+
   it('forwards the selected cell to the authoring inspector without remounting', () => {
     const instances: FakeInstance[] = [];
     const selected: Array<{ sheet: string; row: number; col: number } | null> = [];

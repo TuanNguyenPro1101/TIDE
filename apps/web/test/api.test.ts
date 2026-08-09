@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   configureApiClient,
@@ -18,6 +18,15 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('submission API client', () => {
+  beforeEach(() => {
+    configureApiClient({
+      baseUrl: '/api',
+      getAccessToken: () => 'test-token',
+      onUnauthorized: vi.fn(),
+      onAuthUnavailable: vi.fn(),
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     resetApiClient();

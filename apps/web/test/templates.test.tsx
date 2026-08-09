@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authoredTemplateDocumentSchema } from '@tide/shared';
+import { configureApiClient, resetApiClient } from '../src/features/submissions/api';
 
 vi.mock('@tide/grid', () => ({
   Grid: ({ markedCells = [], onSelectionChanged, readOnly, selectedCell }: {
@@ -116,6 +117,16 @@ function setupFetch(status: 'DRAFT' | 'PUBLISHED' | 'RETIRED' = 'DRAFT') {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetApiClient();
+});
+
+beforeEach(() => {
+  configureApiClient({
+    baseUrl: '/api',
+    getAccessToken: () => 'test-token',
+    onUnauthorized: vi.fn(),
+    onAuthUnavailable: vi.fn(),
+  });
 });
 
 describe('template designer', () => {

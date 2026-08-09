@@ -31,6 +31,7 @@ import {
   type CreateExportRequest,
   type ExportStatusResponse,
 } from '@tide/shared';
+import { AuthUnavailableError } from '../../auth-errors';
 
 interface ParseSchema<T> {
   parse(input: unknown): T;
@@ -51,7 +52,7 @@ export class ApiRequestError extends Error {
 
 export interface ApiClientConfig {
   baseUrl: string;
-  getAccessToken: () => string | null;
+  getAccessToken: () => string | null | Promise<string | null>;
   onUnauthorized: () => void;
   onAuthUnavailable: () => void;
 }
@@ -85,12 +86,25 @@ async function request<T>(
   schema: ParseSchema<T>,
   init?: RequestInit,
 ): Promise<T> {
+  let accessToken: string | null;
+  try {
+    accessToken = await clientConfig.getAccessToken();
+  } catch (error: unknown) {
+    if (error instanceof AuthUnavailableError) {
+      clientConfig.onAuthUnavailable();
+      throw new ApiRequestError('api.error.authUnavailable', {}, 503, 'AUTH_UNAVAILABLE');
+    }
+    throw error;
+  }
+  if (accessToken === null) {
+    throw new ApiRequestError('auth.sessionExpired', {}, 401, 'REQUEST_CONTEXT_INVALID');
+  }
   let response: Response;
 
   try {
     response = await fetch(requestUrl(path), {
       ...init,
-      headers: requestHeaders(init),
+      headers: requestHeaders(init, accessToken),
     });
   } catch {
     throw new ApiRequestError('api.error.unavailable');
@@ -116,11 +130,10 @@ export function apiRequest<T>(
   return request(path, schema, init);
 }
 
-function requestHeaders(init?: RequestInit): Headers {
+function requestHeaders(init: RequestInit | undefined, accessToken: string | null): Headers {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
   if (init?.body !== undefined) headers.set('Content-Type', 'application/json');
-  const accessToken = clientConfig.getAccessToken();
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
   return headers;
 }
@@ -142,11 +155,24 @@ function errorFromResponse(response: Response, payload: unknown): ApiRequestErro
 }
 
 async function requestFile(path: string, init?: RequestInit): Promise<Blob> {
+  let accessToken: string | null;
+  try {
+    accessToken = await clientConfig.getAccessToken();
+  } catch (error: unknown) {
+    if (error instanceof AuthUnavailableError) {
+      clientConfig.onAuthUnavailable();
+      throw new ApiRequestError('api.error.authUnavailable', {}, 503, 'AUTH_UNAVAILABLE');
+    }
+    throw error;
+  }
+  if (accessToken === null) {
+    throw new ApiRequestError('auth.sessionExpired', {}, 401, 'REQUEST_CONTEXT_INVALID');
+  }
   let response: Response;
   try {
     response = await fetch(requestUrl(path), {
       ...init,
-      headers: requestHeaders(init),
+      headers: requestHeaders(init, accessToken),
     });
   } catch {
     throw new ApiRequestError('api.error.unavailable');

@@ -73,6 +73,7 @@ export function Grid({
       const nextWidth = Math.round(entry.contentRect.width);
       if (nextWidth === observedWidth) return;
       observedWidth = nextWidth;
+      if (nextWidth <= 0) return;
       // The native adapter delegates to Univer's public Engine.resize().
       // Keep the existing workbook alive so scroll position and selection are
       // not discarded while a window is being dragged.
