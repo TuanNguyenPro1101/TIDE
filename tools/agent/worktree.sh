@@ -76,7 +76,11 @@ list)
 	;;
 done)
 	require_slug
-	path="$repo_root/../$repo_name-$slug"
+	# Resolve against the primary checkout, not the current directory. Running
+	# `done` from inside the worktree being retired used to build
+	# `TIDE-<slug>-<slug>` and fail with "no such worktree".
+	main_root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+	path="$main_root/../$(basename "$main_root")-$slug"
 	[[ -d $path ]] || {
 		echo "no such worktree: $path" >&2
 		exit 1
@@ -93,7 +97,7 @@ done)
 	# the worktree used to leave them behind for good: eight orphaned volumes
 	# from rounds whose directories no longer existed. Only this worktree's
 	# project is named, and a missing or stopped Docker must not block removal.
-	project="$(printf '%s' "$repo_name-$slug" | tr '[:upper:]' '[:lower:]')"
+	project="$(basename "$path" | tr '[:upper:]' '[:lower:]')"
 	if command -v docker >/dev/null 2>&1; then
 		# `--rmi local` removes only images compose itself built and named
 		# `<project>-<service>` — the api and web services, which declare
