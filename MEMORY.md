@@ -33,9 +33,10 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | the whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO, with retention. Templates publish over HTTP, version to v2, and expand **bands** into bindings. Keycloak in production, header context in development only |
-| `apps/web` | Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). nginx serves it and proxies `/api`. The submission screen picks the export format, and **the designer** lists templates, opens a draft in the grid, binds the selected cell from the catalogue, builds bands, saves, and publishes with the validator's errors tinted on the offending cells |
-| delivery | k3d → registry → Helm → ingress, rerun by CI every push. Proves eleven, and it is the only check that has caught anything: the API answers a real bearer token, **both export formats download**, a template publishes and an invalid one writes nothing, **an author's publish with no supplied file id round-trips through the object store**, a v2 publishes while a RETIRED v1 still reads, **a draft document saves and reloads**, the catalogue answers, dev headers are refused, and the SPA's bundle is served as JavaScript |
+| `apps/api` | 181 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
+| `apps/web` | 37 tests. Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
+| demo | `pnpm demo:reset` — idempotent, refuses a non-local database, ends with the `2026-03` period issued to four units plus one consolidation, all `DRAFT` |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -64,16 +65,16 @@ them; a grep for the table name was the only way to see it. B1–B3 gave three o
 them a reader, and D62 says why the fourth still has none. **When a round ends,
 ask which tables the schema promises and the code has never touched.**
 
-**Named debts, none blocking.** Three carried out of the designer round: a
-publish issue whose cell is *absent* from the sheet has nothing to tint, so it
-shows only in the list; pressing publish clears the grid selection, because new
-`markedCells` remount the grid; and the add-band button gives no reason for
-being disabled until a cell is selected. The PDF still has two presentation
-nits — its provenance block mixes `đơn vị` and `kỳ` with `submission_id` and
-`approval_timestamp`, half of it reading as debug output to a finance reader,
-and an empty figure prints blank where the round-25 prototype printed `—`,
-ambiguous between zero, missing and not applicable. **O26** is still with the
-client: may the parent force an approved submission onto v2.
+**Named debts, none blocking.** The period picker lists only periods created
+through `POST /issuances`, so the seeded January and February submissions are
+invisible to the board; in production the readings converge, but a demo wanting
+January will not find it. From the designer: a publish issue whose cell is
+*absent* from the sheet has nothing to tint · publishing clears the grid
+selection, because new `markedCells` remount it · the add-band button gives no
+reason for being disabled until a cell is selected. The PDF's provenance block
+still mixes `đơn vị` and `kỳ` with `submission_id` and `approval_timestamp`, and
+prints an empty figure blank where `—` would say which kind of empty. **O26** is
+with the client: may the parent force an approved submission onto v2.
 
 ## How we work
 
@@ -101,23 +102,13 @@ a binding's scope changes, the label is part of the change.** And when a fixture
 "points at nothing", seed the missing data: retargeting it at data that already
 exists deletes the coverage that made it worth having.
 
-**Run the command the gate runs, not a command like it.** Round 20's web
-entrypoint hardcoded `exec nginx` with no `CMD`, so the image swallowed its own
-command line. `docker compose up` uses the default and every local check passed;
-CI's `docker run --rm tide-web sh -c '…'` started a web server instead of the
-check and sat twenty-five minutes looking like slowness. End an entrypoint with
-`exec "$@"`, and bound every guard in minutes so a stall reads as a failure.
-
-**A comparison run on a broken input measures the input.** Round 25's spike
-compared LibreOffice against direct rendering and saw the converter produce
-`###` and truncated labels. That was never LibreOffice — the probe PDF beside it
-renders every Vietnamese label in full. Our own xlsx had `!cols: undefined`, and
-`###` is what a spreadsheet shows when a number does not fit. The recommendation
-survived on measurements the defect could not touch, and gained a better reason:
-the converter exists to inherit a layout and there was none. Two things: **when
-a comparison makes one side look terrible, check the input first**, and a spike
-scoped to one thing finds live defects in another — the `###` had shipped in the
-xlsx since round 21, where the fixtures read cell *values* and could not see it.
+**A comparison run on a broken input measures the input.** Round 25's spike saw
+LibreOffice produce `###` and truncated labels; the cause was our own xlsx
+carrying `!cols: undefined`, and `###` is what a spreadsheet shows when a number
+does not fit. **When a comparison makes one side look terrible, check the input
+first.** The defect had shipped since round 21, where fixtures read cell
+*values* and could not see it — a spike scoped to one thing finds live defects
+in another.
 
 **A guard names one shape; the content moves to another.** Eight times now — a
 diacritics leak check against a name with none, a licence blocklist against a
@@ -132,24 +123,31 @@ and the round's i18n test walked a hand-copied list of issue codes. Only
 opening the app found it. (The rule that came out of it is now in `/AGENTS.md`.)
 When adding a guard, ask what shape the same mistake takes next.
 
+**A break that changes nothing may be an inert break, not a strong fixture.**
+Controlling the Tết deadline fixture, dropping `is_working_day = TRUE` left it
+green — and the naive reading is "the fixture cannot see this". It was the
+*break* that was inert: the seed nulls office hours on non-working days, so the
+next predicate still filtered them. Giving every calendar day nine hours reddened
+it instantly. **When a deliberate break produces no red, suspect the break
+first**, and only then the fixture.
+
 **Measure before you conclude — and when the measurement contradicts the code,
-measure the instrument.** `$?` after a pipeline reads the last command in the
-pipe; the DOM read straight after `.click()` predates React's re-render; a
-`ResizeObserver` that never fired was the *hidden browser pane*, which does not
-run the rendering steps that deliver resize callbacks — proved by a control
-observer on the same node not firing either. Rounds 21–23 and the A-phase added
-a dozen: a database at an older migration level, a port held by another
-worktree's compose stack, a stale volume, a probe that skipped the engine's
-`dispose` and returned the first workbook's values for the second, a
-measurement taken against a workbook file publish had deliberately not
-overwritten, probes colliding with an earlier test's leftovers, and a `vite dev`
-login that always fails because StrictMode runs the PKCE exchange twice and the
-second run finds the verifier already cleared. **The reviewer's environment is
-the most common false finding.** A control costs one tool call and is the
-difference between a finding and a libel: reproduce clean, run one, and check
-the artefact on disk holds what you just wrote. Twice it paid on its own:
-it exercised the pg-boss upgrade in anger, and disproved a guess that the PDF
-font never shipped in the image.
+measure the instrument.** Twenty-odd near-miss findings so far, every one the
+reviewer's environment rather than the code: `$?` after a pipeline reads the
+last command in the pipe · the DOM read straight after `.click()` predates
+React's re-render · a `ResizeObserver` that never fired was the hidden browser
+pane, which does not run the steps that deliver resize callbacks · a stale
+database, port, volume or leftover from an earlier test in the same file · an
+engine session never `dispose`d, returning the first workbook's values for the
+second · an API measured twice after a `pkill` whose pattern never matched, so
+the old process still held the port · a browser reading the development
+fallback identity and not the user I had logged in as · `vite dev` login always
+failing because StrictMode runs the PKCE exchange twice and the second run finds
+the verifier cleared. **A control costs one tool call and is the difference
+between a finding and a libel**: reproduce clean, run one, check the artefact on
+disk holds what you just wrote, and confirm the process you are measuring is the
+one you just started. Twice the reproduction paid on its own — it exercised the
+pg-boss upgrade in anger, and disproved a guess about the PDF font.
 
 **Test data that cannot be told apart proves nothing.** A harness keyed fixture
 cases *by formula string* while arithmetic companions reused stratum B's shapes,

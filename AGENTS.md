@@ -236,6 +236,14 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 check nobody has seen go red is not a check — break it on purpose, watch it, then
 commit the fixture beside it. Every row above has one.
 
+**Run the command the gate runs, not a command like it, and bound it in
+minutes.** An entrypoint must end with `exec "$@"` or the image swallows its own
+command line: round 20's web entrypoint hardcoded `exec nginx`, every local
+check passed because `docker compose up` uses the default, and CI's
+`docker run --rm tide-web sh -c '…'` started a web server instead of the check
+and sat twenty-five minutes looking like slowness. **A guard that hangs is not
+reporting** — give every one a timeout so a stall reads as a failure.
+
 **A guard's expected value belongs in a committed file, and the comparison in
 the tool.** Never read a pass condition out of a generated report — reports are
 regenerated as a matter of course, so the condition could be rewritten by

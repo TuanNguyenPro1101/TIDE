@@ -79,6 +79,12 @@ Claude verifies → Claude merges.
   inline rather than spending a third. Most rounds land on the first handback
   with two or three small inline fixes.
 - **Agents never commit to `main` and never merge.**
+- **When a round cannot push, it merges ahead of its own proof — say so in the
+  merge.** Round C's agent was blocked by an egress policy, so CI first ran
+  *after* the merge. The local delivery test covers most of it; what CI adds is
+  the native amd64 build, Gate 1 browser parity and the container smoke. Merge
+  if the local delivery test passed, write the gap into the merge message, and
+  treat the round as closed only once CI is read.
 - A measurement that fails, reported clearly, is a good outcome. A measurement
   that was made to pass is not — never loosen a pre-committed threshold, and
   say so in the brief.
