@@ -167,6 +167,16 @@ worktrees and their compose stacks sat around for a month; `done` now clears
 each one's volumes and images, and it refuses while changes are uncommitted, so
 running it on a live round is safe.
 
+**Prune the build cache when you merge, and only then.** One round of delivery
+builds is roughly **18 GB** of BuildKit cache — measured after B1–B3. It is
+deliberately not in `dispose.sh`: the cache is shared across projects and slow
+to rebuild, so an agent should not drop it mid-round. After a merge the next
+round builds from a new commit anyway, and most of it is already stale:
+
+```bash
+docker builder prune -f
+```
+
 Never let two agents work in the same directory. Merge to `main` sequentially
 and review each merge — parallel merges are where architectural drift lands.
 
