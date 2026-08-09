@@ -141,21 +141,18 @@ first**, and only then the fixture.
 
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Twenty-odd near-miss findings so far, every one the
-reviewer's environment rather than the code: `$?` after a pipeline reads the
-last command in the pipe · the DOM read straight after `.click()` predates
-React's re-render · a `ResizeObserver` that never fired was the hidden browser
-pane, which does not run the steps that deliver resize callbacks · a stale
-database, port, volume or leftover from an earlier test in the same file · an
-engine session never `dispose`d, returning the first workbook's values for the
-second · an API measured twice after a `pkill` whose pattern never matched, so
-the old process still held the port · a browser reading the development
-fallback identity and not the user I had logged in as · `vite dev` login always
-failing because StrictMode runs the PKCE exchange twice and the second run finds
-the verifier cleared. **A control costs one tool call and is the difference
-between a finding and a libel**: reproduce clean, run one, check the artefact on
-disk holds what you just wrote, and confirm the process you are measuring is the
-one you just started. Twice the reproduction paid on its own — it exercised the
-pg-boss upgrade in anger, and disproved a guess about the PDF font.
+reviewer's environment rather than the code: `$?` after a pipeline reads the last
+command in the pipe · the DOM read straight after `.click()` predates React's
+re-render · an engine session never `dispose`d returned the first workbook's
+values for the second · an API measured twice after a `pkill` whose pattern never
+matched, so the old process still held the port · a browser probe that read a
+`state` the app had already regenerated between the read and the navigation.
+**A control costs one tool call and is the difference between a finding and a
+libel**: reproduce clean, run one, check the artefact on disk holds what you just
+wrote, and confirm the process you are measuring is the one you just started.
+And check the probe can tell the two answers apart before trusting it — a
+synthetic PKCE callback could not distinguish the fixed code from the broken one,
+while the round's own fixture could.
 
 **Test data that cannot be told apart proves nothing.** A harness keyed fixture
 cases *by formula string* while arithmetic companions reused stratum B's shapes,
