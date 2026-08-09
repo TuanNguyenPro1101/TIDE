@@ -122,6 +122,20 @@ cleanup() {
     fi
   fi
 
+  # The images this run tagged. They carry a per-commit tag, so they are never
+  # dangling and `docker image prune` will not touch them — 69 runs left 138
+  # tagged images and 22 GB on a laptop before anyone noticed. Only the exact
+  # tags built above are named here; nothing else on the host is in scope.
+  if [ "${TIDE_KEEP_IMAGES:-0}" = "1" ]; then
+    echo "[delivery-test] retaining built images because TIDE_KEEP_IMAGES=1"
+  else
+    docker image rm -f \
+      "$API_IMAGE" "$WEB_IMAGE" \
+      "$API_AMD64_IMAGE" "$WEB_AMD64_IMAGE" \
+      "$API_ARM64_IMAGE" "$WEB_ARM64_IMAGE" >/dev/null 2>&1 || true
+    echo "[delivery-test] removed the images tagged $IMAGE_TAG"
+  fi
+
   rm -rf "$TMP_DIR"
   if [ "$status" -eq 0 ]; then
     echo "[delivery-test] completed and cleaned up"

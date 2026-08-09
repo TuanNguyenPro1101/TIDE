@@ -171,6 +171,21 @@ no unapproved dependency · no file touched outside scope · report what changed
 which rule IDs it relies on, and **what you could not do**. Never report success
 for work that is partly done.
 
+**Leave the machine as you found it.** Anything a round starts, the round stops:
+
+```bash
+docker compose -p "$(basename "$PWD" | tr '[:upper:]' '[:lower:]')" down --volumes
+```
+
+Every worktree is its own compose project, so a stack left running keeps a
+postgres volume for good — `worktree.sh done` now takes it down, but only if you
+let the round end there. `deploy/delivery-test.sh` disposes of its own cluster,
+registry and images; **never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`
+in a round you are going to hand back**, and if you set one while debugging, say
+so in the session report. Sixty-nine delivery runs each left two per-commit
+image tags — never dangling, so never pruned — and 22 GB of a laptop went with
+them. Disk is not free, and nobody notices until it is gone.
+
 Two rules about evidence, both learned the expensive way:
 
 - **A fixture that cannot tell the right answer from the wrong one is not a

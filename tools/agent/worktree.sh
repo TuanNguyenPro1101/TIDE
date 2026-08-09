@@ -88,6 +88,18 @@ done)
 		exit 1
 	fi
 
+	# `docker compose` names its project after the directory, so every worktree
+	# that was ever brought up owns its own postgres and minio volumes. Removing
+	# the worktree used to leave them behind for good: eight orphaned volumes
+	# from rounds whose directories no longer existed. Only this worktree's
+	# project is named, and a missing or stopped Docker must not block removal.
+	project="$(printf '%s' "$repo_name-$slug" | tr '[:upper:]' '[:lower:]')"
+	if command -v docker >/dev/null 2>&1; then
+		docker compose --project-directory "$path" --project-name "$project" \
+			down --volumes >/dev/null 2>&1 || true
+		echo "took down compose project $project (volumes included)"
+	fi
+
 	git worktree remove "$path"
 	echo "removed $path (branch feature/$slug kept)"
 	;;

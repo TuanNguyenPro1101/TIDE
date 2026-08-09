@@ -82,6 +82,13 @@ Claude verifies → Claude merges.
 - A measurement that fails, reported clearly, is a good outcome. A measurement
   that was made to pass is not — never loosen a pre-committed threshold, and
   say so in the brief.
+- **Verifying by running leaves things behind, and clearing them is part of the
+  round.** My own review stack — a compose project, a dev server, a k3d cluster
+  — comes down when I merge, and so does the agent's. The rule for both of us is
+  in `AGENTS.md`; the reason it exists is that two rules I am proud of ("run the
+  delivery test every round", "one agent, one worktree") had no disposal step
+  between them, and quietly ate 22 GB. **A recurring instruction needs a
+  recurring undo, or it is a leak with a schedule.**
 
 ## Writing the brief
 
