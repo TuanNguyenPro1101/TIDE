@@ -33,10 +33,10 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | 181 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
-| `apps/web` | 37 tests. Vietnamese only. PKCE login, token in memory, runtime `/config.json` from its own origin (D54). **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 186 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
+| `apps/web` | 39 tests. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
-| demo | `pnpm demo:reset` — idempotent, refuses a non-local database, ends with the `2026-03` period issued to four units plus one consolidation, all `DRAFT` |
+| demo | `pnpm demo:reset` — idempotent, refuses a non-local database, ends with the `2026-03` period issued to four units plus one consolidation, all `DRAFT`, each with a loaded opening balance matching its seeded February closing. The unit types **Tiền thu** and **Tiền chi**; both move the closing balance |
 
 **Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
 things were carried rather than rounded up: Stratum C has **no fixtures**, and
@@ -64,6 +64,15 @@ opened. No test could fail for any of them and nothing in the code pointed at
 them; a grep for the table name was the only way to see it. B1–B3 gave three of
 them a reader, and D62 says why the fourth still has none. **When a round ends,
 ask which tables the schema promises and the code has never touched.**
+
+**Round D merged ahead of CI** (`7bcced1`) — its push was blocked, so the
+delivery test is the agent's claim, not a measurement. Read CI, then close it.
+
+**The demo form's payments row is in the wrong place.** `B19` sits below the
+closing balance and below the reconciliation row, because the brief forbade
+moving the carry-forward and hierarchy probes at B10/B13/B15/B16. A cash-flow
+statement that prints an outflow after its closing balance reads as wrong to a
+finance eye. Moving it shifts every cell reference below it, so it is a round.
 
 **Named debts, none blocking.** The period picker lists only periods created
 through `POST /issuances`, so the seeded January and February submissions are
@@ -196,6 +205,14 @@ submission, is settled: **"hồ sơ"**, with the vocabulary in `apps/web/AGENTS.
 (10 and 20 → 15), suiting sparse flow indicators, or the calendar range, suiting
 average-balance ones — which then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes yet.
+
+**O30 — must a unit type into an adjustment cell every period?** An owning
+`ADJUSTMENT` binding whose cell is empty makes approval refuse
+(`VALUE_INVALID`), so a unit with no adjustment this month cannot be approved
+until someone types one. "Empty means no component" reads better — but
+`fact_value` is INSERT-only, so blanking a cell would **not** retract a prior
+adjustment: the old row stays live. Retraction needs an explicit row with a
+reason (D52). Design it; do not patch it under demo pressure.
 
 **O29 is answered — D62.** Authorisation comes from the entity, not from
 `workflow_route.role_code`; the route supplies `sla_hours` and `is_final` only,
