@@ -159,8 +159,13 @@ One agent, one worktree, one branch, one task:
 ```bash
 tools/agent/worktree.sh new api-submission   # creates ../TIDE-api-submission
 tools/agent/worktree.sh list
-tools/agent/worktree.sh done api-submission
+tools/agent/worktree.sh done api-submission  # + compose volumes and built images
 ```
+
+**Retiring the worktree is part of merging**, not a chore for later. Twelve
+worktrees and their compose stacks sat around for a month; `done` now clears
+each one's volumes and images, and it refuses while changes are uncommitted, so
+running it on a live round is safe.
 
 Never let two agents work in the same directory. Merge to `main` sequentially
 and review each merge — parallel merges are where architectural drift lands.
