@@ -339,12 +339,35 @@ chạy trước.
   `AVG` O28, và ký số/O12. Chúng không được giả định là đã giải quyết chỉ vì
   export hoặc approval chạy được.
 
-## 5. Acceptance ngày 2026-08-10 và ma trận 12 bước
+## 5. Acceptance ngày 2026-08-10 và ma trận phạm vi authoritative
 
 Kết luận có phạm vi: **GO cho demo hẹp một hồ sơ dòng tiền của đơn vị**;
-**NO-GO cho full 12 bước** vì bước hợp nhất đang BLOCKED và provenance B11
+**NO-GO cho full 12-capability story** vì bước hợp nhất đang BLOCKED và provenance B11
 chưa nhất quán. Không dùng kết quả GO của Unit A để tuyên bố hệ thống đã hoàn
 tất cả workflow doanh nghiệp.
+
+Ma trận dưới đây là taxonomy authoritative của phạm vi nghiệp vụ, không phải danh
+sách thao tác trên trình duyệt.
+
+| # | Capability authoritative | Trạng thái | Evidence / khoảng trống |
+|---:|---|---|---|
+| 1 | Thiết kế biểu mẫu / validation | PARTIAL | Designer, bands và publish validation đã có; parity đầy đủ cho authoring chưa được chứng minh |
+| 2 | Issue 3 pilot / SLA | PARTIAL | Issue, due date, board và overdue có; email notification chưa có |
+| 3 | Auto-fill mọi nguồn | PARTIAL | Mới có opening balance và carry-forward; chưa phủ mọi nguồn theo contract |
+| 4 | Live calculation + min-cash alert | PARTIAL | Thu/chi, adjustment và closing tính live; chưa có cảnh báo min-cash |
+| 5 | Contract forecast attributes | MISSING | Chưa có các thuộc tính forecast theo contract |
+| 6 | Narratives / warnings | PARTIAL | Adjustment bắt buộc reason; narrative đầy đủ và cảnh báo nghiệp vụ chưa có |
+| 7 | Submit validation / server recalc / snapshot | PASS | Submit, server recalculation và approval của Unit A/B/C thành công; dữ liệu được đọc theo snapshot |
+| 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có, nhưng resubmit vẫn cùng version; thay đổi state/version là Ask First |
+| 9 | Unit approval + digital signature | PARTIAL | Approval có; chưa có ký số thật |
+| 10 | Parent SLA board + overdue / reminder | PARTIAL | Board, due date và overdue có; reminder notification chưa có |
+| 11 | Consolidate 3 units + parent approve / freeze | BLOCKED | Refresh pin A/B/C v1, missing none nhưng B15/B16 blank do watermark defect; parent chưa submit/approve |
+| 12 | Excel/PDF + writeback + cell history | PARTIAL | Excel/PDF, history và provenance UI có; chưa writeback Data Platform, provenance B11 mismatch |
+
+### 5.1. Execution evidence: browser click path đã chạy
+
+Bảng này ghi lại đường click đã kiểm chứng riêng; không dùng nó để định nghĩa
+12 capability authoritative ở trên.
 
 | # | Bước nhìn thấy | Trạng thái | Witness acceptance |
 |---:|---|---|---|
@@ -374,21 +397,8 @@ Các lượt Unit A/B/C đều đi tới **`APPROVED`**. Số hồ sơ nhìn th�
 tháng 03 của PARENT bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**; parent có
 quyền đọc rộng nhưng không được thao tác trên hồ sơ đơn vị khác.
 
-### Phạm vi chưa đạt của full story
-
-Các capability sau vẫn thiếu và không được suy diễn từ pass của cash-flow unit:
-
-- email;
-- cảnh báo min-cash;
-- thuộc tính forecast theo contract;
-- narrative đầy đủ;
-- resubmit thực sự qua phiên bản v2;
-- chữ ký số;
-- reminders;
-- Data Platform writeback.
-
 Vì vậy quyết định hiện tại là **GO có điều kiện cho narrow cash-flow unit
-demo**, **NO-GO cho full 12-step enterprise story**, và **BLOCKED cho parent
+demo**, **NO-GO cho full 12-capability enterprise story**, và **BLOCKED cho parent
 consolidation**.
 
 ## 6. Biên bản thực thi
