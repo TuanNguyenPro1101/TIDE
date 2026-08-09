@@ -1267,7 +1267,7 @@ prove_period_cycle() {
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_a_token}" \
-    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"}]}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B19\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] adjustment patch request could not reach the API" >&2

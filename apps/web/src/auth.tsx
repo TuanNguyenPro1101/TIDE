@@ -126,34 +126,36 @@ async function exchangeCode(config: RuntimeConfig, code: string, state: string |
   const verifier = storageGet(PKCE_VERIFIER);
   const expectedState = storageGet(OAUTH_STATE);
   const redirectUri = storageGet(REDIRECT_URI) ?? `${window.location.origin}${window.location.pathname}`;
-  clearOAuthStorage();
-
-  if (!verifier || !expectedState || !state || state !== expectedState) throw new AuthFlowError();
-
-  let response: Response;
   try {
-    response = await fetch(`${config.keycloak.issuerUrl}/protocol/openid-connect/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: config.keycloak.clientId,
-        code,
-        code_verifier: verifier,
-        redirect_uri: redirectUri,
-      }),
-    });
-  } catch {
-    throw new AuthUnavailableError();
-  }
+    if (!verifier || !expectedState || !state || state !== expectedState) throw new AuthFlowError();
 
-  if (!response.ok) throw new AuthFlowError();
+    let response: Response;
+    try {
+      response = await fetch(`${config.keycloak.issuerUrl}/protocol/openid-connect/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: config.keycloak.clientId,
+          code,
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+        }),
+      });
+    } catch {
+      throw new AuthUnavailableError();
+    }
 
-  const payload: unknown = await response.json().catch(() => null);
-  if (typeof payload !== 'object' || payload === null || typeof (payload as { access_token?: unknown }).access_token !== 'string') {
-    throw new AuthFlowError();
+    if (!response.ok) throw new AuthFlowError();
+
+    const payload: unknown = await response.json().catch(() => null);
+    if (typeof payload !== 'object' || payload === null || typeof (payload as { access_token?: unknown }).access_token !== 'string') {
+      throw new AuthFlowError();
+    }
+    return (payload as { access_token: string }).access_token;
+  } finally {
+    clearOAuthStorage();
   }
-  return (payload as { access_token: string }).access_token;
 }
 
 function authorizationUrl(config: RuntimeConfig, challenge: string, state: string, redirectUri: string): string {
@@ -180,6 +182,7 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [serviceUnavailable, setServiceUnavailable] = useState(false);
   const accessTokenRef = useRef<string | null>(null);
+  const codeExchangeRef = useRef<{ code: string; promise: Promise<string> } | null>(null);
 
   const getAccessToken = useCallback(() => accessTokenRef.current, []);
 
@@ -263,7 +266,15 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
         setStatus('unauthenticated');
         return () => { active = false; };
       }
-      void exchangeCode(config, code!, state)
+      const existingExchange = codeExchangeRef.current;
+      const exchange = existingExchange?.code === code
+        ? existingExchange.promise
+        : exchangeCode(config, code!, state);
+      if (!existingExchange || existingExchange.code !== code) {
+        codeExchangeRef.current = { code: code!, promise: exchange };
+      }
+
+      void exchange
         .then((token) => {
           if (!active) return;
           accessTokenRef.current = token;
