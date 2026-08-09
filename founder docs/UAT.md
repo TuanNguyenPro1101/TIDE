@@ -297,17 +297,19 @@ chạy trước.
   `AVG` O28, và ký số/O12. Chúng không được giả định là đã giải quyết chỉ vì
   export hoặc approval chạy được.
 
-## 5. Biên bản thực thi — điền sau khi chạy
+## 5. Biên bản thực thi
 
-CTO điền bảng này sau khi chạy trên máy thật. Không đánh dấu `PASS` chỉ từ việc
-đọc source hoặc đọc tài liệu; mỗi dòng cần witness nhìn thấy được.
+Biên bản dưới đây ghi lại lượt chạy đã thực hiện bằng trình duyệt tích hợp
+trên macOS, sau khi reset sạch và với commit `c7cfc4d` (commit nguồn trước
+commit cập nhật biên bản này). Đây là bằng chứng của lượt chạy đó, không phải
+cam kết thay cho một lượt UAT độc lập của người nhận bàn giao.
 
 | Phần | Ngày giờ | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
 |---|---|---|---|---|---|
-| Khởi động sạch |  |  |  |  | Node, install, OIDC HTTP 200/issuer |
-| Click path và approval |  |  |  |  | trạng thái, số B18, toast lưu |
-| Export XLSX/PDF |  |  |  |  | toast và filename có `.xlsx`/`.pdf` |
-| Provenance và reset |  |  |  |  | decimal string, marker `issued: 5`, DB end state |
+| Khởi động sạch | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | Node `v22.18.0`; `pnpm install --frozen-lockfile` exit `0`; `demo_reset_complete` cho `2026-03`, `issued: 5`; OIDC discovery HTTP `200` và issuer đúng. |
+| Click path và approval | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | `Đơn vị · 0102`, `Kỳ · 0323`, `Bản nháp` → `Đã nộp` → `Đang xử lý` → `Đã phê duyệt`; B18 `5.072.000.000`; B19 `0`; toast `Đã lưu nội dung hồ sơ.` |
+| Export XLSX/PDF | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | Toast `Đã tạo tệp.` cho cả hai lựa chọn; tệp mở được với phần mở rộng `.xlsx` và `.pdf`. |
+| Provenance và reset | 2026-08-09 | `c7cfc4d` | Trình duyệt tích hợp / macOS | PASS | B18 hiển thị `Tổng ô: 5072000000.000000000 VND`; chạy reset lần hai vẫn marker `issued: 5` và năm hồ sơ `DRAFT`; reload yêu cầu đăng nhập lại nhưng dữ liệu/no-op edit vẫn giữ B18 và B19. |
 
 Nếu witness trên màn hình khác tài liệu, ghi nguyên văn label, số, HTTP status
 hoặc filename vào cột cuối trước khi quyết định sửa tài liệu.
