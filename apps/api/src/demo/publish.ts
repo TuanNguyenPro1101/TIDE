@@ -34,21 +34,23 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
         { addr: { sheet: 'Dòng tiền', row: 15, col: 0 }, value: 'Tiền thu kỳ trước · đơn vị con' },
         { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Số dư cuối kỳ' },
         { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
+        { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Tiền chi trong kỳ' },
         { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 12, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12+B13' },
+        { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B19+B13' },
         { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
         { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12' },
+        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, formula: 'B10+B11+B12-B19' },
         // A reconciliation is undefined until the unit supplies its source
         // figure. Without the guard February prints -3,425,000,000 — the whole
         // carried balance — on the one screen that exists to show the carry
         // working. `IF` is used because Gate 1 has a fixture for it; `ISBLANK`
         // has none, and an unmeasured function is not a thing to build on.
         { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
+        { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, value: null },
       ],
     }],
   },
@@ -102,23 +104,35 @@ export const DEMO_WORKBOOK: PublishWorkbookDocument = {
       adjustmentReason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
     },
     {
-      // B12 reads the CASH_RECEIPTS indicator, whose facts are unit inputs.
-      // INPUT_ONLY is therefore the indicator contract; the old seed's
-      // DERIVED_ONLY value was an undocumented mismatch.
-      // The demo facts belong to unitC in the form's current month. SELF and
-      // offset 0 keep that fixture visible; the old CHILDREN/-1 placeholder
-      // pointed at no rows and made the roll-up look broken in the demo.
+      // B12 is the unit's receipt input. The component key is also the
+      // registered vocabulary used by the delivery fixture.
       bindingId: SEED_IDS.bindings[1],
       sheetName: 'Dòng tiền',
       cellRef: 'B12',
-      direction: 'READ',
+      direction: 'WRITE',
       indicatorId: SEED_IDS.indicators.cashReceipts,
       dimTupleId: SEED_IDS.emptyTuple,
       periodOffset: 0,
       entityScope: 'SELF',
       inputMode: 'INPUT_ONLY',
-      sourceType: null,
-      componentKey: null,
+      sourceType: 'INPUT',
+      componentKey: 'receipts',
+    },
+    {
+      // Keep B18 as the reconciliation guard. B19 is the unit's payment
+      // input so the closing formula can subtract it without moving any of
+      // the existing carry-forward or hierarchy probes.
+      bindingId: SEED_IDS.bindings[9],
+      sheetName: 'Dòng tiền',
+      cellRef: 'B19',
+      direction: 'WRITE',
+      indicatorId: SEED_IDS.indicators.cashPayments,
+      dimTupleId: SEED_IDS.emptyTuple,
+      periodOffset: 0,
+      entityScope: 'SELF',
+      inputMode: 'INPUT_ONLY',
+      sourceType: 'INPUT',
+      componentKey: 'payments',
     },
     {
       bindingId: SEED_IDS.bindings[2],

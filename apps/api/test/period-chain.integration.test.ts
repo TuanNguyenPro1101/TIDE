@@ -63,7 +63,7 @@ async function patchCell(
   submissionId: string,
   cellRef: string,
   rawValue: string,
-  reason: string,
+  reason: string | null,
 ): Promise<void> {
   const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
   await repository.withTransaction((transaction) => transaction.patchDraftCells({
@@ -166,6 +166,20 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
     'B11',
     '0',
     FEBRUARY_ZERO_REASON,
+  );
+  await patchCell(
+    fixture,
+    fixture.februarySubmissionId,
+    'B12',
+    '0',
+    null,
+  );
+  await patchCell(
+    fixture,
+    fixture.februarySubmissionId,
+    'B19',
+    '0',
+    null,
   );
   const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
   const service = new SubmissionCommitService(repository, fixture.fileStore, createCalcEngine);
