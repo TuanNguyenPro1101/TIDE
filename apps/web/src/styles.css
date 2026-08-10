@@ -2217,7 +2217,7 @@ tbody tr:last-child td {
 
 .progress-summary {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
   gap: var(--space-2);
   margin-bottom: var(--space-5);
 }
@@ -2238,8 +2238,27 @@ tbody tr:last-child td {
   font-size: var(--font-size-body-lg);
 }
 
+.progress-summary__item--overdue {
+  border-color: var(--color-status-danger-fg);
+  background: var(--color-status-danger-bg);
+}
+
 .progress-row--overdue {
   background: var(--color-status-danger-bg);
+}
+
+.progress-row__next-action {
+  min-width: 190px;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.progress-row__open {
+  white-space: nowrap;
+}
+
+.progress-board table {
+  min-width: 1020px;
 }
 
 @media (max-width: 900px) {

@@ -275,7 +275,12 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
+    expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
+    expect(screen.getByText('Mở hồ sơ và nhập số liệu')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })).toHaveLength(2);
     expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
   });
 
   it('defaults to the newest issued period and switches only among issued periods', async () => {
@@ -306,8 +311,8 @@ describe('API-backed submission shell', () => {
     const picker = await screen.findByRole('combobox', { name: 'Kỳ' }) as HTMLSelectElement;
     expect(picker.value).toBe(`${IDs.period}:${IDs.scenario}`);
     expect(screen.getAllByRole('option')).toHaveLength(2);
-    expect(screen.getByRole('option', { name: '2026-02' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: '2026-01' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Tháng 02/2026' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Tháng 01/2026' })).toBeTruthy();
 
     fireEvent.change(picker, { target: { value: `${olderPeriodId}:${IDs.scenario}` } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(

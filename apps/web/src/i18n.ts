@@ -227,6 +227,18 @@ export const resources = {
         workingDaysRemaining: 'Ngày làm việc còn lại',
         lastEvent: 'Sự kiện gần nhất',
         noEvent: 'Chưa có sự kiện',
+        overdueCount: 'Hồ sơ quá hạn',
+        nextAction: 'Thao tác tiếp theo',
+        open: 'Mở hồ sơ',
+        openFor: 'Mở {{kind}} · {{entity}}',
+        nextActions: {
+          DRAFT: 'Mở hồ sơ và nhập số liệu',
+          SUBMITTED: 'Mở hồ sơ để nhận xử lý',
+          UNDER_REVIEW: 'Mở hồ sơ để xem xét',
+          RETURNED: 'Mở hồ sơ để chỉnh sửa',
+          APPROVED: 'Mở hồ sơ để xem',
+          CANCELLED: 'Không có thao tác',
+        },
         kind: {
           UNIT: 'Hồ sơ đơn vị',
           CONSOLIDATED: 'Hồ sơ hợp nhất',
