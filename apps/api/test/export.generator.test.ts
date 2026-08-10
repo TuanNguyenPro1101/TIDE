@@ -536,6 +536,15 @@ describe('pdf export generation', () => {
     expect(pdf.length).toBeGreaterThan(0);
     expect(pdfFigures).toEqual(xlsxFigures);
     expect(pdfFigures?.[0]).toBe('VND 1,000,000,000');
+    expect(model.provenance.map((field) => field.label)).toEqual([
+      'đơn vị',
+      'kỳ',
+      'mã hồ sơ',
+      'phiên bản',
+      'mã ảnh chụp',
+      'người phê duyệt',
+      'thời điểm phê duyệt',
+    ]);
     expect(model.provenance).toEqual([
       { label: 'đơn vị', value: 'UNIT_FIXTURE — Fixture Unit' },
       { label: 'kỳ', value: '2026-01' },

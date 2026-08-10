@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
+import { PDFDocument } from 'pdf-lib';
 import { sql } from 'kysely';
 import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS, type TideDatabase } from '@tide/db';
@@ -7,7 +9,9 @@ import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { PublishWorkbookDocument } from '../src/binding/types';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
-import { PostgresSubmissionRepository } from '../src/data/submission.repository';
+import { PostgresSubmissionRepository, PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
+import { PdfExportGenerator } from '../src/export/pdf.generator';
+import { XlsxExportGenerator } from '../src/export/generator';
 import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitService } from '../src/submission/commit.service';
 import type { DraftCellPatchInput } from '../src/submission/types';
@@ -146,13 +150,13 @@ async function createDemoFixture(): Promise<DemoFixture> {
       (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
        ${SEED_IDS.priorMonth}::uuid, ${SEED_IDS.indicators.cashClosing}::uuid,
        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2025,
-       'DERIVED', 'closing-balance', 900000000, 'VND',
+       'DERIVED', 'closing-balance', 4222000000, 'VND',
        TIMESTAMPTZ '2025-12-31 08:00:00+00', 'round-d-prior-close', NULL, NULL,
        'Prior-period closing balance for the receipt/payment sensitivity fixture.'),
       (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
-       'INPUT', 'opening-balance', 800000000, 'VND',
+       'INPUT', 'opening-balance', 4222000000, 'VND',
        TIMESTAMPTZ '2026-01-01 08:00:00+00', 'round-d-opening', NULL, NULL,
        'Current-period opening balance for the receipt/payment sensitivity fixture.')
   `.execute(database);
@@ -188,7 +192,7 @@ async function patchInputs(
 
 async function approveWithInputs(
   fixture: DemoFixture,
-  input: { readonly receipts: number; readonly payments: number },
+  input: { readonly receipts: number; readonly payments: number; readonly adjustment?: number },
 ): Promise<number> {
   await patchInputs(fixture, input);
   const service = new SubmissionCommitService(
@@ -269,6 +273,44 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
       { indicator_id: SEED_IDS.indicators.cashReceipts, component_key: 'receipts' },
     ]);
   }, 60_000);
+
+  it('exports Unit A in the post-Round-E row order with exact numeric cells', async () => {
+    const fixture = await createDemoFixture();
+    fixtures.push(fixture.testDatabase);
+    await approveWithInputs(fixture, {
+      adjustment: 100000000,
+      receipts: 1000000000,
+      payments: 250000000,
+    });
+
+    const repositoryFactory = new PostgresSubmissionRepositoryFactory(fixture.database);
+    const xlsx = await new XlsxExportGenerator(
+      repositoryFactory,
+      fixture.fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+    const sheet = XLSX.read(xlsx, { type: 'buffer', cellNF: true }).Sheets[SHEET];
+    const addresses = ['B9', 'B10', 'B11', 'B12', 'B17', 'B18', 'B19'];
+    expect(addresses.map((address) => ({ address, value: sheet?.[address]?.v }))).toEqual([
+      { address: 'B9', value: 4222000000 },
+      { address: 'B10', value: 4222000000 },
+      { address: 'B11', value: 100000000 },
+      { address: 'B12', value: 1000000000 },
+      { address: 'B17', value: 250000000 },
+      { address: 'B18', value: 5072000000 },
+      { address: 'B19', value: 0 },
+    ]);
+    expect(sheet?.B17?.z).toContain('VND');
+
+    const pdf = await new PdfExportGenerator(
+      repositoryFactory,
+      fixture.fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+    const document = await PDFDocument.load(pdf);
+    expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-');
+    expect(document.getPageCount()).toBeGreaterThan(0);
+  }, 120_000);
 
   it('keeps the VALUE_INVALID refusal and identifies an empty adjustment cell', async () => {
     const fixture = await createDemoFixture();
