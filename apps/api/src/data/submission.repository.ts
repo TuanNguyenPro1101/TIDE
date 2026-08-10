@@ -749,7 +749,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
          ORDER BY hierarchy.tenant_id, hierarchy.valid_from DESC, hierarchy.hv_id DESC
       ),
       pinned_children AS (
-        SELECT child.entity_id, child_snapshot.fact_watermark
+        SELECT child.entity_id, child_snapshot.snapshot_id, child_snapshot.fact_watermark
           FROM consolidation_input input_row
           JOIN submission child
             ON child.submission_id = input_row.child_submission_id
@@ -778,13 +778,15 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       entity_scope AS (
         SELECT request.binding_id,
                ${input.submission.entityId}::uuid AS entity_id,
-               ${watermark}::timestamptz AS fact_watermark
+               ${watermark}::timestamptz AS fact_watermark,
+               NULL::uuid AS snapshot_id
           FROM request_methods request
          WHERE request.entity_scope = 'SELF'
         UNION
         SELECT request.binding_id,
                edge.parent_entity_id,
-               ${watermark}::timestamptz
+               ${watermark}::timestamptz,
+               NULL::uuid
           FROM request_methods request
           JOIN active_hierarchy ON TRUE
           JOIN entity_edge edge
@@ -795,7 +797,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
         UNION
         SELECT request.binding_id,
                edge.child_entity_id,
-               ${watermark}::timestamptz
+               ${watermark}::timestamptz,
+               NULL::uuid
           FROM request_methods request
           JOIN active_hierarchy ON TRUE
           JOIN entity_edge edge
@@ -807,7 +810,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
         UNION
         SELECT request.binding_id,
                pinned.entity_id,
-               pinned.fact_watermark
+               pinned.fact_watermark,
+               pinned.snapshot_id
           FROM request_methods request
           JOIN pinned_children pinned ON TRUE
          WHERE request.entity_scope = 'CHILDREN'
@@ -815,7 +819,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
         UNION
         SELECT subtree.binding_id,
                subtree.entity_id,
-               ${watermark}::timestamptz
+               ${watermark}::timestamptz,
+               NULL::uuid
           FROM subtree
       ),
       candidates AS (
@@ -835,7 +840,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
                scope.start_date AS period_start_date,
                request.agg_method,
                row_number() OVER (
-                 PARTITION BY fact.entity_id, fact.period_id, fact.source_type,
+                 PARTITION BY fact.entity_id, fact.period_id, fact.indicator_id, fact.source_type,
                               fact.component_key, fact.currency_code
                  ORDER BY fact.valid_from DESC, fact.fact_id DESC
                ) AS ordinal
@@ -858,40 +863,33 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
            AND fact.dim_tuple_id = request.dim_tuple_id
            AND (
              fact.valid_from <= entity_scope.fact_watermark
-             OR ${snapshotFacts}
+             OR (
+               entity_scope.snapshot_id IS NULL
+               AND ${snapshotFacts}
+             )
+             OR (
+               entity_scope.snapshot_id IS NOT NULL
+               AND fact.snapshot_id = entity_scope.snapshot_id
+             )
            )
            AND (request.currency_code IS NULL OR fact.currency_code = request.currency_code)
            AND (
-             (
-               request.source_type = 'DERIVED'
-               AND (
-                 (
-                   fact.indicator_id = request.indicator_id
-                   AND fact.source_type = request.source_type
-                   AND fact.component_key = request.component_key
-                 )
-                 OR fact.source_type IN ('INPUT', 'ADJUSTMENT', 'ROLLUP')
-               )
-             )
-             OR (
-               fact.indicator_id = request.indicator_id
-               AND (
-                 (request.source_type IS NULL AND request.component_key IS NULL)
-                 OR (request.source_type = 'INPUT' AND request.input_mode = 'DERIVED_PLUS_ADJUSTMENT')
-                 OR (fact.source_type = request.source_type AND fact.component_key = request.component_key)
-               )
+             fact.indicator_id = request.indicator_id
+             AND (
+               (request.source_type IS NULL AND request.component_key IS NULL)
+               OR (fact.source_type = request.source_type AND fact.component_key = request.component_key)
              )
            )
       ),
       live_candidates AS (
         SELECT candidates.*,
                row_number() OVER (
-                 PARTITION BY candidates.entity_id, candidates.source_type,
+                 PARTITION BY candidates.entity_id, candidates.indicator_id, candidates.source_type,
                               candidates.component_key, candidates.currency_code
                  ORDER BY candidates.period_start_date, candidates.period_id, candidates.fact_id
                ) AS first_ordinal,
-               row_number() OVER (
-                 PARTITION BY candidates.entity_id, candidates.source_type,
+                row_number() OVER (
+                 PARTITION BY candidates.entity_id, candidates.indicator_id, candidates.source_type,
                               candidates.component_key, candidates.currency_code
                  ORDER BY candidates.period_start_date DESC, candidates.period_id DESC, candidates.fact_id DESC
                ) AS last_ordinal
@@ -902,6 +900,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       component_values AS (
         SELECT live_candidates.binding_id,
                live_candidates.entity_id,
+               live_candidates.indicator_id,
                live_candidates.source_type,
                live_candidates.component_key,
                live_candidates.currency_code,
@@ -914,6 +913,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
           FROM live_candidates
          GROUP BY live_candidates.binding_id,
                   live_candidates.entity_id,
+                  live_candidates.indicator_id,
                   live_candidates.source_type,
                   live_candidates.component_key,
                   live_candidates.currency_code,
@@ -921,41 +921,26 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       ),
       component_totals AS (
         SELECT component_values.binding_id,
+               component_values.indicator_id,
                component_values.source_type,
                component_values.component_key,
                component_values.currency_code,
                SUM(component_values.live_value)::text AS live_value
           FROM component_values
-          GROUP BY component_values.binding_id,
+         GROUP BY component_values.binding_id,
+                  component_values.indicator_id,
                   component_values.source_type,
                   component_values.component_key,
                   component_values.currency_code
       ),
-      selected_totals AS (
-        SELECT component_totals.binding_id,
-               component_totals.currency_code,
-               SUM(component_totals.live_value::numeric)::text AS total_value
-          FROM component_totals
-          JOIN request_methods request
-            ON request.binding_id = component_totals.binding_id
-         WHERE (
-           request.source_type IS NULL
-           AND request.component_key IS NULL
-         )
-         OR (
-           request.source_type = 'INPUT'
-           AND request.input_mode = 'DERIVED_PLUS_ADJUSTMENT'
-         )
-         OR (
-           component_totals.source_type = request.source_type
-           AND component_totals.component_key = request.component_key
-         )
-         GROUP BY component_totals.binding_id, component_totals.currency_code
-      ),
       cell_total AS (
-        SELECT CASE WHEN COUNT(*) = 1 THEN MAX(selected_totals.total_value) ELSE NULL END AS total_value,
-               CASE WHEN COUNT(*) = 1 THEN MAX(selected_totals.currency_code) ELSE NULL END AS total_currency_code
-          FROM selected_totals
+        SELECT CASE WHEN COUNT(DISTINCT component_totals.currency_code) = 1
+                    THEN SUM(component_totals.live_value::numeric)::text
+                    ELSE NULL END AS total_value,
+               CASE WHEN COUNT(DISTINCT component_totals.currency_code) = 1
+                    THEN MAX(component_totals.currency_code)
+                    ELSE NULL END AS total_currency_code
+          FROM component_totals
       )
       SELECT candidates.binding_id,
              candidates.fact_id,
@@ -972,7 +957,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              cell_total.total_currency_code
         FROM candidates
         LEFT JOIN component_totals
-          ON component_totals.binding_id = candidates.binding_id
+         ON component_totals.binding_id = candidates.binding_id
+         AND component_totals.indicator_id = candidates.indicator_id
          AND component_totals.source_type = candidates.source_type
          AND component_totals.component_key = candidates.component_key
          AND component_totals.currency_code = candidates.currency_code

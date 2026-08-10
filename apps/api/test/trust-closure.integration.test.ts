@@ -132,11 +132,37 @@ describe('pinned child materialisation', () => {
     expect(firstDetail.materialised.inputs.get(`${SHEET}!14:1`)).toBe(821_000_000);
     expect(firstDetail.materialised.inputs.get(`${SHEET}!15:1`)).toBe(120_000_000);
 
+    const firstHistory = await application().cellHistory({
+      submissionId: SEED_IDS.submissions.consolidated,
+      sheetName: SHEET,
+      cellRef: 'B15',
+    });
+    expect(firstHistory.totalValue).toBe('821000000.000000000');
+    const receiptsHistory = firstHistory.components.find((component) => component.componentKey === 'receipts');
+    const followUpHistory = firstHistory.components.find((component) => component.componentKey === 'receipts-follow-up');
+    expect(receiptsHistory?.liveValue).toBe('810000000.000000000');
+    expect(receiptsHistory?.rows.map((row) => row.value)).toEqual(expect.arrayContaining([
+      '110000000.000000000',
+      '230000000.000000000',
+      '470000000.000000000',
+    ]));
+    expect(followUpHistory?.liveValue).toBe('11000000.000000000');
+    expect(followUpHistory?.rows.map((row) => row.value)).toContain('11000000.000000000');
+
     // A correction without the pinned child snapshot is newer than every
     // pinned row, but it must not leak into the parent's materialisation.
     await insertFact({ entityId: SEED_IDS.unitA, periodId: SEED_IDS.januaryDays[0], submissionId: SEED_IDS.submissions.unitA, snapshotId: null, componentKey: 'receipts', value: 999_000_000, validFrom: new Date('2026-02-01T08:00:00.000Z') });
     const afterCorrection = await application().detail(SEED_IDS.submissions.consolidated);
     expect(afterCorrection.materialised.inputs.get(`${SHEET}!14:1`)).toBe(821_000_000);
     expect(afterCorrection.materialised.inputs.get(`${SHEET}!15:1`)).toBe(120_000_000);
+
+    const afterHistory = await application().cellHistory({
+      submissionId: SEED_IDS.submissions.consolidated,
+      sheetName: SHEET,
+      cellRef: 'B15',
+    });
+    expect(afterHistory.totalValue).toBe('821000000.000000000');
+    expect(afterHistory.components.flatMap((component) => component.rows))
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ value: '999000000.000000000' })]));
   }, 120_000);
 });

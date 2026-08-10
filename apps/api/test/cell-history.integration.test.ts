@@ -18,6 +18,8 @@ const HISTORY_INPUT_FACT_ID = '00000000-0000-4000-8000-00000000e804';
 const HISTORY_ADJUSTMENT_FACT_ID = '00000000-0000-4000-8000-00000000e805';
 const HISTORY_CORRECTION_FACT_ID = '00000000-0000-4000-8000-00000000e806';
 const HISTORY_FOREIGN_FACT_ID = '00000000-0000-4000-8000-00000000e807';
+const HISTORY_UNRELATED_FACT_ID = '00000000-0000-4000-8000-00000000e808';
+const HISTORY_UNRELATED_SAME_COMPONENT_FACT_ID = '00000000-0000-4000-8000-00000000e809';
 
 const OTHER_TENANT_ID = '00000000-0000-4000-8000-00000000e821';
 const OTHER_ENTITY_ID = '00000000-0000-4000-8000-00000000e822';
@@ -107,6 +109,22 @@ async function insertFixture(database: TestDatabase['database']): Promise<void> 
         'INPUT', 'opening-balance', '999.000000000', 'USD',
         TIMESTAMPTZ '2026-03-01 08:00:00+00', 'history-unit-b', NULL, NULL,
         'Foreign entity fixture reason.'
+      ),
+      (
+        ${HISTORY_UNRELATED_FACT_ID}::uuid, ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashPayments}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'INPUT', 'unrelated-component', '777000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:05:00+00', 'unrelated-indicator', NULL, NULL,
+        'Unrelated indicator fixture.'
+      ),
+      (
+        ${HISTORY_UNRELATED_SAME_COMPONENT_FACT_ID}::uuid, ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashPayments}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'INPUT', 'closing-balance', '888000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:06:00+00', 'unrelated-indicator', NULL, NULL,
+        'Unrelated same-component fixture.'
       )
   `.execute(database);
 
@@ -249,7 +267,7 @@ describe('cell history', () => {
     await testDatabase?.cleanup();
   });
 
-  it('shows both live components and their sum, then keeps a corrected predecessor', async () => {
+  it('shows the selected input component and keeps its corrected predecessor', async () => {
     const unitA = application(
       testDatabase.database,
       fileStore,
@@ -262,7 +280,7 @@ describe('cell history', () => {
       sheetName: SHEET_NAME,
       cellRef: 'B9',
     });
-    expect(beforeCorrection.totalValue).toBe('125.000000000');
+    expect(beforeCorrection.totalValue).toBe('100.000000000');
     expect(beforeCorrection.currencyCode).toBe('VND');
     expect(beforeCorrection.components).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -270,16 +288,6 @@ describe('cell history', () => {
         componentKey: 'opening-balance',
         liveValue: '100.000000000',
         rows: [expect.objectContaining({ factId: HISTORY_INPUT_FACT_ID, isLive: true })],
-      }),
-      expect.objectContaining({
-        sourceType: 'ADJUSTMENT',
-        componentKey: 'legacy-coefficient',
-        liveValue: '25.000000000',
-        rows: [expect.objectContaining({
-          factId: HISTORY_ADJUSTMENT_FACT_ID,
-          reason: 'Adjustment fixture reason.',
-          isLive: true,
-        })],
       }),
     ]));
 
@@ -303,7 +311,7 @@ describe('cell history', () => {
       cellRef: 'B9',
     });
     const input = afterCorrection.components.find((component) => component.sourceType === 'INPUT');
-    expect(afterCorrection.totalValue).toBe('175.000000000');
+    expect(afterCorrection.totalValue).toBe('150.000000000');
     expect(input?.liveValue).toBe('150.000000000');
     expect(input?.rows).toEqual([
       expect.objectContaining({ factId: HISTORY_CORRECTION_FACT_ID, value: '150.000000000', isLive: true }),
@@ -413,7 +421,40 @@ describe('cell history', () => {
     ]);
   });
 
-  it('keeps the derived total while showing its contributing input and adjustment components', async () => {
+  it('does not attach facts from another indicator to selected cells', async () => {
+    const unitA = application(
+      testDatabase.database,
+      fileStore,
+      { userId: 'history-unit-a', entityId: SEED_IDS.unitA },
+      'UNIT_APPROVER',
+    );
+    const adjustment = await unitA.cellHistory({
+      submissionId: SEED_IDS.submissions.unitA,
+      sheetName: SHEET_NAME,
+      cellRef: 'B11',
+    });
+    const derived = await unitA.cellHistory({
+      submissionId: SEED_IDS.submissions.unitA,
+      sheetName: SHEET_NAME,
+      cellRef: 'B18',
+    });
+
+    expect(adjustment.totalValue).toBe('100000000.000000000');
+    expect(adjustment.components.flatMap((component) => component.rows))
+      .not.toEqual(expect.arrayContaining([
+        expect.objectContaining({ factId: HISTORY_UNRELATED_FACT_ID }),
+        expect.objectContaining({ factId: HISTORY_UNRELATED_SAME_COMPONENT_FACT_ID }),
+      ]));
+    expect(derived.totalValue).toBe('5072000000.000000000');
+    expect(derived.components.map((component) => component.componentKey)).toEqual(['closing-balance']);
+    expect(derived.components.flatMap((component) => component.rows))
+      .not.toEqual(expect.arrayContaining([
+        expect.objectContaining({ factId: HISTORY_UNRELATED_FACT_ID }),
+        expect.objectContaining({ factId: HISTORY_UNRELATED_SAME_COMPONENT_FACT_ID }),
+      ]));
+  });
+
+  it('keeps the derived total without claiming unrelated formula precedents', async () => {
     const unitA = application(
       testDatabase.database,
       fileStore,
@@ -427,12 +468,6 @@ describe('cell history', () => {
     });
 
     expect(result.totalValue).toBe('5072000000.000000000');
-    expect(result.components.map((component) => component.componentKey).sort()).toEqual([
-      'closing-balance',
-      'legacy-coefficient',
-      'opening-balance',
-      'payments',
-      'receipts',
-    ]);
+    expect(result.components.map((component) => component.componentKey)).toEqual(['closing-balance']);
   });
 });
