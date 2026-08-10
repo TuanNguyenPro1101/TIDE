@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
+import { PDFDocument } from 'pdf-lib';
 import { sql } from 'kysely';
 import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS, type TideDatabase } from '@tide/db';
@@ -7,7 +9,10 @@ import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { PublishWorkbookDocument } from '../src/binding/types';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
-import { PostgresSubmissionRepository } from '../src/data/submission.repository';
+import { PostgresSubmissionRepository, PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
+import { buildPdfRenderModel, PdfExportGenerator } from '../src/export/pdf.generator';
+import { XlsxExportGenerator } from '../src/export/generator';
+import { ExportMaterialiser } from '../src/export/materialiser';
 import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitService } from '../src/submission/commit.service';
 import type { DraftCellPatchInput } from '../src/submission/types';
@@ -160,6 +165,50 @@ async function createDemoFixture(): Promise<DemoFixture> {
   return { testDatabase, database, fileStore };
 }
 
+async function insertExactUnitAExportFacts(database: TideDatabase): Promise<void> {
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES
+      (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+       ${SEED_IDS.priorMonth}::uuid, ${SEED_IDS.indicators.cashClosing}::uuid,
+       ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2025,
+       'DERIVED', 'closing-balance', 4222000000, 'VND',
+       TIMESTAMPTZ '2025-12-31 08:01:00+00', 'round-d-export', NULL, NULL,
+       'Exact Unit A export witness: prior closing.'),
+      (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+       ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
+       ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+       'INPUT', 'opening-balance', 4222000000, 'VND',
+       TIMESTAMPTZ '2026-01-01 08:01:00+00', 'round-d-export', NULL, NULL,
+       'Exact Unit A export witness: current opening.')
+  `.execute(database);
+}
+
+async function buildUnitAPdfModel(fixture: DemoFixture) {
+  const repositoryFactory = new PostgresSubmissionRepositoryFactory(fixture.database);
+  const prepared = await new ExportMaterialiser(
+    repositoryFactory,
+    fixture.fileStore,
+  ).prepare({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+  const engine = await createCalcEngine();
+  const session = await engine.loadWorkbook(prepared.materialised.def, prepared.materialised.inputs);
+  const recalculated = await engine.recalcAll(session);
+  try {
+    return buildPdfRenderModel(
+      prepared.detail,
+      prepared.materialised,
+      engine,
+      session,
+      recalculated,
+    );
+  } finally {
+    engine.dispose(session);
+  }
+}
+
 async function patchInputs(
   fixture: DemoFixture,
   input: { readonly receipts?: number; readonly payments?: number; readonly adjustment?: number },
@@ -188,7 +237,7 @@ async function patchInputs(
 
 async function approveWithInputs(
   fixture: DemoFixture,
-  input: { readonly receipts: number; readonly payments: number },
+  input: { readonly receipts: number; readonly payments: number; readonly adjustment?: number },
 ): Promise<number> {
   await patchInputs(fixture, input);
   const service = new SubmissionCommitService(
@@ -269,6 +318,58 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
       { indicator_id: SEED_IDS.indicators.cashReceipts, component_key: 'receipts' },
     ]);
   }, 60_000);
+
+  it('exports Unit A in the post-Round-E row order with exact numeric cells', async () => {
+    const fixture = await createDemoFixture();
+    fixtures.push(fixture.testDatabase);
+    await insertExactUnitAExportFacts(fixture.database);
+    await approveWithInputs(fixture, {
+      adjustment: 100000000,
+      receipts: 1000000000,
+      payments: 250000000,
+    });
+
+    const repositoryFactory = new PostgresSubmissionRepositoryFactory(fixture.database);
+    const xlsx = await new XlsxExportGenerator(
+      repositoryFactory,
+      fixture.fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+    const sheet = XLSX.read(xlsx, { type: 'buffer', cellNF: true }).Sheets[SHEET];
+    const addresses = ['B9', 'B10', 'B11', 'B12', 'B17', 'B18', 'B19'];
+    expect(addresses.map((address) => ({ address, value: sheet?.[address]?.v }))).toEqual([
+      { address: 'B9', value: 4222000000 },
+      { address: 'B10', value: 4222000000 },
+      { address: 'B11', value: 100000000 },
+      { address: 'B12', value: 1000000000 },
+      { address: 'B17', value: 250000000 },
+      { address: 'B18', value: 5072000000 },
+      { address: 'B19', value: 0 },
+    ]);
+    expect(sheet?.B17?.z).toContain('VND');
+
+    const pdf = await new PdfExportGenerator(
+      repositoryFactory,
+      fixture.fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+    const document = await PDFDocument.load(pdf);
+    expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-');
+    expect(document.getPageCount()).toBeGreaterThan(0);
+
+    const model = await buildUnitAPdfModel(fixture);
+    expect(model.provenance.map((field) => field.label)).toEqual([
+      'đơn vị',
+      'kỳ',
+      'mã hồ sơ',
+      'phiên bản',
+      'mã ảnh chụp',
+      'người phê duyệt',
+      'thời điểm phê duyệt',
+    ]);
+    const b13 = model.pages[0]?.rows.find((row) => row.row === 12)?.cells.find((cell) => cell.col === 1);
+    expect(b13?.text).toBe('—');
+  }, 120_000);
 
   it('keeps the VALUE_INVALID refusal and identifies an empty adjustment cell', async () => {
     const fixture = await createDemoFixture();

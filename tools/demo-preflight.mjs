@@ -1,0 +1,360 @@
+#!/usr/bin/env node
+
+import { spawn, spawnSync } from 'node:child_process';
+import { accessSync, constants, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+export function normalizeNodeVersion(value) {
+  const bare = value.trim().replace(/^v/u, '');
+  if (!/^\d+\.\d+\.\d+$/u.test(bare)) throw new Error(`invalid Node version: ${value}`);
+  return { bare, runtime: `v${bare}` };
+}
+
+const expectedNodeVersion = normalizeNodeVersion(readFileSync(join(repoRoot, '.nvmrc'), 'utf8'));
+const rootPackage = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+const expectedIssuer = 'http://keycloak.localhost:8081/realms/tide';
+const localDatabasePattern = /^postgres(?:ql)?:\/\/tide:[^@]+@(127\.0\.0\.1|localhost):5432\/tide(?:\?.*)?$/;
+const databaseUrl = process.env.DATABASE_URL ?? 'postgresql://tide:tide_dev_password@127.0.0.1:5432/tide';
+const workbookDirectory = join(repoRoot, 'var', 'workbooks');
+const exportDirectory = join(repoRoot, 'var', 'exports');
+
+export function isLocalDatabaseUrl(value) {
+  return localDatabasePattern.test(value);
+}
+
+export function isExpectedResetResult(value) {
+  const entities = value?.expectedEntities;
+  const rows = value?.issuedRows;
+  if (
+    value?.event !== 'demo_reset_complete'
+    || value.period?.code !== '2026-03'
+    || typeof value.period.periodId !== 'string'
+    || value.issued !== 5
+    || value.skipped !== 0
+    || !Array.isArray(entities)
+    || !Array.isArray(rows)
+    || entities.length !== 4
+    || rows.length !== 5
+  ) return false;
+
+  const expectedCodes = ['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C'];
+  const actualCodes = entities.map((entity) => entity.code).sort();
+  if (JSON.stringify(actualCodes) !== JSON.stringify(expectedCodes)) return false;
+  const expectedEntityIds = entities.map((entity) => entity.entityId).sort();
+  const unitRows = rows.filter((row) => row.kind === 'UNIT');
+  const consolidatedRows = rows.filter((row) => row.kind === 'CONSOLIDATED');
+  const actualUnitIds = unitRows.map((row) => row.entityId).sort();
+  const parentId = entities.find((entity) => entity.code === 'PARENT')?.entityId;
+  return unitRows.length === 4
+    && JSON.stringify(actualUnitIds) === JSON.stringify(expectedEntityIds)
+    && consolidatedRows.length === 1
+    && consolidatedRows[0]?.entityId === parentId
+    && rows.every((row) => row.state === 'DRAFT');
+}
+
+function isJsonObject(value) {
+  return value !== null && typeof value === 'object';
+}
+
+export function isRecognizableViteResponse({ configText, html }) {
+  try {
+    const config = JSON.parse(configText);
+    return isJsonObject(config)
+      && config.apiBaseUrl === '/api'
+      && isJsonObject(config.keycloak)
+      && config.keycloak.clientId === 'tide-web'
+      && config.keycloak.issuerUrl === expectedIssuer
+      && html.includes('<html lang="vi">')
+      && html.includes('/src/main.tsx');
+  } catch {
+    return false;
+  }
+}
+
+export function isRecognizableWebHealth(body) {
+  try {
+    const value = JSON.parse(body);
+    return value?.status === 'ok' && value?.service === 'web' && value?.version === '0.1.0';
+  } catch {
+    return false;
+  }
+}
+
+export function isProcessGroupGone(pid) {
+  if (!pid) return true;
+  if (process.platform === 'linux') {
+    try {
+      for (const entry of readdirSync('/proc')) {
+        if (!/^\d+$/u.test(entry)) continue;
+        try {
+          const stat = readFileSync(`/proc/${entry}/stat`, 'utf8');
+          const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+          if (Number(fields[2]) === pid && fields[0] !== 'Z') return false;
+        } catch {
+          // A process can disappear while /proc is being read.
+        }
+      }
+      return true;
+    } catch {
+      // Fall back to the portable process-group probe below.
+    }
+  }
+  try {
+    process.kill(-pid, 0);
+    return false;
+  } catch (error) {
+    return error?.code === 'ESRCH';
+  }
+}
+
+function fail(message) {
+  process.stderr.write(`demo-preflight: FAIL — ${message}\n`);
+  process.exit(1);
+}
+
+function commandExists(command) {
+  return spawnSync('sh', ['-c', `command -v ${command}`], { stdio: 'ignore' }).status === 0;
+}
+
+function run(command, args, options = {}) {
+  return spawnSync(command, args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    ...options,
+  });
+}
+
+function portHasListener(port) {
+  const result = run('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']);
+  if (result.status !== 0 && result.status !== 1) {
+    fail(`không đọc được trạng thái port ${port}`);
+  }
+  return result.status === 0 && result.stdout.trim().length > 0;
+}
+
+function curl(url, args = [], allowHttpError = false) {
+  const curlArgs = [
+    '--silent',
+    '--show-error',
+    '--retry',
+    '3',
+    '--retry-all-errors',
+    '--retry-delay',
+    '1',
+    '--connect-timeout',
+    '2',
+    '--max-time',
+    '15',
+    ...args,
+  ];
+  if (!allowHttpError) curlArgs.push('--fail');
+  curlArgs.push(url);
+  return run('curl', curlArgs);
+}
+
+function assertOwnedPort(port, url, expectedBody) {
+  if (!portHasListener(port)) {
+    process.stdout.write(`demo-preflight: PASS — port ${port} đang trống\n`);
+    return;
+  }
+  const response = curl(url);
+  if (response.status !== 0 || (expectedBody !== undefined && !expectedBody(response.stdout))) {
+    fail(`port ${port} đang bị một service không đúng TIDE chiếm dụng`);
+  }
+  process.stdout.write(`demo-preflight: PASS — port ${port} thuộc service TIDE mong đợi\n`);
+}
+
+function assertWebPort(port) {
+  if (!portHasListener(port)) {
+    process.stdout.write(`demo-preflight: PASS — port ${port} đang trống\n`);
+    return;
+  }
+  const health = curl('http://127.0.0.1:8080/healthz');
+  if (health.status === 0 && isRecognizableWebHealth(health.stdout)) {
+    process.stdout.write('demo-preflight: PASS — port 8080 thuộc web Nginx của TIDE\n');
+    return;
+  }
+  const config = curl('http://127.0.0.1:8080/config.json');
+  const html = curl('http://127.0.0.1:8080/');
+  if (
+    config.status === 0
+    && html.status === 0
+    && isRecognizableViteResponse({ configText: config.stdout, html: html.stdout })
+  ) {
+    process.stdout.write('demo-preflight: PASS — port 8080 thuộc Vite dev server của TIDE\n');
+    return;
+  }
+  fail('port 8080 đang bị service không đúng TIDE chiếm dụng');
+}
+
+function assertWritable(directory, label) {
+  try {
+    mkdirSync(directory, { recursive: true });
+    accessSync(directory, constants.W_OK);
+    const probe = join(directory, `.demo-preflight-${process.pid}`);
+    writeFileSync(probe, 'ok', { flag: 'wx' });
+    rmSync(probe);
+  } catch {
+    fail(`${label} không writable`);
+  }
+  process.stdout.write(`demo-preflight: PASS — ${label} writable\n`);
+}
+
+function assertKeycloak() {
+  const result = curl(`${expectedIssuer}/.well-known/openid-configuration`);
+  if (result.status !== 0) {
+    fail('Keycloak OIDC discovery không trả HTTP 200');
+  }
+  let discovery;
+  try {
+    discovery = JSON.parse(result.stdout);
+  } catch {
+    fail('Keycloak OIDC discovery không phải JSON hợp lệ');
+  }
+  if (discovery.issuer !== expectedIssuer) {
+    fail('issuer Keycloak không khớp keycloak.localhost:8081');
+  }
+  process.stdout.write(`demo-preflight: PASS — Keycloak issuer ${expectedIssuer}\n`);
+}
+
+function parseResetResult(output) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      const value = JSON.parse(lines[index]);
+      if (value.event === 'demo_reset_complete') return value;
+    } catch {
+      // The reset command emits progress lines before its final JSON contract.
+    }
+  }
+  return undefined;
+}
+
+export function runChildWithTimeout(child, { timeoutMs, graceMs }) {
+  return new Promise((resolve, reject) => {
+    let timedOut = false;
+    let finished = false;
+    let timeoutHandle;
+    let killHandle;
+    let leaderExit;
+
+    const isGroupGone = () => isProcessGroupGone(child.pid);
+
+    const waitForGroupGone = async (waitMs) => {
+      const deadline = Date.now() + waitMs;
+      while (!isGroupGone() && Date.now() < deadline) {
+        await new Promise((waitResolve) => setTimeout(waitResolve, 25));
+      }
+      return isGroupGone();
+    };
+
+    const signalGroup = (signal) => {
+      if (!child.pid) return;
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        try { child.kill(signal); } catch { /* process already exited */ }
+      }
+    };
+    const finish = (status, signal, error) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeoutHandle);
+      clearTimeout(killHandle);
+      resolve({ status, signal, error, timedOut });
+    };
+
+    const onClose = (status, signal) => {
+      leaderExit = { status, signal };
+      if (!timedOut || isGroupGone()) finish(status, signal);
+    };
+    child.once('close', onClose);
+    child.once('error', (error) => {
+      leaderExit = { status: null, signal: null, error };
+      if (!timedOut || isGroupGone()) finish(null, null, error);
+    });
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      signalGroup('SIGTERM');
+      killHandle = setTimeout(async () => {
+        signalGroup('SIGKILL');
+        const gone = await waitForGroupGone(Math.max(graceMs, 1_000));
+        if (!gone) {
+          reject(new Error('timed-out process group did not exit after SIGKILL'));
+          return;
+        }
+        finish(leaderExit?.status ?? null, leaderExit?.signal ?? 'SIGKILL');
+      }, graceMs);
+    }, timeoutMs);
+  });
+}
+
+async function runDemoReset() {
+  const output = [];
+  const errors = [];
+  const child = spawn('pnpm', ['demo:reset'], {
+    cwd: repoRoot,
+    detached: true,
+    env: {
+      ...process.env,
+      DATABASE_URL: databaseUrl,
+      KEYCLOAK_ISSUER_URL: expectedIssuer,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (chunk) => output.push(chunk.toString()));
+  child.stderr.on('data', (chunk) => errors.push(chunk.toString()));
+
+  const exit = await runChildWithTimeout(child, { timeoutMs: 120_000, graceMs: 3_000 });
+
+  if (exit.timedOut) fail('demo:reset vượt quá 120 giây');
+  if (exit.status !== 0) {
+    const detail = errors.join('').includes('non-local') ? 'database không local' : 'demo:reset thất bại';
+    fail(`${detail} (exit ${exit.status ?? 'unknown'})`);
+  }
+
+  const result = parseResetResult(output.join(''));
+  if (!isExpectedResetResult(result)) {
+    fail('demo:reset không trả đúng end state 2026-03 / 4 UNIT + 1 CONSOLIDATED / DRAFT');
+  }
+  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03, 5 hồ sơ, tất cả DRAFT\n');
+}
+
+async function main() {
+  if (rootPackage.engines?.node !== expectedNodeVersion.bare) {
+    fail('.nvmrc và engines.node không đồng nhất');
+  }
+  if (process.version !== expectedNodeVersion.runtime) fail(`Node phải là ${expectedNodeVersion.runtime}`);
+  process.stdout.write(`demo-preflight: PASS — Node ${expectedNodeVersion.runtime}\n`);
+
+  for (const command of ['node', 'pnpm', 'docker', 'curl', 'lsof']) {
+    if (!commandExists(command)) fail(`thiếu command ${command}`);
+  }
+  if (run('docker', ['compose', 'version'], { stdio: 'ignore' }).status !== 0) {
+    fail('docker compose không khả dụng');
+  }
+  if (run('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
+    fail('Docker daemon không reachable');
+  }
+  process.stdout.write('demo-preflight: PASS — required commands và Docker reachable\n');
+
+  if (!isLocalDatabaseUrl(databaseUrl)) {
+    fail('refusing to use a non-local tide database');
+  }
+  process.stdout.write('demo-preflight: PASS — database URL là local (credentials không được in)\n');
+
+  assertOwnedPort(3000, 'http://127.0.0.1:3000/healthz', (body) => body.includes('"status":"ok"'));
+  assertWebPort(8080);
+  if (!portHasListener(8081)) fail('port 8081 chưa có Keycloak mong đợi');
+  assertKeycloak();
+  assertWritable(workbookDirectory, 'var/workbooks');
+  assertWritable(exportDirectory, 'var/exports');
+  await runDemoReset();
+  process.stdout.write('demo-preflight: PASS — không tự khởi động container; demo:reset đã tự dọn API tạm\n');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
