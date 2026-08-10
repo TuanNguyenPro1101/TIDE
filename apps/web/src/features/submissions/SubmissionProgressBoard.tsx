@@ -28,8 +28,17 @@ function kindLabel(kind: IssuanceProgressResponse['items'][number]['kind'], t: (
   return t(`progress.kind.${kind}`);
 }
 
-function nextActionKey(state: SubmissionState): string {
-  return `progress.nextActions.${state}`;
+function nextStepKey(state: SubmissionState): string {
+  return `progress.nextSteps.${state}`;
+}
+
+type ProgressItem = IssuanceProgressResponse['items'][number];
+
+function isOverdue(item: ProgressItem): boolean {
+  return item.workingDaysRemaining !== null
+    && item.workingDaysRemaining < 0
+    && item.state !== 'APPROVED'
+    && item.state !== 'CANCELLED';
 }
 
 export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission: (submissionId: string) => void }) {
@@ -81,7 +90,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
     );
   }
   if (!data) return null;
-  const overdueCount = data.items.filter((item) => item.workingDaysRemaining !== null && item.workingDaysRemaining < 0).length;
+  const overdueCount = data.items.filter(isOverdue).length;
 
   return (
     <div className="progress-board">
@@ -134,13 +143,13 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
               <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
               <th scope="col" className="numeric-cell">{t('progress.workingDaysRemaining')}</th>
               <th scope="col">{t('progress.lastEvent')}</th>
-              <th scope="col">{t('progress.nextAction')}</th>
+              <th scope="col">{t('progress.nextStep')}</th>
               <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
             </tr>
           </thead>
           <tbody>
             {data.items.map((item) => {
-              const overdue = item.workingDaysRemaining !== null && item.workingDaysRemaining < 0;
+              const overdue = isOverdue(item);
               return (
                 <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
                   <td>
@@ -160,7 +169,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                       ? t('progress.noEvent')
                       : <span>{item.lastEvent.actor}{t('common.separator')}{formatDateTime(item.lastEvent.at)}</span>}
                   </td>
-                  <td className="progress-row__next-action">{t(nextActionKey(item.state))}</td>
+                  <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
                   <td className="table__action">
                     <Button
                       aria-label={t('progress.openFor', {
