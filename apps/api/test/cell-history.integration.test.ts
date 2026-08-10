@@ -187,6 +187,52 @@ async function insertFixture(database: TestDatabase['database']): Promise<void> 
   `.execute(database);
 }
 
+async function insertDemoHistoryFixture(database: TestDatabase['database']): Promise<void> {
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+      fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+      created_by, submission_id, snapshot_id, reason
+    ) VALUES
+      (
+        gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'INPUT', 'opening-balance', '4222000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:00:00+00', 'trust-closure-history', NULL, NULL, NULL
+      ),
+      (
+        gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'ADJUSTMENT', 'legacy-coefficient', '100000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:01:00+00', 'trust-closure-history', NULL, NULL,
+        'Điều chỉnh theo số liệu rà soát tháng 03/2026.'
+      ),
+      (
+        gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashReceipts}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'INPUT', 'receipts', '1000000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:02:00+00', 'trust-closure-history', NULL, NULL, NULL
+      ),
+      (
+        gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashPayments}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'INPUT', 'payments', '250000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:03:00+00', 'trust-closure-history', NULL, NULL, NULL
+      ),
+      (
+        gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashClosing}::uuid,
+        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+        'DERIVED', 'closing-balance', '5072000000.000000000', 'VND',
+        TIMESTAMPTZ '2026-03-01 08:04:00+00', 'trust-closure-history', NULL, NULL, NULL
+      )
+  `.execute(database);
+}
+
 describe('cell history', () => {
   let testDatabase: TestDatabase;
   let fileStore: InMemoryWorkbookFileStore;
@@ -196,6 +242,7 @@ describe('cell history', () => {
     fileStore = new InMemoryWorkbookFileStore();
     await publishDemoWorkbook(testDatabase.database, fileStore);
     await insertFixture(testDatabase.database);
+    await insertDemoHistoryFixture(testDatabase.database);
   }, 60_000);
 
   afterAll(async () => {
@@ -335,5 +382,57 @@ describe('cell history', () => {
     });
     expect(result.components.flatMap((component) => component.rows))
       .not.toEqual(expect.arrayContaining([expect.objectContaining({ value: '9999999999.000000000' })]));
+  });
+
+  it('shows the selected adjustment component instead of the whole indicator coordinate', async () => {
+    const unitA = application(
+      testDatabase.database,
+      fileStore,
+      { userId: 'history-unit-a', entityId: SEED_IDS.unitA },
+      'UNIT_APPROVER',
+    );
+    const result = await unitA.cellHistory({
+      submissionId: SEED_IDS.submissions.unitA,
+      sheetName: SHEET_NAME,
+      cellRef: 'B11',
+    });
+
+    expect(result.totalValue).toBe('100000000.000000000');
+    expect(result.currencyCode).toBe('VND');
+    expect(result.components).toEqual([
+      expect.objectContaining({
+        sourceType: 'ADJUSTMENT',
+        componentKey: 'legacy-coefficient',
+        liveValue: '100000000.000000000',
+        rows: [expect.objectContaining({
+          reason: 'Điều chỉnh theo số liệu rà soát tháng 03/2026.',
+          value: '100000000.000000000',
+          isLive: true,
+        })],
+      }),
+    ]);
+  });
+
+  it('keeps the derived total while showing its contributing input and adjustment components', async () => {
+    const unitA = application(
+      testDatabase.database,
+      fileStore,
+      { userId: 'history-unit-a', entityId: SEED_IDS.unitA },
+      'UNIT_APPROVER',
+    );
+    const result = await unitA.cellHistory({
+      submissionId: SEED_IDS.submissions.unitA,
+      sheetName: SHEET_NAME,
+      cellRef: 'B18',
+    });
+
+    expect(result.totalValue).toBe('5072000000.000000000');
+    expect(result.components.map((component) => component.componentKey).sort()).toEqual([
+      'closing-balance',
+      'legacy-coefficient',
+      'opening-balance',
+      'payments',
+      'receipts',
+    ]);
   });
 });

@@ -726,6 +726,9 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
                ${binding.periodOffset}::integer AS period_offset,
                ${binding.entityScope}::text AS entity_scope,
                ${binding.currencyCode ?? null}::text AS currency_code,
+               ${binding.sourceType ?? null}::text AS source_type,
+               ${binding.componentKey ?? null}::text AS component_key,
+               ${binding.inputMode}::text AS input_mode,
                indicator.agg_method
           FROM indicator
          WHERE indicator.tenant_id = ${this.tenantId}::uuid
@@ -820,6 +823,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
                fact.entity_id,
                fact.period_id,
                fact.fact_id,
+               fact.indicator_id,
                fact.source_type,
                fact.component_key,
                fact.currency_code,
@@ -850,7 +854,6 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
             ON fact.tenant_id = request.tenant_id
            AND fact.entity_id = entity_scope.entity_id
            AND fact.period_id = scope.period_id
-           AND fact.indicator_id = request.indicator_id
            AND fact.scenario_id = ${input.submission.scenarioId}::uuid
            AND fact.dim_tuple_id = request.dim_tuple_id
            AND (
@@ -858,6 +861,27 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              OR ${snapshotFacts}
            )
            AND (request.currency_code IS NULL OR fact.currency_code = request.currency_code)
+           AND (
+             (
+               request.source_type = 'DERIVED'
+               AND (
+                 (
+                   fact.indicator_id = request.indicator_id
+                   AND fact.source_type = request.source_type
+                   AND fact.component_key = request.component_key
+                 )
+                 OR fact.source_type IN ('INPUT', 'ADJUSTMENT', 'ROLLUP')
+               )
+             )
+             OR (
+               fact.indicator_id = request.indicator_id
+               AND (
+                 (request.source_type IS NULL AND request.component_key IS NULL)
+                 OR (request.source_type = 'INPUT' AND request.input_mode = 'DERIVED_PLUS_ADJUSTMENT')
+                 OR (fact.source_type = request.source_type AND fact.component_key = request.component_key)
+               )
+             )
+           )
       ),
       live_candidates AS (
         SELECT candidates.*,
@@ -902,22 +926,36 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
                component_values.currency_code,
                SUM(component_values.live_value)::text AS live_value
           FROM component_values
-         GROUP BY component_values.binding_id,
+          GROUP BY component_values.binding_id,
                   component_values.source_type,
                   component_values.component_key,
                   component_values.currency_code
       ),
-      currency_totals AS (
+      selected_totals AS (
         SELECT component_totals.binding_id,
                component_totals.currency_code,
                SUM(component_totals.live_value::numeric)::text AS total_value
           FROM component_totals
+          JOIN request_methods request
+            ON request.binding_id = component_totals.binding_id
+         WHERE (
+           request.source_type IS NULL
+           AND request.component_key IS NULL
+         )
+         OR (
+           request.source_type = 'INPUT'
+           AND request.input_mode = 'DERIVED_PLUS_ADJUSTMENT'
+         )
+         OR (
+           component_totals.source_type = request.source_type
+           AND component_totals.component_key = request.component_key
+         )
          GROUP BY component_totals.binding_id, component_totals.currency_code
       ),
       cell_total AS (
-        SELECT CASE WHEN COUNT(*) = 1 THEN MAX(currency_totals.total_value) ELSE NULL END AS total_value,
-               CASE WHEN COUNT(*) = 1 THEN MAX(currency_totals.currency_code) ELSE NULL END AS total_currency_code
-          FROM currency_totals
+        SELECT CASE WHEN COUNT(*) = 1 THEN MAX(selected_totals.total_value) ELSE NULL END AS total_value,
+               CASE WHEN COUNT(*) = 1 THEN MAX(selected_totals.currency_code) ELSE NULL END AS total_currency_code
+          FROM selected_totals
       )
       SELECT candidates.binding_id,
              candidates.fact_id,
