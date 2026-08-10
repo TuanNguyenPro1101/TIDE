@@ -473,7 +473,7 @@ export class PostgresBindingRepository implements BindingRepository {
         ORDER BY hv.tenant_id, hv.valid_from DESC, hv.hv_id DESC
       ),
       pinned_children AS (
-        SELECT child.entity_id, child_snapshot.fact_watermark
+        SELECT child.entity_id, child_snapshot.fact_watermark, child_snapshot.snapshot_id
         FROM consolidation_input input_row
         JOIN submission child
           ON child.submission_id = input_row.child_submission_id
@@ -501,11 +501,14 @@ export class PostgresBindingRepository implements BindingRepository {
       ),
       entity_scope AS (
         SELECT r.binding_id, ${input.entityId}::uuid AS entity_id,
-               ${input.watermark}::timestamptz AS fact_watermark
+               ${input.watermark}::timestamptz AS fact_watermark,
+               NULL::uuid AS snapshot_id
         FROM request_methods r
         WHERE r.entity_scope = 'SELF'
         UNION
-        SELECT r.binding_id, edge.parent_entity_id, ${input.watermark}::timestamptz AS fact_watermark
+        SELECT r.binding_id, edge.parent_entity_id,
+               ${input.watermark}::timestamptz AS fact_watermark,
+               NULL::uuid AS snapshot_id
         FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
@@ -514,7 +517,9 @@ export class PostgresBindingRepository implements BindingRepository {
          AND edge.child_entity_id = ${input.entityId}::uuid
         WHERE r.entity_scope = 'PARENT'
         UNION
-        SELECT r.binding_id, edge.child_entity_id, ${input.watermark}::timestamptz AS fact_watermark
+        SELECT r.binding_id, edge.child_entity_id,
+               ${input.watermark}::timestamptz AS fact_watermark,
+               NULL::uuid AS snapshot_id
         FROM request_methods r
         JOIN active_hierarchy ah ON TRUE
         JOIN entity_edge edge
@@ -524,13 +529,15 @@ export class PostgresBindingRepository implements BindingRepository {
         WHERE r.entity_scope = 'CHILDREN'
           AND ${input.consolidatedSubmissionId ?? null}::uuid IS NULL
         UNION
-        SELECT r.binding_id, pinned.entity_id, pinned.fact_watermark
+        SELECT r.binding_id, pinned.entity_id, pinned.fact_watermark, pinned.snapshot_id
         FROM request_methods r
         JOIN pinned_children pinned ON TRUE
         WHERE r.entity_scope = 'CHILDREN'
           AND ${input.consolidatedSubmissionId ?? null}::uuid IS NOT NULL
         UNION
-        SELECT binding_id, entity_id, ${input.watermark}::timestamptz AS fact_watermark FROM subtree
+        SELECT binding_id, entity_id, ${input.watermark}::timestamptz AS fact_watermark,
+               NULL::uuid AS snapshot_id
+        FROM subtree
       ),
       candidates AS (
         SELECT r.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
@@ -560,7 +567,10 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
            AND fv.dim_tuple_id = r.dim_tuple_id
-           AND fv.valid_from <= es.fact_watermark
+           AND (
+             fv.valid_from <= es.fact_watermark
+             OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
+           )
          AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)
@@ -647,7 +657,10 @@ export class PostgresBindingRepository implements BindingRepository {
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
-         AND fv.valid_from <= es.fact_watermark
+         AND (
+           fv.valid_from <= es.fact_watermark
+           OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
+         )
          AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
          AND (
            (r.source_type IS NULL AND r.component_key IS NULL)

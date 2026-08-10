@@ -382,7 +382,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
       CORRECTED_AT,
       'seed-demo',
       SEED_IDS.submissions.unitC,
-      SEED_IDS.snapshot,
+      null,
       'Corrected after reconciliation with the source statement.',
     ],
   );
