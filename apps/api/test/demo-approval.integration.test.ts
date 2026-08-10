@@ -10,8 +10,9 @@ import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { PublishWorkbookDocument } from '../src/binding/types';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { PostgresSubmissionRepository, PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
-import { PdfExportGenerator } from '../src/export/pdf.generator';
+import { buildPdfRenderModel, PdfExportGenerator } from '../src/export/pdf.generator';
 import { XlsxExportGenerator } from '../src/export/generator';
+import { ExportMaterialiser } from '../src/export/materialiser';
 import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitService } from '../src/submission/commit.service';
 import type { DraftCellPatchInput } from '../src/submission/types';
@@ -150,18 +151,62 @@ async function createDemoFixture(): Promise<DemoFixture> {
       (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
        ${SEED_IDS.priorMonth}::uuid, ${SEED_IDS.indicators.cashClosing}::uuid,
        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2025,
-       'DERIVED', 'closing-balance', 4222000000, 'VND',
+       'DERIVED', 'closing-balance', 900000000, 'VND',
        TIMESTAMPTZ '2025-12-31 08:00:00+00', 'round-d-prior-close', NULL, NULL,
        'Prior-period closing balance for the receipt/payment sensitivity fixture.'),
       (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
        ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
        ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
-       'INPUT', 'opening-balance', 4222000000, 'VND',
+       'INPUT', 'opening-balance', 800000000, 'VND',
        TIMESTAMPTZ '2026-01-01 08:00:00+00', 'round-d-opening', NULL, NULL,
        'Current-period opening balance for the receipt/payment sensitivity fixture.')
   `.execute(database);
 
   return { testDatabase, database, fileStore };
+}
+
+async function insertExactUnitAExportFacts(database: TideDatabase): Promise<void> {
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES
+      (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+       ${SEED_IDS.priorMonth}::uuid, ${SEED_IDS.indicators.cashClosing}::uuid,
+       ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2025,
+       'DERIVED', 'closing-balance', 4222000000, 'VND',
+       TIMESTAMPTZ '2025-12-31 08:01:00+00', 'round-d-export', NULL, NULL,
+       'Exact Unit A export witness: prior closing.'),
+      (gen_random_uuid(), ${SEED_IDS.tenant}::uuid, ${SEED_IDS.unitA}::uuid,
+       ${SEED_IDS.months[0]}::uuid, ${SEED_IDS.indicators.cashOpening}::uuid,
+       ${SEED_IDS.scenarioPlan}::uuid, ${SEED_IDS.emptyTuple}::uuid, 2026,
+       'INPUT', 'opening-balance', 4222000000, 'VND',
+       TIMESTAMPTZ '2026-01-01 08:01:00+00', 'round-d-export', NULL, NULL,
+       'Exact Unit A export witness: current opening.')
+  `.execute(database);
+}
+
+async function buildUnitAPdfModel(fixture: DemoFixture) {
+  const repositoryFactory = new PostgresSubmissionRepositoryFactory(fixture.database);
+  const prepared = await new ExportMaterialiser(
+    repositoryFactory,
+    fixture.fileStore,
+  ).prepare({ tenantId: SEED_IDS.tenant, submissionId: SEED_IDS.submissions.unitA });
+  const engine = await createCalcEngine();
+  const session = await engine.loadWorkbook(prepared.materialised.def, prepared.materialised.inputs);
+  const recalculated = await engine.recalcAll(session);
+  try {
+    return buildPdfRenderModel(
+      prepared.detail,
+      prepared.materialised,
+      engine,
+      session,
+      recalculated,
+    );
+  } finally {
+    engine.dispose(session);
+  }
 }
 
 async function patchInputs(
@@ -277,6 +322,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
   it('exports Unit A in the post-Round-E row order with exact numeric cells', async () => {
     const fixture = await createDemoFixture();
     fixtures.push(fixture.testDatabase);
+    await insertExactUnitAExportFacts(fixture.database);
     await approveWithInputs(fixture, {
       adjustment: 100000000,
       receipts: 1000000000,
@@ -310,6 +356,19 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     const document = await PDFDocument.load(pdf);
     expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe('%PDF-');
     expect(document.getPageCount()).toBeGreaterThan(0);
+
+    const model = await buildUnitAPdfModel(fixture);
+    expect(model.provenance.map((field) => field.label)).toEqual([
+      'đơn vị',
+      'kỳ',
+      'mã hồ sơ',
+      'phiên bản',
+      'mã ảnh chụp',
+      'người phê duyệt',
+      'thời điểm phê duyệt',
+    ]);
+    const b13 = model.pages[0]?.rows.find((row) => row.row === 12)?.cells.find((cell) => cell.col === 1);
+    expect(b13?.text).toBe('—');
   }, 120_000);
 
   it('keeps the VALUE_INVALID refusal and identifies an empty adjustment cell', async () => {

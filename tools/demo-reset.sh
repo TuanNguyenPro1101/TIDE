@@ -15,6 +15,8 @@ api_port=${DEMO_API_PORT:-3117}
 api_url="http://127.0.0.1:${api_port}"
 api_log=$(mktemp)
 response_file=$(mktemp)
+seed_contract_file=$(mktemp)
+request_file=$(mktemp)
 api_pid=''
 
 cleanup() {
@@ -22,7 +24,7 @@ cleanup() {
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
   fi
-  rm -f "$api_log" "$response_file"
+  rm -f "$api_log" "$response_file" "$seed_contract_file" "$request_file"
 }
 trap cleanup EXIT INT TERM
 
@@ -69,6 +71,101 @@ pnpm -F api publish:demo
 echo 'demo_reset: loading March opening balances through the controlled loader'
 pnpm -F api load:demo-opening-balances
 
+echo 'demo_reset: reading the seeded contract for the public issuance request'
+pnpm -F @tide/db exec node >"$seed_contract_file" <<'NODE'
+const { Pool } = require('pg');
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+(async () => {
+  try {
+    const { rows: [tenant] } = await pool.query(
+      "SELECT tenant_id FROM tenant WHERE code = 'DEMO'",
+    );
+    if (!tenant) throw new Error('seed contract has no DEMO tenant');
+
+    const { rows: entities } = await pool.query(
+      `SELECT entity_id, code
+         FROM entity
+        WHERE tenant_id = $1
+          AND code IN ('UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT')
+        ORDER BY code`,
+      [tenant.tenant_id],
+    );
+    if (entities.length !== 4) throw new Error('seed contract does not contain four demo entities');
+
+    const { rows: [period] } = await pool.query(
+      `SELECT period_id, code
+         FROM period
+        WHERE tenant_id = $1
+          AND code = '2026-03'`,
+      [tenant.tenant_id],
+    );
+    const { rows: [templateVersion] } = await pool.query(
+      `SELECT tv.tv_id
+         FROM template_version tv
+         JOIN template t ON t.template_id = tv.template_id
+                       AND t.tenant_id = tv.tenant_id
+        WHERE tv.tenant_id = $1
+          AND t.code = 'CASHFLOW_DEMO'
+          AND tv.version_no = 1`,
+      [tenant.tenant_id],
+    );
+    const { rows: [scenario] } = await pool.query(
+      "SELECT scenario_id FROM scenario WHERE tenant_id = $1 AND code = 'PLAN'",
+      [tenant.tenant_id],
+    );
+    const { rows: [hierarchy] } = await pool.query(
+      "SELECT hv_id FROM hierarchy_version WHERE tenant_id = $1 AND code = 'DEMO_2026'",
+      [tenant.tenant_id],
+    );
+    if (!period || !templateVersion || !scenario || !hierarchy) {
+      throw new Error('seed contract is missing the issued period or reference rows');
+    }
+
+    process.stdout.write(JSON.stringify({
+      tenantId: tenant.tenant_id,
+      period: { periodId: period.period_id, code: period.code },
+      templateVersionId: templateVersion.tv_id,
+      scenarioId: scenario.scenario_id,
+      hierarchyVersionId: hierarchy.hv_id,
+      entities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
+    }) + '\n');
+  } finally {
+    await pool.end();
+  }
+})().catch((error) => {
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
+});
+NODE
+
+node - "$seed_contract_file" >"$request_file" <<'NODE'
+const fs = require('node:fs');
+const contract = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
+process.stdout.write(JSON.stringify({
+  tvId: contract.templateVersionId,
+  periodId: contract.period.periodId,
+  scenarioId: contract.scenarioId,
+  hvId: contract.hierarchyVersionId,
+}));
+NODE
+
+tenant_id=$(node - "$seed_contract_file" <<'NODE'
+const fs = require('node:fs');
+const contract = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
+process.stdout.write(contract.tenantId);
+NODE
+)
+parent_entity_id=$(node - "$seed_contract_file" <<'NODE'
+const fs = require('node:fs');
+const contract = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
+const parent = contract.entities.find(({ code }) => code === 'PARENT');
+if (!parent) process.exit(1);
+process.stdout.write(parent.entityId);
+NODE
+)
+
 echo "demo_reset: starting temporary development API on ${api_url}"
 PORT="$api_port" pnpm -F api start:dev >"$api_log" 2>&1 &
 api_pid=$!
@@ -98,11 +195,11 @@ status=$(curl --silent --show-error \
   --request POST "$api_url/issuances" \
   --header 'Accept: application/json' \
   --header 'Content-Type: application/json' \
-  --header 'x-tide-dev-tenant: 00000000-0000-4000-8000-000000000001' \
+  --header "x-tide-dev-tenant: ${tenant_id}" \
   --header 'x-tide-dev-user: demo-reset' \
-  --header 'x-tide-dev-entity: 00000000-0000-4000-8000-000000000101' \
+  --header "x-tide-dev-entity: ${parent_entity_id}" \
   --header 'x-tide-dev-role: PARENT_APPROVER' \
-  --data '{"tvId":"00000000-0000-4000-8000-000000000802","periodId":"00000000-0000-4000-8000-000000000323","scenarioId":"00000000-0000-4000-8000-000000000601","hvId":"00000000-0000-4000-8000-000000000201"}')
+  --data-binary "@${request_file}")
 
 if [[ "$status" != 201 ]]; then
   cat "$response_file" >&2
@@ -110,20 +207,37 @@ if [[ "$status" != 201 ]]; then
   exit 1
 fi
 
-node - "$response_file" <<'NODE'
+node - "$response_file" "$seed_contract_file" <<'NODE'
 const fs = require('node:fs');
-const file = process.argv[2];
-const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
-const unitCount = payload.issued?.filter((row) => row.kind === 'UNIT').length ?? -1;
-const consolidatedCount = payload.issued?.filter((row) => row.kind === 'CONSOLIDATED').length ?? -1;
-if (unitCount !== 4 || consolidatedCount !== 1 || payload.skipped?.length !== 0) {
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const contract = JSON.parse(fs.readFileSync(process.argv[3], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
+const issued = payload.issued ?? [];
+const expectedUnitIds = contract.entities.map(({ entityId }) => entityId).sort();
+const actualUnitIds = issued.filter((row) => row.kind === 'UNIT').map((row) => row.entityId).sort();
+const parentEntityId = contract.entities.find(({ code }) => code === 'PARENT')?.entityId;
+const consolidated = issued.filter((row) => row.kind === 'CONSOLIDATED');
+const actualIds = issued.map((row) => `${row.kind}:${row.entityId}`).sort();
+const expectedIds = [
+  ...expectedUnitIds.map((entityId) => `UNIT:${entityId}`),
+  `CONSOLIDATED:${parentEntityId}`,
+].sort();
+if (
+  issued.length !== 5
+  || payload.skipped?.length !== 0
+  || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedUnitIds)
+  || consolidated.length !== 1
+  || consolidated[0].entityId !== parentEntityId
+  || issued.some((row) => row.state !== 'DRAFT')
+  || JSON.stringify(actualIds) !== JSON.stringify(expectedIds)
+) {
   throw new Error(`unexpected issuance shape: ${JSON.stringify(payload)}`);
 }
 process.stdout.write(JSON.stringify({
   event: 'demo_reset_complete',
-  period: '2026-03',
-  units: ['UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT'],
-  states: { UNIT: 'DRAFT', CONSOLIDATED: 'DRAFT' },
+  period: contract.period,
+  expectedEntities: contract.entities,
+  issuedRows: issued.map(({ entityId, kind, state }) => ({ entityId, kind, state })),
   issued: payload.issued.length,
+  skipped: payload.skipped.length,
 }) + '\n');
 NODE
