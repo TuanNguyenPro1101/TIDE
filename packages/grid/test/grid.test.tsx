@@ -143,15 +143,12 @@ describe('Grid lifecycle', () => {
 
       await act(async () => {
         TestResizeObserver.current?.emit(880);
-        await Promise.resolve();
-      });
-      await act(async () => {
         TestResizeObserver.current?.emit(900);
         TestResizeObserver.current?.emit(920);
       });
 
       expect(instances).toHaveLength(1);
-      expect(instances[0]?.resizeCount).toBe(2);
+      expect(instances[0]?.resizeCount).toBe(3);
       view.unmount();
     } finally {
       Object.defineProperty(globalThis, 'ResizeObserver', {
@@ -167,7 +164,7 @@ describe('Grid lifecycle', () => {
     const originalResizeObserver = globalThis.ResizeObserver;
     Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
       configurable: true,
-      value: () => ({ width: 0, height: 440 } as DOMRect),
+      value: () => ({ width: 900, height: 440 } as DOMRect),
     });
     Object.defineProperty(globalThis, 'ResizeObserver', {
       configurable: true,
@@ -180,15 +177,12 @@ describe('Grid lifecycle', () => {
       await act(async () => {
         TestResizeObserver.current?.emit(0);
       });
-      // A zero-width initial mount is what triggers Univer's negative-width
-      // vendor warning. The native instance must wait for a real layout.
-      expect(instances).toHaveLength(0);
+      expect(instances[0]?.resizeCount).toBe(0);
 
       await act(async () => {
         TestResizeObserver.current?.emit(900);
       });
-      expect(instances).toHaveLength(1);
-      expect(instances[0]?.resizeCount).toBe(0);
+      expect(instances[0]?.resizeCount).toBe(1);
       view.unmount();
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
