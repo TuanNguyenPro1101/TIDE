@@ -342,12 +342,13 @@ chạy trước.
   trước của child; đây là thiếu dữ liệu demo, không phải lỗi tính toán và không
   được tự ý seed thêm. Không submit hoặc approve hồ sơ hợp nhất khi adjustment
   owning còn rỗng (O30).
-- **Univer width:** bản sửa web/grid trì hoãn mount native khi canvas chưa có
-  width dương; fixture bắt zero-width initial mount. Cần lặp lại browser smoke
-  ở 1200x800 và 1440x900 sau khi build để xác nhận không còn cảnh báo vendor
-  `The column width is less than 0, need to adjust page width to make it great than 0`;
-  test không đủ để tuyên bố đã hết log trên mọi trình duyệt. Không phát hiện
-  `favicon.ico` 404 trong lượt acceptance.
+- **Univer width:** browser smoke vẫn tái hiện chính xác 3 lỗi vendor
+  `The column width is less than 0, need to adjust page width to make it great than 0`
+  dù canvas đo được rộng **900px**. Mitigation thử nghiệm trì hoãn native mount
+  cho zero-width đã được revert vì không loại bỏ warning thật; candidate không
+  ship fix hoặc fixture zero-width nào. Đây vẫn là rough edge/report-only; không
+  coi console sạch cho tới khi có một fix an toàn được chứng minh ở 1200x800 và
+  1440x900. Không phát hiện `favicon.ico` 404 trong lượt acceptance.
 - **Provenance B11 — report-only:** grid hiển thị B11 là `100.000.000`, nhưng
   panel provenance hiển thị tổng ô `4.322.000.000` (opening `4.222.000.000`
   cộng adjustment `100.000.000`). Query nằm trong đường dữ liệu bị cấm chạm;
@@ -448,10 +449,10 @@ nguyên văn witness nhìn thấy được.
 | Export XLSX/PDF | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | XLSX tạo; PDF bearer thật, `DONE`, error null, một trang A4 ngang, nhãn Việt và em dash |
 | Provenance và consolidation | 2026-08-11 | `d593c84` | Browser UAT CTO | PARTIAL | B18 provenance PASS; B11 mismatch report-only; pin A/B/C v1, B15 `2.710b`, B16 em dash do seed thiếu fact; chưa submit/approve parent |
 
-Lượt acceptance cũng ghi nhận **không có favicon 404**. Bản sửa web/grid trong
-candidate hiện có fixture chống mount zero-width; browser smoke của candidate
-cần xác nhận lại console sau mount/save/rerender trước khi tuyên bố vendor
-warning đã biến mất.
+Lượt acceptance cũng ghi nhận **không có favicon 404**. Browser smoke vẫn ghi
+chính xác 3 warning Univer nói trên với canvas 900px; mitigation zero-width đã
+thử nhưng được revert vì không giải quyết warning thực tế. P1-2 vì vậy vẫn là
+rough edge/report-only và candidate không có fix/fixture grid nào cho mục này.
 
 Nếu witness trên màn hình khác tài liệu ở một lượt sau, ghi nguyên văn label, số,
 HTTP status hoặc filename vào execution record trước khi quyết định sửa tài liệu.
