@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submissionSummarySchema } from '@tide/shared';
-import i18n from '../src/i18n';
+import i18n, { resources } from '../src/i18n';
 
 vi.mock('@tide/grid', () => ({
   Grid: ({ onSelectionChanged, reasonRows = [], workbook }: {
@@ -173,17 +173,39 @@ const progressPayload = {
       kind: 'CONSOLIDATED' as const,
       state: 'APPROVED' as const,
       dueAt: '2026-02-15T01:00:00.000Z',
-      workingDaysRemaining: 3,
+      workingDaysRemaining: -5,
       lastEvent: { actor: 'parent', at: '2026-01-31T01:00:00.000Z' },
+    },
+    {
+      submissionId: '00000000-0000-4000-8000-000000000914',
+      entityId: IDs.unitB,
+      entityCode: 'FIXTURE_UNIT_B',
+      entityName: 'FIXTURE_UNIT_B',
+      kind: 'UNIT' as const,
+      state: 'CANCELLED' as const,
+      dueAt: '2026-02-16T01:00:00.000Z',
+      workingDaysRemaining: -7,
+      lastEvent: { actor: 'fixture-unit-b', at: '2026-01-30T01:00:00.000Z' },
+    },
+    {
+      submissionId: '00000000-0000-4000-8000-000000000915',
+      entityId: IDs.unitC,
+      entityCode: 'FIXTURE_UNIT_C',
+      entityName: 'FIXTURE_UNIT_C',
+      kind: 'UNIT' as const,
+      state: 'SUBMITTED' as const,
+      dueAt: '2026-02-17T01:00:00.000Z',
+      workingDaysRemaining: 1,
+      lastEvent: { actor: 'fixture-unit-c', at: '2026-01-29T01:00:00.000Z' },
     },
   ],
   summary: [
     { state: 'DRAFT' as const, count: 1 },
-    { state: 'SUBMITTED' as const, count: 0 },
+    { state: 'SUBMITTED' as const, count: 1 },
     { state: 'UNDER_REVIEW' as const, count: 0 },
     { state: 'RETURNED' as const, count: 0 },
     { state: 'APPROVED' as const, count: 1 },
-    { state: 'CANCELLED' as const, count: 0 },
+    { state: 'CANCELLED' as const, count: 1 },
   ],
 };
 
@@ -275,7 +297,27 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
+    expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
+    const overdueSummary = screen.getByText('Hồ sơ quá hạn').parentElement;
+    const progressRows = screen.getAllByRole('row').slice(1);
+    const overdueRows = progressRows.filter((row) => row.classList.contains('progress-row--overdue'));
+    expect({
+      summary: overdueSummary?.textContent,
+      tintedRows: overdueRows.length,
+    }).toEqual({ summary: 'Hồ sơ quá hạn1', tintedRows: 1 });
+    expect(progressRows[1]?.classList.contains('progress-row--overdue')).toBe(false);
+    expect(progressRows[2]?.classList.contains('progress-row--overdue')).toBe(false);
+    expect(progressRows[3]?.classList.contains('progress-row--overdue')).toBe(false);
+    expect(progressRows.map((row) => row.querySelector('.progress-row__next-action')?.textContent)).toEqual([
+      resources.vi.translation.progress.nextSteps.DRAFT,
+      resources.vi.translation.progress.nextSteps.APPROVED,
+      resources.vi.translation.progress.nextSteps.CANCELLED,
+      resources.vi.translation.progress.nextSteps.SUBMITTED,
+    ]);
+    expect(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })).toHaveLength(4);
     expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
   });
 
   it('defaults to the newest issued period and switches only among issued periods', async () => {
@@ -306,8 +348,8 @@ describe('API-backed submission shell', () => {
     const picker = await screen.findByRole('combobox', { name: 'Kỳ' }) as HTMLSelectElement;
     expect(picker.value).toBe(`${IDs.period}:${IDs.scenario}`);
     expect(screen.getAllByRole('option')).toHaveLength(2);
-    expect(screen.getByRole('option', { name: '2026-02' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: '2026-01' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Tháng 02/2026' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Tháng 01/2026' })).toBeTruthy();
 
     fireEvent.change(picker, { target: { value: `${olderPeriodId}:${IDs.scenario}` } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
@@ -445,6 +487,16 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Mã thành phần: opening-balance')).toBeTruthy();
     expect(screen.getByText('Mã thành phần: legacy-coefficient')).toBeTruthy();
     expect(screen.getByText('Điều chỉnh theo đối chiếu.')).toBeTruthy();
+    const historySection = screen.getByRole('heading', { name: 'Nguồn hình thành số liệu' }).closest('section');
+    expect(historySection).not.toBeNull();
+    const historyRows = within(historySection as HTMLElement).getAllByRole('listitem');
+    expect(historyRows).toHaveLength(2);
+    expect(historyRows[0]?.querySelector('dl')).not.toBeNull();
+    expect(historyRows[0]?.querySelectorAll('dt')).toHaveLength(4);
+    expect(historyRows[0]?.querySelector('dt')?.textContent).toBe(
+      resources.vi.translation.detail.cellHistoryValueLabel,
+    );
+    expect(historyRows[0]?.querySelector('dd')?.textContent).toBe('100.000000000');
     const expectedHistoryQuery = new URLSearchParams({
       sheetName: detail(0).workbook.sheets[0]!.name,
       cellRef: 'B9',

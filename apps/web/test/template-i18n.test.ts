@@ -14,6 +14,10 @@ const progressSources = [
   'src/features/submissions/SubmissionProgressBoard.tsx',
 ];
 
+const cellHistorySources = [
+  'src/features/submissions/CellHistoryPanel.tsx',
+];
+
 const progressMessageKeys = [
   'progress.emptyTitle',
   'progress.emptyDescription',
@@ -32,6 +36,16 @@ const progressMessageKeys = [
   'progress.workingDaysRemaining',
   'progress.lastEvent',
   'progress.noEvent',
+  'progress.overdueCount',
+  'progress.nextStep',
+  'progress.open',
+  'progress.openFor',
+  'progress.nextSteps.DRAFT',
+  'progress.nextSteps.SUBMITTED',
+  'progress.nextSteps.UNDER_REVIEW',
+  'progress.nextSteps.RETURNED',
+  'progress.nextSteps.APPROVED',
+  'progress.nextSteps.CANCELLED',
   'progress.kind.UNIT',
   'progress.kind.CONSOLIDATED',
 ] as const;
@@ -115,6 +129,28 @@ describe('template issue messages', () => {
     for (const source of progressSources) {
       const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
       for (const match of text.matchAll(/\bt\(\s*'(progress\.[A-Za-z0-9_.]+)'/g)) {
+        used.add(match[1]!);
+      }
+    }
+
+    const missing = [...used].filter((key) => {
+      const value = key.split('.').reduce<unknown>(
+        (node, part) => (typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined),
+        resources.vi.translation,
+      );
+      return typeof value !== 'string' || value.length === 0 || value === key;
+    });
+
+    expect(missing.sort()).toEqual([]);
+  });
+
+  it('defines every detail.* key the cell history panel asks for', () => {
+    const used = new Set<string>();
+    for (const source of cellHistorySources) {
+      const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
+      for (const match of text.matchAll(/\bt\(\s*'(detail\.[A-Za-z0-9_.]+)'/g)) {
         used.add(match[1]!);
       }
     }

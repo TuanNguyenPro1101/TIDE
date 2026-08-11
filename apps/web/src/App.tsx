@@ -449,7 +449,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               submissions={submissions}
             />
           ) : view === 'progress' ? (
-            <SubmissionProgressBoard />
+            <SubmissionProgressBoard onOpenSubmission={openDetail} />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (

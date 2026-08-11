@@ -5,7 +5,7 @@ import type { IssuanceProgressResponse, SubmissionState } from '@tide/shared';
 import { Badge, Button, EmptyState, Select, Table } from '../../components/ui';
 import { ApiRequestError } from './api';
 import { useIssuancePeriods, useIssuanceProgress } from './hooks';
-import { formatDate, formatDateTime, formatNumber } from '../../i18n';
+import { formatDate, formatDateTime, formatNumber, formatPeriodCode } from '../../i18n';
 
 const states: readonly SubmissionState[] = [
   'DRAFT',
@@ -28,7 +28,20 @@ function kindLabel(kind: IssuanceProgressResponse['items'][number]['kind'], t: (
   return t(`progress.kind.${kind}`);
 }
 
-export function SubmissionProgressBoard() {
+function nextStepKey(state: SubmissionState): string {
+  return `progress.nextSteps.${state}`;
+}
+
+type ProgressItem = IssuanceProgressResponse['items'][number];
+
+function isOverdue(item: ProgressItem): boolean {
+  return item.workingDaysRemaining !== null
+    && item.workingDaysRemaining < 0
+    && item.state !== 'APPROVED'
+    && item.state !== 'CANCELLED';
+}
+
+export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission: (submissionId: string) => void }) {
   const { t } = useTranslation();
   const periods = useIssuancePeriods();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -77,6 +90,7 @@ export function SubmissionProgressBoard() {
     );
   }
   if (!data) return null;
+  const overdueCount = data.items.filter(isOverdue).length;
 
   return (
     <div className="progress-board">
@@ -96,7 +110,7 @@ export function SubmissionProgressBoard() {
             >
               {options.map((option) => (
                 <option key={`${option.periodId}:${option.scenarioId}`} value={`${option.periodId}:${option.scenarioId}`}>
-                  {option.code}
+                  {formatPeriodCode(option.code)}
                 </option>
               ))}
             </Select>
@@ -114,6 +128,10 @@ export function SubmissionProgressBoard() {
               </div>
             );
           })}
+          <div className="progress-summary__item progress-summary__item--overdue">
+            <span>{t('progress.overdueCount')}</span>
+            <strong className="numeric">{formatNumber(overdueCount)}</strong>
+          </div>
         </div>
 
         <Table caption={t('progress.tableCaption')}>
@@ -125,11 +143,13 @@ export function SubmissionProgressBoard() {
               <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
               <th scope="col" className="numeric-cell">{t('progress.workingDaysRemaining')}</th>
               <th scope="col">{t('progress.lastEvent')}</th>
+              <th scope="col">{t('progress.nextStep')}</th>
+              <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
             </tr>
           </thead>
           <tbody>
             {data.items.map((item) => {
-              const overdue = item.workingDaysRemaining !== null && item.workingDaysRemaining < 0;
+              const overdue = isOverdue(item);
               return (
                 <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
                   <td>
@@ -148,6 +168,20 @@ export function SubmissionProgressBoard() {
                     {item.lastEvent === null
                       ? t('progress.noEvent')
                       : <span>{item.lastEvent.actor}{t('common.separator')}{formatDateTime(item.lastEvent.at)}</span>}
+                  </td>
+                  <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
+                  <td className="table__action">
+                    <Button
+                      aria-label={t('progress.openFor', {
+                        entity: item.entityCode,
+                        kind: kindLabel(item.kind, t),
+                      })}
+                      className="row-action progress-row__open"
+                      onClick={() => onOpenSubmission(item.submissionId)}
+                      variant="ghost"
+                    >
+                      {t('progress.open')}
+                    </Button>
                   </td>
                 </tr>
               );

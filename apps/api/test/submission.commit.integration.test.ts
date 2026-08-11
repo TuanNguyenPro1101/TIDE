@@ -872,6 +872,18 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const approved = await service().approve(RETURN_LOOP.submissionId, actor);
     expect(approved.event).toMatchObject({ fromState: 'UNDER_REVIEW', toState: 'APPROVED' });
 
+    await expect(repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: RETURN_LOOP.submissionId,
+      actor,
+      cells: [{
+        sheetName: 'Dòng tiền',
+        cellRef: 'B11',
+        rawValue: '10',
+        valueType: 'NUMBER',
+        reason: 'Must remain immutable after approval.',
+      }],
+    }))).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+
     await expect(service().transition(RETURN_LOOP.submissionId, actor, 'DRAFT'))
       .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
 
@@ -879,9 +891,21 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       SELECT state, version_no,
              (SELECT count(*) FROM submission_event e WHERE e.submission_id = s.submission_id) AS event_count
         FROM submission s
-       WHERE s.submission_id = ${sql.raw(`'${RETURN_LOOP.submissionId}'::uuid`)}
+      WHERE s.submission_id = ${sql.raw(`'${RETURN_LOOP.submissionId}'::uuid`)}
     `.execute(database);
     expect(state).toEqual({ state: 'APPROVED', version_no: 1, event_count: '4' });
+
+    const events = await repository.getSubmissionEvents(RETURN_LOOP.submissionId);
+    expect(events.map((event) => `${event.fromState ?? 'NULL'}>${event.toState}`)).toEqual([
+      'UNDER_REVIEW>RETURNED',
+      'RETURNED>SUBMITTED',
+      'SUBMITTED>UNDER_REVIEW',
+      'UNDER_REVIEW>APPROVED',
+    ]);
+    expect(events[0]).toMatchObject({
+      actor: actor.userId,
+      comment: 'Please explain the changed coefficient.',
+    });
   });
 
   it('keeps approve to a fixed twelve-query budget including the workflow route lookup', async () => {

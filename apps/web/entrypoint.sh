@@ -2,7 +2,7 @@
 set -eu
 
 api_base_url="${TIDE_API_BASE_URL:-/api}"
-keycloak_issuer_url="${TIDE_KEYCLOAK_ISSUER_URL:-http://localhost:8081/realms/tide}"
+keycloak_issuer_url="${TIDE_KEYCLOAK_ISSUER_URL:-http://keycloak.localhost:8081/realms/tide}"
 keycloak_client_id="${TIDE_KEYCLOAK_CLIENT_ID:-tide-web}"
 api_proxy_target="${TIDE_API_PROXY_TARGET:-http://127.0.0.1:3000/}"
 

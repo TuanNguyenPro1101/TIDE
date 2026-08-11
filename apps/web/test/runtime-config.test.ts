@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadRuntimeConfig } from '../src/runtime-config';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { defaultRuntimeConfig, loadRuntimeConfig } from '../src/runtime-config';
+
+const CANONICAL_ISSUER = 'http://keycloak.localhost:8081/realms/tide';
 
 function response(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
@@ -9,6 +13,15 @@ function response(body: unknown, status = 200): Response {
 
 describe('same-origin runtime configuration', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps development and container defaults on the seeded realm issuer', () => {
+    expect(defaultRuntimeConfig.keycloak.issuerUrl).toBe(CANONICAL_ISSUER);
+
+    const viteConfig = readFileSync(path.resolve(__dirname, '../vite.config.ts'), 'utf8');
+    expect(viteConfig).toContain('?? DEFAULT_KEYCLOAK_ISSUER_URL');
+    const entrypoint = readFileSync(path.resolve(__dirname, '../entrypoint.sh'), 'utf8');
+    expect(entrypoint).toContain(`TIDE_KEYCLOAK_ISSUER_URL:-${CANONICAL_ISSUER}`);
+  });
 
   it('loads API and Keycloak settings before the SPA starts', async () => {
     const fetchMock = vi.fn(async () => response({
