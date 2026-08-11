@@ -136,6 +136,10 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001013',
     '00000000-0000-4000-8000-000000001014',
     '00000000-0000-4000-8000-000000001015',
+    '00000000-0000-4000-8000-000000001016',
+    '00000000-0000-4000-8000-000000001017',
+    '00000000-0000-4000-8000-000000001018',
+    '00000000-0000-4000-8000-000000001019',
   ],
   events: [
     '00000000-0000-4000-8000-000000001101',
@@ -466,17 +470,18 @@ async function insertFacts(client: PoolClient): Promise<void> {
   );
 
   // The demo's March opening statement must have a prior-period closing for
-  // every entity. Keep the four values distinct from one another and from all
-  // other seed figures so the opening/carry reconciliation cannot pass by
-  // coincidence. These are deliberately seeded as pre-submission facts; the
-  // controlled March INPUT load supplies the matching B9 values later.
+  // every entity. Keep each aggregate total, and each component value,
+  // distinct from the other seed figures so the opening/carry reconciliation
+  // and component-sum guard cannot pass by coincidence. These are deliberately
+  // seeded as pre-submission facts; the controlled March INPUT load supplies
+  // the matching B9 values later.
   const februaryClosingBalances = [
-    [SEED_IDS.facts[11], SEED_IDS.parent, SEED_IDS.demoOpeningBalances.parent],
-    [SEED_IDS.facts[12], SEED_IDS.unitA, SEED_IDS.demoOpeningBalances.unitA],
-    [SEED_IDS.facts[13], SEED_IDS.unitB, SEED_IDS.demoOpeningBalances.unitB],
-    [SEED_IDS.facts[14], SEED_IDS.unitC, SEED_IDS.demoOpeningBalances.unitC],
+    [SEED_IDS.facts[11], SEED_IDS.facts[15], SEED_IDS.parent, '4100000000', '11000000'],
+    [SEED_IDS.facts[12], SEED_IDS.facts[16], SEED_IDS.unitA, '4200000000', '22000000'],
+    [SEED_IDS.facts[13], SEED_IDS.facts[17], SEED_IDS.unitB, '4300000000', '33000000'],
+    [SEED_IDS.facts[14], SEED_IDS.facts[18], SEED_IDS.unitC, '4400000000', '44000000'],
   ] as const;
-  for (const [factId, entityId, value] of februaryClosingBalances) {
+  for (const [derivedFactId, adjustmentFactId, entityId, derivedValue, adjustmentValue] of februaryClosingBalances) {
     await client.query(
       `INSERT INTO fact_value (
          fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
@@ -484,16 +489,21 @@ async function insertFacts(client: PoolClient): Promise<void> {
          created_by, submission_id, snapshot_id, reason
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
                  'VND', TIMESTAMPTZ '2026-02-28 08:00:00+00', 'seed-demo', NULL, NULL,
-                 'Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.')`,
+                 'Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.'),
+              ($9, $2, $3, $4, $5, $6, $7, 2026, 'ADJUSTMENT', 'late-closing-adjustment', $10,
+                 'VND', TIMESTAMPTZ '2026-02-28 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'Điều chỉnh số dư cuối kỳ muộn trong bản demo.')`,
       [
-        factId,
+        derivedFactId,
         SEED_IDS.tenant,
         entityId,
         SEED_IDS.months[1],
         SEED_IDS.indicators.cashClosing,
         SEED_IDS.scenarioPlan,
         SEED_IDS.emptyTuple,
-        value,
+        derivedValue,
+        adjustmentFactId,
+        adjustmentValue,
       ],
     );
   }
@@ -582,6 +592,13 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashNet,
         SEED_IDS.indicators.cashClosing,
       ],
+    );
+    await client.query(
+      `INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
+       VALUES
+         ($1, $2, 'closing-balance', 'Closing balance'),
+         ($1, $2, 'late-closing-adjustment', 'Late closing adjustment')`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashClosing],
     );
     await client.query(
       `INSERT INTO scenario (scenario_id, tenant_id, code, kind, version_no)

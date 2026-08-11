@@ -79,8 +79,11 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
         watermark: new Date('2026-03-02T08:00:00.000Z'),
         evalContext: { today: '2026-03-02' },
       });
-      expect(valueAt(materialised.inputs, 8)).toBe(Number(value));
-      expect(valueAt(materialised.inputs, 9)).toBe(Number(value));
+      const openingBalance = valueAt(materialised.inputs, 8);
+      const priorClosingBalance = valueAt(materialised.inputs, 9);
+      expect(openingBalance).toBe(Number(value));
+      expect(priorClosingBalance).toBe(Number(value));
+      expect(openingBalance - priorClosingBalance).toBe(0);
     }
   }, 60_000);
 });

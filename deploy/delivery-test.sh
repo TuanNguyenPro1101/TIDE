@@ -1380,6 +1380,7 @@ prove_cell_history() {
   # component key, and each must carry its own component and no other.
   prove_cell_history_for "$token" "$submission_id" B9 INPUT opening-balance
   prove_cell_history_for "$token" "$submission_id" B11 ADJUSTMENT legacy-coefficient
+  prove_cell_history_components_for "$token" "$submission_id" B10 "4222000000.000000000"
 }
 
 prove_cell_history_for() {
@@ -1427,6 +1428,65 @@ prove_cell_history_for() {
   # the component key stops matching. The two calls together also fail if
   # history ever answers the same payload for every cell.
   echo "[delivery-test] cell history through ingress: HTTP 200 cell=${sheet_name}!${cell_ref} component=${expected_source_type}/${expected_component_key}"
+}
+
+prove_cell_history_components_for() {
+  local token="$1"
+  local submission_id="$2"
+  local cell_ref="$3"
+  local expected_total="$4"
+  local response_file="$TMP_DIR/cell-history-${cell_ref}-components.body"
+  local error_file="$TMP_DIR/cell-history-${cell_ref}-components.error"
+  local status=""
+  local sheet_name='Dòng tiền'
+  local encoded_sheet_name=""
+  encoded_sheet_name="$(node -p "encodeURIComponent(process.argv[1])" "$sheet_name")"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=${encoded_sheet_name}&cellRef=${cell_ref}" 2>"$error_file")"; then
+    echo "[delivery-test] cell history request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] multi-component cell history for ${cell_ref} returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const components = response.components ?? [];
+    const expected = new Map([
+      ['DERIVED:closing-balance', '4200000000.000000000'],
+      ['ADJUSTMENT:late-closing-adjustment', '22000000.000000000'],
+    ]);
+    const actual = new Map(components.map((component) => [
+      component.sourceType + ':' + component.componentKey,
+      component,
+    ]));
+    if (response.submissionId !== '$submission_id'
+      || response.sheetName !== '$sheet_name'
+      || response.cellRef !== '$cell_ref'
+      || response.totalValue !== '$expected_total'
+      || components.length !== expected.size
+      || actual.size !== expected.size
+      || [...expected.entries()].some(([key, value]) => actual.get(key)?.liveValue !== value)
+      || components.some((component) => component.rows?.length !== 1
+        || component.rows[0]?.value !== component.liveValue
+        || component.rows[0]?.isLive !== true)) process.exit(1);
+    const total = components
+      .map((component) => BigInt(component.liveValue.split('.')[0]))
+      .reduce((sum, value) => sum + value, 0n);
+    if (total !== 4222000000n) process.exit(1);
+  "
+  # Watched-red condition: with only the DERIVED row seeded this exact check
+  # sees one component, misses the late adjustment, and exits 1. The timeout
+  # above keeps a stalled ingress request a bounded failure.
+  echo "[delivery-test] cell history through ingress: HTTP 200 cell=${sheet_name}!${cell_ref} components=2 total=${expected_total}"
 }
 
 prove_noncomputing_approval() {

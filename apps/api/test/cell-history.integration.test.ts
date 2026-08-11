@@ -14,6 +14,7 @@ const SHEET_NAME = DEMO_WORKBOOK.def!.sheets[0]!.name;
 const HISTORY_PERIOD_ID = '00000000-0000-4000-8000-00000000e801';
 const HISTORY_UNIT_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e802';
 const HISTORY_FOREIGN_ENTITY_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e803';
+const HISTORY_MARCH_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e80a';
 const HISTORY_INPUT_FACT_ID = '00000000-0000-4000-8000-00000000e804';
 const HISTORY_ADJUSTMENT_FACT_ID = '00000000-0000-4000-8000-00000000e805';
 const HISTORY_CORRECTION_FACT_ID = '00000000-0000-4000-8000-00000000e806';
@@ -59,6 +60,18 @@ async function insertFixture(database: TestDatabase['database']): Promise<void> 
     ) VALUES (
       ${HISTORY_PERIOD_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'MONTH', '2027-HISTORY',
       DATE '2027-01-01', DATE '2027-01-31', 2027, NULL, FALSE
+    )
+  `.execute(database);
+
+  await sql`
+    INSERT INTO submission (
+      submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+      kind, version_no, is_current
+    ) VALUES (
+      ${HISTORY_MARCH_SUBMISSION_ID}::uuid, ${SEED_IDS.tenant}::uuid,
+      ${SEED_IDS.templateVersion}::uuid, ${SEED_IDS.unitA}::uuid,
+      ${SEED_IDS.months[2]}::uuid, ${SEED_IDS.scenarioPlan}::uuid,
+      'DRAFT', 'UNIT', 1, TRUE
     )
   `.execute(database);
 
@@ -419,6 +432,49 @@ describe('cell history', () => {
         })],
       }),
     ]);
+  });
+
+  it('sums every live component for a non-owning carry-forward cell', async () => {
+    const unitA = application(
+      testDatabase.database,
+      fileStore,
+      { userId: 'history-unit-a', entityId: SEED_IDS.unitA },
+      'UNIT_APPROVER',
+    );
+    const result = await unitA.cellHistory({
+      submissionId: HISTORY_MARCH_SUBMISSION_ID,
+      sheetName: SHEET_NAME,
+      cellRef: 'B10',
+    });
+
+    const components = new Map(
+      result.components.map((component) => [`${component.sourceType}:${component.componentKey}`, component]),
+    );
+    expect(result.totalValue).toBe('4222000000.000000000');
+    expect([...components.keys()].sort()).toEqual([
+      'ADJUSTMENT:late-closing-adjustment',
+      'DERIVED:closing-balance',
+    ]);
+    expect(components.get('DERIVED:closing-balance')).toEqual(expect.objectContaining({
+      liveValue: '4200000000.000000000',
+      rows: [expect.objectContaining({
+        value: '4200000000.000000000',
+        isLive: true,
+      })],
+    }));
+    expect(components.get('ADJUSTMENT:late-closing-adjustment')).toEqual(expect.objectContaining({
+      liveValue: '22000000.000000000',
+      rows: [expect.objectContaining({
+        value: '22000000.000000000',
+        reason: 'Điều chỉnh số dư cuối kỳ muộn trong bản demo.',
+        isLive: true,
+      })],
+    }));
+
+    const liveValueSum = [...components.values()]
+      .map((component) => BigInt(component.liveValue!.split('.')[0]!))
+      .reduce((sum, value) => sum + value, 0n);
+    expect(liveValueSum).toBe(4222000000n);
   });
 
   it('does not attach facts from another indicator to selected cells', async () => {
