@@ -307,6 +307,10 @@ export const resources = {
         cellHistoryComponent: 'Mã thành phần: {{key}}',
         cellHistoryLiveValue: 'Đang dùng: {{value}} {{currency}}',
         cellHistoryRows: 'Các lần ghi số liệu',
+        cellHistoryValueLabel: 'Giá trị',
+        cellHistoryActorLabel: 'Người ghi (mã kỹ thuật)',
+        cellHistoryValidFromLabel: 'Thời điểm ghi',
+        cellHistoryReasonLabel: 'Lý do',
         cellHistoryNoReason: 'Chưa có lý do',
         cellHistoryLive: 'Đang dùng',
         cellHistorySource: {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submissionSummarySchema } from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
@@ -487,6 +487,16 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Mã thành phần: opening-balance')).toBeTruthy();
     expect(screen.getByText('Mã thành phần: legacy-coefficient')).toBeTruthy();
     expect(screen.getByText('Điều chỉnh theo đối chiếu.')).toBeTruthy();
+    const historySection = screen.getByRole('heading', { name: 'Nguồn hình thành số liệu' }).closest('section');
+    expect(historySection).not.toBeNull();
+    const historyRows = within(historySection as HTMLElement).getAllByRole('listitem');
+    expect(historyRows).toHaveLength(2);
+    expect(historyRows[0]?.querySelector('dl')).not.toBeNull();
+    expect(historyRows[0]?.querySelectorAll('dt')).toHaveLength(4);
+    expect(historyRows[0]?.querySelector('dt')?.textContent).toBe(
+      resources.vi.translation.detail.cellHistoryValueLabel,
+    );
+    expect(historyRows[0]?.querySelector('dd')?.textContent).toBe('100.000000000');
     const expectedHistoryQuery = new URLSearchParams({
       sheetName: detail(0).workbook.sheets[0]!.name,
       cellRef: 'B9',

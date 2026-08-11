@@ -60,15 +60,29 @@ export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHis
                 </strong>
               </div>
               <ul aria-label={t('detail.cellHistoryRows')}>
-                {component.rows.map((row) => (
-                  <li key={row.factId} className={row.isLive ? 'cell-history-card__row is-live' : 'cell-history-card__row'}>
-                    <span className="numeric">{row.value}</span>
-                    <span>{row.createdBy}</span>
-                    <span>{formatDateTime(row.validFrom)}</span>
-                    <span>{row.reason ?? t('detail.cellHistoryNoReason')}</span>
-                    {row.isLive && <span>{t('detail.cellHistoryLive')}</span>}
-                  </li>
-                ))}
+                  {component.rows.map((row) => (
+                    <li key={row.factId} className={row.isLive ? 'cell-history-card__row is-live' : 'cell-history-card__row'}>
+                      <dl className="cell-history-card__row-details">
+                        <div>
+                          <dt>{t('detail.cellHistoryValueLabel')}</dt>
+                          <dd className="numeric">{row.value}</dd>
+                        </div>
+                        <div>
+                          <dt>{t('detail.cellHistoryActorLabel')}</dt>
+                          <dd>{row.createdBy}</dd>
+                        </div>
+                        <div>
+                          <dt>{t('detail.cellHistoryValidFromLabel')}</dt>
+                          <dd>{formatDateTime(row.validFrom)}</dd>
+                        </div>
+                        <div>
+                          <dt>{t('detail.cellHistoryReasonLabel')}</dt>
+                          <dd>{row.reason ?? t('detail.cellHistoryNoReason')}</dd>
+                        </div>
+                      </dl>
+                      {row.isLive && <span className="cell-history-card__live">{t('detail.cellHistoryLive')}</span>}
+                    </li>
+                  ))}
               </ul>
             </article>
           ))}

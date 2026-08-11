@@ -26,6 +26,10 @@ export function Grid({
   const instanceRef = useRef<ReturnType<NonNullable<GridProps['instanceFactory']>> | null>(null);
   const [internalReasonPanelOpen, setInternalReasonPanelOpen] = useState(reasonRows.length > 0);
   const isReasonPanelOpen = reasonPanelOpen ?? internalReasonPanelOpen;
+  // Univer measures its canvas during mount. Do not create the native surface
+  // until flex layout has supplied a positive width; otherwise it can emit a
+  // negative-width warning before the first ResizeObserver event.
+  const [layoutReady, setLayoutReady] = useState(() => typeof ResizeObserver === 'undefined');
   const onCellsChangedRef = useRef(onCellsChanged);
   onCellsChangedRef.current = onCellsChanged;
   const onSelectionChangedRef = useRef(onSelectionChanged);
@@ -68,12 +72,14 @@ export function Grid({
     }
 
     let observedWidth = Math.round(host.getBoundingClientRect().width);
+    if (observedWidth > 0) setLayoutReady(true);
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const nextWidth = Math.round(entry.contentRect.width);
       if (nextWidth === observedWidth) return;
       observedWidth = nextWidth;
       if (nextWidth <= 0) return;
+      setLayoutReady(true);
       // The native adapter delegates to Univer's public Engine.resize().
       // Keep the existing workbook alive so scroll position and selection are
       // not discarded while a window is being dragged.
@@ -90,7 +96,7 @@ export function Grid({
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) {
+    if (!host || !layoutReady) {
       return undefined;
     }
 
@@ -119,7 +125,7 @@ export function Grid({
       }
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, workbook]);
+  }, [emitCellsChanged, emitSelectionChanged, instanceFactory, layoutReady, locale, markedCells, readOnly, workbook]);
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
