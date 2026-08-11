@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 
 import {
   isExpectedResetResult,
+  isClockSkewAcceptable,
   isLocalDatabaseUrl,
   isProcessGroupGone,
   isRecognizableViteResponse,
@@ -34,6 +35,17 @@ assert.equal(
   isLocalDatabaseUrl('postgresql://tide:fixture-password@127.0.0.1:5433/tide'),
   false,
   'a non-demo database port must be refused',
+);
+
+assert.equal(
+  isClockSkewAcceptable(1_700_000_000, 1_700_000_000.5),
+  true,
+  'normal host and database clock jitter must pass',
+);
+assert.equal(
+  isClockSkewAcceptable(1_700_000_000, 1_700_000_061),
+  false,
+  'material clock drift must fail before pg-boss warns',
 );
 
 const cleanContract = {

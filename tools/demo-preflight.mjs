@@ -15,6 +15,9 @@ export function normalizeNodeVersion(value) {
 const expectedNodeVersion = normalizeNodeVersion(readFileSync(join(repoRoot, '.nvmrc'), 'utf8'));
 const rootPackage = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 const expectedIssuer = 'http://keycloak.localhost:8081/realms/tide';
+// pg-boss warned at roughly 433 seconds in the acceptance environment. Keep
+// this limit well below that material drift while allowing normal clock jitter.
+export const CLOCK_SKEW_LIMIT_SECONDS = 60;
 const localDatabasePattern = /^postgres(?:ql)?:\/\/tide:[^@]+@(127\.0\.0\.1|localhost):5432\/tide(?:\?.*)?$/;
 const databaseUrl = process.env.DATABASE_URL ?? 'postgresql://tide:tide_dev_password@127.0.0.1:5432/tide';
 const workbookDirectory = join(repoRoot, 'var', 'workbooks');
@@ -22,6 +25,15 @@ const exportDirectory = join(repoRoot, 'var', 'exports');
 
 export function isLocalDatabaseUrl(value) {
   return localDatabasePattern.test(value);
+}
+
+export function clockSkewSeconds(databaseEpoch, hostEpoch) {
+  if (!Number.isFinite(databaseEpoch) || !Number.isFinite(hostEpoch)) return Number.POSITIVE_INFINITY;
+  return Math.abs(databaseEpoch - hostEpoch);
+}
+
+export function isClockSkewAcceptable(databaseEpoch, hostEpoch, limit = CLOCK_SKEW_LIMIT_SECONDS) {
+  return clockSkewSeconds(databaseEpoch, hostEpoch) <= limit;
 }
 
 export function isExpectedResetResult(value) {
@@ -219,6 +231,24 @@ function assertKeycloak() {
   process.stdout.write(`demo-preflight: PASS — Keycloak issuer ${expectedIssuer}\n`);
 }
 
+function assertDatabaseClock() {
+  const result = run('docker', [
+    'compose', 'exec', '-T', 'postgres',
+    'psql', '-U', 'tide', '-d', 'tide', '-Atqc',
+    'SELECT extract(epoch FROM clock_timestamp())::double precision',
+  ], { timeout: 15_000 });
+  if (result.error || result.status !== 0) {
+    fail('không đọc được clock PostgreSQL trong thời hạn 15 giây');
+  }
+  const databaseEpoch = Number(result.stdout.trim());
+  const hostEpoch = Date.now() / 1_000;
+  const skew = clockSkewSeconds(databaseEpoch, hostEpoch);
+  if (!isClockSkewAcceptable(databaseEpoch, hostEpoch)) {
+    fail(`clock PostgreSQL lệch ${skew.toFixed(1)} giây; cần đồng bộ Docker/host trước khi demo`);
+  }
+  process.stdout.write(`demo-preflight: PASS — PostgreSQL clock skew ${skew.toFixed(1)}s (limit ${CLOCK_SKEW_LIMIT_SECONDS}s)\n`);
+}
+
 function parseResetResult(output) {
   const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -345,6 +375,7 @@ async function main() {
   }
   process.stdout.write('demo-preflight: PASS — database URL là local (credentials không được in)\n');
 
+  assertDatabaseClock();
   assertOwnedPort(3000, 'http://127.0.0.1:3000/healthz', (body) => body.includes('"status":"ok"'));
   assertWebPort(8080);
   if (!portHasListener(8081)) fail('port 8081 chưa có Keycloak mong đợi');
