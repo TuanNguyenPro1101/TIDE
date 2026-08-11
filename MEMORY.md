@@ -64,6 +64,16 @@ round D the demo form had exactly one writable cell while `cashPayments` was
 bound to nothing, so the product's whole promise had nowhere to be typed. A grep
 for the table name, and reading the `direction` column, were the only ways to
 see them. **Ask at the end of a round what the schema promises that no code has touched, and which cell a user is supposed to fill.**
+**D5's sum has no guard right now, and that is a debt with a name.** Scoping a
+cell's history to its own component was right — an owning cell displays one
+component, and the panel had been reporting the whole indicator coordinate
+(4,322,000,000 where the adjustment is 100,000,000). But the delivery proof that
+demanded two components was also the last guard that a **non-owning** cell shows
+every component and that they sum to the figure. No demo cell reads a
+multi-component coordinate without owning one, so restoring it needs a template
+binding, not a fixture edit. **Do that before trusting the provenance panel on a
+cell whose binding names no component.**
+
 **Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). **O26** remains with client: may parent force an approved submission onto v2?
 
 ## How we work

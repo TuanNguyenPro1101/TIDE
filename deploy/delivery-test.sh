@@ -1367,8 +1367,29 @@ prove_period_cycle() {
 prove_cell_history() {
   local token="$1"
   local submission_id="$2"
-  local response_file="$TMP_DIR/cell-history.body"
-  local error_file="$TMP_DIR/cell-history.error"
+  # A cell's history is the provenance of what that cell displays. A binding
+  # that owns a component displays only that component — `binding.repository`
+  # has always filtered materialisation that way — so its history must be
+  # scoped the same. Until 2026-08-11 this proof demanded TWO components on
+  # B9 and its comment called scoping-to-the-binding a failure. That pinned the
+  # wrong side of a fork: the read path returned every component at the
+  # coordinate, so B11's panel reported 4,322,000,000 where its adjustment is
+  # 100,000,000 — the whole indicator coordinate, on screen, to a finance
+  # reader. The expected value is narrowed here because the old one asserted a
+  # defect, and the replacement is stronger: both cells are checked, by exact
+  # component key, and each must carry its own component and no other.
+  prove_cell_history_for "$token" "$submission_id" B9 INPUT opening-balance
+  prove_cell_history_for "$token" "$submission_id" B11 ADJUSTMENT legacy-coefficient
+}
+
+prove_cell_history_for() {
+  local token="$1"
+  local submission_id="$2"
+  local cell_ref="$3"
+  local expected_source_type="$4"
+  local expected_component_key="$5"
+  local response_file="$TMP_DIR/cell-history-${cell_ref}.body"
+  local error_file="$TMP_DIR/cell-history-${cell_ref}.error"
   local status=""
   local sheet_name='Dòng tiền'
   local encoded_sheet_name=""
@@ -1379,31 +1400,33 @@ prove_cell_history() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --header "Authorization: Bearer ${token}" \
     --output "$response_file" --write-out '%{http_code}' \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=${encoded_sheet_name}&cellRef=B9" 2>"$error_file")"; then
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=${encoded_sheet_name}&cellRef=${cell_ref}" 2>"$error_file")"; then
     echo "[delivery-test] cell history request could not reach the API" >&2
     sed -n '1,4p' "$error_file" >&2 || true
     return 1
   fi
   if [ "$status" != "200" ]; then
-    echo "[delivery-test] cell history returned HTTP $status" >&2
+    echo "[delivery-test] cell history for ${cell_ref} returned HTTP $status" >&2
     cat "$response_file" >&2
     return 1
   fi
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    const types = new Set(response.components?.map((component) => component.sourceType));
+    const components = response.components ?? [];
     if (response.submissionId !== '$submission_id'
       || response.sheetName !== '$sheet_name'
-      || response.cellRef !== 'B9'
-      || response.components?.length !== 2
-      || !types.has('INPUT')
-      || !types.has('ADJUSTMENT')
-      || response.components.some((component) => component.rows?.length !== 1)) process.exit(1);
+      || response.cellRef !== '$cell_ref'
+      || components.length !== 1
+      || components[0].sourceType !== '$expected_source_type'
+      || components[0].componentKey !== '$expected_component_key'
+      || components.some((component) => component.rows?.length !== 1)) process.exit(1);
   "
-  # Watched-red condition: if history resolves only the selected binding, or
-  # if D5's component sum is replaced by a single live row, this exact
-  # two-component assertion fails instead of reporting a partial trace.
-  echo "[delivery-test] cell history through ingress: HTTP 200 cell=${sheet_name}!B9 components=INPUT+ADJUSTMENT"
+  # Watched-red conditions, both reachable by a one-line change to the read
+  # path: drop the component predicate and B9 comes back carrying the
+  # ADJUSTMENT as well, so `length !== 1` fails; scope by source type alone and
+  # the component key stops matching. The two calls together also fail if
+  # history ever answers the same payload for every cell.
+  echo "[delivery-test] cell history through ingress: HTTP 200 cell=${sheet_name}!${cell_ref} component=${expected_source_type}/${expected_component_key}"
 }
 
 prove_noncomputing_approval() {
