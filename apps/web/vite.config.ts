@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { DEFAULT_KEYCLOAK_ISSUER_URL } from './src/runtime-config';
 
 // `/config.json` is written by the web container at start-up (D54), so it does
 // not exist on a dev server and the SPA refuses to boot without it. It is
@@ -18,7 +19,7 @@ function serveDevelopmentRuntimeConfig(): Plugin {
         response.end(JSON.stringify({
           apiBaseUrl: '/api',
           keycloak: {
-            issuerUrl: process.env.VITE_KEYCLOAK_ISSUER_URL ?? 'http://localhost:8081/realms/tide',
+            issuerUrl: process.env.VITE_KEYCLOAK_ISSUER_URL ?? DEFAULT_KEYCLOAK_ISSUER_URL,
             clientId: process.env.VITE_KEYCLOAK_CLIENT_ID ?? 'tide-web',
           },
         }));

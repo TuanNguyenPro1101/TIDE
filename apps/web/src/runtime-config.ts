@@ -6,10 +6,12 @@ export interface RuntimeConfig {
   };
 }
 
+export const DEFAULT_KEYCLOAK_ISSUER_URL = 'http://keycloak.localhost:8081/realms/tide';
+
 export const defaultRuntimeConfig: RuntimeConfig = {
   apiBaseUrl: '/api',
   keycloak: {
-    issuerUrl: 'http://localhost:8081/realms/tide',
+    issuerUrl: DEFAULT_KEYCLOAK_ISSUER_URL,
     clientId: 'tide-web',
   },
 };
