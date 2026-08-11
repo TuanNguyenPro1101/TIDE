@@ -64,17 +64,22 @@ round D the demo form had exactly one writable cell while `cashPayments` was
 bound to nothing, so the product's whole promise had nowhere to be typed. A grep
 for the table name, and reading the `direction` column, were the only ways to
 see them. **Ask at the end of a round what the schema promises that no code has touched, and which cell a user is supposed to fill.**
-**D5's sum has no guard right now, and that is a debt with a name.** Scoping a
-cell's history to its own component was right — an owning cell displays one
-component, and the panel had been reporting the whole indicator coordinate
-(4,322,000,000 where the adjustment is 100,000,000). But the delivery proof that
-demanded two components was also the last guard that a **non-owning** cell shows
-every component and that they sum to the figure. No demo cell reads a
-multi-component coordinate without owning one, so restoring it needs a template
-binding, not a fixture edit. **Do that before trusting the provenance panel on a
-cell whose binding names no component.**
+**Put the measurement where the phenomenon happens.** Round F's D5 proof ran on
+the delivery cycle's own submission, whose previous period holds one injected
+fact — so it could not have told a working component sum from a query returning
+the first row it found, and it failed on a total that was never going to be
+there. The seeded two-component February only reaches a submission on the demo
+March period. The API fixture built its own March submission and stayed green;
+only the cluster could see it. **A fixture in the wrong place is not a weak
+fixture, it is no fixture** — ask which row of data the assertion will actually
+read before writing the expected value.
 
-**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). **O26** remains with client: may parent force an approved submission onto v2?
+**Push the branch and read CI before merging, not after.** CI triggers on
+`push:` with no branch filter, so any branch gets all four jobs. Two rounds
+merged ahead of the Kubernetes delivery path and one of them was wrong; round F
+was measured first and its two defects were caught off `main`.
+
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** remains with client: may parent force an approved submission onto v2?
 
 ## How we work
 
