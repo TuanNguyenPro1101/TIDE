@@ -1169,6 +1169,14 @@ prove_demo_approval() {
   # request returns 4222000420.000000000, so this exact persisted-value check
   # catches the sign error through the ingress.
   echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4222000180.000000000 (receipt 300 - payment 120)"
+
+  # D5 — a cell that names no component shows every live component at its
+  # coordinate, and they sum to the figure. B10 carries February's seeded
+  # closing, which is deliberately two components. This is the only submission
+  # in the run whose B10 reaches that data: the DELIVERY_CYCLE period's
+  # previous month holds a single injected fact and could not tell a working
+  # sum from a query that returns the first row it finds.
+  prove_cell_history_components_for "$unit_token" "$submission_id" B10 "4222000000.000000000"
 }
 
 prove_period_cycle() {
@@ -1380,7 +1388,11 @@ prove_cell_history() {
   # component key, and each must carry its own component and no other.
   prove_cell_history_for "$token" "$submission_id" B9 INPUT opening-balance
   prove_cell_history_for "$token" "$submission_id" B11 ADJUSTMENT legacy-coefficient
-  prove_cell_history_components_for "$token" "$submission_id" B10 "4222000000.000000000"
+  # B10's proof is NOT here. This submission belongs to the DELIVERY_CYCLE
+  # period, whose previous period holds one harness-injected closing fact, so
+  # B10 resolves to a single component no matter how the read path behaves. The
+  # seeded two-component February only reaches a submission on the demo March
+  # period, and that is where the proof lives — `prove_demo_cycle`.
 }
 
 prove_cell_history_for() {
