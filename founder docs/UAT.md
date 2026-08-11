@@ -2,7 +2,7 @@
 
 Tài liệu này dành cho Brian chạy một mình trên máy local. Mỗi bước đều có
 nhãn hoặc con số nhìn thấy để phân biệt đúng và sai. Các bước dưới đây vẫn là
-kịch bản có thể chạy lại; mục 5–6 ghi acceptance thực tế ngày **2026-08-10**,
+kịch bản có thể chạy lại; mục 5–6 ghi acceptance thực tế ngày **2026-08-11**,
 không thay thế cho việc ghi lại witness mới nếu chạy một lượt khác.
 
 ## 1. Khởi động sạch
@@ -102,7 +102,7 @@ Kết quả đúng: `HTTP 200`.
 ### Terminal 3 — SPA môi trường phát triển
 
 ```bash
-VITE_KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide VITE_KEYCLOAK_CLIENT_ID=tide-web VITE_API_PROXY_TARGET=http://127.0.0.1:3000 pnpm -F web dev
+pnpm -F web dev
 ```
 
 Kết quả đúng: Vite giữ process foreground và công bố `Local: http://localhost:8080/`.
@@ -114,6 +114,11 @@ curl -fsS http://localhost:8080/config.json
 Kết quả đúng: JSON trả về có `apiBaseUrl` là `/api`, `clientId` là `tide-web`,
 và `issuerUrl` chính xác là
 `http://keycloak.localhost:8081/realms/tide`.
+
+Đây là default của lệnh trên. Nếu cần đổi môi trường, có thể đặt
+`VITE_KEYCLOAK_ISSUER_URL`, `VITE_KEYCLOAK_CLIENT_ID` hoặc
+`VITE_API_PROXY_TARGET`; cấu hình runtime `/config.json` của container
+production vẫn là nguồn lúc chạy. Không dùng issuer bare `localhost`.
 
 > **Không thay issuer bằng `http://localhost:8081`.** Cấu hình đó có thể mở tới
 > màn Keycloak nhưng form đăng nhập đổi host và kết thúc bằng
@@ -263,6 +268,19 @@ Parent được đọc mọi hồ sơ trong tenant để bảng tiến độ có
 thao tác phải nhận từ chối quyền (HTTP `403`, mã `UNAUTHORISED`), không phải
 đổi trạng thái. Không coi việc nhìn thấy hàng là được phép phê duyệt hàng đó.
 
+### 2.8. Rehearsal vòng trả hồ sơ của Unit B
+
+Đây là bằng chứng riêng do CTO đã chạy, không phải yêu cầu dùng lại hồ sơ Unit A.
+Với tài khoản và hồ sơ Unit B, chuỗi nhìn thấy là:
+
+**`Bản nháp → Đã nộp → Đang xử lý → Đã trả lại → Đã nộp → Đang xử lý → Đã phê duyệt`**.
+
+Khi trả hồ sơ, comment của reviewer xuất hiện cả trong banner của biểu mẫu và
+tab **`Lịch sử xử lý`**. Sau khi sửa **`Tiền thu trong kỳ`** từ
+**`900.000.000`** thành **`910.000.000`**, closing đổi từ
+**`5.283.000.000`** thành **`5.293.000.000`**; `version_no` vẫn là **`1`**.
+Đây là resubmit cùng version, không phải v2. Hồ sơ sau approval là chỉ xem.
+
 ## 3. Reset giữa các lượt và trạng thái DB phải đạt
 
 Sau mỗi pass, dừng API và SPA bằng `Ctrl-C`, rồi chạy lại từ thư mục gốc:
@@ -310,21 +328,26 @@ chạy trước.
   **`Đăng nhập TIDE`** và yêu cầu nhập lại mật khẩu. UAT phải đăng nhập lại,
   không coi đây là mất hồ sơ; issuer vẫn phải là
   `http://keycloak.localhost:8081/realms/tide`.
-- **Bảng theo dõi kỳ (E(b)):** period picker hiện chỉ liệt kê các kỳ đã được
-  tạo qua `POST /issuances`; các hồ sơ seed của tháng 01 và 02 không tự xuất
-  hiện ở đó. `demo:reset` chủ động issue `2026-03`, nên kỳ này phải xuất hiện.
-- **Hợp nhất parent — BLOCKED (acceptance 2026-08-10):** `parent-demo` làm mới
-  dữ liệu và thấy A/B/C đều được pin ở phiên bản 1, danh sách thiếu là rỗng,
-  nhưng B15 và B16 vẫn blank. Root cause được khoanh vào CTE
-  `pinned_children` trong `apps/api/src/data/binding.repository.ts`: nó dùng
-  `child_snapshot.fact_watermark`, nên các fact được ghi lúc child approve bị
-  loại bởi điều kiện watermark. Đây là `apps/api/src/data/` và
-  consolidation/roll-up danger zone; **report-only**, không submit hoặc approve
-  hồ sơ hợp nhất trong lượt này.
-- **Univer width:** console ghi lặp lỗi vendor
-  `The column width is less than 0, need to adjust page width to make it great than 0`
-  ở lần mount đầu và sau save/rerender. Không phát hiện `favicon.ico` 404 trong
-  lượt acceptance.
+- **Bảng theo dõi kỳ:** period picker lấy các kỳ có hồ sơ/submission thực tế,
+  không chỉ các kỳ vừa tạo bởi `POST /issuances`; kỳ `2026-03` của
+  `demo:reset` phải xuất hiện. Query/source và fixture đã phủ các kỳ có
+  submission seed. Trong integrated-browser, CTO không chọn ổn định được native
+  `<select>` bằng click, nên đây là bằng chứng API/fixture, không tuyên bố thêm
+  một click witness.
+- **Hợp nhất parent:** trust-closure đã sửa đường pin child snapshot. Refresh
+  của `parent-demo` pin `UNIT_A`, `UNIT_B`, `UNIT_C`, mỗi bản **version 1**, và
+  danh sách thiếu là **rỗng**. B15 hiển thị
+  **`2.710.000.000`**, khớp ba fact `1.000.000.000 + 910.000.000 +
+  800.000.000`. B16 hiển thị **`Tổng ô: —`** vì demo seed không có fact thu kỳ
+  trước của child; đây là thiếu dữ liệu demo, không phải lỗi tính toán và không
+  được tự ý seed thêm. Không submit hoặc approve hồ sơ hợp nhất khi adjustment
+  owning còn rỗng (O30).
+- **Univer width:** bản sửa web/grid trì hoãn mount native khi canvas chưa có
+  width dương; fixture bắt zero-width initial mount. Cần lặp lại browser smoke
+  ở 1200x800 và 1440x900 sau khi build để xác nhận không còn cảnh báo vendor
+  `The column width is less than 0, need to adjust page width to make it great than 0`;
+  test không đủ để tuyên bố đã hết log trên mọi trình duyệt. Không phát hiện
+  `favicon.ico` 404 trong lượt acceptance.
 - **Provenance B11 — report-only:** grid hiển thị B11 là `100.000.000`, nhưng
   panel provenance hiển thị tổng ô `4.322.000.000` (opening `4.222.000.000`
   cộng adjustment `100.000.000`). Query nằm trong đường dữ liệu bị cấm chạm;
@@ -332,6 +355,11 @@ chạy trước.
 - **Hiệu năng SPA:** bundle chính khoảng `1,537 kB gzip` theo ghi nhận hiện
   tại; số cold-load/calc cần đo đúng trước khi tối ưu, không suy ra từ riêng
   `dist`.
+- **pg-boss clock skew:** log từng cảnh báo lệch đồng hồ khoảng 433 giây trong
+  môi trường chạy, dù export vẫn hoàn tất. Đây là finding môi trường; chưa đổi
+  scheduler, queue hay state machine.
+- **PDF provenance:** approver và snapshot hiện vẫn là UUID thô. Không đổi
+  contract metadata/API trong UAT này.
 - **O26:** chưa quyết định parent có được ép một hồ sơ đã phê duyệt sang phiên
   bản mẫu mới hay không. Không dùng thao tác đó trong UAT này.
 - Các open question nghiệp vụ khác chưa được đường demo này kiểm chứng gồm
@@ -339,10 +367,11 @@ chạy trước.
   `AVG` O28, và ký số/O12. Chúng không được giả định là đã giải quyết chỉ vì
   export hoặc approval chạy được.
 
-## 5. Acceptance ngày 2026-08-10 và ma trận phạm vi authoritative
+## 5. Acceptance ngày 2026-08-11 và ma trận phạm vi authoritative
 
 Kết luận có phạm vi: **GO cho demo hẹp một hồ sơ dòng tiền của đơn vị**;
-**NO-GO cho full 12-capability story** vì bước hợp nhất đang BLOCKED và provenance B11
+**NO-GO cho full 12-capability story**. Trust-closure đã gỡ blocker watermark
+của refresh hợp nhất, nhưng parent chưa submit/approve và provenance B11 vẫn
 chưa nhất quán. Không dùng kết quả GO của Unit A để tuyên bố hệ thống đã hoàn
 tất cả workflow doanh nghiệp.
 
@@ -361,8 +390,8 @@ sách thao tác trên trình duyệt.
 | 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có, nhưng resubmit vẫn cùng version; thay đổi state/version là Ask First |
 | 9 | Unit approval + digital signature | PARTIAL | Approval có; chưa có ký số thật |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board, due date và overdue có; reminder notification chưa có |
-| 11 | Consolidate 3 units + parent approve / freeze | BLOCKED | Refresh pin A/B/C v1, missing none nhưng B15/B16 blank do watermark defect; parent chưa submit/approve |
-| 12 | Excel/PDF + writeback + cell history | PARTIAL | Excel/PDF, history và provenance UI có; chưa writeback Data Platform, provenance B11 mismatch |
+| 11 | Consolidate 3 units + parent approve / freeze | PARTIAL | Refresh pin A/B/C v1, missing none; B15 `2.710.000.000` khớp `1.000b + 910m + 800m`; B16 là em dash vì seed không có fact kỳ trước; parent chưa submit/approve do O30 |
+| 12 | Excel/PDF + writeback + cell history | PARTIAL | XLSX/PDF, history và structured provenance UI có; chưa writeback Data Platform, provenance B11 mismatch, approver/snapshot PDF còn UUID thô |
 
 ### 5.1. Execution evidence: browser click path đã chạy
 
@@ -381,8 +410,8 @@ Bảng này ghi lại đường click đã kiểm chứng riêng; không dùng n
 | 8 | Gửi hồ sơ | PASS | `Bản nháp → Đã nộp` |
 | 9 | Nhận xử lý và review | PASS | `Đã nộp → Đang xử lý` |
 | 10 | Phê duyệt và chuyển chỉ xem | PASS | Unit A: `Đang xử lý → Đã phê duyệt` |
-| 11 | Xuất bằng chứng và mở provenance | PARTIAL | XLSX/PDF PASS; provenance B18 PASS, provenance B11 mismatch |
-| 12 | Parent refresh và đọc số liệu hợp nhất | BLOCKED | Pin A/B/C v1, missing none, nhưng B15/B16 blank; chưa submit/approve |
+| 11 | Xuất bằng chứng và mở provenance | PASS | XLSX/PDF tạo thành công; PDF một trang A4 ngang, nhãn tiếng Việt và em dash cho figure rỗng; provenance B18 PASS |
+| 12 | Parent refresh và đọc số liệu hợp nhất | PARTIAL | Pin A/B/C v1, missing none; B15 `2.710b` đúng ba fact; B16 em dash vì seed thiếu fact kỳ trước; parent chưa submit/approve |
 
 ### Bằng chứng từng đơn vị và phạm vi quyền
 
@@ -398,27 +427,31 @@ tháng 03 của PARENT bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nh
 quyền đọc rộng nhưng không được thao tác trên hồ sơ đơn vị khác.
 
 Vì vậy quyết định hiện tại là **GO có điều kiện cho narrow cash-flow unit
-demo**, **NO-GO cho full 12-capability enterprise story**, và **BLOCKED cho parent
-consolidation**.
+demo**, **NO-GO cho full 12-capability enterprise story**; consolidation đã
+qua blocker refresh/pin nhưng vẫn **PARTIAL**, chưa có parent submit/approve.
 
 ## 6. Biên bản thực thi
 
-Đây là execution record của lượt acceptance đã chạy, không phải placeholder
-chưa kiểm chứng. Nếu chạy lại với commit hoặc môi trường khác, tạo một dòng mới
-và ghi nguyên văn witness nhìn thấy được.
+Đây là execution record của lượt acceptance CTO cung cấp ngày **2026-08-11**;
+agent không tuyên bố đã tự rerun integrated-browser trong lần cập nhật tài liệu
+này. Nếu chạy lại với commit hoặc môi trường khác, tạo một dòng mới và ghi
+nguyên văn witness nhìn thấy được.
 
 | Phần | Ngày | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
 |---|---|---|---|---|---|
-| Khởi động sạch | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Node `v22.18.0`; OIDC Keycloak hoạt động; kỳ `2026-03` có 5 hồ sơ |
-| Phạm vi đọc và quyền | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | A/B/C/parent lần lượt thấy `2/2/3/10`; parent tách UNIT/CONSOLIDATED |
-| Click path và approval | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Unit A B18 `5.072.000.000`; chuỗi `DRAFT → SUBMITTED → IN_REVIEW (code: UNDER_REVIEW, UI: Đang xử lý) → APPROVED` |
-| Unit B/C approval | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | B18 lần lượt `5.283.000.000` và `5.174.000.000` |
-| Export XLSX/PDF | 2026-08-10 | `2aea7b3` | Browser UAT | PASS | Excel và PDF tạo/mở thành công |
-| Provenance và consolidation | 2026-08-10 | `2aea7b3` | Browser UAT | PARTIAL | B18 provenance PASS; B11 mismatch; parent refresh BLOCKED ở B15/B16 |
+| Khởi động sạch | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Node `v22.18.0`; OIDC Keycloak hoạt động; kỳ `2026-03` có 5 hồ sơ |
+| Phạm vi đọc và quyền | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | A/B/C/parent lần lượt thấy `2/2/3/10`; parent tách UNIT/CONSOLIDATED |
+| Click path và approval | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Unit A B18 `5.072.000.000`; chuỗi `DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED` |
+| Unit B return/resubmit | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Comment hiện banner/history; `900m → 910m`, B18 `5.283b → 5.293b`, version `1` |
+| Unit C approval | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | B18 `5.174.000.000` |
+| Parent board | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | `3 APPROVED`, `2 DRAFT`, overdue `2`; terminal không tô overdue, bước tiếp theo trung tính |
+| Export XLSX/PDF | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | XLSX tạo; PDF bearer thật, `DONE`, error null, một trang A4 ngang, nhãn Việt và em dash |
+| Provenance và consolidation | 2026-08-11 | `d593c84` | Browser UAT CTO | PARTIAL | B18 provenance PASS; B11 mismatch report-only; pin A/B/C v1, B15 `2.710b`, B16 em dash do seed thiếu fact; chưa submit/approve parent |
 
-Lượt acceptance cũng ghi nhận console Univer width error ở initial mount và
-save/rerender, nhưng **không có favicon 404**. Các kết quả này là evidence để
-triage, không phải lý do để sửa danger zone trong tài liệu UAT.
+Lượt acceptance cũng ghi nhận **không có favicon 404**. Bản sửa web/grid trong
+candidate hiện có fixture chống mount zero-width; browser smoke của candidate
+cần xác nhận lại console sau mount/save/rerender trước khi tuyên bố vendor
+warning đã biến mất.
 
 Nếu witness trên màn hình khác tài liệu ở một lượt sau, ghi nguyên văn label, số,
 HTTP status hoặc filename vào execution record trước khi quyết định sửa tài liệu.
