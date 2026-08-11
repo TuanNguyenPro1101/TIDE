@@ -489,23 +489,24 @@ văn witness nhìn thấy được.
 | Export XLSX/PDF | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | XLSX tạo; PDF bearer thật, `DONE`, error null, một trang A4 ngang, nhãn Việt và em dash |
 | Provenance và consolidation | 2026-08-11 | `d593c84` | Browser UAT CTO | PARTIAL | B18 provenance PASS; B11 hiện đúng `100m` theo developer smoke; pin A/B/C v1, B15 `2.710b`, B16 em dash do seed thiếu fact; chưa submit/approve parent |
 
-### 6.1. Developer smoke mới trên candidate
+### 6.1. Nghiệm thu cuối trên candidate
 
 Lượt này dùng đúng `pnpm -F web dev` không có issuer override, API chạy
-`NODE_ENV=production`, bearer Keycloak thật, và browser dev ở **1200×800**;
-1440×900 được mở riêng để kiểm tra warning vendor.
+`NODE_ENV=production`, bearer Keycloak thật, và browser tích hợp ở cả
+**1200×800** và **1440×900**.
 
 | Hạng mục | PASS/FAIL/BLOCKED | Witness thực tế |
 |---|---|---|
 | Default startup + login | PASS | `http://localhost:8080/config.json` trả issuer canonical; `unit-a-demo` login thành công; API log chọn `keycloak-jwks` |
 | Unit A nhập và approve | PASS | B11 `100.000.000`, B12 `1.000.000.000`, B17 `250.000.000`, B18 grid `5.072.000.000`; chuỗi tới `Đã phê duyệt` |
+| Unit B/C nhập và approve | PASS | Unit B B12 `910.000.000`, B18 `5.293.000.000`; Unit C B12 `800.000.000`, B18 `5.174.000.000`; cả hai tới `Đã phê duyệt` |
 | B11 provenance | PASS | Chọn B11 thấy `Tổng ô: 100000000.000000000 VND`, `legacy-coefficient`, reason đúng; không còn 4.322b |
 | Parent period picker | BLOCKED | Parent list có hồ sơ `2026-01`/`2026-02`, nhưng combobox `Kỳ` có đúng option `Tháng 03/2026`; option thiếu nên chưa có click/select witness cho 01/02 |
 | Univer 1200×800 | BLOCKED | Mỗi mount ghi 3 lần exact warning; save/rerender tiếp tục ghi nhóm warning; không claim console sạch |
 | Univer 1440×900 | BLOCKED | Mỗi mount ghi 3 lần exact warning; nguồn là `chunk-Q4ANTG56.js` của vendor, không có fix an toàn trong scope |
-| Consolidated B15/B16 | NOT RERUN | Clean reset hiện để Unit B/C còn `DRAFT`; giữ nguyên bằng chứng CTO đã ghi: B15 `2.710b`, B16 em dash, chưa parent submit/approve |
+| Consolidated B15/B16 | PARTIAL | Rerun sạch đã pin A/B/C v1, missing none; B15 `2.710.000.000` và panel tách đúng ba hàng `800m`, `910m`, `1.000m` ở cả hai viewport; B16 `Tổng ô: —` vì không có fact kỳ trước; chưa parent submit/approve do O30 |
 
-Lượt developer smoke không ghi nhận **favicon 404**. Browser smoke ở cả
+Lượt nghiệm thu cuối không ghi nhận **favicon 404**. Browser smoke ở cả
 **1200×800** và **1440×900** vẫn ghi chính xác 3 warning Univer nói trên ở mỗi
 lần mount; save/rerender tạo thêm đúng các nhóm warning tương tự. Canvas form có
 width dương, nhưng `#univer-doc-main-canvas` của editor tài liệu vendor có

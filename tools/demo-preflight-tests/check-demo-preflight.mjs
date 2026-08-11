@@ -45,7 +45,12 @@ assert.equal(
 assert.equal(
   isClockSkewAcceptable(1_700_000_000, 1_700_000_061),
   false,
-  'material clock drift must fail before pg-boss warns',
+  'material host-ahead clock drift must fail before pg-boss warns',
+);
+assert.equal(
+  isClockSkewAcceptable(1_700_000_061, 1_700_000_000),
+  false,
+  'material database-ahead clock drift must fail before pg-boss warns',
 );
 
 const cleanContract = {
