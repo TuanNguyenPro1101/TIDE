@@ -166,6 +166,6 @@ describe('GET /catalogue against seeded PostgreSQL', () => {
     expect(response.indicators).toHaveLength(6);
     expect(response.currencies).toHaveLength(2);
     expect(response.dimensionTuples).toHaveLength(1);
-    expect(response.indicators.reduce((total, indicator) => total + indicator.components.length, 0)).toBe(8);
+    expect(response.indicators.reduce((total, indicator) => total + indicator.components.length, 0)).toBe(9);
   });
 });

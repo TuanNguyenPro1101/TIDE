@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthProvider, useAuth } from '../src/auth';
+import { AuthProvider, authorizationUrl, logoutUrl, useAuth } from '../src/auth';
 import type { AuthContextValue } from '../src/auth';
 import { configureApiClient, listSubmissions, resetApiClient } from '../src/features/submissions/api';
 import type { RuntimeConfig } from '../src/runtime-config';
@@ -47,15 +47,33 @@ function tokenResponse() {
   } as Response;
 }
 
+function expectNoTokenInStorage(): void {
+  const entries = [window.sessionStorage, window.localStorage].flatMap((storage) => (
+    Object.entries(storage).map(([key, value]) => [key, value] as const)
+  ));
+  expect(entries.some(([key, value]) => /access|refresh|token/i.test(key) || /access|refresh|token/i.test(value))).toBe(false);
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   resetApiClient();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState({}, '', '/');
 });
 
 describe('authorization-code PKCE callback', () => {
+  it('reuses the SSO session on login and has an explicit RP logout URL', () => {
+    const login = new URL(authorizationUrl(config, 'challenge', 'state', 'http://localhost/'));
+    expect(login.searchParams.get('prompt')).toBeNull();
+
+    const logout = new URL(logoutUrl(config, 'http://localhost/'));
+    expect(logout.pathname).toBe('/realms/demo/protocol/openid-connect/logout');
+    expect(logout.searchParams.get('client_id')).toBe(config.keycloak.clientId);
+    expect(logout.searchParams.get('post_logout_redirect_uri')).toBe('http://localhost/');
+  });
+
   it('exchanges one callback code once when StrictMode invokes the effect twice', async () => {
     let releaseToken!: () => void;
     const tokenReady = new Promise<void>((resolve) => {
@@ -82,6 +100,7 @@ describe('authorization-code PKCE callback', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem(PKCE_VERIFIER)).toBeNull();
     expect(window.sessionStorage.getItem(OAUTH_STATE)).toBeNull();
+    expectNoTokenInStorage();
   });
 
   it('rejects a genuinely replayed callback after the first exchange cleared storage', async () => {
@@ -168,6 +187,7 @@ describe('authorization-code PKCE callback', () => {
     expect(apiCall).toBeDefined();
     expect(new Headers(apiCall?.[1]?.headers).get('Authorization')).toBe('Bearer refreshed-access-token');
     expect(auth.status).toBe('authenticated');
+    expectNoTokenInStorage();
   });
 
   it('logs out and does not send an API request when refresh is rejected', async () => {

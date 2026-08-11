@@ -226,15 +226,13 @@ trong lúc chỉ muốn chạy lại dữ liệu.
    nếu nó xuất hiện. Không cần coi chỉ báo này là kết quả của nút lưu explicit;
    đây chỉ là tín hiệu autosave/batch.
 10. Bấm **`Lưu bản nháp`**. Kết quả đúng của thao tác explicit save là toast
-    **`Đã lưu nội dung hồ sơ.`**. Đây là kết quả của nút lưu tường minh; chỉ
-    báo batch ở bước trước là tín hiệu autosave, không phải toast của nút này.
-    Sau toast, tải lại trang. Phiên hiện tại có thể đưa trình duyệt về màn
-    **`Đăng nhập TIDE`**; đó là hành vi đã biết, không phải mất dữ liệu. Đăng
-    nhập lại bằng **`unit-a-demo` / `tide-demo-password`**, mở lại đúng hàng có
-    **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng 03/2026`**, **`Hồ sơ đơn vị`**, **`Bản nháp`**,
-    rồi xác nhận B11, B12,
-    B17 vẫn giữ đúng các giá trị đã nhập và B18 vẫn là
-    **`5.072.000.000`**. Nếu refresh làm mất số liệu, dừng UAT.
+    **`Đã cập nhật trạng thái hồ sơ.`**. Đây là kết quả của nút lưu tường minh;
+    chỉ báo batch ở bước trước là tín hiệu autosave, không phải toast của nút
+    này. Sau toast, tải lại trang. SSO phải đưa Brian trở lại danh sách mà không
+    nhập lại mật khẩu; mở lại đúng hàng có **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng
+    03/2026`**, **`Hồ sơ đơn vị`**, **`Bản nháp`**, rồi xác nhận B11, B12, B17 vẫn
+    giữ đúng các giá trị đã nhập và B18 vẫn là **`5.072.000.000`**. Nếu reload
+    làm mất phiên hoặc dữ liệu, dừng UAT.
 
 ### 2.4 Gửi, tiếp nhận, phê duyệt
 
@@ -345,6 +343,20 @@ Lặp lại `pnpm demo:reset` lần thứ hai là một kiểm tra idempotence: 
 phải cho `2026-03`, `issued: 5`, và database không có thêm hồ sơ/fact do lần
 chạy trước.
 
+### 3.1. Kiểm chứng phiên sau reload và đổi tài khoản
+
+Sau khi Unit A đã đăng nhập, tải lại trang một lần. Kết quả đúng là trang quay
+trở lại danh sách hồ sơ với hàng **`Đơn vị A · UNIT_A`**, không yêu cầu nhập lại
+mật khẩu. Đây là SSO của Keycloak; access/refresh token của TIDE vẫn chỉ ở bộ
+nhớ.
+
+Để đổi tài khoản, bấm nút avatar **`T`** ở góc phải (nhãn trợ năng
+**`Đăng xuất`**), rồi trên Keycloak xác nhận nút **`Logout`**. Sau khi quay về
+trang **`Đăng nhập TIDE`**, đăng nhập tài khoản khác. Kết quả đúng trong lượt đã
+kiểm chứng: `unit-b-demo` hiển thị hàng **`Đơn vị B · UNIT_B`** và không còn
+hàng của Unit A. Nếu reload hiện lại màn đăng nhập hoặc đổi tài khoản vẫn giữ
+đơn vị trước, ghi FAIL thay vì tiếp tục demo.
+
 ## 4. Các điểm còn gồ ghề đã biết
 
 Đây là các debt/open question đã ghi trong `MEMORY.md`, không phải lý do để tự
@@ -357,10 +369,6 @@ chạy trước.
 - **O30 — adjustment rỗng:** chưa có quyết định nghiệp vụ cho trường hợp kỳ
   không có điều chỉnh. Không thử “để trống = 0”, không ghi đè hay xoá fact để
   làm approval chạy.
-- **Đăng nhập sau reload:** tải lại trang sau khi login có thể đưa về màn
-  **`Đăng nhập TIDE`** và yêu cầu nhập lại mật khẩu. UAT phải đăng nhập lại,
-  không coi đây là mất hồ sơ; issuer vẫn phải là
-  `http://keycloak.localhost:8081/realms/tide`.
 - **Bảng theo dõi kỳ — BLOCKED:** trên lượt browser mới, danh sách parent vẫn
   hiện hồ sơ seed của `2026-01` và `2026-02`, nhưng combobox **`Kỳ`** chỉ có
   đúng một option **`Tháng 03/2026`**. Đây không phải lỗi thao tác native
@@ -447,7 +455,7 @@ Bảng này ghi lại đường click đã kiểm chứng riêng; không dùng n
 | 4 | Đọc opening/carry và nhận biết ô khóa | PASS | B9/B10 Unit A đều `4.222.000.000`; reconciliation bằng `0` |
 | 5 | Nhập thu, chi và adjustment có reason | PASS | A: `100m / 1.000m / 250m`; B: `200m / 900m / 150m`; C: `50m / 800m / 120m` |
 | 6 | Quan sát server-relevant cash-flow arithmetic | PASS | B18: A `5.072b`, B `5.283b`, C `5.174b` |
-| 7 | Lưu explicit và kiểm tra dữ liệu còn sau reload | PASS | Unit A giữ input/reason; reload có thể yêu cầu đăng nhập lại |
+| 7 | Lưu explicit và kiểm tra dữ liệu còn sau reload | PASS | Unit A giữ input/reason; sau reload vẫn ở danh sách với `Đơn vị A · UNIT_A`, không nhập lại mật khẩu |
 | 8 | Gửi hồ sơ | PASS | `Bản nháp → Đã nộp` |
 | 9 | Nhận xử lý và review | PASS | `Đã nộp → Đang xử lý` |
 | 10 | Phê duyệt và chuyển chỉ xem | PASS | Unit A: `Đang xử lý → Đã phê duyệt` |
@@ -488,6 +496,7 @@ văn witness nhìn thấy được.
 | Parent board | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | `3 APPROVED`, `2 DRAFT`, overdue `2`; terminal không tô overdue, bước tiếp theo trung tính |
 | Export XLSX/PDF | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | XLSX tạo; PDF bearer thật, `DONE`, error null, một trang A4 ngang, nhãn Việt và em dash |
 | Provenance và consolidation | 2026-08-11 | `d593c84` | Browser UAT CTO | PARTIAL | B18 provenance PASS; B11 hiện đúng `100m` theo developer smoke; pin A/B/C v1, B15 `2.710b`, B16 em dash do seed thiếu fact; chưa submit/approve parent |
+| SSO sau reload và đổi tài khoản | 2026-08-11 | `feature/provenance-and-session` | Chrome, Node `v22.18.0` containers | PASS | Unit A reload quay lại danh sách không nhập mật khẩu; RP logout hiện trang Keycloak `Logging out`/`Logout`; sau xác nhận, `unit-b-demo` hiển thị `Đơn vị B · UNIT_B` |
 
 ### 6.1. Nghiệm thu cuối trên candidate
 

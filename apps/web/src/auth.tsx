@@ -192,17 +192,25 @@ async function refreshAccessToken(config: RuntimeConfig, refreshToken: string): 
   return authTokenSet(await response.json().catch(() => null), refreshToken);
 }
 
-function authorizationUrl(config: RuntimeConfig, challenge: string, state: string, redirectUri: string): string {
+export function authorizationUrl(config: RuntimeConfig, challenge: string, state: string, redirectUri: string): string {
   const url = new URL(`${config.keycloak.issuerUrl}/protocol/openid-connect/auth`);
   url.search = new URLSearchParams({
     client_id: config.keycloak.clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
     scope: 'openid profile email',
-    prompt: 'login',
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
+  }).toString();
+  return url.toString();
+}
+
+export function logoutUrl(config: RuntimeConfig, redirectUri: string): string {
+  const url = new URL(`${config.keycloak.issuerUrl}/protocol/openid-connect/logout`);
+  url.search = new URLSearchParams({
+    client_id: config.keycloak.clientId,
+    post_logout_redirect_uri: redirectUri,
   }).toString();
   return url.toString();
 }
@@ -218,6 +226,7 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
   const tokenSetRef = useRef<AuthTokenSet | null>(null);
   const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
   const codeExchangeRef = useRef<{ code: string; promise: Promise<AuthTokenSet> } | null>(null);
+  const loginInFlightRef = useRef(false);
 
   const expireSession = useCallback(() => {
     tokenSetRef.current = null;
@@ -291,9 +300,13 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
     setServiceUnavailable(false);
     setErrorKey(null);
     setStatus('unauthenticated');
-  }, []);
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+    window.location.assign(logoutUrl(config, redirectUri));
+  }, [config]);
 
   const login = useCallback(() => {
+    if (loginInFlightRef.current) return;
+    loginInFlightRef.current = true;
     setErrorKey(null);
     setStatus('checking');
     void (async () => {
@@ -316,6 +329,8 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
           setErrorKey('auth.loginFailed');
           setStatus('unauthenticated');
         }
+      } finally {
+        loginInFlightRef.current = false;
       }
     })();
   }, [config]);
@@ -368,22 +383,13 @@ export function AuthProvider({ config, children }: { config: RuntimeConfig; chil
     }
 
     if (storageGet(SESSION_MARKER) !== null) {
-      void assertKeycloakAvailable(config.keycloak.issuerUrl)
-        .then(() => {
-          if (active) {
-            setErrorKey(null);
-            setStatus('unauthenticated');
-          }
-        })
-        .catch(() => {
-          if (active) {
-            setErrorKey('auth.unavailable');
-            setStatus('unavailable');
-          }
-        });
+      // Tokens are intentionally memory-only. Re-enter the authorization
+      // code flow after a reload and let Keycloak's SSO cookie answer it
+      // without forcing a credential prompt.
+      login();
     }
     return () => { active = false; };
-  }, [callbackParams, config]);
+  }, [callbackParams, config, login]);
 
   const value = useMemo<AuthContextValue>(() => ({
     status,
