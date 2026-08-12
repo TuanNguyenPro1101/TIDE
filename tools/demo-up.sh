@@ -192,7 +192,7 @@ run_step \
   'docker compose build api' \
   "${compose[@]}" build api
 
-reset_output=$(
+if reset_output=$(
   "${compose[@]}" run --rm --no-deps -T api node - 2>&1 <<'NODE'
 const { Pool } = require('pg');
 
@@ -209,9 +209,9 @@ void (async () => {
   process.exitCode = 1;
 });
 NODE
-)
-reset_status=$?
-if [[ "$reset_status" != '0' ]]; then
+); then
+  :
+else
   printf '%s\n' "$reset_output" >&2
   fail_with_repair \
     'xoá schema demo thất bại' \
@@ -250,7 +250,7 @@ wait_for_http web 'http://127.0.0.1:8080/healthz' \
   'docker compose logs --tail=80 web; docker compose up -d --build web'
 
 rm -f "$contract_file"
-issue_output=$(
+if issue_output=$(
   "${compose[@]}" run --rm --no-deps -T api node - 2>&1 <<'NODE'
 const { Pool } = require('pg');
 
@@ -349,9 +349,9 @@ void (async () => {
   process.exitCode = 1;
 }).finally(() => pool.end());
 NODE
-)
-issue_status=$?
-if [[ "$issue_status" != '0' ]]; then
+); then
+  :
+else
   printf '%s\n' "$issue_output" >&2
   fail_with_repair \
     'issuance demo thất bại hoặc sai contract' \
