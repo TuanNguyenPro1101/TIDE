@@ -108,6 +108,16 @@ the agent is. Three ways mine have failed:
   precedent was already in `publish.ts`. **Read the migration comments and find
   the existing precedent before specifying a shape.** Cite the precedent in the
   brief; an agent copying a working neighbour cannot invent a third way.
+  *And it kept happening.* Three more in one week: a brief called receipts and
+  payments "what the unit types" when the form had no writable cell for either;
+  one asked for the indicator's **name** in a payload whose `BindingRecord`
+  carries no name; and I called replacing the actor UUID a small presentation
+  fix when `app_user` has no display-name column, which makes it a migration.
+  Each was a field asserted without opening the type that must carry it. **Grep
+  for the field in that type before it goes into the brief** — one command, and
+  it decides whether the round runs or stops. When an agent stops on this, say
+  plainly that the brief was wrong; stopping correctly is the behaviour we most
+  need, and it is the first thing lost if the cost lands on them.
 - **Asking for a stand-in.** Recorded in `AGENTS.md` as a rule now.
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
