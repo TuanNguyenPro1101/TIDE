@@ -296,6 +296,21 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }));
 
     expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
+    const controls = screen.getByRole('group', { name: 'Điều khiển kỳ báo cáo' });
+    expect(within(controls).getByRole('combobox', { name: 'Kỳ' })).toBeTruthy();
+    expect(within(controls).getByRole('button', { name: 'Làm mới' })).toBeTruthy();
+
+    const summarySection = screen.getByRole('heading', { name: 'Tình hình xử lý' }).closest('section');
+    expect(summarySection).not.toBeNull();
+    if (!summarySection) return;
+    expect(within(summarySection).getAllByRole('term')).toHaveLength(7);
+    expect(within(summarySection).getAllByRole('definition').map((cell) => cell.textContent)).toEqual([
+      '1', '1', '0', '0', '1', '1', '1',
+    ]);
+
+    const detailSection = screen.getByRole('heading', { name: 'Chi tiết hồ sơ' }).closest('section');
+    expect(detailSection).not.toBeNull();
+    expect(within(detailSection as HTMLElement).getByRole('table', { name: 'Bảng theo dõi tiến độ hồ sơ' })).toBeTruthy();
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
     expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
