@@ -320,6 +320,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         error={cellHistoryError}
         loading={cellHistoryLoading}
         selectedCell={selectedCell === null ? null : `${selectedCell.sheet}!${cellRefFromAddress(selectedCell)}`}
+        submissionState={submission.submission.state}
       />
     </section>
   );

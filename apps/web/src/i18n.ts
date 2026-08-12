@@ -305,6 +305,8 @@ export const resources = {
         cellHistoryTotal: 'Tổng ô: {{value}} {{currency}}',
         cellHistoryLoading: 'Đang tải nguồn hình thành số liệu…',
         cellHistoryEmpty: 'Chưa có số liệu nguồn tại ô này.',
+        cellHistoryEmptyUnapproved: 'Hồ sơ chưa được phê duyệt nên ô này chưa có số liệu nguồn được lưu.',
+        cellHistoryEmptyNoSource: 'Liên kết của ô này không có nguồn số liệu.',
         cellHistoryComponent: 'Mã thành phần: {{key}}',
         cellHistoryLiveValue: 'Đang dùng: {{value}} {{currency}}',
         cellHistoryRows: 'Các lần ghi số liệu',
