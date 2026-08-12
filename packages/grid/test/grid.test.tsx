@@ -94,6 +94,10 @@ describe('Grid lifecycle', () => {
 
     expect(screen.getByTestId('grid-formula-bar').textContent)
       .toContain('Tiền thu trong kỳ · Số liệu nhập');
+    // The line ellipsises, so the untruncated text has to stay reachable
+    // without opening the provenance panel.
+    expect(screen.getByTestId('grid-formula-bar').querySelector('output')?.getAttribute('title'))
+      .toBe('Tiền thu trong kỳ · Số liệu nhập');
     view.unmount();
   });
 

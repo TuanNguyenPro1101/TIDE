@@ -150,7 +150,18 @@ export function Grid({
       {formulaBarLabel !== undefined && (
         <div className="tide-grid__formula-bar" data-testid="grid-formula-bar" aria-label={formulaBarLabel}>
           <span className="tide-grid__formula-bar-label">{formulaBarLabel}</span>
-          <output className="tide-grid__formula-bar-value">{formulaBarValue ?? ''}</output>
+          {/*
+            The bar is one line and a binding description outgrows it, so the
+            text ellipsises. `title` carries the whole sentence on hover — the
+            provenance panel is the deep answer, but a reader should not have to
+            open it just to finish reading what is already on screen.
+          */}
+          <output
+            className="tide-grid__formula-bar-value"
+            title={formulaBarValue ?? undefined}
+          >
+            {formulaBarValue ?? ''}
+          </output>
         </div>
       )}
       <div className="tide-grid__frame">
