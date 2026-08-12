@@ -354,21 +354,24 @@ export function SubmissionDetail({
         <section className="action-card">
           <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2><span className="action-card__count numeric">{nextStates.length}</span></div>
           <p className="action-card__hint">{t('detail.actionHint')}</p>
-          <div className="action-list">
-            {nextStates.map((target) => (
-              <Button
-                aria-describedby={target === 'SUBMITTED' && submitBlocked
-                  ? 'submit-blocked'
-                  : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
-                className="button--full"
-                disabled={isDisabledTarget(target)}
-                key={target}
-                onClick={() => beginTransition(target)}
-                variant={target === 'CANCELLED' || target === 'RETURNED' ? 'danger' : target === 'APPROVED' ? 'primary' : 'secondary'}
-              >
-                {t(`action.${target}`)}
-              </Button>
-            ))}
+          <div className="detail-action-group">
+            <div className="action-list">
+              {nextStates.map((target) => (
+                <Button
+                  aria-describedby={target === 'SUBMITTED' && submitBlocked
+                    ? 'submit-blocked'
+                    : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
+                  className="button--full"
+                  disabled={isDisabledTarget(target)}
+                  key={target}
+                  onClick={() => beginTransition(target)}
+                  variant={target === 'CANCELLED' || target === 'RETURNED' ? 'danger' : target === 'APPROVED' ? 'primary' : 'secondary'}
+                >
+                  {t(`action.${target}`)}
+                </Button>
+              ))}
+            </div>
+            {submission.canEditCells && <Button className="button--full detail-save-button" onClick={() => { void saveDraft(); }} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
           </div>
           {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
           {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
@@ -390,7 +393,6 @@ export function SubmissionDetail({
               <div className="comment-composer__footer"><span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span><Button onClick={confirmTransition}>{t('common.confirm')}</Button></div>
             </div>
           )}
-          {submission.canEditCells && <Button className="button--full" onClick={() => { void saveDraft(); }} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
           <section className="export-action" aria-labelledby="export-heading">
             <h3 id="export-heading">{t('export.title')}</h3>
             <Select

@@ -387,6 +387,10 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
     expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
+    const save = screen.getByRole('button', { name: 'Lưu bản nháp' });
+    const cancel = screen.getByRole('button', { name: 'Hủy hồ sơ' });
+    expect(cancel.closest('.detail-action-group')).toBe(save.closest('.detail-action-group'));
+    expect(save.parentElement?.classList.contains('detail-action-group')).toBe(true);
   });
 
   it('labels an explicit draft save as saved content', async () => {

@@ -132,7 +132,7 @@ export function Grid({
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
       <div className="tide-grid__frame">
-        <div className="tide-grid__canvas" ref={hostRef} />
+        <div className="tide-grid__canvas" onWheel={(event) => event.stopPropagation()} ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (
           <aside className="tide-grid__reason-column" aria-label={reasonHeader}>
             <div className="tide-grid__reason-header">
