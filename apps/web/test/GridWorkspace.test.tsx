@@ -40,6 +40,7 @@ vi.mock('@tide/grid', async () => {
       harness.emitNativeCells = onCellsChanged;
       harness.emitNativeRejected = onCellEditRejected;
     },
+    scrollBy: () => undefined,
     resize: () => undefined,
     dispose: () => undefined,
   });

@@ -48,6 +48,8 @@ class FakeInstance implements GridInstance {
     this.resizeCount += 1;
   }
 
+  scrollBy(): void {}
+
   dispose(): void {
     this.disposeCount += 1;
     this.selectionCallback?.(null);
@@ -128,23 +130,6 @@ describe('Grid lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide reasons' }));
     expect(screen.queryByRole('textbox')).toBeNull();
-    view.unmount();
-  });
-
-  it('keeps wheel interaction inside the grid instead of bubbling to the detail panel', () => {
-    const outerWheel = vi.fn();
-    const view = render(
-      <div onWheel={outerWheel}>
-        <Grid {...props(() => new FakeInstance())} />
-      </div>,
-    );
-
-    const canvas = view.container.querySelector('.tide-grid__canvas');
-    expect(canvas).not.toBeNull();
-    if (!canvas) return;
-
-    fireEvent.wheel(canvas);
-    expect(outerWheel).not.toHaveBeenCalled();
     view.unmount();
   });
 

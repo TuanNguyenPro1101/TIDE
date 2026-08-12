@@ -36,6 +36,8 @@ export interface GridInstance {
     selectedCell?: CellAddr | null,
     onCellEditRejected?: (rejection: NumericEditRejection) => void,
   ): void | Promise<void>;
+  /** Move the engine viewport by a browser wheel delta. */
+  scrollBy(deltaX: number, deltaY: number): void;
   /** Resize the existing engine surface without rebuilding its workbook. */
   resize(): void;
   dispose(): void;
