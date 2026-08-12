@@ -22,7 +22,7 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-09
+## Where we are — 2026-08-12
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
@@ -34,34 +34,31 @@ packages. What exists:
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
 | `apps/api` | 186 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
-| `apps/web` | 39 tests. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/web` | 61 tests. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
-| demo | `pnpm demo:reset` — idempotent, refuses a non-local database, ends with the `2026-03` period issued to four units plus one consolidation, all `DRAFT`, each with a loaded opening balance matching its seeded February closing. The unit types **Tiền thu** and **Tiền chi**; both move the closing balance |
+| demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`, each with an opening balance matching its seeded February closing. `pnpm demo:reset` stays as the developer path. The unit types **Tiền thu** and **Tiền chi**; both move the closing balance |
 
-**Three properties worth more than the rounds that produced them.** No token
-claim is ever consulted for tenant, entity or role — they come from `app_user`.
-A consolidated figure is pinned by each child's **own snapshot watermark**, not
-just its submission id: facts are INSERT-only, so a later correction at the same
-coordinate would win `ordinal = 1`. And `BindingService` has no way to move
-`authored_document_file_id` without publishing, which is why a rejected publish
-cannot destroy the author's saved draft — a structural property, not luck.
+**Three structural properties, not luck.** No token claim is consulted for
+tenant, entity or role — they come from `app_user`. A consolidated figure is
+pinned by each child's **own snapshot watermark**, not just its submission id;
+facts are INSERT-only, so a later correction at the same coordinate would
+otherwise win `ordinal = 1`. And `BindingService` cannot move
+`authored_document_file_id` without publishing, so a rejected publish cannot
+destroy the author's saved draft.
 
-**Look for absences, not just defects.** Twice now the gap was a thing with no
-caller, invisible to every test: before phase B, four schema features had none —
-nothing issued a submission, `working_calendar` had zero readers — and before
-round D the demo form had exactly one writable cell while `cashPayments` was
-bound to nothing, so the product's whole promise had nowhere to be typed. A grep
-for the table name, and reading the `direction` column, were the only ways to
-see them. **Ask at the end of a round what the schema promises that no code has touched, and which cell a user is supposed to fill.**
+**Look for absences, not just defects.** Twice the gap was a thing with no
+caller, invisible to every test: four schema features nobody called before phase
+B, and a demo form with one writable cell while `cashPayments` was bound to
+nothing, so the product's promise had nowhere to be typed. **Ask at the end of a
+round what the schema promises that no code has touched, and which cell a user
+is supposed to fill.**
+
 **Put the measurement where the phenomenon happens.** Round F's D5 proof ran on
-the delivery cycle's own submission, whose previous period holds one injected
-fact — so it could not have told a working component sum from a query returning
-the first row it found, and it failed on a total that was never going to be
-there. The seeded two-component February only reaches a submission on the demo
-March period. The API fixture built its own March submission and stayed green;
-only the cluster could see it. **A fixture in the wrong place is not a weak
-fixture, it is no fixture** — ask which row of data the assertion will actually
-read before writing the expected value.
+a submission whose previous period holds one injected fact, so it could not have
+told a working component sum from a query returning the first row it found. The
+API fixture built its own March submission and stayed green; only the cluster
+saw it. **A fixture in the wrong place is not a weak fixture, it is no fixture**
+— ask which row the assertion will actually read before writing the value.
 
 **A green suite is not evidence that a human can use the thing.** Four CI jobs
 green, the delivery test proving approval and both export formats through the
@@ -82,7 +79,20 @@ both halves: the outer panel's `scrollTop` is unchanged **and** the canvas pixel
 changed, so a fix that cancels the event and freezes the sheet fails too.
 **A spy that was not called is not a panel that did not move.**
 
-**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** remains with client: may parent force an approved submission onto v2?
+**A start-up script does not exist until its success path has been walked.**
+Round I delivered `demo-up.sh` with a tested failure path and a success path
+nobody had run — the founder's stack held a port, so the smoke test never went.
+There were **seven** defects on that path. Four were structural and each was
+invisible to any unit test: a healthcheck on the wrong port, the same check with
+shell quoting so broken it could not pass anywhere, a wait on `ps -q` that
+cannot see a one-shot job because it has already exited, and a URL identity gap
+— every probe ran against `127.0.0.1:8080` while the script printed
+`localhost:8080`, which on macOS is a different address, so a stale dev server
+on `[::1]:8080` answered the printed URL while every check passed. **A status
+code cannot tell two servers apart; the body can.** Type the command on a clean
+machine, and prove the URL you hand the operator is served by what you started.
+
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). Seeded indicator and component names are **English**, so the source bar reads "Opening cash balance · opening-balance" to a Vietnamese reader — seed data, and the description builder already prefers a registered name over a key. `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** may the parent force an approved submission onto v2 · **O30** must a unit type into an adjustment cell every period · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live?
 
 ## Lessons — each of these cost real time
 
@@ -101,13 +111,11 @@ a binding's scope changes, the label is part of the change.** And when a fixture
 "points at nothing", seed the missing data: retargeting it at data that already
 exists deletes the coverage that made it worth having.
 
-**A comparison run on a broken input measures the input.** Round 25's spike saw
+**A comparison run on a broken input measures the input.** A spike saw
 LibreOffice produce `###` and truncated labels; the cause was our own xlsx
-carrying `!cols: undefined`, and `###` is what a spreadsheet shows when a number
-does not fit. **When a comparison makes one side look terrible, check the input
-first.** The defect had shipped since round 21, where fixtures read cell
-*values* and could not see it — a spike scoped to one thing finds live defects
-in another.
+carrying `!cols: undefined`. **When a comparison makes one side look terrible,
+check the input first** — and note that a spike scoped to one thing finds live
+defects in another: fixtures reading cell *values* had missed this for rounds.
 
 **A guard names one shape; the content moves to another.** Eight times now — a
 diacritics check against a name with none, a licence blocklist against a package
