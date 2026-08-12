@@ -12,8 +12,25 @@ import i18n from '../src/i18n';
 const harness = vi.hoisted(() => ({
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
   emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
+  emitNativeSelection: undefined as ((addr: { sheet: string; row: number; col: number } | null) => void) | undefined,
   patchDraftCells: vi.fn(async () => ({ cells: [{ cellRef: 'B11' }] })),
   getCellHistory: vi.fn(async () => null),
+  getCatalogue: vi.fn(async () => ({
+    indicators: [{
+      indicatorId: '00000000-0000-4000-8000-000000000701',
+      code: 'CASH_RECEIPTS',
+      name: 'Tiền thu trong kỳ',
+      aggMethod: 'SUM',
+      inputMode: 'INPUT_ONLY',
+      valueType: 'MONEY',
+      unit: 'VND',
+      signConvention: 'INFLOW_POSITIVE',
+      parentId: null,
+      components: [{ componentKey: 'receipts', name: 'Số liệu thu' }],
+    }],
+    currencies: [],
+    dimensionTuples: [],
+  })),
 }));
 
 vi.mock('../src/features/submissions/api', () => ({
@@ -24,6 +41,10 @@ vi.mock('../src/features/submissions/api', () => ({
   patchDraftCells: harness.patchDraftCells,
 }));
 
+vi.mock('../src/features/templates/api', () => ({
+  getCatalogue: harness.getCatalogue,
+}));
+
 vi.mock('@tide/grid', async () => {
   const actual = await vi.importActual<typeof import('@tide/grid')>('@tide/grid');
   const instanceFactory = (): GridInstance => ({
@@ -32,12 +53,13 @@ vi.mock('@tide/grid', async () => {
       _workbook,
       _readOnly,
       onCellsChanged,
-      _onSelectionChanged,
+      onSelectionChanged,
       _markedCells,
       _selectedCell,
       onCellEditRejected,
     ) => {
       harness.emitNativeCells = onCellsChanged;
+      harness.emitNativeSelection = onSelectionChanged;
       harness.emitNativeRejected = onCellEditRejected;
     },
     scrollBy: () => undefined,
@@ -90,6 +112,18 @@ function draftSubmission(): GetSubmissionResponse {
           value: 100_000_000,
           locked: false,
           numberFormat: '#,##0',
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000701',
+            entityScope: 'SELF',
+            periodOffset: 0,
+            sourceType: 'INPUT',
+            componentKey: 'receipts',
+          },
+        }, {
+          addr: { sheet: 'Sheet1', row: 10, col: 2 },
+          formula: 'B11+1',
+          value: null,
+          locked: true,
         }],
       }],
       values: [],
@@ -108,13 +142,43 @@ function draftSubmission(): GetSubmissionResponse {
   };
 }
 
+describe('GridWorkspace formula/source bar', () => {
+  afterEach(() => cleanup());
+
+  it('shows a formula for formula cells and a catalogue-backed binding description otherwise', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onValidationChange={() => undefined}
+          submission={draftSubmission()}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.emitNativeSelection).toBeDefined());
+    const bar = screen.getByTestId('grid-formula-bar');
+
+    harness.emitNativeSelection?.({ sheet: 'Sheet1', row: 10, col: 2 });
+    await waitFor(() => expect(bar.textContent).toContain('=B11+1'));
+
+    harness.emitNativeSelection?.(address);
+    await waitFor(() => expect(bar.textContent).toContain(
+      'Tiền thu trong kỳ · Số liệu thu · số liệu nhập · đơn vị của hồ sơ · kỳ hiện tại',
+    ));
+    expect(harness.getCatalogue).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('GridWorkspace numeric adjustment reason path', () => {
   afterEach(() => {
     cleanup();
     harness.emitNativeCells = undefined;
     harness.emitNativeRejected = undefined;
+    harness.emitNativeSelection = undefined;
     harness.patchDraftCells.mockClear();
     harness.getCellHistory.mockClear();
+    harness.getCatalogue.mockClear();
   });
 
   it('serializes a formatted B11 edit and a reason-only change as one numeric patch', async () => {

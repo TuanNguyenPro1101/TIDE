@@ -1,0 +1,454 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+cd "$repo_root"
+
+compose=(docker compose --project-directory "$repo_root")
+wait_seconds=${DEMO_UP_WAIT_SECONDS:-180}
+contract_file="$repo_root/.demo-up-reset-contract.json"
+
+fail_with_repair() {
+  local message=$1
+  local repair=$2
+  echo "TIDE demo-up: FAIL — ${message}" >&2
+  echo "Sửa: ${repair}" >&2
+  exit 1
+}
+
+require_command() {
+  local command=$1
+  command -v "$command" >/dev/null 2>&1 || fail_with_repair \
+    "thiếu command ${command}" \
+    "cài ${command}, rồi chạy lại ./tools/demo-up.sh"
+}
+
+for command in docker curl; do
+  require_command "$command"
+done
+
+if ! docker compose version >/dev/null 2>&1; then
+  fail_with_repair \
+    'docker compose không khả dụng' \
+    'cài Docker Compose v2, rồi chạy lại ./tools/demo-up.sh'
+fi
+if ! docker info >/dev/null 2>&1; then
+  fail_with_repair \
+    'Docker daemon không reachable' \
+    'mở Docker Desktop hoặc khởi động Docker daemon, rồi chạy lại ./tools/demo-up.sh'
+fi
+
+container_id() {
+  # `-a`, because a one-shot job disappears from `ps -q` the moment it exits —
+  # and exiting is exactly what `minio-init` does on success. Without this the
+  # wait polls an empty id until it times out and reports a healthy bootstrap
+  # as a failure.
+  "${compose[@]}" ps -aq "$1" 2>/dev/null || true
+}
+
+container_state() {
+  docker inspect --format '{{.State.Status}}' "$1" 2>/dev/null || true
+}
+
+container_health() {
+  docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$1" 2>/dev/null || true
+}
+
+wait_for_container() {
+  local service=$1
+  local repair=$2
+  local deadline=$((SECONDS + wait_seconds))
+  local id state health
+
+  while (( SECONDS < deadline )); do
+    id=$(container_id "$service")
+    if [[ -n "$id" ]]; then
+      state=$(container_state "$id")
+      health=$(container_health "$id")
+      if [[ "$state" == 'exited' || "$state" == 'dead' ]]; then
+        fail_with_repair "service ${service} đã dừng (${state})" "$repair"
+      fi
+      if [[ "$health" == 'healthy' ]]; then
+        echo "TIDE demo-up: ${service} healthy"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+
+  fail_with_repair \
+    "service ${service} không healthy trong ${wait_seconds} giây" \
+    "$repair"
+}
+
+wait_for_completed_job() {
+  local service=$1
+  local repair=$2
+  local deadline=$((SECONDS + wait_seconds))
+  local id state exit_code
+
+  while (( SECONDS < deadline )); do
+    id=$(container_id "$service")
+    if [[ -n "$id" ]]; then
+      state=$(container_state "$id")
+      if [[ "$state" == 'exited' ]]; then
+        exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$id" 2>/dev/null || true)
+        if [[ "$exit_code" == '0' ]]; then
+          echo "TIDE demo-up: ${service} completed"
+          return 0
+        fi
+        fail_with_repair "service ${service} kết thúc với exit ${exit_code}" "$repair"
+      fi
+    fi
+    sleep 2
+  done
+
+  fail_with_repair \
+    "service ${service} không hoàn tất trong ${wait_seconds} giây" \
+    "$repair"
+}
+
+wait_for_http() {
+  local label=$1
+  local url=$2
+  local repair=$3
+  local deadline=$((SECONDS + wait_seconds))
+
+  while (( SECONDS < deadline )); do
+    if curl --silent --show-error --fail \
+      --connect-timeout 2 --max-time 5 "$url" >/dev/null 2>&1; then
+      echo "TIDE demo-up: ${label} ready"
+      return 0
+    fi
+    sleep 2
+  done
+
+  fail_with_repair "${label} không trả lời tại ${url}" "$repair"
+}
+
+wait_for_keycloak_oidc() {
+  local issuer='http://keycloak.localhost:8081/realms/tide'
+  local url="${issuer}/.well-known/openid-configuration"
+  local deadline=$((SECONDS + wait_seconds))
+  local body compact
+
+  while (( SECONDS < deadline )); do
+    body=$(curl --silent --show-error \
+      --retry 3 --retry-all-errors --retry-delay 1 \
+      --connect-timeout 2 --max-time 10 "$url" 2>/dev/null || true)
+    compact=$(printf '%s' "$body" | tr -d '[:space:]')
+    if [[ "$compact" == *"\"issuer\":\"${issuer}\""* ]]; then
+      echo "TIDE demo-up: Keycloak OIDC issuer ready (${issuer})"
+      return 0
+    fi
+    sleep 2
+  done
+
+  fail_with_repair \
+    'Keycloak không phục vụ OIDC issuer canonical trong thời hạn chờ' \
+    'docker compose restart keycloak; ./tools/demo-up.sh'
+}
+
+run_step() {
+  local label=$1
+  local repair=$2
+  shift 2
+  if ! "$@"; then
+    fail_with_repair "$label thất bại" "$repair"
+  fi
+}
+
+# This mode is a fast, deterministic negative fixture for the bounded wait.
+# It intentionally does not start Compose or touch a database.
+if [[ "${DEMO_UP_TEST_MODE:-}" == 'missing-service' ]]; then
+  test_service=${DEMO_UP_TEST_SERVICE:-keycloak}
+  test_wait=${DEMO_UP_TEST_TIMEOUT_SECONDS:-1}
+  wait_seconds=$test_wait
+  wait_for_container "$test_service" \
+    "docker compose up -d --build ${test_service}"
+  exit 0
+fi
+
+# Stop only the application services before rebuilding the database. The
+# database and Keycloak services stay up, so the reset still exercises the
+# same Compose network and the bootstrap happens inside the API image.
+"${compose[@]}" stop api web >/dev/null 2>&1 || true
+
+run_step \
+  'Compose dependency startup' \
+  'docker compose up -d --build postgres keycloak minio minio-init' \
+  "${compose[@]}" up -d --build postgres keycloak minio minio-init
+
+wait_for_container postgres \
+  'docker compose up -d --build postgres'
+wait_for_container keycloak \
+  'docker compose up -d --build keycloak'
+wait_for_keycloak_oidc
+wait_for_container minio \
+  'docker compose up -d --build minio'
+wait_for_http minio 'http://127.0.0.1:9000/minio/health/live' \
+  'docker compose up -d --build minio'
+wait_for_completed_job minio-init \
+  'docker compose up -d --build minio minio-init'
+
+run_step \
+  'API image build' \
+  'docker compose build api' \
+  "${compose[@]}" build api
+
+if reset_output=$("${compose[@]}" exec -T postgres \
+  psql -U tide -d tide -v ON_ERROR_STOP=1 \
+  -c 'DROP SCHEMA public CASCADE' \
+  -c 'CREATE SCHEMA public' 2>&1); then
+  :
+else
+  printf '%s\n' "$reset_output" >&2
+  fail_with_repair \
+    'xoá schema demo thất bại' \
+    'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
+fi
+echo 'TIDE demo-up: local public schema reset'
+
+# The demo reset recreates the two fixed immutable workbook objects just as
+# tools/demo-reset.sh does for its filesystem store. This is limited to the
+# demo ids; author workbooks in the durable bucket are never touched.
+run_step \
+  'demo workbook object reset' \
+  'docker compose logs --tail=80 minio; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps --entrypoint /bin/sh minio-init -c \
+  'set -eu
+   mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+   mc rm --force local/tide-workbooks/seed-workbook-cashflow-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true'
+
+run_step \
+  'database migrations' \
+  'docker compose logs --tail=80 postgres; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps -T api node /app/node_modules/@tide/db/dist/cli.js
+run_step \
+  'reference seed' \
+  'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps -T api node /app/node_modules/@tide/db/dist/seed.js
+run_step \
+  'demo template publish' \
+  'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps -T api node /app/dist/publish-demo.js
+run_step \
+  'controlled opening-balance load' \
+  'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps -T api node /app/dist/load-demo-opening-balances.js
+
+run_step \
+  'application services startup' \
+  'docker compose up -d --build api web' \
+  "${compose[@]}" up -d --build api web
+wait_for_container api \
+  'docker compose up -d --build api'
+wait_for_http api 'http://127.0.0.1:3000/healthz' \
+  'docker compose logs --tail=80 api; docker compose up -d --build api'
+wait_for_container web \
+  'docker compose up -d --build web'
+wait_for_http web 'http://127.0.0.1:8080/healthz' \
+  'docker compose logs --tail=80 web; docker compose up -d --build web'
+
+# Prove the URL we are about to hand the operator is served by the container we
+# just started. `127.0.0.1` and `localhost` are not the same address on macOS,
+# where `localhost` resolves to ::1 first — a leftover dev server bound to
+# [::1]:8080 answers the printed URL while every check above passes against
+# IPv4. That happened during review: the demo reported READY while a stale Vite
+# from another checkout served the page. A 200 is not enough to tell them
+# apart, because that dev server also answers 200 here; the body is.
+demo_url_body=$(curl --silent --show-error --max-time 5 'http://localhost:8080/healthz' 2>/dev/null || true)
+case "$demo_url_body" in
+  *'"service":"web"'*) : ;;
+  *)
+    fail_with_repair \
+      'http://localhost:8080/ is answered by something other than the demo web container' \
+      'lsof -i tcp:8080 -sTCP:LISTEN -Pn   # then stop whatever else is bound to that port'
+    ;;
+esac
+echo 'TIDE demo-up: the printed URL is served by this stack'
+
+rm -f "$contract_file"
+if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
+  -v ON_ERROR_STOP=1 -c "
+    WITH demo_tenant AS (
+      SELECT tenant_id FROM tenant WHERE code = 'DEMO'
+    )
+    SELECT json_build_object(
+      'tenantId', (SELECT tenant_id FROM demo_tenant),
+      'entities', COALESCE((
+        SELECT json_agg(
+          json_build_object('entity_id', e.entity_id, 'code', e.code)
+          ORDER BY e.code
+        )
+        FROM entity e
+        JOIN demo_tenant t ON t.tenant_id = e.tenant_id
+        WHERE e.code IN ('UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT')
+      ), '[]'::json),
+      'period', (
+        SELECT json_build_object('period_id', p.period_id, 'code', p.code)
+        FROM period p
+        JOIN demo_tenant t ON t.tenant_id = p.tenant_id
+        WHERE p.code = '2026-03'
+      ),
+      'templateVersion', (
+        SELECT json_build_object('tv_id', tv.tv_id)
+        FROM template_version tv
+        JOIN template t ON t.template_id = tv.template_id
+          AND t.tenant_id = tv.tenant_id
+        JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
+        WHERE t.code = 'CASHFLOW_DEMO' AND tv.version_no = 1
+      ),
+      'scenario', (
+        SELECT json_build_object('scenario_id', s.scenario_id)
+        FROM scenario s
+        JOIN demo_tenant t ON t.tenant_id = s.tenant_id
+        WHERE s.code = 'PLAN'
+      ),
+      'hierarchy', (
+        SELECT json_build_object('hv_id', h.hv_id)
+        FROM hierarchy_version h
+        JOIN demo_tenant t ON t.tenant_id = h.tenant_id
+        WHERE h.code = 'DEMO_2026'
+      )
+    )::text;
+  "); then
+  :
+else
+  printf '%s\n' "$seed_contract" >&2
+  fail_with_repair \
+    'đọc contract seed thất bại' \
+    'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
+fi
+
+if issue_output=$(DEMO_RESET_SEED_JSON="$seed_contract" \
+  "${compose[@]}" run --rm --no-deps -T \
+  -e DEMO_RESET_SEED_JSON api node - 2>&1 <<'NODE'
+const issuer = process.env.KEYCLOAK_ISSUER_URL;
+const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
+const entities = seed.entities;
+const period = seed.period;
+const templateVersion = seed.templateVersion;
+const scenario = seed.scenario;
+const hierarchy = seed.hierarchy;
+if (
+  !seed.tenantId
+  || entities.length !== 4
+  || !period
+  || !templateVersion
+  || !scenario
+  || !hierarchy
+) {
+  throw new Error('seed contract is incomplete');
+}
+
+void (async () => {
+  const tokenResponse = await fetch(`${issuer}/protocol/openid-connect/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: 'tide-api',
+      grant_type: 'password',
+      username: 'parent-demo',
+      password: 'tide-demo-password',
+    }),
+  });
+  if (!tokenResponse.ok) throw new Error(`Keycloak token request returned ${tokenResponse.status}`);
+  const token = (await tokenResponse.json()).access_token;
+
+  const response = await fetch('http://api:3000/issuances', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      tvId: templateVersion.tv_id,
+      periodId: period.period_id,
+      scenarioId: scenario.scenario_id,
+      hvId: hierarchy.hv_id,
+    }),
+  });
+  const payload = await response.json();
+  if (response.status !== 201) throw new Error(`issuance returned HTTP ${response.status}`);
+
+  const expectedEntityIds = entities.map(({ entity_id: entityId }) => entityId).sort();
+  const parentEntityId = entities.find(({ code }) => code === 'PARENT').entity_id;
+  const issued = payload.issued ?? [];
+  const unitRows = issued.filter(({ kind }) => kind === 'UNIT');
+  const consolidatedRows = issued.filter(({ kind }) => kind === 'CONSOLIDATED');
+  const actualUnitIds = unitRows.map(({ entityId }) => entityId).sort();
+  const actualPairs = issued.map(({ entityId, kind }) => `${kind}:${entityId}`).sort();
+  const expectedPairs = [
+    ...expectedEntityIds.map((entityId) => `UNIT:${entityId}`),
+    `CONSOLIDATED:${parentEntityId}`,
+  ].sort();
+  if (
+    issued.length !== 5
+    || (payload.skipped ?? []).length !== 0
+    || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedEntityIds)
+    || consolidatedRows.length !== 1
+    || consolidatedRows[0].entityId !== parentEntityId
+    || JSON.stringify(actualPairs) !== JSON.stringify(expectedPairs)
+    || issued.some(({ state }) => state !== 'DRAFT')
+  ) {
+    throw new Error(`unexpected issuance shape: ${JSON.stringify(payload)}`);
+  }
+
+  process.stdout.write(JSON.stringify({
+    event: 'demo_reset_complete',
+    period: { periodId: period.period_id, code: period.code },
+    expectedEntities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
+    issuedRows: issued.map(({ entityId, kind, state }) => ({ entityId, kind, state })),
+    issued: issued.length,
+    skipped: (payload.skipped ?? []).length,
+  }) + '\n');
+})().catch((error) => {
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
+});
+NODE
+); then
+  :
+else
+  printf '%s\n' "$issue_output" >&2
+  fail_with_repair \
+    'issuance demo thất bại hoặc sai contract' \
+    'kiểm tra API bearer auth và chạy lại ./tools/demo-up.sh'
+fi
+
+contract_json=$(printf '%s\n' "$issue_output" | tail -n 1)
+if [[ "$contract_json" != *'"event":"demo_reset_complete"'* ]]; then
+  printf '%s\n' "$issue_output" >&2
+  fail_with_repair \
+    'issuance không trả contract end-state' \
+    'kiểm tra log API rồi chạy lại ./tools/demo-up.sh'
+fi
+printf '%s\n' "$contract_json" >"$contract_file"
+
+# The preflight runs with the exact Node shipped in the API image. This keeps
+# the documented one-command path independent of a host Node/pnpm mismatch,
+# while demo-up itself has already checked Docker, ports, readiness and the
+# public issuance response on the host-facing stack.
+run_step \
+  'final preflight' \
+  'docker compose logs --tail=80 api web keycloak; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps -T \
+    -v "$repo_root:/tmp/tide-repo:ro" \
+    -e DEMO_PREFLIGHT_STACK=1 \
+    -e DEMO_PREFLIGHT_RESET_CONTRACT=/tmp/tide-repo/.demo-up-reset-contract.json \
+    -e DEMO_PREFLIGHT_STACK_API_BASE=http://api:3000 \
+    -e DEMO_PREFLIGHT_STACK_WEB_BASE=http://web:8080 \
+    -e DEMO_PREFLIGHT_STACK_KEYCLOAK_BASE=http://keycloak.localhost:8081 \
+    api node /tmp/tide-repo/tools/demo-preflight.mjs
+
+rm -f "$contract_file"
+
+cat <<'SUMMARY'
+
+TIDE DEMO READY
+URL: http://localhost:8080/
+Login parent-demo: tide-demo-password
+Login unit-a-demo: tide-demo-password
+Login unit-b-demo: tide-demo-password
+Login unit-c-demo: tide-demo-password
+Period: 2026-03
+SUMMARY

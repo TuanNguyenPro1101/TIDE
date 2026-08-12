@@ -1,8 +1,10 @@
 import { commands, page, userEvent } from '@vitest/browser/context';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
 import { expect, it } from 'vitest';
 import { Grid } from '../src/Grid';
+import type { CellAddr } from '@tide/calc-engine';
 import type { CellEdit } from '../src/types';
 import { createNativeGridInstance } from '../src/native-instance';
 
@@ -99,6 +101,54 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
   } finally {
     instance.dispose();
     host.remove();
+  }
+});
+
+it('shows the selected bound cell description in the source bar', async () => {
+  await page.viewport(900, 500);
+  const mount = document.createElement('div');
+  document.body.append(mount);
+  const style = document.createElement('style');
+  style.textContent = '.tide-grid__canvas { width: 900px; height: 500px; }';
+  document.head.append(style);
+  const root = createRoot(mount);
+  const target = { sheet: 'S1', row: 9, col: 4 } as const;
+  const workbook = {
+    sheets: [{
+      name: 'S1',
+      cells: [{ addr: target, value: 1_000_000_000, numberFormat: '#,##0', locked: false }],
+    }],
+  } as const;
+
+  function Harness() {
+    const [selected, setSelected] = useState<CellAddr | null>(null);
+    const isTarget = selected?.sheet === target.sheet
+      && selected.row === target.row
+      && selected.col === target.col;
+    return createElement(Grid, {
+      workbook,
+      readOnly: false,
+      onCellsChanged: () => undefined,
+      locale: 'vi',
+      onSelectionChanged: setSelected,
+      formulaBarLabel: 'Công thức hoặc nguồn hình thành',
+      formulaBarValue: isTarget ? 'Tiền thu trong kỳ · Số liệu nhập' : 'Chọn một ô',
+    });
+  }
+
+  try {
+    root.render(createElement(Harness));
+    await expect.poll(() => document.querySelector('canvas[id^="univer-sheet-main-canvas"]')).not.toBeNull();
+    const canvas = document.querySelector('canvas[id^="univer-sheet-main-canvas"]');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+    await userEvent.dblClick(canvas);
+    await expect.poll(() => document.querySelector('[data-testid="grid-formula-bar"]')?.textContent)
+      .toContain('Tiền thu trong kỳ · Số liệu nhập');
+  } finally {
+    root.unmount();
+    mount.remove();
+    style.remove();
   }
 });
 

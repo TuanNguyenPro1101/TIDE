@@ -4,6 +4,8 @@ import type { CellAddr } from '@tide/calc-engine';
 import {
   adjustmentReasonRequired,
   isSubmissionCellEditable,
+  type CatalogueResponse,
+  type MaterialisedCellBinding,
   type GetSubmissionResponse,
 } from '@tide/shared';
 import {
@@ -14,6 +16,7 @@ import {
   type GridReasonRow,
 } from '@tide/grid';
 
+import { getCatalogue } from '../templates/api';
 import { ApiRequestError, getCellHistory, patchDraftCells } from './api';
 import { CellHistoryPanel } from './CellHistoryPanel';
 
@@ -91,6 +94,41 @@ function rawValue(value: CellEdit['value']): string | null {
   return String(value);
 }
 
+function periodDescription(
+  binding: MaterialisedCellBinding,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (binding.periodOffset === 0) return t('detail.formulaBar.currentPeriod');
+  if (binding.periodOffset < 0) {
+    return t('detail.formulaBar.previousPeriod', { count: Math.abs(binding.periodOffset) });
+  }
+  return t('detail.formulaBar.nextPeriod', { count: binding.periodOffset });
+}
+
+function bindingDescription(
+  binding: MaterialisedCellBinding,
+  catalogue: CatalogueResponse,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  const indicator = catalogue.indicators.find((item) => item.indicatorId === binding.indicatorId);
+  if (!indicator) return t('detail.formulaBar.unavailable');
+  const component = binding.componentKey === null
+    ? t('detail.formulaBar.allComponents')
+    : indicator.components.find((item) => item.componentKey === binding.componentKey)?.name
+      ?? binding.componentKey;
+  const source = binding.sourceType === null
+    ? t('detail.formulaBar.noSource')
+    : t(`detail.formulaBar.source.${binding.sourceType}`);
+  const scope = t(`detail.formulaBar.scope.${binding.entityScope}`);
+  return t('detail.formulaBar.binding', {
+    indicator: indicator.name,
+    component,
+    source,
+    scope,
+    period: periodDescription(binding, t),
+  });
+}
+
 function serverWorkbook(workbook: GetSubmissionResponse['workbook']): GridProps['workbook'] {
   // This is a structural hand-off of the validated server materialisation.
   // The browser does not add rows, formulas, values, or bindings here (R-4).
@@ -118,6 +156,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const [cellHistory, setCellHistory] = useState<Awaited<ReturnType<typeof getCellHistory>> | null>(null);
   const [cellHistoryLoading, setCellHistoryLoading] = useState(false);
   const [cellHistoryError, setCellHistoryError] = useState<unknown>(null);
+  const [catalogue, setCatalogue] = useState<CatalogueResponse | null>(null);
   const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
     () => new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
@@ -127,6 +166,18 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
   const readOnly = !isSubmissionCellEditable(submission.submission.state);
   const workbook = useMemo(() => serverWorkbook(submission.workbook), [submission.workbook]);
+
+  useEffect(() => {
+    let active = true;
+    void getCatalogue()
+      .then((result) => {
+        if (active) setCatalogue(result);
+      })
+      .catch(() => {
+        if (active) setCatalogue(null);
+      });
+    return () => { active = false; };
+  }, []);
 
   const adjustmentByKey = useMemo(
     () => new Map(submission.adjustments.map((adjustment) => [
@@ -282,6 +333,25 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     }];
   }), [adjustmentState, editableKeys, submission.adjustments, t]);
 
+  const selectedMaterialisedCell = useMemo(() => {
+    if (selectedCell === null) return undefined;
+    return submission.workbook.sheets
+      .flatMap((sheet) => sheet.cells)
+      .find((cell) => (
+        cell.addr.sheet === selectedCell.sheet
+        && cell.addr.row === selectedCell.row
+        && cell.addr.col === selectedCell.col
+      ));
+  }, [selectedCell, submission.workbook.sheets]);
+
+  const formulaBarValue = useMemo(() => {
+    if (selectedMaterialisedCell === undefined) return t('detail.formulaBar.noSelection');
+    if (selectedMaterialisedCell.formula !== undefined) return `=${selectedMaterialisedCell.formula}`;
+    if (selectedMaterialisedCell.binding === undefined) return t('detail.formulaBar.noBinding');
+    if (catalogue === null) return t('detail.formulaBar.catalogueLoading');
+    return bindingDescription(selectedMaterialisedCell.binding, catalogue, t);
+  }, [catalogue, selectedMaterialisedCell, t]);
+
   return (
     <section className="grid-workspace" aria-labelledby="grid-heading">
       <div className="grid-workspace__heading">
@@ -302,6 +372,8 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       {saveError && <p className="grid-workspace__error" role="alert">{t(saveError)}</p>}
       {savedCells > 0 && <p className="grid-workspace__saved" role="status">{t('detail.savedCells', { count: savedCells })}</p>}
       <Grid
+        formulaBarLabel={t('detail.formulaBar.label')}
+        formulaBarValue={formulaBarValue}
         locale="vi"
         onCellsChanged={handleCellsChanged}
         readOnly={readOnly}

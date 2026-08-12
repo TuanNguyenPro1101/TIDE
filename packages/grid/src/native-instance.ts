@@ -457,7 +457,7 @@ export function createNativeGridInstance(): GridInstance {
       registerFormulaPlugins(univer);
       univer.registerPlugin(UniverSheetsUIPlugin, {
         disableEdit: readOnly,
-        formulaBar: false,
+        formulaBar: true,
         footer: false,
         disableAutoFocus: true,
       });

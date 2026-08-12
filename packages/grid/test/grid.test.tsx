@@ -83,6 +83,24 @@ function props(instanceFactory: GridProps['instanceFactory']): GridProps {
 }
 
 describe('Grid lifecycle', () => {
+  it('renders the selected formula or binding source in the formula bar', () => {
+    const view = render(
+      <Grid
+        {...props(() => new FakeInstance())}
+        formulaBarLabel="Nguồn hình thành ô"
+        formulaBarValue="Tiền thu trong kỳ · Số liệu nhập"
+      />,
+    );
+
+    expect(screen.getByTestId('grid-formula-bar').textContent)
+      .toContain('Tiền thu trong kỳ · Số liệu nhập');
+    // The line ellipsises, so the untruncated text has to stay reachable
+    // without opening the provenance panel.
+    expect(screen.getByTestId('grid-formula-bar').querySelector('output')?.getAttribute('title'))
+      .toBe('Tiền thu trong kỳ · Số liệu nhập');
+    view.unmount();
+  });
+
   it('disposes every instance when mounted and unmounted repeatedly', async () => {
     const instances: FakeInstance[] = [];
 

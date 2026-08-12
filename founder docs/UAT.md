@@ -7,144 +7,77 @@ không thay thế cho việc ghi lại witness mới nếu chạy một lượt 
 
 ## 1. Khởi động sạch
 
-Mở terminal tại thư mục gốc của checkout TIDE. Chỉ dùng cơ sở dữ liệu local
-`tide` — `pnpm demo:reset` sẽ xoá và dựng lại schema public.
-
-Trước khi khởi động service, xác nhận runtime theo `.nvmrc` và cài đúng
-lockfile. UAT này không giả định `nvm` hay một Node manager cụ thể:
+Mở một terminal tại thư mục gốc của checkout TIDE. Đường chạy chính không cần
+Node hoặc pnpm trên host; Docker build dùng runtime đã pin trong API image và
+script kiểm tra lại bằng preflight bên trong image.
 
 ```bash
-node --version
+./tools/demo-up.sh
 ```
 
-Kết quả đúng: đúng chính xác `v22.18.0`. Nếu kết quả khác, dừng UAT và kích
-hoạt một môi trường Node đã được repo/máy hỗ trợ theo `.nvmrc` trước khi chạy
-lại lệnh này. Node 24 hoặc một phiên bản khác không được coi là bằng chứng hợp
-lệ; tài liệu này không chỉ dẫn cài đặt runtime bằng một manager không có sẵn.
+Kết quả đúng: lệnh kết thúc với exit code `0`, các dòng `PASS` của preflight,
+rồi đúng một block cuối:
+
+```text
+TIDE DEMO READY
+URL: http://localhost:8080/
+Login parent-demo: tide-demo-password
+Login unit-a-demo: tide-demo-password
+Login unit-b-demo: tide-demo-password
+Login unit-c-demo: tide-demo-password
+Period: 2026-03
+```
+
+Script tự dựng PostgreSQL, Keycloak, MinIO, API và web; chờ readiness thực,
+reset local database trong API image, migrate/seed/publish/load rồi issue đúng
+5 hồ sơ từ response thật. End state phải là bốn `UNIT` của `UNIT_A`, `UNIT_B`,
+`UNIT_C`, `PARENT` và một `CONSOLIDATED` của `PARENT`, tất cả `DRAFT`, kỳ
+`2026-03`. Không dùng database ngoài local. Script không in access token.
+
+Kiểm tra trình duyệt tại **http://localhost:8080/** sau khi thấy block trên.
+Issuer được kiểm tra đúng là
+`http://keycloak.localhost:8081/realms/tide`; không đổi thành
+`http://localhost:8081` vì Keycloak sẽ kết thúc bằng `Restart login cookie not
+found`. Port `5173` cũng không phải origin của realm demo.
+
+Giữa hai lượt UAT, hoặc khi muốn xoá toàn bộ dữ liệu demo của checkout này:
 
 ```bash
-pnpm install --frozen-lockfile
+./tools/demo-down.sh
 ```
 
-Kết quả đúng: exit code `0`; pnpm không báo lockfile đã bị thay đổi.
+Kết quả đúng: exit code `0` và dòng `TIDE demo-down` xác nhận Compose project
+riêng của checkout cùng named volumes đã được dừng và xoá. Lệnh không đụng tới
+container của checkout khác. Chạy lại `./tools/demo-up.sh` để dựng một lượt
+sạch; chạy lại chính `demo-up.sh` cũng reset về cùng contract thay vì nhân đôi
+dữ liệu.
 
-### Terminal 1 — PostgreSQL và Keycloak
+`pnpm demo:reset` vẫn là đường kiểm thử developer được giữ trong repo; nó không
+phải đường khởi động UAT một lệnh. Preflight thường (`pnpm demo:preflight`) vẫn
+kiểm tra Node, pnpm, Docker, clock, port, issuer, thư mục filesystem và
+`demo:reset` thật khi chạy trong môi trường Node đúng `.nvmrc`. Đường Compose
+trên dùng MinIO cho workbook/export và chạy cùng contract preflight bằng Node
+22 trong API image.
 
-```bash
-docker compose up -d postgres keycloak
-```
+### Ghi chú môi trường khi dùng preflight developer
 
-Kết quả đúng: lệnh kết thúc với exit code `0`, sau đó hai service được tạo hoặc
-khởi động lại.
+`pnpm demo:preflight` vẫn là gate riêng cho developer. Đường UAT bên trên không
+gọi lệnh này từ host để tránh phụ thuộc Node/pnpm của máy demo; `demo-up.sh` đã
+chạy cùng mã preflight bằng Node 22 trong API image.
 
-```bash
-docker compose ps postgres keycloak
-```
-
-Kết quả đúng: cả `postgres` và `keycloak` có trạng thái đang chạy/healthy; không
-được có container ở trạng thái `Exited`.
-
-Kiểm tra Keycloak thật sự phục vụ OIDC, không chỉ kiểm tra container:
-
-```bash
-curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://keycloak.localhost:8081/realms/tide/.well-known/openid-configuration | node -e 'let body=""; process.stdin.on("data", (chunk) => { body += chunk; }).on("end", () => { const document = JSON.parse(body); const expected = "http://keycloak.localhost:8081/realms/tide"; if (document.issuer !== expected) { console.error(`unexpected issuer: ${document.issuer}`); process.exit(1); } console.log(`keycloak_oidc: HTTP 200; issuer=${document.issuer}`); });'
-```
-
-Kết quả đúng trong tối đa khoảng 30 giây: dòng
-`keycloak_oidc: HTTP 200; issuer=http://keycloak.localhost:8081/realms/tide`.
-Nếu hết số lần retry hoặc issuer khác, dừng tại đây.
-
-### Terminal 1 — dựng lại dữ liệu demo
-
-```bash
-pnpm demo:reset
-```
-
-Kết quả đúng: lệnh kết thúc với exit code `0` và in một JSON có dạng sau:
-
-```json
-{"event":"demo_reset_complete","period":"2026-03","units":["UNIT_A","UNIT_B","UNIT_C","PARENT"],"states":{"UNIT":"DRAFT","CONSOLIDATED":"DRAFT"},"issued":5}
-```
-
-Các seed ID của tenant, template, kỳ và đơn vị là cố định. Chỉ UUID của các hồ
-sơ tháng 03 được tạo bởi lần issue là runtime-generated; không dùng hoặc ghi
-nhớ phần đuôi các UUID hồ sơ trong khi kiểm thử.
-
-### Terminal 2 — API với xác thực Keycloak thật
-
-Từ thư mục gốc repo, tạo hai thư mục lưu file local:
-
-```bash
-mkdir -p var/workbooks var/exports
-```
-
-Kết quả đúng: exit code `0`; hai thư mục `var/workbooks` và `var/exports` tồn
-tại. API dùng filesystem local để không phụ thuộc MinIO trong bài UAT này.
-
-Chạy API bằng đúng issuer có hostname `.localhost`:
-
-```bash
-DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:5432/tide NODE_ENV=production PORT=3000 KEYCLOAK_ISSUER_URL=http://keycloak.localhost:8081/realms/tide KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=filesystem WORKBOOK_DIRECTORY="$PWD/var/workbooks" EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY="$PWD/var/exports" pnpm -F api start:dev
-```
-
-Kết quả đúng: process vẫn chạy foreground, không thoát với lỗi cấu hình, và
-log bootstrap chọn adapter **`keycloak-jwks`**. Mọi request API trong lượt này
-phải mang bearer token lấy từ phiên Keycloak; các header `x-tide-dev-*` không
-được thay thế bearer token và phải bị từ chối. Mở terminal khác để kiểm tra
-health:
-
-```bash
-curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/healthz
-```
-
-Kết quả đúng: `HTTP 200`.
-
-### Terminal 3 — SPA môi trường phát triển
-
-```bash
-pnpm -F web dev
-```
-
-Kết quả đúng: Vite giữ process foreground và công bố `Local: http://localhost:8080/`.
-
-```bash
-curl -fsS http://localhost:8080/config.json
-```
-
-Kết quả đúng: JSON trả về có `apiBaseUrl` là `/api`, `clientId` là `tide-web`,
-và `issuerUrl` chính xác là
-`http://keycloak.localhost:8081/realms/tide`.
-
-Đây là default của lệnh trên. Nếu cần đổi môi trường, có thể đặt
-`VITE_KEYCLOAK_ISSUER_URL`, `VITE_KEYCLOAK_CLIENT_ID` hoặc
-`VITE_API_PROXY_TARGET`; cấu hình runtime `/config.json` của container
-production vẫn là nguồn lúc chạy. Không dùng issuer bare `localhost`.
-
-> **Không thay issuer bằng `http://localhost:8081`.** Cấu hình đó có thể mở tới
-> màn Keycloak nhưng form đăng nhập đổi host và kết thúc bằng
-> `Restart login cookie not found`. Cũng không dùng port `5173`: realm demo chỉ
-> cho phép redirect origin `http://localhost:8080`.
-
-### Preflight trước buổi demo
-
-Sau khi PostgreSQL, Keycloak, API và SPA đã chạy, chạy đúng một lệnh kiểm tra:
+Nếu đang điều tra một môi trường developer thay vì chạy UAT, dùng lệnh sau:
 
 ```bash
 pnpm demo:preflight
 ```
 
 Kết quả đúng: exit code `0`, các dòng `PASS` cho Node đúng `.nvmrc`, command và
-Docker, database local, clock PostgreSQL, port/origin, OIDC issuer và hai thư
-mục lưu file. Lệnh còn chạy `demo:reset` và kiểm tra **payload issue thật**:
-đúng 5 hồ sơ, bốn `UNIT` của `UNIT_A`/`UNIT_B`/`UNIT_C`/`PARENT`, một
-`CONSOLIDATED` của `PARENT`, tất cả `DRAFT`. Nó không tự khởi động hoặc để lại
-service/container; API tạm của reset được dọn trước khi lệnh kết thúc. Không
-in credential hay token.
+Docker, database local, clock PostgreSQL, port/origin, OIDC issuer, thư mục lưu
+file và contract issue thật. Nó không tự khởi động hoặc để lại service/container.
 
-Preflight coi chênh lệch clock host–PostgreSQL lớn hơn **60 giây** là lỗi, thấp
-hơn mức lệch khoảng 433 giây từng làm pg-boss cảnh báo nhưng vẫn cho phép jitter
-bình thường. Nếu thấy `demo-preflight: FAIL — clock PostgreSQL lệch ...`, dừng
-UAT và đo hai nguồn bằng các lệnh chỉ đọc:
+Preflight coi chênh lệch clock host–PostgreSQL lớn hơn **60 giây** là lỗi. Nếu
+thấy `demo-preflight: FAIL — clock PostgreSQL lệch ...`, dừng UAT và đo hai
+nguồn bằng các lệnh chỉ đọc:
 
 ```bash
 docker compose exec -T postgres psql -U tide -d tide -Atqc "SELECT extract(epoch FROM clock_timestamp())::double precision"
@@ -152,15 +85,9 @@ date +%s.%N
 ```
 
 Nếu vẫn lệch quá 60 giây, đồng bộ lại đồng hồ host hoặc Docker Desktop/VM, chờ
-`docker compose ps postgres` báo healthy rồi chạy lại hai phép đo và
-`pnpm demo:preflight`. Việc restart một container riêng lẻ không chứng minh
-được drift đã hết vĩnh viễn; nếu không đưa được hai số về cùng khoảng, không
-tiếp tục demo. Lỗi này là môi trường Docker/host, không phải phép tính ứng dụng
-và không thay đổi scheduler.
-
-Mở trình duyệt tại **http://localhost:8080/**. Nếu cần dừng lần chạy, quay lại
-Terminal 2 và 3, nhấn `Ctrl-C` ở từng process; không dùng `docker compose down`
-trong lúc chỉ muốn chạy lại dữ liệu.
+PostgreSQL healthy rồi đo lại. Restart một container riêng lẻ không chứng minh
+được drift đã hết vĩnh viễn; lỗi này là môi trường Docker/host, không phải phép
+tính ứng dụng.
 
 ## 2. Đường click nhìn thấy được
 
