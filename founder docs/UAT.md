@@ -128,11 +128,14 @@ tính ứng dụng.
    **Bấm đúp vào ô mới vào được chế độ nhập.** Chọn một lần chỉ là chọn ô; đây
    là hành vi của lưới, không phải ô bị khoá.
 
-   ⚠️ **Chỉ gõ chữ số thô, và chỉ gõ đè lên ô trống.** Cho tới khi round G sửa
-   xong, việc **sửa** một ô đã có số là không an toàn: ô soạn thảo nhận chuỗi đã
-   định dạng, nên xoá bớt một chữ số sẽ tạo ra `1.000.000.00` và ô biến thành
-   **chữ**, kéo theo `#VALUE!` ở B14. Tệ hơn: gõ `1.000` được hiểu là **1**.
-   Muốn sửa thì xoá sạch ô rồi gõ lại toàn bộ chữ số.
+   Gõ số theo cách tự nhiên. Round G đã sửa đường nhập liệu: `1.000` là **một
+   nghìn**, `1.000.000` là **một triệu**, và một chuỗi không đọc được như
+   `1.000.000.00` bị **từ chối kèm thông báo có tên ô** thay vì lặng lẽ biến ô
+   thành chữ. Sửa một ô đã có số giờ an toàn.
+
+   Thanh **`Công thức hoặc nguồn hình thành`** phía trên lưới cho biết ô đang
+   chọn được tính bằng công thức nào, hoặc lấy từ nguồn nào khi ô không có công
+   thức. Câu bị cắt thì rê chuột vào để đọc đủ.
 
 6. Tại **B12 — `Tiền thu trong kỳ`**, nhập chuỗi chữ số thô chính xác
    **`1000000000`**. Tại **B17 — `Tiền chi trong kỳ`**, nhập chuỗi chữ số thô
