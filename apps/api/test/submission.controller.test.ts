@@ -6,6 +6,9 @@ import type { SubmissionApplicationService } from '../src/submission/application
 import { SubmissionCommitError } from '../src/submission/commit.service';
 
 const submissionId = '00000000-0000-4000-8000-00000000b901';
+const bindingId = '00000000-0000-4000-8000-00000000b911';
+const indicatorId = '00000000-0000-4000-8000-00000000b912';
+const dimTupleId = '00000000-0000-4000-8000-00000000b913';
 const summary = {
   submissionId,
   tenantId: '00000000-0000-4000-8000-00000000b902',
@@ -48,6 +51,22 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
             cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value: 10, locked: false }],
           }],
         },
+        bindings: [{
+          bindingId,
+          tenantId: summary.tenantId,
+          tvId: summary.tvId,
+          sheetName: 'S1',
+          cellRef: 'A1',
+          direction: 'READ',
+          indicatorId,
+          dimTupleId,
+          periodOffset: 0,
+          entityScope: 'SELF',
+          inputMode: 'INPUT_ONLY',
+          sourceType: 'INPUT',
+          componentKey: 'opening-balance',
+          valueType: 'MONEY',
+        }],
         inputs: new Map([['S1!0:0', 10]]),
         platformData: new Map(),
         adjustments: [],
@@ -130,10 +149,26 @@ describe('SubmissionController contract boundary', () => {
       pageSize: 50,
       total: 1,
     });
-    await expect(current.detail(submissionId)).resolves.toMatchObject({
+    const detailResponse = await current.detail(submissionId);
+    expect(detailResponse).toMatchObject({
       submission: { submissionId },
       legalNextStates: ['SUBMITTED', 'CANCELLED'],
+      workbook: {
+        sheets: [{
+          cells: [{
+            binding: {
+              indicatorId,
+              entityScope: 'SELF',
+              periodOffset: 0,
+              sourceType: 'INPUT',
+              componentKey: 'opening-balance',
+            },
+          }],
+        }],
+      },
     });
+    expect(detailResponse.workbook.sheets[0]?.cells[0]?.binding).not.toHaveProperty('description');
+    expect(JSON.stringify(detailResponse)).not.toContain('Số liệu nhập');
     await expect(current.events(submissionId)).resolves.toEqual({
       submissionId,
       events: [],

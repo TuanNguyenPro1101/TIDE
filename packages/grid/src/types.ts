@@ -50,6 +50,9 @@ export interface GridProps {
   readOnly: boolean;
   onCellsChanged: (cells: CellEdit[]) => void;
   locale: GridLocale;
+  /** The selected formula or structured binding description, localized by the SPA. */
+  formulaBarLabel?: string;
+  formulaBarValue?: string | null;
   /** Rendered beside the engine canvas so an amount and its reason stay visible together. */
   reasonRows?: readonly GridReasonRow[];
   reasonHeader?: string;

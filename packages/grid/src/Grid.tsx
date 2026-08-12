@@ -11,6 +11,8 @@ export function Grid({
   readOnly,
   onCellsChanged,
   locale,
+  formulaBarLabel,
+  formulaBarValue,
   reasonHeader,
   reasonRows = [],
   reasonPanelOpen,
@@ -145,6 +147,12 @@ export function Grid({
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
+      {formulaBarLabel !== undefined && (
+        <div className="tide-grid__formula-bar" data-testid="grid-formula-bar" aria-label={formulaBarLabel}>
+          <span className="tide-grid__formula-bar-label">{formulaBarLabel}</span>
+          <output className="tide-grid__formula-bar-value">{formulaBarValue ?? ''}</output>
+        </div>
+      )}
       <div className="tide-grid__frame">
         <div className="tide-grid__canvas" ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (

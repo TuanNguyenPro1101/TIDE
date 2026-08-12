@@ -29,7 +29,7 @@ import {
   legalNextStates,
   type SubmissionSummary,
 } from '@tide/shared';
-import { cellKey } from '@tide/calc-engine';
+import { cellKey, parseA1 } from '@tide/calc-engine';
 
 import { mapApiError, validationHttpError } from '../http/api-errors';
 import { SubmissionApplicationService } from './application.service';
@@ -99,6 +99,13 @@ function queryInput(query: Record<string, unknown>): Record<string, unknown> {
 }
 
 function materialisedWorkbookResponse(materialised: Awaited<ReturnType<SubmissionApplicationService['detail']>>['materialised']) {
+  const bindingByCell = new Map(materialised.bindings.flatMap((binding) => {
+    try {
+      return [[cellKey(parseA1(`${binding.sheetName}!${binding.cellRef}`)), binding] as const];
+    } catch {
+      return [];
+    }
+  }));
   const values = materialised.def.sheets.flatMap((sheet) => sheet.cells.flatMap((cell) => {
     const key = cellKey(cell.addr);
     return materialised.inputs.has(key)
@@ -111,12 +118,22 @@ function materialisedWorkbookResponse(materialised: Awaited<ReturnType<Submissio
       name: sheet.name,
       cells: sheet.cells.map((cell) => {
         const key = cellKey(cell.addr);
+        const binding = bindingByCell.get(key);
         return {
           addr: cell.addr,
           ...(cell.formula === undefined ? {} : { formula: cell.formula }),
           value: materialised.inputs.has(key) ? materialised.inputs.get(key) ?? null : cell.value ?? null,
           locked: cell.locked ?? true,
           ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
+          ...(binding === undefined ? {} : {
+            binding: {
+              indicatorId: binding.indicatorId,
+              entityScope: binding.entityScope,
+              periodOffset: binding.periodOffset,
+              sourceType: binding.sourceType,
+              componentKey: binding.componentKey,
+            },
+          }),
         };
       }),
     })),

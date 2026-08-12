@@ -40,12 +40,23 @@ export const materialisedCellAddressSchema = z.object({
   col: z.number().int().nonnegative(),
 });
 
+/** Structured binding metadata for the SPA's formula/source bar (D29). */
+export const materialisedCellBindingSchema = z.object({
+  indicatorId: z.string().uuid(),
+  entityScope: z.enum(['SELF', 'PARENT', 'CHILDREN', 'SUBTREE']),
+  periodOffset: z.number().int(),
+  sourceType: z.enum(['INPUT', 'DERIVED', 'ADJUSTMENT', 'ROLLUP']).nullable(),
+  componentKey: z.string().nullable(),
+});
+export type MaterialisedCellBinding = z.infer<typeof materialisedCellBindingSchema>;
+
 export const materialisedCellSchema = z.object({
   addr: materialisedCellAddressSchema,
   formula: z.string().optional(),
   value: materialisedCellValueSchema,
   locked: z.boolean(),
   numberFormat: z.string().optional(),
+  binding: materialisedCellBindingSchema.optional(),
 });
 
 export const materialisedWorkbookSchema = z.object({
