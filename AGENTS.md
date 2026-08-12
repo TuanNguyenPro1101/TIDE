@@ -88,6 +88,23 @@ pnpm -F api test            # -F web, -F @tide/calc-engine
 pnpm licence-check
 ```
 
+For a client-ready local demonstration, use the shell wrapper rather than
+starting individual services or relying on the host Node/pnpm installation:
+
+```bash
+./tools/demo-up.sh          # builds, resets, issues 2026-03, preflights, then prints the URL and logins
+./tools/demo-down.sh        # stops this checkout's Compose project and removes its volumes
+```
+
+`demo-up.sh` leaves the Compose stack running at `http://localhost:8080/` with
+four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) and one
+`CONSOLIDATED` submission for `2026-03`, all `DRAFT`. It derives and checks that
+contract from the real issuance response, not from a row count. It uses Node
+inside the API image for the reset and final preflight, so a host Node mismatch
+does not prevent the shell command from starting; the preflight still requires
+the image's Node to match `.nvmrc`. `demo-down.sh` is scoped to this checkout's
+Compose project and its named volumes.
+
 Bringing up a working demo takes **three** commands, not two. `seed` leaves the
 template version `DRAFT` on purpose — bindings are written by the publisher,
 never by hand-written SQL — so a merely-seeded database has no form to open:

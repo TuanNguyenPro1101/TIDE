@@ -15,6 +15,11 @@ export function normalizeNodeVersion(value) {
 const expectedNodeVersion = normalizeNodeVersion(readFileSync(join(repoRoot, '.nvmrc'), 'utf8'));
 const rootPackage = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 const expectedIssuer = 'http://keycloak.localhost:8081/realms/tide';
+const stackMode = process.env.DEMO_PREFLIGHT_STACK === '1';
+const stackApiBase = process.env.DEMO_PREFLIGHT_STACK_API_BASE ?? 'http://127.0.0.1:3000';
+const stackWebBase = process.env.DEMO_PREFLIGHT_STACK_WEB_BASE ?? 'http://127.0.0.1:8080';
+const stackKeycloakBase = process.env.DEMO_PREFLIGHT_STACK_KEYCLOAK_BASE ?? 'http://127.0.0.1:8081';
+const stackResetContract = process.env.DEMO_PREFLIGHT_RESET_CONTRACT;
 // pg-boss warned at roughly 433 seconds in the acceptance environment. Keep
 // this limit well below that material drift while allowing normal clock jitter.
 export const CLOCK_SKEW_LIMIT_SECONDS = 60;
@@ -262,6 +267,70 @@ function parseResetResult(output) {
   return undefined;
 }
 
+async function fetchWithTimeout(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return { ok: response.ok, status: response.status, text: await response.text() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runStackPreflight() {
+  if (!stackResetContract) fail('stack preflight thiếu DEMO_PREFLIGHT_RESET_CONTRACT');
+
+  let resetResult;
+  try {
+    resetResult = JSON.parse(readFileSync(stackResetContract, 'utf8').trim());
+  } catch {
+    fail('stack preflight không đọc được contract demo:reset thật');
+  }
+  if (!isExpectedResetResult(resetResult)) {
+    fail('stack preflight contract không đúng 2026-03 / 4 UNIT + 1 CONSOLIDATED / DRAFT');
+  }
+  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03, 5 hồ sơ, tất cả DRAFT\n');
+
+  let oidc;
+  try {
+    oidc = await fetchWithTimeout(`${stackKeycloakBase}/realms/tide/.well-known/openid-configuration`);
+  } catch {
+    fail('stack preflight không kết nối được Keycloak OIDC');
+  }
+  if (!oidc.ok) fail(`stack preflight Keycloak trả HTTP ${oidc.status}`);
+  try {
+    if (JSON.parse(oidc.text).issuer !== expectedIssuer) {
+      fail('stack preflight issuer Keycloak không khớp canonical issuer');
+    }
+  } catch {
+    fail('stack preflight Keycloak OIDC không phải JSON hợp lệ');
+  }
+  process.stdout.write(`demo-preflight: PASS — Keycloak issuer ${expectedIssuer}\n`);
+
+  let apiHealth;
+  try {
+    apiHealth = await fetchWithTimeout(`${stackApiBase}/healthz`);
+  } catch {
+    fail('stack preflight không kết nối được API');
+  }
+  if (!apiHealth.ok || !apiHealth.text.includes('"status":"ok"')) {
+    fail(`stack preflight API không healthy (HTTP ${apiHealth.status})`);
+  }
+  process.stdout.write('demo-preflight: PASS — API Compose healthy\n');
+
+  let webHealth;
+  try {
+    webHealth = await fetchWithTimeout(`${stackWebBase}/healthz`);
+  } catch {
+    fail('stack preflight không kết nối được web');
+  }
+  if (!webHealth.ok || !isRecognizableWebHealth(webHealth.text)) {
+    fail(`stack preflight web không phải TIDE Nginx (HTTP ${webHealth.status})`);
+  }
+  process.stdout.write('demo-preflight: PASS — web Compose healthy\n');
+}
+
 export function runChildWithTimeout(child, { timeoutMs, graceMs }) {
   return new Promise((resolve, reject) => {
     let timedOut = false;
@@ -358,6 +427,11 @@ async function main() {
   }
   if (process.version !== expectedNodeVersion.runtime) fail(`Node phải là ${expectedNodeVersion.runtime}`);
   process.stdout.write(`demo-preflight: PASS — Node ${expectedNodeVersion.runtime}\n`);
+
+  if (stackMode) {
+    await runStackPreflight();
+    return;
+  }
 
   for (const command of ['node', 'pnpm', 'docker', 'curl', 'lsof']) {
     if (!commandExists(command)) fail(`thiếu command ${command}`);

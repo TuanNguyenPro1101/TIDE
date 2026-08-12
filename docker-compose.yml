@@ -21,6 +21,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.3.3
     command: ["start-dev", "--http-port=8081", "--import-realm"]
+    restart: "on-failure:5"
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/tide
@@ -38,6 +39,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081; printf \\\"GET /health/ready HTTP/1.0\\\\r\\\\nHost: localhost\\\\r\\\\n\\\\r\\\\n\\\" >&3; grep -q \\\" 200 \\\" <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
     networks:
       tide:
         aliases:
@@ -53,6 +59,11 @@ services:
       - "127.0.0.1:9000:9000"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     networks:
       - tide
 
@@ -79,7 +90,7 @@ services:
         exit 1
     depends_on:
       minio:
-        condition: service_started
+        condition: service_healthy
     networks:
       - tide
 
@@ -108,7 +119,7 @@ services:
       postgres:
         condition: service_healthy
       keycloak:
-        condition: service_started
+        condition: service_healthy
       minio-init:
         condition: service_completed_successfully
     healthcheck:
