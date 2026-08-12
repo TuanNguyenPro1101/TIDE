@@ -74,6 +74,14 @@ cannot see the product's core interaction.** The Playwright and Vitest Browser
 Mode toolchain is already in the repo for calc-engine — there is no dependency
 excuse for not driving the grid.
 
+**A UI fixture must assert what the user sees, not a proxy for it.** Round G
+reported the grid's wheel fixed; its fixture asserted a parent React `onWheel`
+was never called, which stopping propagation satisfies while the browser goes on
+scrolling the ancestor — the founder hit it immediately. The replacement asserts
+both halves: the outer panel's `scrollTop` is unchanged **and** the canvas pixels
+changed, so a fix that cancels the event and freezes the sheet fails too.
+**A spy that was not called is not a panel that did not move.**
+
 **Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** remains with client: may parent force an approved submission onto v2?
 
 ## Lessons — each of these cost real time
