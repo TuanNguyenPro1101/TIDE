@@ -108,6 +108,9 @@ it('shows the selected bound cell description in the source bar', async () => {
   await page.viewport(900, 500);
   const mount = document.createElement('div');
   document.body.append(mount);
+  const style = document.createElement('style');
+  style.textContent = '.tide-grid__canvas { width: 900px; height: 500px; }';
+  document.head.append(style);
   const root = createRoot(mount);
   const target = { sheet: 'S1', row: 9, col: 4 } as const;
   const workbook = {
@@ -145,6 +148,7 @@ it('shows the selected bound cell description in the source bar', async () => {
   } finally {
     root.unmount();
     mount.remove();
+    style.remove();
   }
 });
 
