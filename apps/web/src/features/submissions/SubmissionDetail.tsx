@@ -112,6 +112,13 @@ export function SubmissionDetail({
     ? submission.latestEvent.comment
     : null;
   const visibleReturnComment = returnComment ?? persistedReturnComment;
+  const primaryTarget = nextStates.find((target) => (
+    target !== 'CANCELLED'
+    && target !== 'RETURNED'
+    && !isNewVersionTransition(currentState, target)
+  ));
+  const workflowTargets = nextStates.filter((target) => target !== 'CANCELLED');
+  const destructiveTargets = nextStates.filter((target) => target === 'CANCELLED');
 
   const isDisabledTarget = (target: SubmissionState): boolean => (
     (target === 'SUBMITTED' && submitBlocked)
@@ -354,24 +361,53 @@ export function SubmissionDetail({
         <section className="action-card">
           <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2><span className="action-card__count numeric">{nextStates.length}</span></div>
           <p className="action-card__hint">{t('detail.actionHint')}</p>
-          <div className="detail-action-group">
-            <div className="action-list">
-              {nextStates.map((target) => (
+          <div className="detail-action-groups">
+            <div aria-labelledby="workflow-actions-heading" className="action-group" role="group">
+              <h3 className="action-group__heading" id="workflow-actions-heading">{t('detail.nextActions')}</h3>
+              <div className="action-list">
+                {workflowTargets.map((target) => (
+                  <Button
+                    aria-describedby={target === 'SUBMITTED' && submitBlocked
+                      ? 'submit-blocked'
+                      : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
+                    className="button--full"
+                    data-action-role={target === primaryTarget ? 'primary' : 'secondary'}
+                    disabled={isDisabledTarget(target)}
+                    key={target}
+                    onClick={() => beginTransition(target)}
+                    variant={target === primaryTarget ? 'primary' : 'secondary'}
+                  >
+                    {t(`action.${target}`)}
+                  </Button>
+                ))}
+              </div>
+              {submission.canEditCells && (
                 <Button
-                  aria-describedby={target === 'SUBMITTED' && submitBlocked
-                    ? 'submit-blocked'
-                    : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
-                  className="button--full"
-                  disabled={isDisabledTarget(target)}
-                  key={target}
-                  onClick={() => beginTransition(target)}
-                  variant={target === 'CANCELLED' || target === 'RETURNED' ? 'danger' : target === 'APPROVED' ? 'primary' : 'secondary'}
+                  className="button--full detail-save-button"
+                  data-action-role="secondary"
+                  onClick={() => { void saveDraft(); }}
+                  variant="ghost"
                 >
-                  {t(`action.${target}`)}
+                  {t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}
                 </Button>
-              ))}
+              )}
             </div>
-            {submission.canEditCells && <Button className="button--full detail-save-button" onClick={() => { void saveDraft(); }} variant="ghost">{t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}</Button>}
+            {destructiveTargets.length > 0 && (
+              <div aria-labelledby="destructive-actions-heading" className="action-group action-group--destructive" role="group">
+                <h3 className="action-group__heading" id="destructive-actions-heading">{t('detail.destructiveActions')}</h3>
+                {destructiveTargets.map((target) => (
+                  <Button
+                    className="button--full"
+                    data-action-role="destructive"
+                    key={target}
+                    onClick={() => beginTransition(target)}
+                    variant="danger"
+                  >
+                    {t(`action.${target}`)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
           {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
           {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
@@ -407,9 +443,10 @@ export function SubmissionDetail({
             </Select>
             <Button
               className="button--full"
+              data-action-role="secondary"
               disabled={exportPending || exportUnpinned}
               onClick={() => { void onExport(exportFormat); }}
-              variant="ghost"
+              variant="secondary"
             >
               {exportState === 'QUEUED'
                 ? t('export.requesting')

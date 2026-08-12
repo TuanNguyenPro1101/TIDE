@@ -257,6 +257,7 @@ export const resources = {
         submittedAt: 'Ngày nộp',
         actionTitle: 'Thao tác',
         nextActions: 'Thao tác khả dụng',
+        destructiveActions: 'Quản lý hồ sơ',
         actionHint: 'Chọn một bước tiếp theo để cập nhật trạng thái.',
         actionRailOpen: 'Mở bảng thao tác',
         actionRailClose: 'Thu gọn bảng thao tác',

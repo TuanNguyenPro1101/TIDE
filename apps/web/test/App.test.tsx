@@ -379,18 +379,36 @@ describe('API-backed submission shell', () => {
     expect(screen.getByRole('tab', { name: 'Nội dung hồ sơ' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('keeps the draft primary action visible without opening the action rail', async () => {
+  it('gives the action card one forward primary and separates destructive and export actions', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
     expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
-    const save = screen.getByRole('button', { name: 'Lưu bản nháp' });
-    const cancel = screen.getByRole('button', { name: 'Hủy hồ sơ' });
-    expect(cancel.closest('.detail-action-group')).toBe(save.closest('.detail-action-group'));
-    expect(save.parentElement?.classList.contains('detail-action-group')).toBe(true);
+    const card = screen.getByRole('heading', { name: 'Thao tác' }).closest('section');
+    expect(card).not.toBeNull();
+    if (!card) return;
+
+    const workflowGroup = within(card).getByRole('group', { name: 'Thao tác khả dụng' });
+    const destructiveGroup = within(card).getByRole('group', { name: 'Quản lý hồ sơ' });
+    const exportGroup = within(card).getByRole('region', { name: 'Xuất hồ sơ' });
+    const submit = within(workflowGroup).getByRole('button', { name: 'Gửi duyệt' });
+    const cancel = within(destructiveGroup).getByRole('button', { name: 'Hủy hồ sơ' });
+
+    expect(card.querySelectorAll('[data-action-role="primary"]')).toHaveLength(1);
+    expect(submit.getAttribute('data-action-role')).toBe('primary');
+    expect(cancel.getAttribute('data-action-role')).toBe('destructive');
+    expect(within(exportGroup).getByRole('button', { name: 'Xuất hồ sơ ra Excel' })).toBeTruthy();
+    fireEvent.click(cancel);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hủy hồ sơ?' });
+    const beforeConfirm = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(beforeConfirm).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy hồ sơ' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input, init]) => (
+      String(input).endsWith('/transition') && init?.method === 'POST'
+    ))).toBe(true));
   });
 
   it('labels an explicit draft save as saved content', async () => {

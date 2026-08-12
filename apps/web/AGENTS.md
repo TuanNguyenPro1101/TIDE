@@ -62,6 +62,15 @@ whole reason D29 exists.
   through the zod schema rather than casting — a shape change should fail loudly
   at the boundary, not silently three components later.
 
+## Action hierarchy
+
+- A card has at most one visual primary, and it is the expected next workflow
+  step.
+- A destructive action is never the visual primary. Keep it quiet, separate it
+  from the forward path, and confirm before acting.
+- An action must look like a control. Export actions live in their own separated
+  group rather than reading like captions beside workflow controls.
+
 ## Ask first
 
 Any new top-level dependency, especially anything that ships a font, an icon
