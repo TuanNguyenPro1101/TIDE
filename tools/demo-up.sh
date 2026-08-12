@@ -251,6 +251,24 @@ wait_for_container web \
 wait_for_http web 'http://127.0.0.1:8080/healthz' \
   'docker compose logs --tail=80 web; docker compose up -d --build web'
 
+# Prove the URL we are about to hand the operator is served by the container we
+# just started. `127.0.0.1` and `localhost` are not the same address on macOS,
+# where `localhost` resolves to ::1 first — a leftover dev server bound to
+# [::1]:8080 answers the printed URL while every check above passes against
+# IPv4. That happened during review: the demo reported READY while a stale Vite
+# from another checkout served the page. A 200 is not enough to tell them
+# apart, because that dev server also answers 200 here; the body is.
+demo_url_body=$(curl --silent --show-error --max-time 5 'http://localhost:8080/healthz' 2>/dev/null || true)
+case "$demo_url_body" in
+  *'"service":"web"'*) : ;;
+  *)
+    fail_with_repair \
+      'http://localhost:8080/ is answered by something other than the demo web container' \
+      'lsof -i tcp:8080 -sTCP:LISTEN -Pn   # then stop whatever else is bound to that port'
+    ;;
+esac
+echo 'TIDE demo-up: the printed URL is served by this stack'
+
 rm -f "$contract_file"
 if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
   -v ON_ERROR_STOP=1 -c "
