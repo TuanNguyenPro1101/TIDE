@@ -578,6 +578,7 @@ describe('API-backed submission shell', () => {
 
   it('loads event history when the history tab opens', async () => {
     const historyComment = 'The reviewer returned this form for one more check.';
+    const technicalActorId = '00000000-0000-4000-8000-000000000953';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/submissions?page=')) return response(listPayload);
@@ -589,7 +590,7 @@ describe('API-backed submission shell', () => {
             submissionId: submissionIds[1],
             fromState: 'UNDER_REVIEW',
             toState: 'RETURNED',
-            actor: 'seed-approver',
+            actor: technicalActorId,
             comment: historyComment,
             at: '2026-01-21T08:00:00.000Z',
           }],
@@ -605,9 +606,19 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Đơn vị B · UNIT_B' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
 
-    expect(await screen.findByText('Đang xử lý → Đã trả lại')).toBeTruthy();
-    expect(screen.getByText('Người thực hiện: seed-approver')).toBeTruthy();
-    expect(screen.getByText(`Nhận xét: ${historyComment}`)).toBeTruthy();
+    const historyTable = await screen.findByRole('table', { name: 'Danh sách sự kiện chuyển trạng thái' });
+    expect(within(historyTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Chuyển trạng thái',
+      'Người thực hiện',
+      'Thời gian',
+      'Nhận xét',
+    ]);
+    const eventRow = within(historyTable).getByRole('row', { name: new RegExp(historyComment) });
+    expect(within(eventRow).getByText('Đang xử lý → Đã trả lại')).toBeTruthy();
+    expect(within(eventRow).getByText('Danh tính kỹ thuật')).toBeTruthy();
+    expect(within(eventRow).getByText(technicalActorId)).toBeTruthy();
+    expect(within(eventRow).getByText(historyComment)).toBeTruthy();
+    expect(within(eventRow).getAllByRole('cell')).toHaveLength(4);
     expect(fetchMock).toHaveBeenCalledWith('/api/submissions/00000000-0000-4000-8000-000000000902/events', expect.anything());
   });
 

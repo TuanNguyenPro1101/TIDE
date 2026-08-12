@@ -1377,19 +1377,36 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
 }
 
-.history-card__current {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
+.history-card .table-wrap {
   margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border-subtle);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-label);
 }
 
-.history-card__current strong {
+.history-table__row td {
+  vertical-align: top;
+}
+
+.history-table__row strong {
   color: var(--color-text-primary);
+}
+
+.history-table__actor {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.history-table__actor-id {
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+}
+
+.history-table__comment {
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-body);
 }
 
 .cell-history-card__components {

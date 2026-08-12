@@ -12,7 +12,7 @@ import {
 } from '@tide/shared';
 import { formatDate, formatDateTime } from '../../i18n';
 import { Icon } from '../../components/icons';
-import { Badge, Button, InlineError, Modal, Select, TextArea } from '../../components/ui';
+import { Badge, Button, InlineError, Modal, Select, Table, TextArea } from '../../components/ui';
 import { submissionEntityLabel, submissionKindLabel, submissionPeriodLabel } from './labels';
 
 const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
@@ -329,21 +329,36 @@ export function SubmissionDetail({
               <p>{t('detail.historyEmpty')}</p>
             )}
             {!historyLoading && !historyError && historyEvents.length > 0 && (
-              <ol aria-label={t('detail.historyEvents')} className="history-card__events">
-                {historyEvents.map((event) => {
-                  const from = event.fromState === null
-                    ? t('detail.initialEvent')
-                    : t(`states.${event.fromState}`);
-                  return (
-                    <li className="history-card__current" key={event.eventId}>
-                      <strong>{t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong>
-                      <span>{t('detail.historyActor', { actor: event.actor })}</span>
-                      <span>{t('detail.historyAt', { at: formatDateTime(event.at) })}</span>
-                      {event.comment && <p>{t('detail.historyComment', { comment: event.comment })}</p>}
-                    </li>
-                  );
-                })}
-              </ol>
+              <Table caption={t('detail.historyEvents')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('detail.historyTransitionColumn')}</th>
+                    <th scope="col">{t('detail.historyActorColumn')}</th>
+                    <th scope="col">{t('detail.historyTimeColumn')}</th>
+                    <th scope="col">{t('detail.historyCommentColumn')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyEvents.map((event) => {
+                    const from = event.fromState === null
+                      ? t('detail.initialEvent')
+                      : t(`states.${event.fromState}`);
+                    return (
+                      <tr className="history-table__row" key={event.eventId}>
+                        <td><strong>{t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong></td>
+                        <td>
+                          <div className="history-table__actor">
+                            <span>{t('detail.historyActorTechnical')}</span>
+                            <span className="history-table__actor-id">{event.actor}</span>
+                          </div>
+                        </td>
+                        <td><time className="numeric" dateTime={event.at}>{formatDateTime(event.at)}</time></td>
+                        <td className="history-table__comment">{event.comment ?? t('common.notAvailable')}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
             )}
           </section>
         ) : (
