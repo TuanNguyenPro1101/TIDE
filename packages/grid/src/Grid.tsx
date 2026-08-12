@@ -20,6 +20,7 @@ export function Grid({
   markedCells = NO_MARKED_CELLS,
   selectedCell = null,
   onSelectionChanged,
+  onCellEditRejected,
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -30,6 +31,8 @@ export function Grid({
   onCellsChangedRef.current = onCellsChanged;
   const onSelectionChangedRef = useRef(onSelectionChanged);
   onSelectionChangedRef.current = onSelectionChanged;
+  const onCellEditRejectedRef = useRef(onCellEditRejected);
+  onCellEditRejectedRef.current = onCellEditRejected;
   const selectedCellRef = useRef(selectedCell);
   selectedCellRef.current = selectedCell;
   const reasonByCellRef = useRef(new Map<string, string | null>());
@@ -53,6 +56,10 @@ export function Grid({
     // do not erase the authoring inspector's selection in that lifecycle gap.
     if (addr === null && selectedCellRef.current !== null) return;
     onSelectionChangedRef.current?.(addr);
+  }, []);
+
+  const emitCellEditRejected = useCallback((rejection: Parameters<NonNullable<GridProps['onCellEditRejected']>>[0]) => {
+    onCellEditRejectedRef.current?.(rejection);
   }, []);
 
   useEffect(() => {
@@ -105,6 +112,7 @@ export function Grid({
       emitSelectionChanged,
       markedCells,
       selectedCellRef.current,
+      emitCellEditRejected,
     ))
       .catch((error: unknown) => {
         if (active) {
@@ -119,12 +127,12 @@ export function Grid({
       }
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, workbook]);
+  }, [emitCellEditRejected, emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, workbook]);
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
       <div className="tide-grid__frame">
-        <div className="tide-grid__canvas" ref={hostRef} />
+        <div className="tide-grid__canvas" onWheel={(event) => event.stopPropagation()} ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (
           <aside className="tide-grid__reason-column" aria-label={reasonHeader}>
             <div className="tide-grid__reason-header">

@@ -96,6 +96,16 @@ jobs:
       - name: Compare Node and real Chromium exactly, and against the ARM64 fingerprint
         run: pnpm -F @tide/calc-engine browser-parity
 
+      # The grid's numeric entry shipped broken because no gate ever pressed a
+      # key: `1.000` was stored as 1, and the founder found it by hand in UAT.
+      # This step drives the real Univer editor in Chromium. It needs its own
+      # config because `vitest.config.ts` excludes `*.browser.test.ts` from the
+      # plain suite — without this line the guard runs only when someone
+      # remembers to, which is not a guard.
+      - name: Prove the grid accepts a Vietnamese number typed by hand
+        timeout-minutes: 5
+        run: pnpm -F @tide/grid test:browser
+
       - name: Prove the fixture suite is locale-independent
         shell: bash
         run: |

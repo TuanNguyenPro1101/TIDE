@@ -6,6 +6,48 @@ import { describe, expect, it } from 'vitest';
 import { collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
+  it('parses Vietnamese numeric edits instead of applying JavaScript Number to the rendered text', () => {
+    const cases = [
+      ['1.000', 1_000],
+      ['1.000.000', 1_000_000],
+      ['4.222.000.000', 4_222_000_000],
+      ['250000000', 250_000_000],
+    ] as const;
+
+    for (const [input, expected] of cases) {
+      expect(readCellValue({
+        getValue: () => input,
+        getRawValue: () => input,
+      }, true, '#,##0')).toBe(expected);
+    }
+
+    // numfmt recognises this as 100,000,000 unless the input is checked
+    // against the same format that renders the cell. It must be refused.
+    expect(readCellValue({
+      getValue: () => '1.000.000.00',
+      getRawValue: () => '1.000.000.00',
+    }, true, '#,##0')).toBeNull();
+  });
+
+  it('keeps the grid formatter and parser inverse for demo money values', () => {
+    for (const value of [0, 1_000, 250_000_000, 4_222_000_000]) {
+      const display = toWorkbookData({
+        sheets: [{
+          name: 'S1',
+          cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value, numberFormat: '#,##0' }],
+        }],
+      }).sheets.S1 as {
+        cellData: Record<number, Record<number, { displayV?: string }>>;
+      };
+      const rendered = display.cellData[0]?.[0]?.displayV;
+      expect(rendered).toBeDefined();
+      expect(readCellValue({
+        getValue: () => rendered,
+        getRawValue: () => rendered,
+      }, true, '#,##0')).toBe(value);
+    }
+  });
+
   it('uses the grid locale for number-format display and sizes columns to content', () => {
     const snapshot = toWorkbookData({
       sheets: [{
@@ -145,12 +187,17 @@ describe('native grid workbook adapter', () => {
     }]);
     expect(typeof changed[0]?.value).toBe('number');
 
-    // A different localized string is actual text, not a second spelling of a
-    // number. Only the exact no-op display value may recover the prior number.
+    range?.setValue('1.000.000.00');
+    const invalidChanges = collectCellChanges(api, workbookDef, numericFormats, previous);
+    expect(invalidChanges).toEqual([]);
+    expect(range?.getRawValue()).toBe(300_000_000);
+
+    // A valid localized input is parsed as a new numeric value, not persisted
+    // as the rendered text.
     range?.setValue('250.000.000');
     const differentLocalizedValue = readCellValue(range, true, '#,##0', 300_000_000);
-    expect(differentLocalizedValue).toBe('250.000.000');
-    expect(typeof differentLocalizedValue).toBe('string');
+    expect(differentLocalizedValue).toBe(250_000_000);
+    expect(typeof differentLocalizedValue).toBe('number');
     expect(commands.length).toBeGreaterThanOrEqual(2);
 
     commandSubscription?.dispose();

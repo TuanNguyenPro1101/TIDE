@@ -6,6 +6,7 @@ import { submissionSummarySchema } from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
 
 vi.mock('@tide/grid', () => ({
+  formatGridNumber: (value: number) => value.toLocaleString('vi-VN'),
   Grid: ({ onSelectionChanged, reasonRows = [], workbook }: {
     reasonRows?: readonly { ariaLabel: string; label: string; reason: string | null; editable: boolean }[];
     workbook?: { sheets: readonly { cells: readonly { value?: unknown; addr?: { sheet: string } }[] }[] };
@@ -386,6 +387,10 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
     expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
+    const save = screen.getByRole('button', { name: 'Lưu bản nháp' });
+    const cancel = screen.getByRole('button', { name: 'Hủy hồ sơ' });
+    expect(cancel.closest('.detail-action-group')).toBe(save.closest('.detail-action-group'));
+    expect(save.parentElement?.classList.contains('detail-action-group')).toBe(true);
   });
 
   it('labels an explicit draft save as saved content', async () => {
@@ -483,7 +488,7 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByTestId('select-history-cell'));
 
     expect(await screen.findByRole('heading', { name: 'Nguồn hình thành số liệu' })).toBeTruthy();
-    expect(screen.getByText('Tổng ô: 125.000000000 VND')).toBeTruthy();
+    expect(screen.getByText('Tổng ô: 125 VND')).toBeTruthy();
     expect(screen.getByText('Mã thành phần: opening-balance')).toBeTruthy();
     expect(screen.getByText('Mã thành phần: legacy-coefficient')).toBeTruthy();
     expect(screen.getByText('Điều chỉnh theo đối chiếu.')).toBeTruthy();
@@ -496,7 +501,7 @@ describe('API-backed submission shell', () => {
     expect(historyRows[0]?.querySelector('dt')?.textContent).toBe(
       resources.vi.translation.detail.cellHistoryValueLabel,
     );
-    expect(historyRows[0]?.querySelector('dd')?.textContent).toBe('100.000000000');
+    expect(historyRows[0]?.querySelector('dd')?.textContent).toBe('100');
     const expectedHistoryQuery = new URLSearchParams({
       sheetName: detail(0).workbook.sheets[0]!.name,
       cellRef: 'B9',

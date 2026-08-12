@@ -6,7 +6,7 @@ import { RichTextEditor, UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import viDocsUi from '@univerjs/docs-ui/locale/vi-VN';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
-import { INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
+import { AFTER_CELL_EDIT, BEFORE_CELL_EDIT, INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
 import {
   FormulaCalculationSessionController,
   TriggerCalculationController,
@@ -18,7 +18,7 @@ import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
 import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
 import viUi from '@univerjs/ui/locale/vi-VN';
 import type { CellAddr, CellValue, WorkbookDef } from '@tide/calc-engine';
-import type { CellEdit, GridInstance } from './types';
+import type { CellEdit, GridInstance, NumericEditRejection } from './types';
 
 type StoredCell = { v?: unknown; f?: string; s?: string; displayV?: string };
 
@@ -44,12 +44,57 @@ function toCellValue(value: unknown): CellValue {
   return null;
 }
 
-function numericCellValue(value: CellValue): CellValue {
-  if (typeof value !== 'string' || value.trim() === '') {
-    return value;
+export type NumericInputResult =
+  | { readonly kind: 'value'; readonly value: number }
+  | { readonly kind: 'empty'; readonly value: null }
+  | { readonly kind: 'invalid'; readonly input: string };
+
+function matchesCanonicalNumber(input: string, canonical: string, decimal: string): boolean {
+  if (input === canonical) return true;
+  const inputDecimalIndex = input.indexOf(decimal);
+  const canonicalDecimalIndex = canonical.indexOf(decimal);
+  if (inputDecimalIndex < 0 || canonicalDecimalIndex < 0) return false;
+  const inputInteger = input.slice(0, inputDecimalIndex);
+  const canonicalInteger = canonical.slice(0, canonicalDecimalIndex);
+  if (inputInteger !== canonicalInteger) return false;
+  const inputFraction = input.slice(inputDecimalIndex + decimal.length);
+  const canonicalFraction = canonical.slice(canonicalDecimalIndex + decimal.length);
+  return canonicalFraction.startsWith(inputFraction)
+    && /^0*$/.test(canonicalFraction.slice(inputFraction.length));
+}
+
+export function parseGridNumericInput(value: CellValue, numberFormat: string): NumericInputResult {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Number.isInteger(value)
+      ? { kind: 'value', value }
+      : { kind: 'invalid', input: String(value) };
   }
-  const number = Number(value.trim());
-  return Number.isFinite(number) ? number : value;
+  if (value === null || value === '') {
+    return { kind: 'empty', value: null };
+  }
+  if (typeof value !== 'string') {
+    return { kind: 'invalid', input: String(value) };
+  }
+
+  const input = value.trim();
+  if (input === '') return { kind: 'empty', value: null };
+  const parsed = numfmt.parseNumber(input, { locale: GRID_NUMBER_LOCALE });
+  if (parsed === null || typeof parsed.v !== 'number' || !Number.isFinite(parsed.v) || !Number.isInteger(parsed.v)) {
+    return { kind: 'invalid', input };
+  }
+  const locale = numfmt.getLocale(GRID_NUMBER_LOCALE);
+  if (locale === null) return { kind: 'invalid', input };
+  const isPlainInteger = /^[+-]?\d+$/.test(input);
+  const canonical = formattedValue(parsed.v, numberFormat);
+  if (!isPlainInteger && (canonical === undefined || !matchesCanonicalNumber(input, canonical, locale.decimal))) {
+    return { kind: 'invalid', input };
+  }
+  return { kind: 'value', value: parsed.v };
+}
+
+function numericCellValue(value: CellValue, numberFormat: string): CellValue {
+  const parsed = parseGridNumericInput(value, numberFormat);
+  return parsed.kind === 'value' || parsed.kind === 'empty' ? parsed.value : null;
 }
 
 function numericEditValue(
@@ -67,14 +112,20 @@ function numericEditValue(
       return previous;
     }
   }
-  return numericCellValue(value);
+  const parsed = parseGridNumericInput(value, numberFormat ?? 'General');
+  if (parsed.kind !== 'invalid') return parsed.value;
+  return previous ?? null;
+}
+
+export function formatGridNumber(value: number, numberFormat = '#,##0'): string {
+  return numfmt.format(numberFormat, value, { locale: GRID_NUMBER_LOCALE, throws: false });
 }
 
 function formattedValue(value: unknown, numberFormat: string | undefined): string | undefined {
   if (typeof value !== 'number' || numberFormat === undefined) {
     return undefined;
   }
-  return numfmt.format(numberFormat, value, { locale: GRID_NUMBER_LOCALE, throws: false });
+  return formatGridNumber(value, numberFormat);
 }
 
 function contentWidth(value: unknown): number {
@@ -98,7 +149,7 @@ export function toWorkbookData(workbook: WorkbookDef, markedCells: readonly Cell
       const row = (cellData[cell.addr.row] ??= {});
       const storedValue = cell.numberFormat === undefined
         ? toStoredValue(cell.value ?? null)
-        : numericCellValue(toCellValue(toStoredValue(cell.value ?? null)));
+        : numericCellValue(toCellValue(toStoredValue(cell.value ?? null)), cell.numberFormat);
       const marked = markedCellKeys.has(`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`);
       const styleId = cell.numberFormat === undefined
         ? marked ? 'tide-marked-cell' : undefined
@@ -181,6 +232,45 @@ function installNumberFormatInterceptor(univer: Univer) {
         // numeric values for getValue(), and format only the render view.
         v: numfmt.format(pattern, cell.v, { locale: GRID_NUMBER_LOCALE, throws: false }),
       });
+    },
+  });
+}
+
+function installRawNumericEditInterceptor(univer: Univer) {
+  const sheetInterceptorService = univer.__getInjector().get(SheetInterceptorService);
+  return sheetInterceptorService.writeCellInterceptor.intercept(BEFORE_CELL_EDIT, {
+    priority: 12,
+    handler: (cell, context, next) => {
+      const origin = context.origin;
+      if (origin === null || origin === undefined || typeof origin.v !== 'number') {
+        return next(cell);
+      }
+      const pattern = context.workbook.getStyles().getStyleByCell(origin)?.n?.pattern;
+      if (pattern === undefined || typeof cell?.v !== 'string') {
+        return next(cell);
+      }
+      // CELL_CONTENT intentionally changes the render value to a localized
+      // string. The editor must start from the raw number, otherwise a
+      // partial edit asks Number() to interpret Vietnamese grouping as text.
+      return next({ ...cell, v: origin.v });
+    },
+  });
+}
+
+function installNumericWriteInterceptor(
+  univer: Univer,
+  numericFormats: ReadonlyMap<string, string>,
+) {
+  const sheetInterceptorService = univer.__getInjector().get(SheetInterceptorService);
+  return sheetInterceptorService.writeCellInterceptor.intercept(AFTER_CELL_EDIT, {
+    priority: 12,
+    handler: (cell, context, next) => {
+      const numberFormat = numericFormats.get(`${context.subUnitId}:${context.row}:${context.col}`);
+      if (numberFormat === undefined || typeof cell?.v !== 'string') {
+        return next(cell);
+      }
+      const parsed = parseGridNumericInput(cell.v, numberFormat);
+      return parsed.kind === 'value' ? next({ ...cell, v: parsed.value }) : next(cell);
     },
   });
 }
@@ -270,6 +360,7 @@ export function collectCellChanges(
   workbook: WorkbookDef,
   numericFormats: ReadonlyMap<string, string>,
   previous: Map<string, CellValue>,
+  onCellEditRejected?: (rejection: NumericEditRejection) => void,
 ): CellEdit[] {
   const changed: CellEdit[] = [];
   for (const sheet of workbook.sheets) {
@@ -281,6 +372,14 @@ export function collectCellChanges(
       const rawAfter = cell.numberFormat === undefined
         ? undefined
         : toCellValue(range?.getRawValue());
+      const numericResult = cell.numberFormat === undefined || rawAfter === undefined
+        ? undefined
+        : parseGridNumericInput(rawAfter, cell.numberFormat);
+      if (numericResult?.kind === 'invalid') {
+        (range as (NativeRange & { setValue(value: CellValue): unknown }) | undefined)?.setValue(before);
+        onCellEditRejected?.({ addr: cell.addr, input: numericResult.input });
+        continue;
+      }
       const after = valueAt(api, cell.addr.sheet, cell.addr.row, cell.addr.col, numericFormats, before);
       const shouldRestoreNumericNoOp = cell.numberFormat !== undefined
         && typeof rawAfter === 'string'
@@ -303,12 +402,23 @@ export function createNativeGridInstance(): GridInstance {
   let commandListener: { dispose(): void } | undefined;
   let selectionListener: { dispose(): void } | undefined;
   let numberFormatInterceptor: { dispose(): void } | undefined;
+  let rawNumericEditInterceptor: (() => boolean) | undefined;
+  let numericWriteInterceptor: (() => boolean) | undefined;
   let disposed = false;
   let normalizingNumericEdit = false;
   let unitId: string | undefined;
 
   return {
-    async mount(host, workbook, readOnly, onCellsChanged, onSelectionChanged, markedCells = [], selectedCell = null) {
+    async mount(
+      host,
+      workbook,
+      readOnly,
+      onCellsChanged,
+      onSelectionChanged,
+      markedCells = [],
+      selectedCell = null,
+      onCellEditRejected,
+    ) {
       disposed = false;
       await Promise.all([
         import('@univerjs/docs-ui/lib/index.css'),
@@ -361,16 +471,19 @@ export function createNativeGridInstance(): GridInstance {
       unitId = api.getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
-      if (selectedCell) {
-        const selectedSheet = api.getActiveWorkbook()?.getSheetByName(selectedCell.sheet);
-        selectedSheet?.getRange(selectedCell.row, selectedCell.col).activate();
-      }
-
       const numericFormats = new Map(
         workbook.sheets.flatMap((sheet) => sheet.cells
           .filter((cell): cell is typeof cell & { numberFormat: string } => cell.numberFormat !== undefined)
           .map((cell) => [`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`, cell.numberFormat] as const)),
       );
+      rawNumericEditInterceptor = installRawNumericEditInterceptor(univer);
+      numericWriteInterceptor = installNumericWriteInterceptor(univer, numericFormats);
+
+      if (selectedCell) {
+        const selectedSheet = api.getActiveWorkbook()?.getSheetByName(selectedCell.sheet);
+        selectedSheet?.getRange(selectedCell.row, selectedCell.col).activate();
+      }
+
       // Formula calculation is display-only in the grid. Wait for native
       // results before taking the baseline so the first calculation cannot be
       // mistaken for a user edit and sent to the draft write path.
@@ -391,7 +504,7 @@ export function createNativeGridInstance(): GridInstance {
         let changed: CellEdit[] = [];
         normalizingNumericEdit = true;
         try {
-          changed = collectCellChanges(api, workbook, numericFormats, previous);
+          changed = collectCellChanges(api, workbook, numericFormats, previous, onCellEditRejected);
         } finally {
           normalizingNumericEdit = false;
         }
@@ -430,6 +543,10 @@ export function createNativeGridInstance(): GridInstance {
       selectionListener = undefined;
       numberFormatInterceptor?.dispose();
       numberFormatInterceptor = undefined;
+      rawNumericEditInterceptor?.();
+      rawNumericEditInterceptor = undefined;
+      numericWriteInterceptor?.();
+      numericWriteInterceptor = undefined;
       univer?.dispose();
       univer = undefined;
       unitId = undefined;

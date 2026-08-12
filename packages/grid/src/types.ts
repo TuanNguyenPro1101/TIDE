@@ -10,6 +10,11 @@ export interface CellEdit {
   readonly reason?: string | null;
 }
 
+export interface NumericEditRejection {
+  readonly addr: CellAddr;
+  readonly input: string;
+}
+
 export interface GridReasonRow {
   readonly addr: CellAddr;
   readonly value: CellValue;
@@ -29,6 +34,7 @@ export interface GridInstance {
     onSelectionChanged?: (addr: CellAddr | null) => void,
     markedCells?: readonly CellAddr[],
     selectedCell?: CellAddr | null,
+    onCellEditRejected?: (rejection: NumericEditRejection) => void,
   ): void | Promise<void>;
   /** Resize the existing engine surface without rebuilding its workbook. */
   resize(): void;
@@ -55,6 +61,8 @@ export interface GridProps {
   /** The selected cell drives the authoring inspector. */
   selectedCell?: CellAddr | null;
   onSelectionChanged?: (addr: CellAddr | null) => void;
+  /** Numeric input that cannot be parsed is refused instead of becoming text. */
+  onCellEditRejected?: (rejection: NumericEditRejection) => void;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Grid } from '../src/Grid';
 import { toWorkbookData } from '../src/native-instance';
 import type { CellAddr, WorkbookDef } from '@tide/calc-engine';
@@ -128,6 +128,23 @@ describe('Grid lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide reasons' }));
     expect(screen.queryByRole('textbox')).toBeNull();
+    view.unmount();
+  });
+
+  it('keeps wheel interaction inside the grid instead of bubbling to the detail panel', () => {
+    const outerWheel = vi.fn();
+    const view = render(
+      <div onWheel={outerWheel}>
+        <Grid {...props(() => new FakeInstance())} />
+      </div>,
+    );
+
+    const canvas = view.container.querySelector('.tide-grid__canvas');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+
+    fireEvent.wheel(canvas);
+    expect(outerWheel).not.toHaveBeenCalled();
     view.unmount();
   });
 

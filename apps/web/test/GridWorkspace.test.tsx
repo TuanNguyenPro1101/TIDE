@@ -11,6 +11,7 @@ import i18n from '../src/i18n';
 
 const harness = vi.hoisted(() => ({
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
+  emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
   patchDraftCells: vi.fn(async () => ({ cells: [{ cellRef: 'B11' }] })),
   getCellHistory: vi.fn(async () => null),
 }));
@@ -31,8 +32,13 @@ vi.mock('@tide/grid', async () => {
       _workbook,
       _readOnly,
       onCellsChanged,
+      _onSelectionChanged,
+      _markedCells,
+      _selectedCell,
+      onCellEditRejected,
     ) => {
       harness.emitNativeCells = onCellsChanged;
+      harness.emitNativeRejected = onCellEditRejected;
     },
     resize: () => undefined,
     dispose: () => undefined,
@@ -105,6 +111,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
   afterEach(() => {
     cleanup();
     harness.emitNativeCells = undefined;
+    harness.emitNativeRejected = undefined;
     harness.patchDraftCells.mockClear();
     harness.getCellHistory.mockClear();
   });
@@ -150,5 +157,24 @@ describe('GridWorkspace numeric adjustment reason path', () => {
         reason: 'Updated explanation',
       }],
     });
+  });
+
+  it('shows the cell when the native adapter refuses an unparseable numeric edit', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onValidationChange={() => undefined}
+          submission={draftSubmission()}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.emitNativeRejected).toBeDefined());
+    harness.emitNativeRejected?.({ addr: address, input: '1.000.000.00' });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Sheet1!B11');
+    expect(alert.textContent).toContain('không được hiểu là số');
   });
 });

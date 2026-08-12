@@ -38,17 +38,6 @@ packages. What exists:
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
 | demo | `pnpm demo:reset` — idempotent, refuses a non-local database, ends with the `2026-03` period issued to four units plus one consolidation, all `DRAFT`, each with a loaded opening balance matching its seeded February closing. The unit types **Tiền thu** and **Tiền chi**; both move the closing balance |
 
-**Gate 1 closed on CI, native amd64**; table in `founder docs/ROADMAP.md`. Two
-things were carried rather than rounded up: Stratum C has **no fixtures**, and
-B2 is 10/14.
-
-**Live debts, none recorded elsewhere.** The main bundle is **1,537 kB gzip** on
-first load, up from 1,415 when the designer landed — round 8's −47 % was `dist`
-size, and those chunks were lazy ones a Vietnamese user never fetched. **Measure
-it properly before optimising it**; the laptop number is not a gate number.
-Cold load + calc at pilot size is **221 ms** on a dev M4 against D28's 2–3 s
-trigger. (Univer's console noise moved to `packages/calc-engine/AGENTS.md`.)
-
 **Three properties worth more than the rounds that produced them.** No token
 claim is ever consulted for tenant, entity or role — they come from `app_user`.
 A consolidated figure is pinned by each child's **own snapshot watermark**, not
@@ -74,11 +63,6 @@ only the cluster could see it. **A fixture in the wrong place is not a weak
 fixture, it is no fixture** — ask which row of data the assertion will actually
 read before writing the expected value.
 
-**Push the branch and read CI before merging, not after.** CI triggers on
-`push:` with no branch filter, so any branch gets all four jobs. Two rounds
-merged ahead of the Kubernetes delivery path and one of them was wrong; round F
-was measured first and its two defects were caught off `main`.
-
 **A green suite is not evidence that a human can use the thing.** Four CI jobs
 green, the delivery test proving approval and both export formats through the
 ingress — and the founder could not enter a number correctly. `Number("1.000")`
@@ -91,15 +75,6 @@ Mode toolchain is already in the repo for calc-engine — there is no dependency
 excuse for not driving the grid.
 
 **Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** remains with client: may parent force an approved submission onto v2?
-
-## How we work
-
-**Stopping on a rule conflict is correct, and it is what we want.** An agent
-refused a brief that asked for a SIL OFL font, answered a wrong partition claim
-with the migration that disproved it, and halted on a grants rule that could not
-be followed. Every time, the brief was the defect. So: check the repo rather
-than trust the brief, and stop and say so — you will not be marked down for it.
-(How briefs get written, and the orchestrator's own scars, live in `CLAUDE.md`.)
 
 ## Lessons — each of these cost real time
 

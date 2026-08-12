@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import type { CellHistoryResponse } from '@tide/shared';
+import { formatGridNumber } from '@tide/grid';
+import type { CellHistoryResponse, SubmissionState } from '@tide/shared';
 
 import { InlineError } from '../../components/ui';
 import { formatDateTime } from '../../i18n';
@@ -10,16 +11,25 @@ type CellHistoryPanelProps = {
   data: CellHistoryResponse | null;
   loading: boolean;
   error: unknown;
+  submissionState?: SubmissionState;
 };
 
 function errorMessage(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
   return error instanceof ApiRequestError ? t(error.messageKey, error.params) : t('errors.unexpected');
 }
 
-export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHistoryPanelProps) {
+export function CellHistoryPanel({ selectedCell, data, loading, error, submissionState }: CellHistoryPanelProps) {
   const { t } = useTranslation();
 
   if (selectedCell === null) return null;
+
+  const formatValue = (value: string | null): string => {
+    if (value === null) return t('common.notAvailable');
+    const numericValue = Number(value);
+    return Number.isFinite(numericValue)
+      ? formatGridNumber(numericValue)
+      : t('common.notAvailable');
+  };
 
   return (
     <section className="content-card cell-history-card" aria-labelledby="cell-history-heading">
@@ -31,7 +41,7 @@ export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHis
         {data && (
           <strong className="numeric">
             {t('detail.cellHistoryTotal', {
-              value: data.totalValue ?? t('common.notAvailable'),
+              value: formatValue(data.totalValue),
               currency: data.currencyCode ?? '',
             })}
           </strong>
@@ -41,7 +51,9 @@ export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHis
       {loading && <p>{t('detail.cellHistoryLoading')}</p>}
       {error !== null && error !== undefined && <InlineError>{String(errorMessage(error, t))}</InlineError>}
       {!loading && !error && data?.components.length === 0 && (
-        <p>{t('detail.cellHistoryEmpty')}</p>
+        <p>{t(submissionState === 'DRAFT' || submissionState === 'RETURNED'
+          ? 'detail.cellHistoryEmptyUnapproved'
+          : 'detail.cellHistoryEmptyNoSource')}</p>
       )}
       {!loading && !error && data && data.components.length > 0 && (
         <div className="cell-history-card__components">
@@ -54,7 +66,7 @@ export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHis
                 </div>
                 <strong className="numeric">
                   {t('detail.cellHistoryLiveValue', {
-                    value: component.liveValue ?? t('common.notAvailable'),
+                    value: formatValue(component.liveValue),
                     currency: component.currencyCode,
                   })}
                 </strong>
@@ -65,7 +77,7 @@ export function CellHistoryPanel({ selectedCell, data, loading, error }: CellHis
                       <dl className="cell-history-card__row-details">
                         <div>
                           <dt>{t('detail.cellHistoryValueLabel')}</dt>
-                          <dd className="numeric">{row.value}</dd>
+                        <dd className="numeric">{formatValue(row.value)}</dd>
                         </div>
                         <div>
                           <dt>{t('detail.cellHistoryActorLabel')}</dt>
