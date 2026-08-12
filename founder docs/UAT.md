@@ -198,6 +198,15 @@ trong lúc chỉ muốn chạy lại dữ liệu.
 
 ### 2.3 Nhập thu, chi, điều chỉnh và quan sát phép tính
 
+   **Bấm đúp vào ô mới vào được chế độ nhập.** Chọn một lần chỉ là chọn ô; đây
+   là hành vi của lưới, không phải ô bị khoá.
+
+   ⚠️ **Chỉ gõ chữ số thô, và chỉ gõ đè lên ô trống.** Cho tới khi round G sửa
+   xong, việc **sửa** một ô đã có số là không an toàn: ô soạn thảo nhận chuỗi đã
+   định dạng, nên xoá bớt một chữ số sẽ tạo ra `1.000.000.00` và ô biến thành
+   **chữ**, kéo theo `#VALUE!` ở B14. Tệ hơn: gõ `1.000` được hiểu là **1**.
+   Muốn sửa thì xoá sạch ô rồi gõ lại toàn bộ chữ số.
+
 6. Tại **B12 — `Tiền thu trong kỳ`**, nhập chuỗi chữ số thô chính xác
    **`1000000000`**. Tại **B17 — `Tiền chi trong kỳ`**, nhập chuỗi chữ số thô
    chính xác **`250000000`**. Đây là hai ô đơn vị được phép nhập.
@@ -361,6 +370,16 @@ hàng của Unit A. Nếu reload hiện lại màn đăng nhập hoặc đổi t
 
 Đây là các debt/open question đã ghi trong `MEMORY.md`, không phải lý do để tự
 ý đổi phạm vi UAT:
+
+- **Nhập số (P0, round G):** ô soạn thảo nhận chuỗi đã định dạng, và bộ chuyển
+  đổi dùng `Number()`. `1.000` ra **1**, `1.000.000` thành **chữ** rồi B14 ra
+  `#VALUE!`. Chỉ gõ chữ số thô, và xoá sạch ô trước khi gõ lại.
+- **Bảng xuất xứ (round G):** in `4222000000.000000000 VND` thay vì tiền đã
+  định dạng; ô chưa duyệt báo "Chưa có số liệu nguồn tại ô này" trong khi lý do
+  thật là hồ sơ chưa được duyệt; người ghi hiển thị mã kỹ thuật (**O31**).
+- **Giao diện (round G):** thanh điều hướng trái không cố định; lăn chuột trong
+  lưới lại cuộn khung Chi tiết hồ sơ; nút **Lưu bản nháp** dính **Huỷ hồ sơ** và
+  thiếu màu để nhận ra là nút.
 
 - **Issuer/redirect:** dùng `keycloak.localhost:8081` và SPA port `8080`. Đây
   là rough edge vận hành local rõ nhất; `localhost:8081` gây

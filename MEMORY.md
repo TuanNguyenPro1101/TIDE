@@ -79,6 +79,17 @@ read before writing the expected value.
 merged ahead of the Kubernetes delivery path and one of them was wrong; round F
 was measured first and its two defects were caught off `main`.
 
+**A green suite is not evidence that a human can use the thing.** Four CI jobs
+green, the delivery test proving approval and both export formats through the
+ingress — and the founder could not enter a number correctly. `Number("1.000")`
+is `1`, so a Vietnamese-grouped figure is silently stored a thousand times too
+small, and `Number("1.000.000")` is `NaN`, so the cell becomes text and the
+derived row answers `#VALUE!`. Nothing in CI types a key: browser parity runs
+Chromium only to compare formula results. **A guard that never presses a key
+cannot see the product's core interaction.** The Playwright and Vitest Browser
+Mode toolchain is already in the repo for calc-engine — there is no dependency
+excuse for not driving the grid.
+
 **Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** remains with client: may parent force an approved submission onto v2?
 
 ## How we work
