@@ -196,24 +196,10 @@ run_step \
   'docker compose build api' \
   "${compose[@]}" build api
 
-if reset_output=$(
-  "${compose[@]}" run --rm --no-deps -T api node - 2>&1 <<'NODE'
-const { Pool } = require('pg');
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-void (async () => {
-  try {
-    await pool.query('DROP SCHEMA public CASCADE');
-    await pool.query('CREATE SCHEMA public');
-  } finally {
-    await pool.end();
-  }
-})().catch((error) => {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
-});
-NODE
-); then
+if reset_output=$("${compose[@]}" exec -T postgres \
+  psql -U tide -d tide -v ON_ERROR_STOP=1 \
+  -c 'DROP SCHEMA public CASCADE' \
+  -c 'CREATE SCHEMA public' 2>&1); then
   :
 else
   printf '%s\n' "$reset_output" >&2
@@ -222,6 +208,18 @@ else
     'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
 fi
 echo 'TIDE demo-up: local public schema reset'
+
+# The demo reset recreates the two fixed immutable workbook objects just as
+# tools/demo-reset.sh does for its filesystem store. This is limited to the
+# demo ids; author workbooks in the durable bucket are never touched.
+run_step \
+  'demo workbook object reset' \
+  'docker compose logs --tail=80 minio; ./tools/demo-up.sh' \
+  "${compose[@]}" run --rm --no-deps --entrypoint /bin/sh minio-init -c \
+  'set -eu
+   mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+   mc rm --force local/tide-workbooks/seed-workbook-cashflow-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true'
 
 run_step \
   'database migrations' \
@@ -254,43 +252,80 @@ wait_for_http web 'http://127.0.0.1:8080/healthz' \
   'docker compose logs --tail=80 web; docker compose up -d --build web'
 
 rm -f "$contract_file"
-if issue_output=$(
-  "${compose[@]}" run --rm --no-deps -T api node - 2>&1 <<'NODE'
-const { Pool } = require('pg');
+if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
+  -v ON_ERROR_STOP=1 -c "
+    WITH demo_tenant AS (
+      SELECT tenant_id FROM tenant WHERE code = 'DEMO'
+    )
+    SELECT json_build_object(
+      'tenantId', (SELECT tenant_id FROM demo_tenant),
+      'entities', COALESCE((
+        SELECT json_agg(
+          json_build_object('entity_id', e.entity_id, 'code', e.code)
+          ORDER BY e.code
+        )
+        FROM entity e
+        JOIN demo_tenant t ON t.tenant_id = e.tenant_id
+        WHERE e.code IN ('UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT')
+      ), '[]'::json),
+      'period', (
+        SELECT json_build_object('period_id', p.period_id, 'code', p.code)
+        FROM period p
+        JOIN demo_tenant t ON t.tenant_id = p.tenant_id
+        WHERE p.code = '2026-03'
+      ),
+      'templateVersion', (
+        SELECT json_build_object('tv_id', tv.tv_id)
+        FROM template_version tv
+        JOIN template t ON t.template_id = tv.template_id
+          AND t.tenant_id = tv.tenant_id
+        JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
+        WHERE t.code = 'CASHFLOW_DEMO' AND tv.version_no = 1
+      ),
+      'scenario', (
+        SELECT json_build_object('scenario_id', s.scenario_id)
+        FROM scenario s
+        JOIN demo_tenant t ON t.tenant_id = s.tenant_id
+        WHERE s.code = 'PLAN'
+      ),
+      'hierarchy', (
+        SELECT json_build_object('hv_id', h.hv_id)
+        FROM hierarchy_version h
+        JOIN demo_tenant t ON t.tenant_id = h.tenant_id
+        WHERE h.code = 'DEMO_2026'
+      )
+    )::text;
+  "); then
+  :
+else
+  printf '%s\n' "$seed_contract" >&2
+  fail_with_repair \
+    'đọc contract seed thất bại' \
+    'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
+fi
 
+if issue_output=$(DEMO_RESET_SEED_JSON="$seed_contract" \
+  "${compose[@]}" run --rm --no-deps -T \
+  -e DEMO_RESET_SEED_JSON api node - 2>&1 <<'NODE'
 const issuer = process.env.KEYCLOAK_ISSUER_URL;
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
+const entities = seed.entities;
+const period = seed.period;
+const templateVersion = seed.templateVersion;
+const scenario = seed.scenario;
+const hierarchy = seed.hierarchy;
+if (
+  !seed.tenantId
+  || entities.length !== 4
+  || !period
+  || !templateVersion
+  || !scenario
+  || !hierarchy
+) {
+  throw new Error('seed contract is incomplete');
+}
 
 void (async () => {
-  const { rows: [tenant] } = await pool.query("SELECT tenant_id FROM tenant WHERE code = 'DEMO'");
-  const { rows: entities } = await pool.query(
-    `SELECT entity_id, code FROM entity
-      WHERE tenant_id = $1 AND code IN ('UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT')
-      ORDER BY code`,
-    [tenant.tenant_id],
-  );
-  const { rows: [period] } = await pool.query(
-    "SELECT period_id, code FROM period WHERE tenant_id = $1 AND code = '2026-03'",
-    [tenant.tenant_id],
-  );
-  const { rows: [templateVersion] } = await pool.query(
-    `SELECT tv.tv_id FROM template_version tv
-      JOIN template t ON t.template_id = tv.template_id AND t.tenant_id = tv.tenant_id
-      WHERE tv.tenant_id = $1 AND t.code = 'CASHFLOW_DEMO' AND tv.version_no = 1`,
-    [tenant.tenant_id],
-  );
-  const { rows: [scenario] } = await pool.query(
-    "SELECT scenario_id FROM scenario WHERE tenant_id = $1 AND code = 'PLAN'",
-    [tenant.tenant_id],
-  );
-  const { rows: [hierarchy] } = await pool.query(
-    "SELECT hv_id FROM hierarchy_version WHERE tenant_id = $1 AND code = 'DEMO_2026'",
-    [tenant.tenant_id],
-  );
-  if (!tenant || entities.length !== 4 || !period || !templateVersion || !scenario || !hierarchy) {
-    throw new Error('seed contract is incomplete');
-  }
-
   const tokenResponse = await fetch(`${issuer}/protocol/openid-connect/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -351,7 +386,7 @@ void (async () => {
 })().catch((error) => {
   process.stderr.write(`${error.message}\n`);
   process.exitCode = 1;
-}).finally(() => pool.end());
+});
 NODE
 ); then
   :
