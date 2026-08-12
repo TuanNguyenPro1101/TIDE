@@ -13,7 +13,7 @@ import {
   UniverSheetsFormulaPlugin,
 } from '@univerjs/sheets-formula';
 import '@univerjs/sheets-formula/facade';
-import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, SetScrollRelativeCommand, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
 import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
 import viUi from '@univerjs/ui/locale/vi-VN';
@@ -399,6 +399,7 @@ export function collectCellChanges(
 
 export function createNativeGridInstance(): GridInstance {
   let univer: Univer | undefined;
+  let facade: ReturnType<typeof FUniver.newAPI> | undefined;
   let commandListener: { dispose(): void } | undefined;
   let selectionListener: { dispose(): void } | undefined;
   let numberFormatInterceptor: { dispose(): void } | undefined;
@@ -465,6 +466,7 @@ export function createNativeGridInstance(): GridInstance {
       univer.__getInjector().get(TriggerCalculationController);
       univer.__getInjector().get(FormulaCalculationSessionController);
       const api = FUniver.newAPI(univer);
+      facade = api;
       if (!readOnly) {
         await protectLockedCells(api, workbook);
       }
@@ -528,6 +530,13 @@ export function createNativeGridInstance(): GridInstance {
         onSelectionChanged?.({ sheet, row: selection.startRow, col: selection.startColumn });
       });
     },
+    scrollBy(deltaX, deltaY) {
+      if (!facade) return;
+      void facade.executeCommand(SetScrollRelativeCommand.id, {
+        offsetX: deltaX,
+        offsetY: deltaY,
+      });
+    },
     resize() {
       if (!univer || !unitId) return;
       const renderer = univer.__getInjector()
@@ -549,6 +558,7 @@ export function createNativeGridInstance(): GridInstance {
       numericWriteInterceptor = undefined;
       univer?.dispose();
       univer = undefined;
+      facade = undefined;
       unitId = undefined;
     },
   };

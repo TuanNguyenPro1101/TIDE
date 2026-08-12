@@ -497,13 +497,15 @@ a {
 }
 
 .button--danger {
-  color: var(--color-neutral-0);
-  background: var(--color-status-danger-fg);
+  border-color: var(--color-status-danger-fg);
+  color: var(--color-status-danger-fg);
+  background: transparent;
 }
 
 .button--danger:hover {
   border-color: var(--color-status-danger-fg);
-  background: var(--color-accent-dark);
+  color: var(--color-status-danger-fg);
+  background: var(--color-status-danger-bg);
 }
 
 .button--full {
@@ -1375,19 +1377,36 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
 }
 
-.history-card__current {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
+.history-card .table-wrap {
   margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border-subtle);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-label);
 }
 
-.history-card__current strong {
+.history-table__row td {
+  vertical-align: top;
+}
+
+.history-table__row strong {
   color: var(--color-text-primary);
+}
+
+.history-table__actor {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.history-table__actor-id {
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+}
+
+.history-table__comment {
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-body);
 }
 
 .cell-history-card__components {
@@ -1574,14 +1593,42 @@ tbody tr:last-child td {
   margin-top: var(--space-5);
 }
 
-.detail-action-group {
+.detail-action-groups {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-5);
   margin-top: var(--space-5);
 }
 
-.detail-action-group .action-list {
+.action-group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.action-group__heading {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.action-group .action-list {
   margin-top: 0;
+}
+
+.action-group--destructive {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.export-action {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.export-action h3 {
+  font-size: var(--font-size-label);
 }
 
 .comment-composer {
@@ -2321,13 +2368,44 @@ tbody tr:last-child td {
 
 .progress-board__panel {
   min-width: 0;
+  padding: var(--space-7);
+}
+
+.progress-board__controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.progress-overview,
+.progress-detail {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.progress-overview {
+  margin-top: var(--space-7);
+}
+
+.progress-detail {
+  margin-top: var(--space-7);
+}
+
+.progress-section-heading h2 {
+  font-size: var(--font-size-body-lg);
+}
+
+.progress-section-heading p {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
 }
 
 .progress-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-5) 0 0;
 }
 
 .progress-summary__item {
@@ -2341,9 +2419,12 @@ tbody tr:last-child td {
   font-size: var(--font-size-caption);
 }
 
-.progress-summary__item strong {
+.progress-summary__item dd {
+  margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--font-size-body-lg);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
 }
 
 .progress-summary__item--overdue {
@@ -2365,6 +2446,10 @@ tbody tr:last-child td {
   white-space: nowrap;
 }
 
+.progress-detail .table-wrap {
+  margin-top: var(--space-5);
+}
+
 .progress-board table {
   min-width: 1020px;
 }
@@ -2372,6 +2457,17 @@ tbody tr:last-child td {
 @media (max-width: 900px) {
   .progress-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .progress-board__controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 680px) {
+  .progress-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

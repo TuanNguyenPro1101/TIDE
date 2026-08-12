@@ -296,6 +296,21 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }));
 
     expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
+    const controls = screen.getByRole('group', { name: 'Điều khiển kỳ báo cáo' });
+    expect(within(controls).getByRole('combobox', { name: 'Kỳ' })).toBeTruthy();
+    expect(within(controls).getByRole('button', { name: 'Làm mới' })).toBeTruthy();
+
+    const summarySection = screen.getByRole('heading', { name: 'Tình hình xử lý' }).closest('section');
+    expect(summarySection).not.toBeNull();
+    if (!summarySection) return;
+    expect(within(summarySection).getAllByRole('term')).toHaveLength(7);
+    expect(within(summarySection).getAllByRole('definition').map((cell) => cell.textContent)).toEqual([
+      '1', '1', '0', '0', '1', '1', '1',
+    ]);
+
+    const detailSection = screen.getByRole('heading', { name: 'Chi tiết hồ sơ' }).closest('section');
+    expect(detailSection).not.toBeNull();
+    expect(within(detailSection as HTMLElement).getByRole('table', { name: 'Bảng theo dõi tiến độ hồ sơ' })).toBeTruthy();
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
     expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
@@ -379,18 +394,36 @@ describe('API-backed submission shell', () => {
     expect(screen.getByRole('tab', { name: 'Nội dung hồ sơ' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('keeps the draft primary action visible without opening the action rail', async () => {
+  it('gives the action card one forward primary and separates destructive and export actions', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A · UNIT_A' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gửi duyệt' })).toBeTruthy();
     expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
-    const save = screen.getByRole('button', { name: 'Lưu bản nháp' });
-    const cancel = screen.getByRole('button', { name: 'Hủy hồ sơ' });
-    expect(cancel.closest('.detail-action-group')).toBe(save.closest('.detail-action-group'));
-    expect(save.parentElement?.classList.contains('detail-action-group')).toBe(true);
+    const card = screen.getByRole('heading', { name: 'Thao tác' }).closest('section');
+    expect(card).not.toBeNull();
+    if (!card) return;
+
+    const workflowGroup = within(card).getByRole('group', { name: 'Thao tác khả dụng' });
+    const destructiveGroup = within(card).getByRole('group', { name: 'Quản lý hồ sơ' });
+    const exportGroup = within(card).getByRole('region', { name: 'Xuất hồ sơ' });
+    const submit = within(workflowGroup).getByRole('button', { name: 'Gửi duyệt' });
+    const cancel = within(destructiveGroup).getByRole('button', { name: 'Hủy hồ sơ' });
+
+    expect(card.querySelectorAll('[data-action-role="primary"]')).toHaveLength(1);
+    expect(submit.getAttribute('data-action-role')).toBe('primary');
+    expect(cancel.getAttribute('data-action-role')).toBe('destructive');
+    expect(within(exportGroup).getByRole('button', { name: 'Xuất hồ sơ ra Excel' })).toBeTruthy();
+    fireEvent.click(cancel);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hủy hồ sơ?' });
+    const beforeConfirm = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(beforeConfirm).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy hồ sơ' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input, init]) => (
+      String(input).endsWith('/transition') && init?.method === 'POST'
+    ))).toBe(true));
   });
 
   it('labels an explicit draft save as saved content', async () => {
@@ -560,6 +593,7 @@ describe('API-backed submission shell', () => {
 
   it('loads event history when the history tab opens', async () => {
     const historyComment = 'The reviewer returned this form for one more check.';
+    const technicalActorId = '00000000-0000-4000-8000-000000000953';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/submissions?page=')) return response(listPayload);
@@ -571,7 +605,7 @@ describe('API-backed submission shell', () => {
             submissionId: submissionIds[1],
             fromState: 'UNDER_REVIEW',
             toState: 'RETURNED',
-            actor: 'seed-approver',
+            actor: technicalActorId,
             comment: historyComment,
             at: '2026-01-21T08:00:00.000Z',
           }],
@@ -587,9 +621,19 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Đơn vị B · UNIT_B' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
 
-    expect(await screen.findByText('Đang xử lý → Đã trả lại')).toBeTruthy();
-    expect(screen.getByText('Người thực hiện: seed-approver')).toBeTruthy();
-    expect(screen.getByText(`Nhận xét: ${historyComment}`)).toBeTruthy();
+    const historyTable = await screen.findByRole('table', { name: 'Danh sách sự kiện chuyển trạng thái' });
+    expect(within(historyTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Chuyển trạng thái',
+      'Người thực hiện',
+      'Thời gian',
+      'Nhận xét',
+    ]);
+    const eventRow = within(historyTable).getByRole('row', { name: new RegExp(historyComment) });
+    expect(within(eventRow).getByText('Đang xử lý → Đã trả lại')).toBeTruthy();
+    expect(within(eventRow).getByText('Danh tính kỹ thuật')).toBeTruthy();
+    expect(within(eventRow).getByText(technicalActorId)).toBeTruthy();
+    expect(within(eventRow).getByText(historyComment)).toBeTruthy();
+    expect(within(eventRow).getAllByRole('cell')).toHaveLength(4);
     expect(fetchMock).toHaveBeenCalledWith('/api/submissions/00000000-0000-4000-8000-000000000902/events', expect.anything());
   });
 

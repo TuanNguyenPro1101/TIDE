@@ -9,8 +9,9 @@ describe('live demo presentation contracts', () => {
     expect(styles).toMatch(/\.side-nav\s*\{[\s\S]*position:\s*sticky;[\s\S]*height:\s*100vh;[\s\S]*max-height:\s*100vh;[\s\S]*overflow-y:\s*auto;/);
   });
 
-  it('contains the grid wheel surface and keeps action buttons grouped', () => {
-    expect(styles).toMatch(/\.tide-grid__canvas\s*\{[\s\S]*overscroll-behavior:\s*contain;/);
-    expect(styles).toMatch(/\.detail-action-group\s*\{[\s\S]*display:\s*grid;[\s\S]*gap:\s*var\(--space-3\);/);
+  it('separates workflow, destructive, and export actions with the spacing scale', () => {
+    expect(styles).toMatch(/\.detail-action-groups\s*\{[\s\S]*display:\s*grid;[\s\S]*gap:\s*var\(--space-5\);/);
+    expect(styles).toMatch(/\.action-group--destructive\s*\{[\s\S]*padding-top:\s*var\(--space-5\);[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
+    expect(styles).toMatch(/\.export-action\s*\{[\s\S]*display:\s*grid;[\s\S]*margin-top:\s*var\(--space-6\);[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
   });
 });

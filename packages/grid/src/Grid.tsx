@@ -90,6 +90,20 @@ export function Grid({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+    const ownWheel = (event: WheelEvent) => {
+      // Univer handles the wheel on its canvas and moves its own viewport.
+      // Drive that viewport explicitly, then cancel only the browser's default
+      // ancestor scroll, which would move the detail panel behind the sheet.
+      instanceRef.current?.scrollBy(event.deltaX, event.deltaY);
+      event.preventDefault();
+    };
+    host.addEventListener('wheel', ownWheel, { passive: false });
+    return () => host.removeEventListener('wheel', ownWheel);
+  }, []);
+
   const setReasonPanelOpen = useCallback((open: boolean) => {
     setInternalReasonPanelOpen(open);
     onReasonPanelOpenChange?.(open);
@@ -132,7 +146,7 @@ export function Grid({
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>
       <div className="tide-grid__frame">
-        <div className="tide-grid__canvas" onWheel={(event) => event.stopPropagation()} ref={hostRef} />
+        <div className="tide-grid__canvas" ref={hostRef} />
         {reasonRows.length > 0 && isReasonPanelOpen && (
           <aside className="tide-grid__reason-column" aria-label={reasonHeader}>
             <div className="tide-grid__reason-header">

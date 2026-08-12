@@ -101,7 +101,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
             <h1 id="progress-heading">{t('progress.title')}</h1>
             <p className="panel-description">{t('progress.description')}</p>
           </div>
-          <div className="progress-board__controls">
+          <div aria-label={t('progress.controlsLabel')} className="progress-board__controls" role="group">
             <Select
               id="progress-period"
               label={t('progress.period')}
@@ -114,80 +114,92 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                 </option>
               ))}
             </Select>
-            <Button icon="refresh" variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+            <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
           </div>
         </div>
 
-        <div className="progress-summary" aria-label={t('progress.summaryLabel')}>
-          {states.map((state) => {
-            const count = data.summary.find((item) => item.state === state)?.count ?? 0;
-            return (
-              <div className="progress-summary__item" key={state}>
-                <span>{stateLabel(state, t)}</span>
-                <strong className="numeric">{formatNumber(count)}</strong>
-              </div>
-            );
-          })}
-          <div className="progress-summary__item progress-summary__item--overdue">
-            <span>{t('progress.overdueCount')}</span>
-            <strong className="numeric">{formatNumber(overdueCount)}</strong>
+        <section aria-labelledby="progress-summary-heading" className="progress-overview">
+          <div className="progress-section-heading">
+            <h2 id="progress-summary-heading">{t('progress.summaryTitle')}</h2>
+            <p>{t('progress.summaryDescription')}</p>
           </div>
-        </div>
-
-        <Table caption={t('progress.tableCaption')}>
-          <thead>
-            <tr>
-              <th scope="col">{t('progress.entity')}</th>
-              <th scope="col">{t('progress.kindLabel')}</th>
-              <th scope="col">{t('progress.state')}</th>
-              <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
-              <th scope="col" className="numeric-cell">{t('progress.workingDaysRemaining')}</th>
-              <th scope="col">{t('progress.lastEvent')}</th>
-              <th scope="col">{t('progress.nextStep')}</th>
-              <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((item) => {
-              const overdue = isOverdue(item);
+          <dl className="progress-summary" aria-label={t('progress.summaryLabel')}>
+            {states.map((state) => {
+              const count = data.summary.find((item) => item.state === state)?.count ?? 0;
               return (
-                <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
-                  <td>
-                    <div className="table-primary">{item.entityCode}</div>
-                    <div className="table-secondary">{item.entityName}</div>
-                  </td>
-                  <td>{kindLabel(item.kind, t)}</td>
-                  <td><Badge state={item.state}>{stateLabel(item.state, t)}</Badge></td>
-                  <td className="numeric-cell">{formatDate(item.dueAt)}</td>
-                  <td className="numeric-cell">
-                    {item.workingDaysRemaining === null
-                      ? t('common.notAvailable')
-                      : formatNumber(item.workingDaysRemaining)}
-                  </td>
-                  <td>
-                    {item.lastEvent === null
-                      ? t('progress.noEvent')
-                      : <span>{item.lastEvent.actor}{t('common.separator')}{formatDateTime(item.lastEvent.at)}</span>}
-                  </td>
-                  <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
-                  <td className="table__action">
-                    <Button
-                      aria-label={t('progress.openFor', {
-                        entity: item.entityCode,
-                        kind: kindLabel(item.kind, t),
-                      })}
-                      className="row-action progress-row__open"
-                      onClick={() => onOpenSubmission(item.submissionId)}
-                      variant="ghost"
-                    >
-                      {t('progress.open')}
-                    </Button>
-                  </td>
-                </tr>
+                <div className="progress-summary__item" data-summary-state={state} key={state}>
+                  <dt>{stateLabel(state, t)}</dt>
+                  <dd className="numeric">{formatNumber(count)}</dd>
+                </div>
               );
             })}
-          </tbody>
-        </Table>
+            <div className="progress-summary__item progress-summary__item--overdue" data-summary-state="OVERDUE">
+              <dt>{t('progress.overdueCount')}</dt>
+              <dd className="numeric">{formatNumber(overdueCount)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="progress-detail-heading" className="progress-detail">
+          <div className="progress-section-heading">
+            <h2 id="progress-detail-heading">{t('progress.detailTitle')}</h2>
+            <p>{t('progress.detailDescription')}</p>
+          </div>
+          <Table caption={t('progress.tableCaption')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('progress.entity')}</th>
+                <th scope="col">{t('progress.kindLabel')}</th>
+                <th scope="col">{t('progress.state')}</th>
+                <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
+                <th scope="col" className="numeric-cell">{t('progress.workingDaysRemaining')}</th>
+                <th scope="col">{t('progress.lastEvent')}</th>
+                <th scope="col">{t('progress.nextStep')}</th>
+                <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => {
+                const overdue = isOverdue(item);
+                return (
+                  <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
+                    <td>
+                      <div className="table-primary">{item.entityCode}</div>
+                      <div className="table-secondary">{item.entityName}</div>
+                    </td>
+                    <td>{kindLabel(item.kind, t)}</td>
+                    <td><Badge state={item.state}>{stateLabel(item.state, t)}</Badge></td>
+                    <td className="numeric-cell">{formatDate(item.dueAt)}</td>
+                    <td className="numeric-cell">
+                      {item.workingDaysRemaining === null
+                        ? t('common.notAvailable')
+                        : formatNumber(item.workingDaysRemaining)}
+                    </td>
+                    <td>
+                      {item.lastEvent === null
+                        ? t('progress.noEvent')
+                        : <span>{item.lastEvent.actor}{t('common.separator')}{formatDateTime(item.lastEvent.at)}</span>}
+                    </td>
+                    <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
+                    <td className="table__action">
+                      <Button
+                        aria-label={t('progress.openFor', {
+                          entity: item.entityCode,
+                          kind: kindLabel(item.kind, t),
+                        })}
+                        className="row-action progress-row__open"
+                        onClick={() => onOpenSubmission(item.submissionId)}
+                        variant="secondary"
+                      >
+                        {t('progress.open')}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        </section>
         {error !== null && error !== undefined && <p className="inline-error">{errorMessage(error, t)}</p>}
       </section>
     </div>

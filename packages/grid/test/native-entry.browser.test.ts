@@ -1,7 +1,21 @@
-import { page, userEvent } from '@vitest/browser/context';
+import { commands, page, userEvent } from '@vitest/browser/context';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
+import { Grid } from '../src/Grid';
 import type { CellEdit } from '../src/types';
 import { createNativeGridInstance } from '../src/native-instance';
+
+declare module '@vitest/browser/context' {
+  interface BrowserCommands {
+    wheelOver(selector: string, deltaY: number): Promise<void>;
+  }
+}
+
+async function selectAllEditorText(): Promise<void> {
+  const modifier = navigator.platform.startsWith('Mac') ? 'Meta' : 'Control';
+  await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`);
+}
 
 it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a number', async () => {
   await page.viewport(900, 500);
@@ -65,7 +79,7 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
       zIndex: '100',
     });
     (editor as HTMLElement).focus();
-    await userEvent.keyboard('{Control>}a{/Control}');
+    await selectAllEditorText();
     await userEvent.type(editor, '1.000.000.00');
     await userEvent.keyboard('{Enter}');
 
@@ -76,7 +90,7 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
     const secondEditor = document.querySelector('[contenteditable="true"]');
     expect(secondEditor).not.toBeNull();
     if (!secondEditor) return;
-    await userEvent.keyboard('{Control>}a{/Control}');
+    await selectAllEditorText();
     await userEvent.type(secondEditor, '1.000');
     await userEvent.keyboard('{Enter}');
 
@@ -85,5 +99,60 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
   } finally {
     instance.dispose();
     host.remove();
+  }
+});
+
+it('keeps the detail panel fixed while a real wheel moves the sheet viewport', async () => {
+  await page.viewport(900, 700);
+  const style = document.createElement('style');
+  style.textContent = '.tide-grid__canvas { width: 820px; height: 320px; }';
+  const outer = document.createElement('div');
+  outer.id = 'wheel-fixture-outer';
+  Object.assign(outer.style, {
+    width: '860px',
+    height: '360px',
+    overflowY: 'auto',
+  });
+  const mount = document.createElement('div');
+  const after = document.createElement('div');
+  after.style.height = '500px';
+  outer.append(mount, after);
+  document.head.append(style);
+  document.body.append(outer);
+  const root = createRoot(mount);
+  const workbook = {
+    sheets: [{
+      name: 'S1',
+      cells: Array.from({ length: 80 }, (_, row) => ({
+        addr: { sheet: 'S1', row, col: 0 },
+        value: `ROW_${String(row + 1).padStart(2, '0')}`,
+      })),
+    }],
+  } as const;
+
+  try {
+    root.render(createElement(Grid, {
+      workbook,
+      readOnly: true,
+      onCellsChanged: () => undefined,
+      locale: 'vi',
+    }));
+    await expect.poll(() => document.querySelector('canvas[id^="univer-sheet-main-canvas"]')).not.toBeNull();
+    const canvas = document.querySelector('canvas[id^="univer-sheet-main-canvas"]');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const outerBefore = outer.scrollTop;
+    const sheetBefore = (canvas as HTMLCanvasElement).toDataURL();
+    await commands.wheelOver('canvas[id^="univer-sheet-main-canvas"]', 240);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(outer.scrollTop).toBe(outerBefore);
+    expect((canvas as HTMLCanvasElement).toDataURL()).not.toBe(sheetBefore);
+  } finally {
+    root.unmount();
+    outer.remove();
+    style.remove();
   }
 });
