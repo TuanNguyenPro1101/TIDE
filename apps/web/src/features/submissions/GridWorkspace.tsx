@@ -112,6 +112,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const { t } = useTranslation();
   const [savedCells, setSavedCells] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [numericInputError, setNumericInputError] = useState<string | null>(null);
   const [reasonPanelOpen, setReasonPanelOpen] = useState(false);
   const [selectedCell, setSelectedCell] = useState<CellAddr | null>(null);
   const [cellHistory, setCellHistory] = useState<Awaited<ReturnType<typeof getCellHistory>> | null>(null);
@@ -141,6 +142,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       initialAdjustment(submission, adjustment),
     ])));
     setSaveError(null);
+    setNumericInputError(null);
     setReasonPanelOpen(false);
     setSelectedCell(null);
   }, [submission.submission.submissionId, submission.adjustments]);
@@ -223,6 +225,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   });
 
   const handleCellsChanged = useCallback((cells: readonly CellEdit[]) => {
+    setNumericInputError(null);
     setAdjustmentState((current) => {
       const next = new Map(current);
       for (const cell of cells) {
@@ -240,6 +243,12 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     });
     push(cells);
   }, [adjustmentByKey, push]);
+
+  const handleNumericEditRejected = useCallback(({ addr }: { addr: CellAddr }) => {
+    setNumericInputError(t('detail.numericInputInvalid', {
+      cell: `${addr.sheet}!${cellRefFromAddress(addr)}`,
+    }));
+  }, [t]);
 
   const flush = useCallback(() => {
     flushBatch();
@@ -289,6 +298,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
           {t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}
         </p>
       )}
+      {numericInputError && <p className="grid-workspace__error" role="alert">{numericInputError}</p>}
       {saveError && <p className="grid-workspace__error" role="alert">{t(saveError)}</p>}
       {savedCells > 0 && <p className="grid-workspace__saved" role="status">{t('detail.savedCells', { count: savedCells })}</p>}
       <Grid
@@ -302,6 +312,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         onReasonPanelOpenChange={setReasonPanelOpen}
         reasonRows={reasonRows}
         onSelectionChanged={setSelectedCell}
+        onCellEditRejected={handleNumericEditRejected}
         workbook={workbook}
       />
       <CellHistoryPanel

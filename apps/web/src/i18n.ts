@@ -288,6 +288,7 @@ export const resources = {
         gridReadOnly: 'Chỉ xem',
         reasonPanelOpen: 'Mở cột lý do',
         reasonPanelClose: 'Ẩn cột lý do',
+        numericInputInvalid: 'Giá trị tại ô {{cell}} không được hiểu là số. Hãy nhập lại theo định dạng tiếng Việt.',
         gridLoading: 'Đang tải biểu mẫu số liệu…',
         savedCells: 'Đã xếp {{count}} ô vào một lần lưu.',
         historyDescription: 'Các sự kiện chuyển trạng thái được ghi theo hồ sơ và không sửa trực tiếp tại màn hình này.',

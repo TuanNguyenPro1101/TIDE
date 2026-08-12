@@ -10,5 +10,11 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    exclude: [
+      '**/node_modules/**',
+      '**/.git/**',
+      '**/dist/**',
+      'test/**/*.browser.test.ts',
+    ],
   },
 });

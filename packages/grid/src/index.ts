@@ -1,6 +1,6 @@
 export { Grid } from './Grid';
 export { createSubmissionCellBatcher, useSubmissionCellBatch } from './batch';
-export { readCellValue } from './native-instance';
+export { formatGridNumber, parseGridNumericInput, readCellValue } from './native-instance';
 export { gridReadOnlyForSubmissionState } from './state';
 export type {
   CellEdit,
@@ -9,5 +9,6 @@ export type {
   GridLocale,
   GridProps,
   GridReasonRow,
+  NumericEditRejection,
   SubmissionCellBatch,
 } from './types';
