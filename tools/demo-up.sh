@@ -39,7 +39,11 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 container_id() {
-  "${compose[@]}" ps -q "$1" 2>/dev/null || true
+  # `-a`, because a one-shot job disappears from `ps -q` the moment it exits —
+  # and exiting is exactly what `minio-init` does on success. Without this the
+  # wait polls an empty id until it times out and reports a healthy bootstrap
+  # as a failure.
+  "${compose[@]}" ps -aq "$1" 2>/dev/null || true
 }
 
 container_state() {
