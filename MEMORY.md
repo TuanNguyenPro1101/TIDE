@@ -214,9 +214,7 @@ until someone types one. "Empty means no component" reads better — but
 adjustment: the old row stays live. Retraction needs an explicit row with a
 reason (D52). Design it; do not patch it under demo pressure.
 
-**O29 is answered — D62.** Authorisation comes from the entity, not from
-`workflow_route.role_code`; the route supplies `sla_hours` and `is_final` only,
-and `role_code` stays in the schema with no reader until a real multi-step chain
-exists. Reopening it needs `kind` on the route, which is a migration and Ask
-first. What is still with the client is whether a unit approves internally
-before the parent — that answer is what would reopen it.
+**O29 is answered in D62** and the reasoning lives there. What remains open is
+the client's: whether a unit approves internally before the parent. That answer
+is the only thing that would reopen it, and reopening needs `kind` on the route
+— a migration, and Ask first.
