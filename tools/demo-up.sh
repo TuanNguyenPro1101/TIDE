@@ -219,7 +219,9 @@ run_step \
   'set -eu
    mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
    mc rm --force local/tide-workbooks/seed-workbook-cashflow-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true'
+   mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-workbook-cashflow-v2.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-cashflow-v2.json >/dev/null 2>&1 || true'
 
 run_step \
   'database migrations' \

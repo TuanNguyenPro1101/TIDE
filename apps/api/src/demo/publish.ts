@@ -5,8 +5,8 @@ import { BindingService } from '../binding/binding.service';
 import type { WorkbookFileStore, PublishWorkbookDocument } from '../binding/types';
 import { PostgresBindingRepository } from '../data/binding.repository';
 
-export const DEMO_WORKBOOK_FILE_ID = 'seed-workbook-cashflow-v1';
-export const DEMO_AUTHORED_DOCUMENT_FILE_ID = 'seed-authored-cashflow-v1';
+export const DEMO_WORKBOOK_FILE_ID = 'seed-workbook-cashflow-v2';
+export const DEMO_AUTHORED_DOCUMENT_FILE_ID = 'seed-authored-cashflow-v2';
 export const DEMO_PUBLISHED_AT = new Date('2026-01-21T07:00:00.000Z');
 
 /**
@@ -14,202 +14,196 @@ export const DEMO_PUBLISHED_AT = new Date('2026-01-21T07:00:00.000Z');
  * binding declarations travel together so the seed cannot grow a second,
  * hand-written coordinate system (D50).
  */
-export const DEMO_WORKBOOK: PublishWorkbookDocument = {
-  def: {
-    sheets: [{
-      name: 'Dòng tiền',
-      cells: [
-        { addr: { sheet: 'Dòng tiền', row: 0, col: 0 }, value: 'Dòng tiền' },
-        { addr: { sheet: 'Dòng tiền', row: 8, col: 0 }, value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn' },
-        { addr: { sheet: 'Dòng tiền', row: 9, col: 0 }, value: 'Số dư đầu kỳ · kỳ trước' },
-        { addr: { sheet: 'Dòng tiền', row: 10, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
-        // The label states whose figure this is, and it must agree with the
-        // binding below. B12 reads SELF at offset 0, so "đơn vị con" would tell
-        // a finance reader the number was consolidated from subsidiaries when
-        // it is the unit's own. Change the two together or not at all.
-        { addr: { sheet: 'Dòng tiền', row: 11, col: 0 }, value: 'Tiền thu trong kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 12, col: 0 }, value: 'Biến động tiền thuần · cấp trên' },
-        { addr: { sheet: 'Dòng tiền', row: 13, col: 0 }, value: 'Biến động tiền thuần' },
-        { addr: { sheet: 'Dòng tiền', row: 14, col: 0 }, value: 'Tiền thu trong kỳ · đơn vị con' },
-        { addr: { sheet: 'Dòng tiền', row: 15, col: 0 }, value: 'Tiền thu kỳ trước · đơn vị con' },
-        { addr: { sheet: 'Dòng tiền', row: 16, col: 0 }, value: 'Tiền chi trong kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 17, col: 0 }, value: 'Số dư cuối kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 18, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
-        { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 12, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11+B12-B17+B13' },
-        { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, value: null },
-        { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B10+B11+B12-B17' },
-        // A reconciliation is undefined until the unit supplies its source
-        // figure. Without the guard March prints -4,222,000,000 — the whole
-        // carried balance — on the one screen that exists to show the carry
-        // working. `IF` is used because Gate 1 has a fixture for it; `ISBLANK`
-        // has none, and an unmeasured function is not a thing to build on.
-        { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, formula: 'IF(B9="","",B9-B10)' },
-      ],
-    }],
+const PERIOD_OFFSETS = [0, 1, 2, 3, 4, 5];
+const DEMO_SHEET = 'Dòng tiền';
+
+function columnName(column: number): string {
+  return String.fromCharCode('B'.charCodeAt(0) + column);
+}
+
+function formulaRow(row: number, formula: (column: string, previous: string | null) => string) {
+  return PERIOD_OFFSETS.map((offset) => {
+    const column = columnName(offset);
+    const previous = offset === 0 ? null : columnName(offset - 1);
+    return {
+      addr: { sheet: DEMO_SHEET, row: row - 1, col: offset + 1 },
+      formula: formula(column, previous),
+    };
+  });
+}
+
+function valueRow(row: number) {
+  return PERIOD_OFFSETS.map((offset) => ({
+    addr: { sheet: DEMO_SHEET, row: row - 1, col: offset + 1 },
+    value: null,
+  }));
+}
+
+const demoBands: NonNullable<PublishWorkbookDocument['bands']> = [
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B7', direction: 'WRITE',
+    indicatorId: SEED_IDS.indicators.cashReceipts, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey: 'receipts',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
   },
+  {
+    // Component keys are scoped by indicator. A shared key keeps this one
+    // four-row band contiguous while indicatorId remains the row identity.
+    sheetName: DEMO_SHEET, anchorCellRef: 'B8', direction: 'WRITE',
+    indicatorId: SEED_IDS.indicators.cashSupplierPayments, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey: 'outflow',
+    axes: [
+      { direction: 'ROW', field: 'indicatorId', values: [
+        SEED_IDS.indicators.cashSupplierPayments,
+        SEED_IDS.indicators.cashPayroll,
+        SEED_IDS.indicators.cashTax,
+        SEED_IDS.indicators.cashOtherPayments,
+      ] },
+      { direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS },
+    ],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B12', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashOperatingNet, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'operating-net',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B15', direction: 'WRITE',
+    indicatorId: SEED_IDS.indicators.cashAssetDisposal, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey: 'investing-flow',
+    axes: [
+      { direction: 'ROW', field: 'indicatorId', values: [SEED_IDS.indicators.cashAssetDisposal, SEED_IDS.indicators.cashCapex] },
+      { direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS },
+    ],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B17', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashInvestingNet, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'investing-net',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B20', direction: 'WRITE',
+    indicatorId: SEED_IDS.indicators.cashLoanDrawdown, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey: 'loan-drawdown',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B21', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashLoanPrincipal, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'loan-principal',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B23', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashFinancingNet, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'financing-net',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B25', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashNet, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'net-movement',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B26', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashClosing, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'closing-balance',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B28', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashMinBuffer, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'min-buffer',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+  {
+    sheetName: DEMO_SHEET, anchorCellRef: 'B29', direction: 'READ',
+    indicatorId: SEED_IDS.indicators.cashFundingNeed, dimTupleId: SEED_IDS.emptyTuple,
+    entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: 'DERIVED', componentKey: 'funding-need',
+    axes: [{ direction: 'COLUMN', field: 'periodOffset', values: PERIOD_OFFSETS }],
+  },
+];
+
+const demoCells = [
+  { addr: { sheet: DEMO_SHEET, row: 0, col: 0 }, value: 'Dòng tiền' },
+  { addr: { sheet: DEMO_SHEET, row: 1, col: 0 }, value: 'Chỉ tiêu' },
+  ...PERIOD_OFFSETS.map((offset) => ({ addr: { sheet: DEMO_SHEET, row: 1, col: offset + 1 }, value: `Tháng ${offset + 1}` })),
+  { addr: { sheet: DEMO_SHEET, row: 3, col: 0 }, value: 'SỐ DƯ TIỀN ĐẦU KỲ' },
+  { addr: { sheet: DEMO_SHEET, row: 3, col: 1 }, value: null },
+  { addr: { sheet: DEMO_SHEET, row: 5, col: 0 }, value: 'I. HOẠT ĐỘNG KINH DOANH' },
+  { addr: { sheet: DEMO_SHEET, row: 6, col: 0 }, value: 'Thu từ khách hàng' },
+  { addr: { sheet: DEMO_SHEET, row: 7, col: 0 }, value: 'Chi trả nhà cung cấp' },
+  { addr: { sheet: DEMO_SHEET, row: 8, col: 0 }, value: 'Chi lương và bảo hiểm' },
+  { addr: { sheet: DEMO_SHEET, row: 9, col: 0 }, value: 'Nộp thuế' },
+  { addr: { sheet: DEMO_SHEET, row: 10, col: 0 }, value: 'Chi khác' },
+  { addr: { sheet: DEMO_SHEET, row: 11, col: 0 }, value: 'Dòng tiền hoạt động kinh doanh' },
+  { addr: { sheet: DEMO_SHEET, row: 13, col: 0 }, value: 'II. HOẠT ĐỘNG ĐẦU TƯ' },
+  { addr: { sheet: DEMO_SHEET, row: 14, col: 0 }, value: 'Thu thanh lý tài sản' },
+  { addr: { sheet: DEMO_SHEET, row: 15, col: 0 }, value: 'Chi mua sắm tài sản cố định' },
+  { addr: { sheet: DEMO_SHEET, row: 16, col: 0 }, value: 'Dòng tiền hoạt động đầu tư' },
+  { addr: { sheet: DEMO_SHEET, row: 18, col: 0 }, value: 'III. HOẠT ĐỘNG TÀI CHÍNH' },
+  { addr: { sheet: DEMO_SHEET, row: 19, col: 0 }, value: 'Rút vốn vay' },
+  { addr: { sheet: DEMO_SHEET, row: 20, col: 0 }, value: 'Trả nợ gốc vay' },
+  { addr: { sheet: DEMO_SHEET, row: 22, col: 0 }, value: 'Dòng tiền hoạt động tài chính' },
+  { addr: { sheet: DEMO_SHEET, row: 24, col: 0 }, value: 'DÒNG TIỀN THUẦN TRONG KỲ' },
+  { addr: { sheet: DEMO_SHEET, row: 25, col: 0 }, value: 'SỐ DƯ TIỀN CUỐI KỲ' },
+  { addr: { sheet: DEMO_SHEET, row: 27, col: 0 }, value: 'Định mức tồn quỹ tối thiểu' },
+  { addr: { sheet: DEMO_SHEET, row: 28, col: 0 }, value: 'Nhu cầu vốn bổ sung' },
+  { addr: { sheet: DEMO_SHEET, row: 30, col: 0 }, value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn' },
+  { addr: { sheet: DEMO_SHEET, row: 31, col: 0 }, value: 'Số dư đầu kỳ · điều chỉnh' },
+  { addr: { sheet: DEMO_SHEET, row: 32, col: 0 }, value: 'Chênh lệch số dư đầu kỳ' },
+  { addr: { sheet: DEMO_SHEET, row: 34, col: 0 }, value: 'Thu từ khách hàng · đơn vị con' },
+  { addr: { sheet: DEMO_SHEET, row: 35, col: 0 }, value: 'Thu kỳ trước · đơn vị con' },
+  ...valueRow(7), ...valueRow(8), ...valueRow(9), ...valueRow(10), ...valueRow(11), ...valueRow(15), ...valueRow(16),
+  ...valueRow(20), ...valueRow(21), ...valueRow(28),
+  ...formulaRow(12, (column) => `${column}7-SUM(${column}8:${column}11)`),
+  ...formulaRow(17, (column) => `${column}15-${column}16`),
+  ...formulaRow(23, (column) => `${column}20-${column}21`),
+  ...formulaRow(25, (column) => `${column}12+${column}17+${column}23`),
+  ...formulaRow(26, (column) => `${column}4+${column}25`),
+  ...formulaRow(29, (column) => `IF(${column}26<${column}28,${column}28-${column}26,0)`),
+  { addr: { sheet: DEMO_SHEET, row: 30, col: 1 }, value: null },
+  { addr: { sheet: DEMO_SHEET, row: 31, col: 1 }, value: null },
+  { addr: { sheet: DEMO_SHEET, row: 32, col: 1 }, formula: 'IF(B31="","",B31-B4)' },
+  { addr: { sheet: DEMO_SHEET, row: 34, col: 1 }, value: null },
+  { addr: { sheet: DEMO_SHEET, row: 35, col: 1 }, value: null },
+  ...formulaRow(4, (_column, previous) => `${previous}26`).slice(1),
+];
+
+export const DEMO_WORKBOOK: PublishWorkbookDocument = {
+  def: { sheets: [{ name: DEMO_SHEET, cells: demoCells }] },
   bindings: [
     {
-      // The source opening balance remains an owning INPUT component. B10 is
-      // deliberately a separate, non-owning carry-forward read.
-      bindingId: SEED_IDS.bindings[7],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B9',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashOpening,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'DERIVED_PLUS_ADJUSTMENT',
-      sourceType: 'INPUT',
-      componentKey: 'opening-balance',
-      adjustmentReason: null,
+      bindingId: SEED_IDS.bindings[7], sheetName: DEMO_SHEET, cellRef: 'B31', direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashOpening, dimTupleId: SEED_IDS.emptyTuple, periodOffset: 0,
+      entityScope: 'SELF', inputMode: 'DERIVED_PLUS_ADJUSTMENT', sourceType: 'INPUT', componentKey: 'opening-balance', adjustmentReason: null,
     },
     {
-      // B10 is a non-owning carry-forward read. It must not name a component:
-      // commit.service.ts writes every owned fact at the submission's own
-      // period/entity coordinate, so an offset -1 owner would write last
-      // month's value into this month's fact coordinate.
-      bindingId: SEED_IDS.bindings[0],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B10',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashClosing,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: -1,
-      entityScope: 'SELF',
-      inputMode: 'DERIVED_ONLY',
-      sourceType: null,
-      componentKey: null,
-      adjustmentReason: null,
+      bindingId: SEED_IDS.bindings[0], sheetName: DEMO_SHEET, cellRef: 'B4', direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashClosing, dimTupleId: SEED_IDS.emptyTuple, periodOffset: -1,
+      entityScope: 'SELF', inputMode: 'DERIVED_ONLY', sourceType: null, componentKey: null, adjustmentReason: null,
     },
     {
-      bindingId: SEED_IDS.bindings[3],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B11',
-      direction: 'WRITE',
-      indicatorId: SEED_IDS.indicators.cashOpening,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'DERIVED_PLUS_ADJUSTMENT',
-      sourceType: 'ADJUSTMENT',
-      componentKey: 'legacy-coefficient',
+      bindingId: SEED_IDS.bindings[3], sheetName: DEMO_SHEET, cellRef: 'B32', direction: 'WRITE',
+      indicatorId: SEED_IDS.indicators.cashOpening, dimTupleId: SEED_IDS.emptyTuple, periodOffset: 0,
+      entityScope: 'SELF', inputMode: 'DERIVED_PLUS_ADJUSTMENT', sourceType: 'ADJUSTMENT', componentKey: 'legacy-coefficient',
       adjustmentReason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
     },
     {
-      // B12 is the unit's receipt input. The component key is also the
-      // registered vocabulary used by the delivery fixture.
-      bindingId: SEED_IDS.bindings[1],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B12',
-      direction: 'WRITE',
-      indicatorId: SEED_IDS.indicators.cashReceipts,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'INPUT_ONLY',
-      sourceType: 'INPUT',
-      componentKey: 'receipts',
+      bindingId: SEED_IDS.bindings[5], sheetName: DEMO_SHEET, cellRef: 'B35', direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashReceipts, dimTupleId: SEED_IDS.emptyTuple, periodOffset: 0,
+      entityScope: 'CHILDREN', inputMode: 'INPUT_ONLY', sourceType: null, componentKey: null,
     },
     {
-      // B17 is the unit's payment input. It sits before the closing and
-      // reconciliation rows so the statement reads in cash-flow order.
-      bindingId: SEED_IDS.bindings[9],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B17',
-      direction: 'WRITE',
-      indicatorId: SEED_IDS.indicators.cashPayments,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'INPUT_ONLY',
-      sourceType: 'INPUT',
-      componentKey: 'payments',
-    },
-    {
-      bindingId: SEED_IDS.bindings[2],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B13',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashNet,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'PARENT',
-      inputMode: 'DERIVED_ONLY',
-      sourceType: null,
-      componentKey: null,
-    },
-    {
-      // B14 reads a server-produced CASH_NET component. DERIVED_ONLY keeps the
-      // cell locked and matches the indicator; CALCULATED described the old
-      // DTO declaration rather than the fact source that owns this value.
-      bindingId: SEED_IDS.bindings[4],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B14',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashNet,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'DERIVED_ONLY',
-      sourceType: 'DERIVED',
-      componentKey: 'net-movement',
-    },
-    {
-      // B18 owns the server-derived closing balance. Like B14, it is READ in
-      // the binding model so a browser cannot supply the number; approval
-      // writes the recalculated DERIVED component.
-      bindingId: SEED_IDS.bindings[8],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B18',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashClosing,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'SELF',
-      inputMode: 'DERIVED_ONLY',
-      sourceType: 'DERIVED',
-      componentKey: 'closing-balance',
-    },
-    {
-      // These rows deliberately exercise the consolidation path. The parent
-      // submission resolves CHILDREN through entity_edge; only unitC has facts,
-      // so the label and the scope describe the same figure (D37).
-      bindingId: SEED_IDS.bindings[5],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B15',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashReceipts,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: 0,
-      entityScope: 'CHILDREN',
-      inputMode: 'INPUT_ONLY',
-      sourceType: null,
-      componentKey: null,
-    },
-    {
-      // This second CHILDREN row keeps the prior-period path visible in the
-      // same parent form instead of retargeting the current-period fixture.
-      bindingId: SEED_IDS.bindings[6],
-      sheetName: 'Dòng tiền',
-      cellRef: 'B16',
-      direction: 'READ',
-      indicatorId: SEED_IDS.indicators.cashReceipts,
-      dimTupleId: SEED_IDS.emptyTuple,
-      periodOffset: -1,
-      entityScope: 'CHILDREN',
-      inputMode: 'INPUT_ONLY',
-      sourceType: null,
-      componentKey: null,
+      bindingId: SEED_IDS.bindings[6], sheetName: DEMO_SHEET, cellRef: 'B36', direction: 'READ',
+      indicatorId: SEED_IDS.indicators.cashReceipts, dimTupleId: SEED_IDS.emptyTuple, periodOffset: -1,
+      entityScope: 'CHILDREN', inputMode: 'INPUT_ONLY', sourceType: null, componentKey: null,
     },
   ],
+  bands: demoBands,
 };
 
 function isAlreadyExists(error: unknown): boolean {

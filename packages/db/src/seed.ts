@@ -29,11 +29,18 @@ export const SEED_IDS = {
   },
   hierarchy: '00000000-0000-4000-8000-000000000201',
   year: '00000000-0000-4000-8000-000000000301',
+  year2027: '00000000-0000-4000-8000-000000000302',
   quarters: [
     '00000000-0000-4000-8000-000000000311',
     '00000000-0000-4000-8000-000000000312',
     '00000000-0000-4000-8000-000000000313',
     '00000000-0000-4000-8000-000000000314',
+  ],
+  quarters2027: [
+    '00000000-0000-4000-8000-000000000315',
+    '00000000-0000-4000-8000-000000000316',
+    '00000000-0000-4000-8000-000000000317',
+    '00000000-0000-4000-8000-000000000318',
   ],
   months: [
     '00000000-0000-4000-8000-000000000321',
@@ -48,6 +55,20 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000000330',
     '00000000-0000-4000-8000-000000000331',
     '00000000-0000-4000-8000-000000000332',
+  ],
+  months2027: [
+    '00000000-0000-4000-8000-000000000341',
+    '00000000-0000-4000-8000-000000000342',
+    '00000000-0000-4000-8000-000000000343',
+    '00000000-0000-4000-8000-000000000344',
+    '00000000-0000-4000-8000-000000000345',
+    '00000000-0000-4000-8000-000000000346',
+    '00000000-0000-4000-8000-000000000347',
+    '00000000-0000-4000-8000-000000000348',
+    '00000000-0000-4000-8000-000000000349',
+    '00000000-0000-4000-8000-000000000350',
+    '00000000-0000-4000-8000-000000000351',
+    '00000000-0000-4000-8000-000000000352',
   ],
   priorMonth: '00000000-0000-4000-8000-000000000333',
   januaryDays: [
@@ -89,6 +110,19 @@ export const SEED_IDS = {
     cashPayments: '00000000-0000-4000-8000-000000000503',
     cashNet: '00000000-0000-4000-8000-000000000504',
     cashClosing: '00000000-0000-4000-8000-000000000505',
+    cashSupplierPayments: '00000000-0000-4000-8000-000000000506',
+    cashPayroll: '00000000-0000-4000-8000-000000000507',
+    cashTax: '00000000-0000-4000-8000-000000000508',
+    cashOtherPayments: '00000000-0000-4000-8000-000000000509',
+    cashOperatingNet: '00000000-0000-4000-8000-000000000510',
+    cashAssetDisposal: '00000000-0000-4000-8000-000000000511',
+    cashCapex: '00000000-0000-4000-8000-000000000512',
+    cashInvestingNet: '00000000-0000-4000-8000-000000000513',
+    cashLoanDrawdown: '00000000-0000-4000-8000-000000000514',
+    cashLoanPrincipal: '00000000-0000-4000-8000-000000000515',
+    cashFinancingNet: '00000000-0000-4000-8000-000000000516',
+    cashMinBuffer: '00000000-0000-4000-8000-000000000517',
+    cashFundingNeed: '00000000-0000-4000-8000-000000000518',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
@@ -141,6 +175,8 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001018',
     '00000000-0000-4000-8000-000000001019',
   ],
+  forecastFacts: Array.from({ length: 48 }, (_, index) =>
+    `00000000-0000-4000-8000-${String(1020 + index).padStart(12, '0')}`),
   events: [
     '00000000-0000-4000-8000-000000001101',
     '00000000-0000-4000-8000-000000001102',
@@ -163,7 +199,9 @@ const quarterDefinitions = [
   { id: SEED_IDS.quarters[3], code: '2026-Q4', start: '2026-10-01', end: '2026-12-31' },
 ] as const;
 
+
 const monthEnds = ['31', '28', '31', '30', '31', '30', '31', '31', '30', '31', '30', '31'] as const;
+const FORECAST_MONTH_COUNT = 6;
 
 function isoDate(dayOfYear: number): string {
   const date = new Date(Date.UTC(2026, 0, dayOfYear));
@@ -207,6 +245,42 @@ async function insertPeriods(client: PoolClient): Promise<void> {
           `2026-${month}`,
           `2026-${month}-01`,
           `2026-${month}-${monthEnds[monthIndex]}`,
+          quarter.id,
+        ],
+      );
+    }
+  }
+
+  await client.query(
+    `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+     VALUES ($1, $2, 'YEAR', '2027', DATE '2027-01-01', DATE '2027-12-31', 2027, NULL, FALSE)`,
+    [SEED_IDS.year2027, SEED_IDS.tenant],
+  );
+
+  const quarterDefinitions2027 = [
+    { id: SEED_IDS.quarters2027[0], code: '2027-Q1', start: '2027-01-01', end: '2027-03-31' },
+    { id: SEED_IDS.quarters2027[1], code: '2027-Q2', start: '2027-04-01', end: '2027-06-30' },
+    { id: SEED_IDS.quarters2027[2], code: '2027-Q3', start: '2027-07-01', end: '2027-09-30' },
+    { id: SEED_IDS.quarters2027[3], code: '2027-Q4', start: '2027-10-01', end: '2027-12-31' },
+  ] as const;
+  for (const [index, quarter] of quarterDefinitions2027.entries()) {
+    await client.query(
+      `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+       VALUES ($1, $2, 'QUARTER', $3, $4, $5, 2027, $6, FALSE)`,
+      [quarter.id, SEED_IDS.tenant, quarter.code, quarter.start, quarter.end, SEED_IDS.year2027],
+    );
+    const firstMonth = index * 3;
+    for (let monthIndex = firstMonth; monthIndex < firstMonth + 3; monthIndex += 1) {
+      const month = String(monthIndex + 1).padStart(2, '0');
+      await client.query(
+        `INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id, is_closed)
+         VALUES ($1, $2, 'MONTH', $3, $4, $5, 2027, $6, FALSE)`,
+        [
+          SEED_IDS.months2027[monthIndex],
+          SEED_IDS.tenant,
+          `2027-${month}`,
+          `2027-${month}-01`,
+          `2027-${month}-${['31', '28', '31', '30', '31', '30', '31', '31', '30', '31', '30', '31'][monthIndex]}`,
           quarter.id,
         ],
       );
@@ -417,7 +491,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
     ],
   );
 
-  // Gate 2.5 — January's B10 reads the previous month's approved closing
+  // Gate 2.5 — January's B4 reads the previous month's approved closing
   // balance. Keep this value distinct from every other seeded money figure so
   // the period-chain probe cannot pass by coincidence.
   await client.query(
@@ -443,7 +517,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
   );
 
   // F1 — the seeded January approval must leave the current-period closing
-  // fact that February's B10 carries forward. It matches B17 at the seeded
+  // fact that February's B4 carries forward. It matches B26 at the seeded
   // January snapshot: prior closing 2,400m + adjustment 600m + receipts
   // 425m = 3,425m. Without this row, the February demo opens blank even
   // though January is displayed as APPROVED.
@@ -474,7 +548,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
   // distinct from the other seed figures so the opening/carry reconciliation
   // and component-sum guard cannot pass by coincidence. These are deliberately
   // seeded as pre-submission facts; the controlled March INPUT load supplies
-  // the matching B9 values later.
+  // the matching B31 values later.
   const februaryClosingBalances = [
     [SEED_IDS.facts[11], SEED_IDS.facts[15], SEED_IDS.parent, '4100000000', '11000000'],
     [SEED_IDS.facts[12], SEED_IDS.facts[16], SEED_IDS.unitA, '4200000000', '22000000'],
@@ -506,6 +580,49 @@ async function insertFacts(client: PoolClient): Promise<void> {
         adjustmentValue,
       ],
     );
+  }
+
+  // J1 — the six-month form needs locked source rows for every forecast month.
+  // The values deliberately vary by entity and month: a constant would make
+  // SUM and LAST indistinguishable and would flatten the funding-need proof.
+  const forecastEntities = [SEED_IDS.parent, SEED_IDS.unitA, SEED_IDS.unitB, SEED_IDS.unitC];
+  const principalBases = ['101000001', '111000001', '121000001', '131000001'];
+  const bufferBases = ['5500000000', '5000000000', '4800000000', '4600000000'];
+  let forecastFactIndex = 0;
+  for (let entityIndex = 0; entityIndex < forecastEntities.length; entityIndex += 1) {
+    for (let monthIndex = 0; monthIndex < FORECAST_MONTH_COUNT; monthIndex += 1) {
+      const periodId = SEED_IDS.months[monthIndex + 2];
+      const validFrom = `2026-${String(monthIndex + 2).padStart(2, '0')}-01T08:00:00.000Z`;
+      const principal = String(Number(principalBases[entityIndex]) + (monthIndex * 1000003) + (entityIndex * 1009));
+      const buffer = String(Number(bufferBases[entityIndex]) + (monthIndex * 2000003) + (entityIndex * 1013));
+      for (const [indicatorId, componentKey, value, reason] of [
+        [SEED_IDS.indicators.cashLoanPrincipal, 'loan-principal', principal, 'Số liệu trả nợ gốc vay theo kế hoạch bản demo.'],
+        [SEED_IDS.indicators.cashMinBuffer, 'min-buffer', buffer, 'Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.'],
+      ] as const) {
+        await client.query(
+          `INSERT INTO fact_value (
+             fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+             fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+             created_by, submission_id, snapshot_id, reason
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', $8, $9,
+                     'VND', $10, 'seed-demo', NULL, NULL, $11)`,
+          [
+            SEED_IDS.forecastFacts[forecastFactIndex],
+            SEED_IDS.tenant,
+            forecastEntities[entityIndex],
+            periodId,
+            indicatorId,
+            SEED_IDS.scenarioPlan,
+            SEED_IDS.emptyTuple,
+            componentKey,
+            value,
+            validFrom,
+            reason,
+          ],
+        );
+        forecastFactIndex += 1;
+      }
+    }
   }
 }
 
@@ -579,11 +696,24 @@ export async function seedDemo(connectionString: string): Promise<void> {
 
     await client.query(
       `INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, unit, sign_convention) VALUES
-       ($1, $2, 'CASH_OPENING', 'Opening cash balance', 'FIRST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
-       ($3, $2, 'CASH_RECEIPTS', 'Cash receipts', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
-       ($4, $2, 'CASH_PAYMENTS', 'Cash payments', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
-       ($5, $2, 'CASH_NET', 'Net cash movement', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
-       ($6, $2, 'CASH_CLOSING', 'Closing cash balance', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
+       ($1, $2, 'CASH_OPENING', 'Số dư tiền đầu kỳ', 'FIRST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
+       ($3, $2, 'CASH_RECEIPTS', 'Thu từ khách hàng', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
+       ($4, $2, 'CASH_PAYMENTS', 'Chi trong kỳ', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($5, $2, 'CASH_NET', 'Dòng tiền thuần trong kỳ', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($6, $2, 'CASH_CLOSING', 'Số dư tiền cuối kỳ', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($7, $2, 'CASH_SUPPLIER_PAYMENTS', 'Chi trả nhà cung cấp', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($8, $2, 'CASH_PAYROLL', 'Chi lương và bảo hiểm', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($9, $2, 'CASH_TAX', 'Nộp thuế', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($10, $2, 'CASH_OTHER_PAYMENTS', 'Chi khác', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($11, $2, 'CASH_OPERATING_NET', 'Dòng tiền hoạt động kinh doanh', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($12, $2, 'CASH_ASSET_DISPOSAL', 'Thu thanh lý tài sản', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
+       ($13, $2, 'CASH_CAPEX', 'Chi mua sắm tài sản cố định', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($14, $2, 'CASH_INVESTING_NET', 'Dòng tiền hoạt động đầu tư', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($15, $2, 'CASH_LOAN_DRAWDOWN', 'Rút vốn vay', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
+       ($16, $2, 'CASH_LOAN_PRINCIPAL', 'Trả nợ gốc vay', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
+       ($17, $2, 'CASH_FINANCING_NET', 'Dòng tiền hoạt động tài chính', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($18, $2, 'CASH_MIN_BUFFER', 'Định mức tồn quỹ tối thiểu', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($19, $2, 'CASH_FUNDING_NEED', 'Nhu cầu vốn bổ sung', 'NONE', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
       [
         SEED_IDS.indicators.cashOpening,
         SEED_IDS.tenant,
@@ -591,14 +721,65 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashPayments,
         SEED_IDS.indicators.cashNet,
         SEED_IDS.indicators.cashClosing,
+        SEED_IDS.indicators.cashSupplierPayments,
+        SEED_IDS.indicators.cashPayroll,
+        SEED_IDS.indicators.cashTax,
+        SEED_IDS.indicators.cashOtherPayments,
+        SEED_IDS.indicators.cashOperatingNet,
+        SEED_IDS.indicators.cashAssetDisposal,
+        SEED_IDS.indicators.cashCapex,
+        SEED_IDS.indicators.cashInvestingNet,
+        SEED_IDS.indicators.cashLoanDrawdown,
+        SEED_IDS.indicators.cashLoanPrincipal,
+        SEED_IDS.indicators.cashFinancingNet,
+        SEED_IDS.indicators.cashMinBuffer,
+        SEED_IDS.indicators.cashFundingNeed,
       ],
     );
     await client.query(
       `INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
        VALUES
-         ($1, $2, 'closing-balance', 'Closing balance'),
-         ($1, $2, 'late-closing-adjustment', 'Late closing adjustment')`,
-      [SEED_IDS.tenant, SEED_IDS.indicators.cashClosing],
+         ($1, $2, 'opening-balance', 'Số dư tiền đầu kỳ'),
+         ($1, $2, 'legacy-coefficient', 'Điều chỉnh số dư đầu kỳ'),
+         ($1, $3, 'receipts', 'Thu từ khách hàng'),
+         ($1, $4, 'payments', 'Chi trong kỳ'),
+         ($1, $5, 'net-movement', 'Dòng tiền thuần trong kỳ'),
+         ($1, $6, 'closing-balance', 'Số dư tiền cuối kỳ'),
+         ($1, $6, 'late-closing-adjustment', 'Điều chỉnh số dư cuối kỳ muộn'),
+         ($1, $7, 'outflow', 'Dòng tiền ra hoạt động kinh doanh'),
+         ($1, $8, 'outflow', 'Dòng tiền ra hoạt động kinh doanh'),
+         ($1, $9, 'outflow', 'Dòng tiền ra hoạt động kinh doanh'),
+         ($1, $10, 'outflow', 'Dòng tiền ra hoạt động kinh doanh'),
+         ($1, $11, 'operating-net', 'Dòng tiền hoạt động kinh doanh'),
+         ($1, $12, 'investing-flow', 'Dòng tiền hoạt động đầu tư'),
+         ($1, $13, 'investing-flow', 'Dòng tiền hoạt động đầu tư'),
+         ($1, $14, 'investing-net', 'Dòng tiền hoạt động đầu tư'),
+         ($1, $15, 'loan-drawdown', 'Rút vốn vay'),
+         ($1, $16, 'loan-principal', 'Trả nợ gốc vay'),
+         ($1, $17, 'financing-net', 'Dòng tiền hoạt động tài chính'),
+         ($1, $18, 'min-buffer', 'Định mức tồn quỹ tối thiểu'),
+         ($1, $19, 'funding-need', 'Nhu cầu vốn bổ sung')`,
+      [
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.cashOpening,
+        SEED_IDS.indicators.cashReceipts,
+        SEED_IDS.indicators.cashPayments,
+        SEED_IDS.indicators.cashNet,
+        SEED_IDS.indicators.cashClosing,
+        SEED_IDS.indicators.cashSupplierPayments,
+        SEED_IDS.indicators.cashPayroll,
+        SEED_IDS.indicators.cashTax,
+        SEED_IDS.indicators.cashOtherPayments,
+        SEED_IDS.indicators.cashOperatingNet,
+        SEED_IDS.indicators.cashAssetDisposal,
+        SEED_IDS.indicators.cashCapex,
+        SEED_IDS.indicators.cashInvestingNet,
+        SEED_IDS.indicators.cashLoanDrawdown,
+        SEED_IDS.indicators.cashLoanPrincipal,
+        SEED_IDS.indicators.cashFinancingNet,
+        SEED_IDS.indicators.cashMinBuffer,
+        SEED_IDS.indicators.cashFundingNeed,
+      ],
     );
     await client.query(
       `INSERT INTO scenario (scenario_id, tenant_id, code, kind, version_no)
@@ -683,8 +864,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
     await client.query(
       `INSERT INTO submission_cell_value (submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by, updated_at)
        VALUES
-       ($1, 'Dòng tiền', 'B9', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
-       ($3, 'Dòng tiền', 'B9', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
+       ($1, 'Dòng tiền', 'B31', $2, '1000000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-20 08:00:00+00'),
+       ($3, 'Dòng tiền', 'B31', $2, '1600000000', 'NUMBER', 'seed-owner', TIMESTAMPTZ '2026-01-21 08:00:00+00')`,
       [SEED_IDS.submissions.unitA, SEED_IDS.tenant, SEED_IDS.submissions.unitB],
     );
 

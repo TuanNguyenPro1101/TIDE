@@ -14,6 +14,7 @@ import { createTestDatabase, type TestDatabase } from './support/test-database';
 
 const JANUARY_ADJ_REASON = 'Unit adjustment used to prove the period chain.';
 const FEBRUARY_ZERO_REASON = 'No February adjustment for the period-chain fixture.';
+const FORECAST_COLUMNS = ['B', 'C', 'D', 'E', 'F', 'G'] as const;
 
 interface LoopFixture {
   readonly testDatabase: TestDatabase;
@@ -47,6 +48,39 @@ async function createLoopFixture(): Promise<LoopFixture> {
       'DRAFT', TIMESTAMPTZ '2026-02-05 08:00:00+00', TIMESTAMPTZ '2026-02-01 08:00:00+00',
       'UNIT', 2, ${sql.raw(`'${SEED_IDS.submissions.unitC}'::uuid`)}, TRUE
     )
+  `.execute(database);
+
+  // The six-month demo now includes locked principal and minimum-buffer rows.
+  // The legacy January/February period-chain fixture predates those rows, so
+  // supply only its two missing months here. The production seed covers the
+  // March-August demo span; this keeps the period-chain assertion focused on
+  // carry-forward rather than on an unrelated missing source fact.
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES
+      (${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[0]}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashLoanPrincipal}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'DERIVED', 'loan-principal', 100,
+       'VND', TIMESTAMPTZ '2026-01-01 08:00:00+00', 'period-chain-fixture', NULL, NULL, NULL),
+      (${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[0]}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashMinBuffer}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'DERIVED', 'min-buffer', 1000,
+       'VND', TIMESTAMPTZ '2026-01-01 08:00:00+00', 'period-chain-fixture', NULL, NULL, NULL),
+      (${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[1]}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashLoanPrincipal}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'DERIVED', 'loan-principal', 110,
+       'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'period-chain-fixture', NULL, NULL, NULL),
+      (${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.months[1]}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.indicators.cashMinBuffer}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+       ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'DERIVED', 'min-buffer', 1100,
+       'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'period-chain-fixture', NULL, NULL, NULL)
   `.execute(database);
 
   return {
@@ -98,17 +132,57 @@ async function insertReceiptsInput(fixture: LoopFixture, value: number): Promise
   `.execute(fixture.database);
 }
 
+async function insertAssetDisposalInput(fixture: LoopFixture, value: number): Promise<void> {
+  await sql`
+    INSERT INTO fact_value (
+      fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+      dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+      currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+    ) VALUES (
+      ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.januaryDays[0]}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.indicators.cashAssetDisposal}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+      ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'investing-flow',
+      ${value}, 'VND', TIMESTAMPTZ '2026-02-04 08:00:00+00', 'period-chain-investing',
+      ${sql.raw(`'${fixture.januarySubmissionId}'::uuid`)}, NULL, NULL
+    )
+  `.execute(fixture.database);
+}
+
 async function approveJanuary(
   fixture: LoopFixture,
   adjustment: number,
+  assetDisposal: number | null = 0,
 ): Promise<{ readonly snapshotId: string; readonly closingValue: number }> {
   await patchCell(
     fixture,
     fixture.januarySubmissionId,
-    'B11',
+    'B32',
     String(adjustment),
     JANUARY_ADJ_REASON,
   );
+  for (const [cellRef, rawValue] of [
+    ['B8', '0'], ['B9', '0'], ['B10', '0'], ['B11', '0'],
+    ['B16', '0'], ['B20', '100'],
+  ] as const) {
+    await patchCell(fixture, fixture.januarySubmissionId, cellRef, rawValue, null);
+  }
+  if (assetDisposal !== null) {
+    await patchCell(fixture, fixture.januarySubmissionId, 'B15', String(assetDisposal), null);
+  }
+  const januaryPrincipalByColumn = ['100', '110', '131003028', '132003031', '133003034', '134003037'] as const;
+  for (const [index, column] of FORECAST_COLUMNS.entries()) {
+    for (const row of [8, 9, 10, 11, 16]) {
+      await patchCell(fixture, fixture.januarySubmissionId, `${column}${row}`, '0', null);
+    }
+    if (index > 0) {
+      await patchCell(fixture, fixture.januarySubmissionId, `${column}15`, '0', null);
+    }
+    await patchCell(fixture, fixture.januarySubmissionId, `${column}20`, januaryPrincipalByColumn[index]!, null);
+    if (index > 0) {
+      await patchCell(fixture, fixture.januarySubmissionId, `${column}7`, '0', null);
+    }
+  }
   const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
   const service = new SubmissionCommitService(repository, fixture.fileStore, createCalcEngine);
   await service.submit(fixture.januarySubmissionId, {
@@ -163,21 +237,37 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   await patchCell(
     fixture,
     fixture.februarySubmissionId,
-    'B11',
+    'B32',
     '0',
     FEBRUARY_ZERO_REASON,
   );
   await patchCell(
     fixture,
     fixture.februarySubmissionId,
-    'B12',
+    'B7',
     '0',
     null,
   );
+  for (const [cellRef, rawValue] of [
+    ['B9', '0'], ['B10', '0'], ['B11', '0'], ['B15', '0'],
+    ['B16', '0'], ['B20', '110'],
+  ] as const) {
+    await patchCell(fixture, fixture.februarySubmissionId, cellRef, rawValue, null);
+  }
+  const februaryPrincipalByColumn = ['110', '131003028', '132003031', '133003034', '134003037', '135003040'] as const;
+  for (const [index, column] of FORECAST_COLUMNS.entries()) {
+    for (const row of [8, 9, 10, 11, 15, 16]) {
+      await patchCell(fixture, fixture.februarySubmissionId, `${column}${row}`, '0', null);
+    }
+    await patchCell(fixture, fixture.februarySubmissionId, `${column}20`, februaryPrincipalByColumn[index]!, null);
+    if (index > 0) {
+      await patchCell(fixture, fixture.februarySubmissionId, `${column}7`, '0', null);
+    }
+  }
   await patchCell(
     fixture,
     fixture.februarySubmissionId,
-    'B17',
+    'B8',
     '0',
     null,
   );
@@ -214,21 +304,23 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     const january = await approveJanuary(fixture, 700000000);
     const february = await materialise(fixture, fixture.februarySubmissionId, new Date());
 
-    expect(february.inputs.get('Dòng tiền!9:1')).toBe(january.closingValue);
+    expect(february.inputs.get('Dòng tiền!3:1')).toBe(january.closingValue);
   }, 60_000);
 
-  it('moves the next period by the same delta when the January input changes', async () => {
+  it('moves the next period by the same delta when January investing receipts change', async () => {
     const firstFixture = await createLoopFixture();
     fixtures.push(firstFixture.testDatabase);
-    const first = await approveJanuary(firstFixture, 700000000);
+    await insertAssetDisposalInput(firstFixture, 700000000);
+    const first = await approveJanuary(firstFixture, 700000000, null);
     const firstFebruary = await materialise(firstFixture, firstFixture.februarySubmissionId, new Date());
-    const firstOpening = Number(firstFebruary.inputs.get('Dòng tiền!9:1'));
+    const firstOpening = Number(firstFebruary.inputs.get('Dòng tiền!3:1'));
 
     const secondFixture = await createLoopFixture();
     fixtures.push(secondFixture.testDatabase);
-    const second = await approveJanuary(secondFixture, 900000000);
+    await insertAssetDisposalInput(secondFixture, 900000000);
+    const second = await approveJanuary(secondFixture, 700000000, null);
     const secondFebruary = await materialise(secondFixture, secondFixture.februarySubmissionId, new Date());
-    const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!9:1'));
+    const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!3:1'));
 
     expect(secondOpening - firstOpening).toBe(200000000);
     expect(second.closingValue - first.closingValue).toBe(200000000);
@@ -240,14 +332,14 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     await insertReceiptsInput(firstFixture, 700000000);
     const first = await approveJanuary(firstFixture, 700000000);
     const firstFebruary = await materialise(firstFixture, firstFixture.februarySubmissionId, new Date());
-    const firstOpening = Number(firstFebruary.inputs.get('Dòng tiền!9:1'));
+    const firstOpening = Number(firstFebruary.inputs.get('Dòng tiền!3:1'));
 
     const secondFixture = await createLoopFixture();
     fixtures.push(secondFixture.testDatabase);
     await insertReceiptsInput(secondFixture, 900000000);
     const second = await approveJanuary(secondFixture, 700000000);
     const secondFebruary = await materialise(secondFixture, secondFixture.februarySubmissionId, new Date());
-    const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!9:1'));
+    const secondOpening = Number(secondFebruary.inputs.get('Dòng tiền!3:1'));
 
     expect(secondOpening - firstOpening).toBe(200000000);
     expect(second.closingValue - first.closingValue).toBe(200000000);
@@ -259,7 +351,7 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     await expect(patchCell(
       fixture,
       fixture.januarySubmissionId,
-      'B18',
+      'B26',
       '-999',
       'This client value must not be accepted.',
     )).rejects.toMatchObject({
@@ -293,7 +385,7 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
       fixture.februarySubmissionId,
       februaryDetail.snapshot.factWatermark,
     );
-    const approvedOpening = before.inputs.get('Dòng tiền!9:1');
+    const approvedOpening = before.inputs.get('Dòng tiền!3:1');
     const januaryDetail = await repository.getSubmissionDetail(fixture.januarySubmissionId);
     if (!januaryDetail?.snapshot) throw new Error('January approval did not create a snapshot.');
     const januaryBefore = await materialise(
@@ -318,13 +410,13 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
     `.execute(fixture.database);
 
     const freshJanuary = await materialise(fixture, fixture.januarySubmissionId, new Date(correctionAt.getTime() + 1));
-    expect(freshJanuary.inputs.get('Dòng tiền!11:1')).not.toBe(januaryBefore.inputs.get('Dòng tiền!11:1'));
+    expect(freshJanuary.inputs.get('Dòng tiền!6:1')).not.toBe(januaryBefore.inputs.get('Dòng tiền!6:1'));
 
     const after = await materialise(
       fixture,
       fixture.februarySubmissionId,
       new Date(correctionAt.getTime() + 1),
     );
-    expect(after.inputs.get('Dòng tiền!9:1')).toBe(approvedOpening);
+    expect(after.inputs.get('Dòng tiền!3:1')).toBe(approvedOpening);
   }, 60_000);
 });

@@ -34,11 +34,11 @@ const BINDING_IDS = [
 ] as const;
 const CELL_REFS = ['B1', 'C1', 'D1', 'E1', 'F1', 'G1'] as const;
 const FUTURE_PERIOD_IDS = [
-  '00000000-0000-4000-8000-00000000c201',
-  '00000000-0000-4000-8000-00000000c202',
-  '00000000-0000-4000-8000-00000000c203',
-  '00000000-0000-4000-8000-00000000c204',
-  '00000000-0000-4000-8000-00000000c205',
+  SEED_IDS.months2027[0],
+  SEED_IDS.months2027[1],
+  SEED_IDS.months2027[2],
+  SEED_IDS.months2027[3],
+  SEED_IDS.months2027[4],
 ] as const;
 const MISSING_SUBMISSION_ID = '00000000-0000-4000-8000-00000000c301';
 const OFFSET_SUBMISSION_ID = '00000000-0000-4000-8000-00000000c302';
@@ -157,27 +157,6 @@ async function insertTemplate(database: TideDatabase): Promise<void> {
   }
 }
 
-async function insertFuturePeriods(database: TideDatabase): Promise<void> {
-  const periods = [
-    ['2027-01', '2027-01-01', '2027-01-31'],
-    ['2027-02', '2027-02-01', '2027-02-28'],
-    ['2027-03', '2027-03-01', '2027-03-31'],
-    ['2027-04', '2027-04-01', '2027-04-30'],
-    ['2027-05', '2027-05-01', '2027-05-31'],
-  ] as const;
-  for (const [index, [code, start, end]] of periods.entries()) {
-    await sql`
-      INSERT INTO period (
-        period_id, tenant_id, grain, code, start_date, end_date,
-        fiscal_year, parent_period_id, is_closed
-      ) VALUES (
-        ${uuid(FUTURE_PERIOD_IDS[index]!)}, ${uuid(SEED_IDS.tenant)}, 'MONTH',
-        ${code}, ${start}::date, ${end}::date, 2027, NULL, FALSE
-      )
-    `.execute(database);
-  }
-}
-
 async function insertSubmission(input: {
   readonly database: TideDatabase;
   readonly submissionId: string;
@@ -272,7 +251,7 @@ describe('fact-owning period coordinates against PostgreSQL', () => {
     await insertSubmission({
       database,
       submissionId: MISSING_SUBMISSION_ID,
-      periodId: SEED_IDS.months[11],
+      periodId: SEED_IDS.months2027[11],
       state: 'DRAFT',
     });
 
@@ -371,7 +350,6 @@ describe('fact-owning period coordinates against PostgreSQL', () => {
   }, 60_000);
 
   it('carries the resolved fiscal year across November into February', async () => {
-    await insertFuturePeriods(database);
     await insertSubmission({
       database,
       submissionId: CROSS_YEAR_SUBMISSION_ID,

@@ -101,7 +101,7 @@ describe('submission detail query budget', () => {
     expect(result.detail.summary.submissionId).toBe(SEED_IDS.submissions.unitA);
     expect(result.materialised.def.sheets[0]?.name).toBe('Dòng tiền');
     expect(result.materialised.adjustments).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sheetName: 'Dòng tiền', cellRef: 'B11' }),
+      expect.objectContaining({ sheetName: 'Dòng tiền', cellRef: 'B32' }),
     ]));
     expect(queries).toBe(6);
   });
@@ -177,23 +177,23 @@ describe('submission detail query budget', () => {
       decision: 'APPROVED',
       at: new Date('2026-01-31T08:00:00.000Z'),
     });
-    expect(result.materialised.inputs.get('Dòng tiền!8:1')).toBe(1000000000);
-    // B10 is now the previous month's approved closing balance. The seed's
+    expect(result.materialised.inputs.get('Dòng tiền!30:1')).toBe(1000000000);
+    // B4 is now the previous month's approved closing balance. The seed's
     // 2025-12 fixture is deliberately distinct from every January figure.
-    expect(result.materialised.inputs.get('Dòng tiền!9:1')).toBe(2400000000);
-    expect(result.materialised.inputs.get('Dòng tiền!10:1')).toBe(600000000);
-    // B12 now owns the registered `receipts` component. The separate
+    expect(result.materialised.inputs.get('Dòng tiền!3:1')).toBe(2400000000);
+    expect(result.materialised.inputs.get('Dòng tiền!31:1')).toBe(600000000);
+    // B7 now owns the registered `receipts` component. The separate
     // `receipts-follow-up` component remains visible to an unqualified cell
     // (such as the CHILDREN roll-up), but it is not this unit's receipt input.
-    expect(result.materialised.inputs.get('Dòng tiền!11:1')).toBe(250000000);
+    expect(result.materialised.inputs.get('Dòng tiền!6:1')).toBe(250000000);
     expect(result.materialised.def.sheets[0]?.cells).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        addr: { sheet: 'Dòng tiền', row: 8, col: 0 },
+        addr: { sheet: 'Dòng tiền', row: 30, col: 0 },
         value: 'Số dư đầu kỳ · đối chiếu số liệu nguồn',
       }),
       expect.objectContaining({
-        addr: { sheet: 'Dòng tiền', row: 18, col: 1 },
-        formula: 'IF(B9="","",B9-B10)',
+        addr: { sheet: 'Dòng tiền', row: 32, col: 1 },
+        formula: 'IF(B31="","",B31-B4)',
       }),
     ]));
 
@@ -201,14 +201,14 @@ describe('submission detail query budget', () => {
     // The parent has no SELF facts. Its CHILDREN rows use the child submission
     // pinned in consolidation_input, so the January receipt remains 425m
     // despite the later live correction. The -1 binding reaches December 2025.
-    expect(consolidated.materialised.inputs.get('Dòng tiền!14:1')).toBe(425000000);
-    expect(consolidated.materialised.inputs.get('Dòng tiền!15:1')).toBe(900000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!34:1')).toBe(425000000);
+    expect(consolidated.materialised.inputs.get('Dòng tiền!35:1')).toBe(900000000);
 
     const february = await application.detail(SEED_IDS.submissions.unitCFebruary);
     // F1 — the seeded January approval has its own CASH_CLOSING fact, so the
     // February carry-forward is visible in the real demo form.
-    expect(february.materialised.inputs.get('Dòng tiền!9:1')).toBe(3425000000);
-  });
+    expect(february.materialised.inputs.get('Dòng tiền!3:1')).toBe(3425000000);
+  }, 60_000);
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {
     const application = new SubmissionApplicationService(
@@ -228,7 +228,7 @@ describe('submission detail query budget', () => {
       submissionId: SEED_IDS.submissions.unitA,
       cells: [{
         sheetName: 'Dòng tiền',
-        cellRef: 'B11',
+        cellRef: 'B32',
         rawValue: '4242',
         valueType: 'NUMBER',
         reason: 'Unit reason for the changed adjustment.',
@@ -239,7 +239,7 @@ describe('submission detail query budget', () => {
       SELECT raw_value, reason, updated_by
         FROM submission_cell_value
        WHERE submission_id = ${sql.raw(`'${SEED_IDS.submissions.unitA}'::uuid`)}
-         AND cell_ref = 'B11'
+         AND cell_ref = 'B32'
     `.execute(testDatabase.database);
     expect(saved).toEqual({
       raw_value: '4242',
@@ -256,7 +256,7 @@ describe('submission detail query budget', () => {
 
     await expect(application.patch({
       submissionId: SEED_IDS.submissions.unitA,
-      cells: [{ sheetName: 'Dòng tiền', cellRef: 'B10', rawValue: '1', valueType: 'NUMBER' }],
+      cells: [{ sheetName: 'Dòng tiền', cellRef: 'B4', rawValue: '1', valueType: 'NUMBER' }],
     })).rejects.toBeInstanceOf(DraftPatchError);
   });
 

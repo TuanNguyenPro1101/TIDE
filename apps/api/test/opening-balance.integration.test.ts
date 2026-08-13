@@ -50,10 +50,6 @@ describe('controlled opening-balance load against PostgreSQL', () => {
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
     await sql`
-      INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
-      VALUES (${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.indicators.cashOpening)}, 'opening-balance', 'opening-balance')
-    `.execute(testDatabase.database);
-    await sql`
       INSERT INTO tenant (tenant_id, code, name)
       VALUES (${uuid(OTHER_TENANT)}, 'OTHER', 'Other Tenant')
     `.execute(testDatabase.database);

@@ -18,14 +18,27 @@ function cellAt(cellRef: string) {
 }
 
 describe('demo workbook cash-flow row order', () => {
-  it('keeps payment before closing and reconciliation, with formulas shifted by the row move', () => {
-    expect(cellAt('B17')).toMatchObject({ value: null });
-    expect(cellAt('B18')).toMatchObject({ formula: 'B10+B11+B12-B17' });
-    expect(cellAt('B19')).toMatchObject({ formula: 'IF(B9="","",B9-B10)' });
+  it('publishes the six-month layout with contiguous forecast bands and shifted formulas', () => {
+    expect(cellAt('B7')).toMatchObject({ value: null });
+    expect(cellAt('G7')).toMatchObject({ value: null });
+    expect(cellAt('B12')).toMatchObject({ formula: 'B7-SUM(B8:B11)' });
+    expect(cellAt('B17')).toMatchObject({ formula: 'B15-B16' });
+    expect(cellAt('B26')).toMatchObject({ formula: 'B4+B25' });
+    expect(cellAt('B29')).toMatchObject({ formula: 'IF(B26<B28,B28-B26,0)' });
+    expect(cellAt('B33')).toMatchObject({ formula: 'IF(B31="","",B31-B4)' });
+    expect(cellAt('C4')).toMatchObject({ formula: 'B26' });
+    expect(cellAt('G4')).toMatchObject({ formula: 'F26' });
     const sheet = demoDef.sheets[0];
     if (!sheet) throw new Error('Demo workbook has no sheets');
-    expect(sheet.cells.find((cell) => cell.value === 'Tiền chi trong kỳ')?.addr.row).toBe(16);
-    expect(demoBindings.find((binding) => binding.componentKey === 'payments')?.cellRef).toBe('B17');
-    expect(demoBindings.find((binding) => binding.componentKey === 'closing-balance')?.cellRef).toBe('B18');
+    expect(sheet.cells.find((cell) => cell.value === 'Chi trả nhà cung cấp')?.addr.row).toBe(7);
+    expect(sheet.cells.find((cell) => cell.value === 'SỐ DƯ TIỀN CUỐI KỲ')?.addr.row).toBe(25);
+    expect(demoBindings.find((binding) => binding.componentKey === null)?.cellRef).toBe('B4');
+    expect(demoBindings.find((binding) => binding.componentKey === 'opening-balance')?.cellRef).toBe('B31');
+    expect(demoBindings.find((binding) => binding.componentKey === 'legacy-coefficient')?.cellRef).toBe('B32');
+    expect(DEMO_WORKBOOK.bands).toHaveLength(12);
+    expect(DEMO_WORKBOOK.bands?.[1]?.axes).toEqual([
+      expect.objectContaining({ direction: 'ROW', field: 'indicatorId' }),
+      expect.objectContaining({ direction: 'COLUMN', field: 'periodOffset', values: [0, 1, 2, 3, 4, 5] }),
+    ]);
   });
 });
