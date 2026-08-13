@@ -97,9 +97,10 @@ starting individual services or relying on the host Node/pnpm installation:
 ```
 
 `demo-up.sh` leaves the Compose stack running at `http://localhost:8080/` with
-four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) and one
-`CONSOLIDATED` submission for `2026-03`, all `DRAFT`. It derives and checks that
-contract from the real issuance response, not from a row count. It uses Node
+**ten** submissions for `2026-03`, all `DRAFT`: two templates — `CASHFLOW_DEMO`
+and `DEBT_PLAN` — each with four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and
+PARENT) and one `CONSOLIDATED`. It derives and checks that contract from the
+real issuance responses, not from a row count. It uses Node
 inside the API image for the reset and final preflight, so a host Node mismatch
 does not prevent the shell command from starting; the preflight still requires
 the image's Node to match `.nvmrc`. `demo-down.sh` is scoped to this checkout's
@@ -117,17 +118,31 @@ pnpm -F api publish:demo    # skip this and opening a submission answers 409
 
 For a repeatable interactive demo, `pnpm demo:reset` composes those steps, loads
 March's opening balances through the controlled opening-statement path, then
-issues the seeded `2026-03` period through the API. Its fixed end state is four
-`UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and PARENT) plus one `CONSOLIDATED`
-submission, all in `DRAFT`, and one opening-balance fact per unit matching the
-seeded February closing — the reconciliation row reads zero because those two
-agree. The temporary development API is stopped before the command exits. It
+issues the seeded `2026-03` period through the API. Its fixed end state is the
+same ten submissions `demo-up.sh` produces, all in `DRAFT`, and one
+opening-balance fact per unit matching the seeded February closing — the
+reconciliation row reads zero because those two agree. The temporary development API is stopped before the command exits. It
 rolls back and reapplies the local database, so use it only against the demo
 database. The script refuses any non-local database URL.
 
-The unit fills in **Tiền thu trong kỳ** and **Tiền chi trong kỳ**; both move the
-closing balance, and the adjustment cell still demands a reason. Every other
-figure on the sheet is served from the fact store.
+The cash-flow form is **six months wide** — columns B..G are `periodOffset` 0..5
+— and structured by the three IAS 7 activities. The unit types the receipt and
+payment lines of each activity; the section subtotals, the net movement, the
+closing balance, and the funding need against the minimum cash buffer are all
+computed, and the adjustment cell still demands a reason. Every other figure is
+served from the fact store, including two rows locked to it.
+
+`DEBT_PLAN` is a second form over the same fact store: its first rows are
+non-owning reads of the closing balance, the buffer and the funding need that
+`CASHFLOW_DEMO` writes at approval. **They are empty until that approval
+happens, and that is the demonstration** — never seed a forecast closing to make
+the second form look populated, or the screen stops depending on the link it
+exists to prove.
+
+The period calendar is seeded through 2027, but `working_calendar` stops at the
+end of 2026: issuing a period in 2027 answers `CALENDAR_UNAVAILABLE`. The 2027
+public holidays and Tet dates are not known, and inventing them is the kind of
+wrong seed data nobody finds.
 
 `pnpm -F web dev` serves on **8080**, not Vite's default, because that is the
 only origin the seeded Keycloak realm accepts as a redirect target — on 5173 the
