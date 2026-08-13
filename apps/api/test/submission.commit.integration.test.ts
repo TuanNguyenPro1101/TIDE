@@ -106,10 +106,17 @@ const PARTIAL_INPUT = {
   adjustmentFactId: '00000000-0000-0000-0000-00000000a943',
 };
 
+const INVALID_INPUT_CELL = {
+  submissionId: '00000000-0000-0000-0000-00000000a913',
+  snapshotId: '00000000-0000-0000-0000-00000000a923',
+  inputFactId: '00000000-0000-0000-0000-00000000a944',
+  adjustmentFactId: '00000000-0000-0000-0000-00000000a945',
+};
+
 type ApprovalFixture =
   | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON
   | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP
-  | typeof INVALID_VALUE | typeof VALID_VALUE | typeof PARTIAL_INPUT;
+  | typeof INVALID_VALUE | typeof VALID_VALUE | typeof PARTIAL_INPUT | typeof INVALID_INPUT_CELL;
 
 const workbook: WorkbookDef = DEMO_WORKBOOK.def!;
 
@@ -125,6 +132,7 @@ class FixtureCalcEngine implements ICalcEngine {
   constructor(
     private readonly invalidCell?: string,
     private readonly preserveBlankInputs = false,
+    private readonly preserveInputErrors = false,
   ) {}
 
   async loadWorkbook(
@@ -175,6 +183,15 @@ class FixtureCalcEngine implements ICalcEngine {
       const minBuffer = numberAt(key(28, column));
       for (const row of [7, 8, 9, 10, 11, 15, 16, 20]) {
         const inputKey = key(row, column);
+        const currentValue = active.values.get(inputKey);
+        if (
+          this.preserveInputErrors
+          && typeof currentValue === 'object'
+          && currentValue !== null
+          && 'kind' in currentValue
+        ) {
+          continue;
+        }
         if (this.preserveBlankInputs && inputKey !== key(7, 1)) {
           // This fixture models a user leaving every INPUT cell except B7 blank.
           active.values.set(inputKey, null);
@@ -239,6 +256,7 @@ function fixtureEntity(fixture: ApprovalFixture): string {
     || fixture === INVALID_VALUE
     || fixture === VALID_VALUE
     || fixture === PARTIAL_INPUT
+    || fixture === INVALID_INPUT_CELL
   ) {
     return SEED_IDS.unitA;
   }
@@ -256,6 +274,7 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === INVALID_VALUE) return SEED_IDS.months[10];
   if (fixture === VALID_VALUE) return SEED_IDS.months[11];
   if (fixture === PARTIAL_INPUT) return SEED_IDS.months[2];
+  if (fixture === INVALID_INPUT_CELL) return SEED_IDS.months[2];
   return SEED_IDS.months[3];
 }
 
@@ -440,6 +459,14 @@ async function insertApprovalFixture(
     await sql`
       UPDATE submission_cell_value
          SET raw_value = '100000000'
+       WHERE submission_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
+         AND cell_ref = 'B7'
+    `.execute(database);
+  }
+  if (fixture === INVALID_INPUT_CELL) {
+    await sql`
+      UPDATE submission_cell_value
+         SET raw_value = 'abc'
        WHERE submission_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
          AND cell_ref = 'B7'
     `.execute(database);
@@ -835,6 +862,35 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       ]);
     } finally {
       await partialDatabase.cleanup();
+    }
+  });
+
+  it('refuses a non-numeric INPUT cell with its cell location', async () => {
+    const invalidDatabase = await createTestDatabase();
+    const invalidFileStore = new InMemoryWorkbookFileStore();
+    try {
+      await publishDemoWorkbook(invalidDatabase.database, invalidFileStore);
+      await insertApprovalFixture(invalidDatabase.database, INVALID_INPUT_CELL);
+
+      const invalidRepository = new PostgresSubmissionRepository(invalidDatabase.database, SEED_IDS.tenant);
+      const invalidService = new SubmissionCommitService(
+        invalidRepository,
+        invalidFileStore,
+        () => new FixtureCalcEngine(undefined, false, true),
+      );
+      await expect(invalidService.approve(INVALID_INPUT_CELL.submissionId, {
+        userId: 'invalid-input-approver',
+        entityId: SEED_IDS.unitA,
+      })).rejects.toMatchObject({
+        code: 'VALUE_INVALID',
+        params: {
+          sheetName: 'Dòng tiền',
+          cellRef: 'B7',
+          cell: 'Dòng tiền!B7',
+        },
+      });
+    } finally {
+      await invalidDatabase.cleanup();
     }
   });
 
