@@ -44,6 +44,25 @@ describe('xlsx export against seeded PostgreSQL', () => {
 
   it('exports approved snapshot values, not a later correction, with stable addresses and numeric formulas', async () => {
     const repository = submissionRepositoryFactory.forTenant(SEED_IDS.tenant);
+    // The shared seed deliberately leaves editable forecast rows empty. Add one
+    // fixture-local outflow before the approved watermark so this export guard
+    // still exercises an outflow address without seeding a figure the demo user
+    // is meant to type.
+    await sql`
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+      ) VALUES (
+        ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.januaryDays[0]}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.indicators.cashSupplierPayments}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'INPUT', 'outflow', 80000000,
+        'VND', TIMESTAMPTZ '2026-01-31 07:30:00+00', 'export-fixture',
+        ${sql.raw(`'${SEED_IDS.submissions.unitC}'::uuid`)}, ${sql.raw(`'${SEED_IDS.snapshot}'::uuid`)},
+        'Fixture-only supplier payment before the approved watermark.'
+      )
+    `.execute(database);
     const generator = new XlsxExportGenerator(
       submissionRepositoryFactory,
       workbookFileStore,
@@ -56,15 +75,20 @@ describe('xlsx export against seeded PostgreSQL', () => {
 
     const firstBook = XLSX.read(first, { type: 'buffer', cellNF: true });
     const firstSheet = firstBook.Sheets['Dòng tiền'];
-    const firstCells = ['B10', 'B11', 'B12', 'B14', 'B17', 'B18'].map((address) => ({
+    // These six semantic cells preserve the old export coverage after the row
+    // move: carry, adjustment, receipt, operating net, an outflow, and closing.
+    // The assertion stays on exact addresses so a stale workbook cannot pass.
+    const firstCells = ['B4', 'B32', 'B7', 'B25', 'B8', 'B26'].map((address) => ({
       address,
       value: firstSheet?.[address]?.v,
       formula: firstSheet?.[address]?.f,
     }));
-    expect(firstCells.map((cell) => cell.address)).toEqual(['B10', 'B11', 'B12', 'B14', 'B17', 'B18']);
-    expect(firstSheet?.B10?.z).toContain('VND');
-    expect(firstSheet?.B14?.f).toBeUndefined();
-    expect(typeof firstSheet?.B14?.v).toBe('number');
+    expect(firstCells.map((cell) => cell.address)).toEqual(['B4', 'B32', 'B7', 'B25', 'B8', 'B26']);
+    expect(firstSheet?.B4?.z).toContain('VND');
+    expect(firstSheet?.B32?.z).toContain('VND');
+    expect(firstSheet?.B4?.f).toBeUndefined();
+    expect(typeof firstSheet?.B25?.v).toBe('number');
+    expect(typeof firstSheet?.B26?.v).toBe('number');
 
     const detail = await repository.getSubmissionDetail(SEED_IDS.submissions.unitC);
     if (!detail?.snapshot) throw new Error('The seeded approved submission must have a snapshot.');
@@ -80,10 +104,10 @@ describe('xlsx export against seeded PostgreSQL', () => {
       evalContext: detail.snapshot.evalContext,
       submissionOverlay: detail.overlay,
     });
-    expect(firstSheet?.B10?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 9, col: 1 })));
-    expect(firstSheet?.B11?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 10, col: 1 })));
-    expect(firstSheet?.B12?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 11, col: 1 })));
-    expect(firstSheet?.B17?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 16, col: 1 })));
+    expect(firstSheet?.B4?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 3, col: 1 })));
+    expect(firstSheet?.B32?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 31, col: 1 })));
+    expect(firstSheet?.B7?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 6, col: 1 })));
+    expect(firstSheet?.B8?.v).toBe(screen.inputs.get(cellKey({ sheet: 'Dòng tiền', row: 7, col: 1 })));
 
     // This correction is at the same fact coordinate but is valid after the
     // approved watermark. A live/current query would change the export.
@@ -107,7 +131,7 @@ describe('xlsx export against seeded PostgreSQL', () => {
       submissionId: SEED_IDS.submissions.unitC,
     });
     const secondSheet = XLSX.read(second, { type: 'buffer', cellNF: true }).Sheets['Dòng tiền'];
-    expect(['B10', 'B11', 'B12', 'B14', 'B17', 'B18'].map((address) => ({
+    expect(['B4', 'B32', 'B7', 'B25', 'B8', 'B26'].map((address) => ({
       address,
       value: secondSheet?.[address]?.v,
       formula: secondSheet?.[address]?.f,

@@ -42,7 +42,7 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
     await testDatabase?.cleanup();
   });
 
-  it('loads March B9 through the controlled path and matches each February B10 by value', async () => {
+  it('loads March B31 through the controlled path and matches each February B4 by value', async () => {
     const result = await loadDemoOpeningBalances(database);
     expect(result.factIds).toHaveLength(DEMO_ENTITIES.length);
 
@@ -79,8 +79,8 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
         watermark: new Date('2026-03-02T08:00:00.000Z'),
         evalContext: { today: '2026-03-02' },
       });
-      const openingBalance = valueAt(materialised.inputs, 8);
-      const priorClosingBalance = valueAt(materialised.inputs, 9);
+      const openingBalance = valueAt(materialised.inputs, 30);
+      const priorClosingBalance = valueAt(materialised.inputs, 3);
       expect(openingBalance).toBe(Number(value));
       expect(priorClosingBalance).toBe(Number(value));
       expect(openingBalance - priorClosingBalance).toBe(0);

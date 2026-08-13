@@ -806,20 +806,6 @@ describe('template publish spike against seeded PostgreSQL', () => {
   });
 
   it('publishes the demo with both registered CASH_OPENING components', async () => {
-    await testDatabase.database.insertInto('indicator_component').values([
-      {
-        tenant_id: SEED_IDS.tenant,
-        indicator_id: SEED_IDS.indicators.cashOpening,
-        component_key: 'opening-balance',
-        name: 'opening-balance',
-      },
-      {
-        tenant_id: SEED_IDS.tenant,
-        indicator_id: SEED_IDS.indicators.cashOpening,
-        component_key: 'legacy-coefficient',
-        name: 'legacy-coefficient',
-      },
-    ]).execute();
     await publishDemoWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
     const components = await testDatabase.database
       .selectFrom('indicator_component')

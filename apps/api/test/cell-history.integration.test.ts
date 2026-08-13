@@ -291,7 +291,7 @@ describe('cell history', () => {
     const beforeCorrection = await unitA.cellHistory({
       submissionId: HISTORY_UNIT_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     });
     expect(beforeCorrection.totalValue).toBe('100.000000000');
     expect(beforeCorrection.currencyCode).toBe('VND');
@@ -321,7 +321,7 @@ describe('cell history', () => {
     const afterCorrection = await unitA.cellHistory({
       submissionId: HISTORY_UNIT_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     });
     const input = afterCorrection.components.find((component) => component.sourceType === 'INPUT');
     expect(afterCorrection.totalValue).toBe('150.000000000');
@@ -349,13 +349,13 @@ describe('cell history', () => {
     await expect(unitA.cellHistory({
       submissionId: HISTORY_FOREIGN_ENTITY_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
 
     const foreignEntityHistory = await parent.cellHistory({
       submissionId: HISTORY_FOREIGN_ENTITY_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     });
     expect(foreignEntityHistory.components).toEqual([
       expect.objectContaining({
@@ -371,7 +371,7 @@ describe('cell history', () => {
     await expect(unitA.cellHistory({
       submissionId: OTHER_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
@@ -399,7 +399,7 @@ describe('cell history', () => {
     const result = await parent.cellHistory({
       submissionId: SEED_IDS.submissions.unitC,
       sheetName: SHEET_NAME,
-      cellRef: 'B9',
+      cellRef: 'B31',
     });
     expect(result.components.flatMap((component) => component.rows))
       .not.toEqual(expect.arrayContaining([expect.objectContaining({ value: '9999999999.000000000' })]));
@@ -415,7 +415,7 @@ describe('cell history', () => {
     const result = await unitA.cellHistory({
       submissionId: SEED_IDS.submissions.unitA,
       sheetName: SHEET_NAME,
-      cellRef: 'B11',
+      cellRef: 'B32',
     });
 
     expect(result.totalValue).toBe('100000000.000000000');
@@ -444,7 +444,7 @@ describe('cell history', () => {
     const result = await unitA.cellHistory({
       submissionId: HISTORY_MARCH_SUBMISSION_ID,
       sheetName: SHEET_NAME,
-      cellRef: 'B10',
+      cellRef: 'B4',
     });
 
     const components = new Map(
@@ -487,12 +487,12 @@ describe('cell history', () => {
     const adjustment = await unitA.cellHistory({
       submissionId: SEED_IDS.submissions.unitA,
       sheetName: SHEET_NAME,
-      cellRef: 'B11',
+      cellRef: 'B32',
     });
     const derived = await unitA.cellHistory({
       submissionId: SEED_IDS.submissions.unitA,
       sheetName: SHEET_NAME,
-      cellRef: 'B18',
+      cellRef: 'B26',
     });
 
     expect(adjustment.totalValue).toBe('100000000.000000000');
@@ -520,7 +520,7 @@ describe('cell history', () => {
     const result = await unitA.cellHistory({
       submissionId: SEED_IDS.submissions.unitA,
       sheetName: SHEET_NAME,
-      cellRef: 'B18',
+      cellRef: 'B26',
     });
 
     expect(result.totalValue).toBe('5072000000.000000000');

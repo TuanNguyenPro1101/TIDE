@@ -123,6 +123,8 @@ export const submissionSummarySchema = z.object({
   submissionId: submissionIdSchema,
   tenantId: z.string().uuid(),
   tvId: templateVersionIdSchema,
+  templateCode: z.string().trim().min(1),
+  templateName: z.string().trim().min(1),
   entityId: entityIdSchema,
   entityCode: entityCodeSchema,
   entityName: entityNameSchema,

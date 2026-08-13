@@ -48,27 +48,31 @@ export function isExpectedResetResult(value) {
     value?.event !== 'demo_reset_complete'
     || value.period?.code !== '2026-03'
     || typeof value.period.periodId !== 'string'
-    || value.issued !== 5
+    || value.issued !== 10
     || value.skipped !== 0
     || !Array.isArray(entities)
     || !Array.isArray(rows)
     || entities.length !== 4
-    || rows.length !== 5
+    || rows.length !== 10
   ) return false;
 
   const expectedCodes = ['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C'];
+  const expectedTemplates = ['CASHFLOW_DEMO', 'DEBT_PLAN'];
   const actualCodes = entities.map((entity) => entity.code).sort();
   if (JSON.stringify(actualCodes) !== JSON.stringify(expectedCodes)) return false;
   const expectedEntityIds = entities.map((entity) => entity.entityId).sort();
-  const unitRows = rows.filter((row) => row.kind === 'UNIT');
-  const consolidatedRows = rows.filter((row) => row.kind === 'CONSOLIDATED');
-  const actualUnitIds = unitRows.map((row) => row.entityId).sort();
   const parentId = entities.find((entity) => entity.code === 'PARENT')?.entityId;
-  return unitRows.length === 4
-    && JSON.stringify(actualUnitIds) === JSON.stringify(expectedEntityIds)
-    && consolidatedRows.length === 1
-    && consolidatedRows[0]?.entityId === parentId
-    && rows.every((row) => row.state === 'DRAFT');
+  return expectedTemplates.every((templateCode) => {
+    const templateRows = rows.filter((row) => row.templateCode === templateCode);
+    const unitRows = templateRows.filter((row) => row.kind === 'UNIT');
+    const consolidatedRows = templateRows.filter((row) => row.kind === 'CONSOLIDATED');
+    const actualUnitIds = unitRows.map((row) => row.entityId).sort();
+    return templateRows.length === 5
+      && JSON.stringify(actualUnitIds) === JSON.stringify(expectedEntityIds)
+      && consolidatedRows.length === 1
+      && consolidatedRows[0]?.entityId === parentId
+      && templateRows.every((row) => row.state === 'DRAFT');
+  });
 }
 
 function isJsonObject(value) {
@@ -288,9 +292,9 @@ async function runStackPreflight() {
     fail('stack preflight không đọc được contract demo:reset thật');
   }
   if (!isExpectedResetResult(resetResult)) {
-    fail('stack preflight contract không đúng 2026-03 / 4 UNIT + 1 CONSOLIDATED / DRAFT');
+    fail('stack preflight contract không đúng 2026-03 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03, 5 hồ sơ, tất cả DRAFT\n');
+  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03, 10 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
 
   let oidc;
   try {
@@ -416,9 +420,9 @@ async function runDemoReset() {
 
   const result = parseResetResult(output.join(''));
   if (!isExpectedResetResult(result)) {
-    fail('demo:reset không trả đúng end state 2026-03 / 4 UNIT + 1 CONSOLIDATED / DRAFT');
+    fail('demo:reset không trả đúng end state 2026-03 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03, 5 hồ sơ, tất cả DRAFT\n');
+  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03, 10 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
 }
 
 async function main() {

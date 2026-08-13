@@ -17,6 +17,8 @@ api_log=$(mktemp)
 response_file=$(mktemp)
 seed_contract_file=$(mktemp)
 request_file=$(mktemp)
+debt_response_file=$(mktemp)
+debt_request_file=$(mktemp)
 api_pid=''
 
 cleanup() {
@@ -24,7 +26,7 @@ cleanup() {
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
   fi
-  rm -f "$api_log" "$response_file" "$seed_contract_file" "$request_file"
+  rm -f "$api_log" "$response_file" "$seed_contract_file" "$request_file" "$debt_response_file" "$debt_request_file"
 }
 trap cleanup EXIT INT TERM
 
@@ -44,7 +46,11 @@ mkdir -p "$WORKBOOK_DIRECTORY" "$EXPORT_DIRECTORY"
 # objects. Remove only the two fixed demo files so publish:demo can recreate
 # them; arbitrary author workbooks are not touched.
 rm -f "$WORKBOOK_DIRECTORY/seed-workbook-cashflow-v1.json" \
-  "$WORKBOOK_DIRECTORY/seed-authored-cashflow-v1.json"
+  "$WORKBOOK_DIRECTORY/seed-authored-cashflow-v1.json" \
+  "$WORKBOOK_DIRECTORY/seed-workbook-cashflow-v2.json" \
+  "$WORKBOOK_DIRECTORY/seed-authored-cashflow-v2.json" \
+  "$WORKBOOK_DIRECTORY/seed-workbook-debt-plan-v1.json" \
+  "$WORKBOOK_DIRECTORY/seed-authored-debt-plan-v1.json"
 
 echo 'demo_reset: dropping the guarded local demo schema'
 pnpm -F @tide/db exec node -e '
@@ -101,13 +107,23 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
           AND code = '2026-03'`,
       [tenant.tenant_id],
     );
-    const { rows: [templateVersion] } = await pool.query(
+    const { rows: [cashflowTemplateVersion] } = await pool.query(
       `SELECT tv.tv_id
          FROM template_version tv
          JOIN template t ON t.template_id = tv.template_id
                        AND t.tenant_id = tv.tenant_id
         WHERE tv.tenant_id = $1
           AND t.code = 'CASHFLOW_DEMO'
+          AND tv.version_no = 1`,
+      [tenant.tenant_id],
+    );
+    const { rows: [debtTemplateVersion] } = await pool.query(
+      `SELECT tv.tv_id
+         FROM template_version tv
+         JOIN template t ON t.template_id = tv.template_id
+                       AND t.tenant_id = tv.tenant_id
+        WHERE tv.tenant_id = $1
+          AND t.code = 'DEBT_PLAN'
           AND tv.version_no = 1`,
       [tenant.tenant_id],
     );
@@ -119,14 +135,17 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
       "SELECT hv_id FROM hierarchy_version WHERE tenant_id = $1 AND code = 'DEMO_2026'",
       [tenant.tenant_id],
     );
-    if (!period || !templateVersion || !scenario || !hierarchy) {
+    if (!period || !cashflowTemplateVersion || !debtTemplateVersion || !scenario || !hierarchy) {
       throw new Error('seed contract is missing the issued period or reference rows');
     }
 
     process.stdout.write(JSON.stringify({
       tenantId: tenant.tenant_id,
       period: { periodId: period.period_id, code: period.code },
-      templateVersionId: templateVersion.tv_id,
+      templateVersions: {
+        CASHFLOW_DEMO: cashflowTemplateVersion.tv_id,
+        DEBT_PLAN: debtTemplateVersion.tv_id,
+      },
       scenarioId: scenario.scenario_id,
       hierarchyVersionId: hierarchy.hv_id,
       entities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
@@ -144,7 +163,18 @@ node - "$seed_contract_file" >"$request_file" <<'NODE'
 const fs = require('node:fs');
 const contract = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
 process.stdout.write(JSON.stringify({
-  tvId: contract.templateVersionId,
+  tvId: contract.templateVersions.CASHFLOW_DEMO,
+  periodId: contract.period.periodId,
+  scenarioId: contract.scenarioId,
+  hvId: contract.hierarchyVersionId,
+}));
+NODE
+
+node - "$seed_contract_file" >"$debt_request_file" <<'NODE'
+const fs = require('node:fs');
+const contract = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
+process.stdout.write(JSON.stringify({
+  tvId: contract.templateVersions.DEBT_PLAN,
   periodId: contract.period.periodId,
   scenarioId: contract.scenarioId,
   hvId: contract.hierarchyVersionId,
@@ -207,37 +237,60 @@ if [[ "$status" != 201 ]]; then
   exit 1
 fi
 
-node - "$response_file" "$seed_contract_file" <<'NODE'
+debt_status=$(curl --silent --show-error \
+  --output "$debt_response_file" \
+  --write-out '%{http_code}' \
+  --request POST "$api_url/issuances" \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --header "x-tide-dev-tenant: ${tenant_id}" \
+  --header 'x-tide-dev-user: demo-reset' \
+  --header "x-tide-dev-entity: ${parent_entity_id}" \
+  --header 'x-tide-dev-role: PARENT_APPROVER' \
+  --data-binary "@${debt_request_file}")
+
+if [[ "$debt_status" != 201 ]]; then
+  cat "$debt_response_file" >&2
+  echo "demo_reset: debt issuance returned HTTP ${debt_status}, expected 201" >&2
+  exit 1
+fi
+
+node - "$response_file" "$debt_response_file" "$seed_contract_file" <<'NODE'
 const fs = require('node:fs');
-const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const contract = JSON.parse(fs.readFileSync(process.argv[3], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
-const issued = payload.issued ?? [];
+const cashflow = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const debt = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const contract = JSON.parse(fs.readFileSync(process.argv[4], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
 const expectedUnitIds = contract.entities.map(({ entityId }) => entityId).sort();
-const actualUnitIds = issued.filter((row) => row.kind === 'UNIT').map((row) => row.entityId).sort();
 const parentEntityId = contract.entities.find(({ code }) => code === 'PARENT')?.entityId;
-const consolidated = issued.filter((row) => row.kind === 'CONSOLIDATED');
-const actualIds = issued.map((row) => `${row.kind}:${row.entityId}`).sort();
 const expectedIds = [
   ...expectedUnitIds.map((entityId) => `UNIT:${entityId}`),
   `CONSOLIDATED:${parentEntityId}`,
 ].sort();
-if (
-  issued.length !== 5
-  || payload.skipped?.length !== 0
-  || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedUnitIds)
-  || consolidated.length !== 1
-  || consolidated[0].entityId !== parentEntityId
-  || issued.some((row) => row.state !== 'DRAFT')
-  || JSON.stringify(actualIds) !== JSON.stringify(expectedIds)
-) {
-  throw new Error(`unexpected issuance shape: ${JSON.stringify(payload)}`);
+function validate(payload, templateCode) {
+  const issued = payload.issued ?? [];
+  const actualUnitIds = issued.filter((row) => row.kind === 'UNIT').map((row) => row.entityId).sort();
+  const consolidated = issued.filter((row) => row.kind === 'CONSOLIDATED');
+  const actualIds = issued.map((row) => `${row.kind}:${row.entityId}`).sort();
+  if (
+    issued.length !== 5
+    || (payload.skipped ?? []).length !== 0
+    || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedUnitIds)
+    || consolidated.length !== 1
+    || consolidated[0].entityId !== parentEntityId
+    || issued.some((row) => row.state !== 'DRAFT')
+    || JSON.stringify(actualIds) !== JSON.stringify(expectedIds)
+  ) {
+    throw new Error(`unexpected ${templateCode} issuance shape: ${JSON.stringify(payload)}`);
+  }
+  return issued.map(({ entityId, kind, state }) => ({ entityId, kind, state, templateCode }));
 }
+const issuedRows = [...validate(cashflow, 'CASHFLOW_DEMO'), ...validate(debt, 'DEBT_PLAN')];
 process.stdout.write(JSON.stringify({
   event: 'demo_reset_complete',
   period: contract.period,
   expectedEntities: contract.entities,
-  issuedRows: issued.map(({ entityId, kind, state }) => ({ entityId, kind, state })),
-  issued: payload.issued.length,
-  skipped: payload.skipped.length,
+  issuedRows,
+  issued: issuedRows.length,
+  skipped: 0,
 }) + '\n');
 NODE

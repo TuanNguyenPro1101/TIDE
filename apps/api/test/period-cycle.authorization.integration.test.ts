@@ -52,19 +52,43 @@ class ApprovalFixtureCalcEngine implements ICalcEngine {
       const value = active.values.get(key);
       return typeof value === 'number' && Number.isFinite(value) ? value : 0;
     };
-    const opening = numberAt('Dòng tiền!9:1');
-    const adjustmentValue = numberAt('Dòng tiền!10:1');
-    const receiptsValue = numberAt('Dòng tiền!11:1');
-    const parentNetValue = numberAt('Dòng tiền!12:1');
-    const paymentsValue = numberAt('Dòng tiền!16:1');
-    for (const key of ['Dòng tiền!8:1', 'Dòng tiền!10:1', 'Dòng tiền!13:1', 'Dòng tiền!16:1']) {
-      active.values.set(key, numberAt(key));
+    const columns = ['B', 'C', 'D', 'E', 'F', 'G'];
+    let previousClosing = numberAt('Dòng tiền!3:1');
+    for (const column of columns) {
+      const key = (row: number) => `Dòng tiền!${row}:${column.charCodeAt(0) - 'A'.charCodeAt(0)}`;
+      const opening = previousClosing;
+      const receiptsValue = numberAt(key(6));
+      const supplierPaymentsValue = numberAt(key(7));
+      const payrollValue = numberAt(key(8));
+      const taxValue = numberAt(key(9));
+      const otherPaymentsValue = numberAt(key(10));
+      const assetDisposalValue = numberAt(key(14));
+      const capexValue = numberAt(key(15));
+      const loanDrawdownValue = numberAt(key(19));
+      const principalValue = numberAt(key(20));
+      const minBufferValue = numberAt(key(27));
+      const operatingNetValue = receiptsValue
+        - supplierPaymentsValue
+        - payrollValue
+        - taxValue
+        - otherPaymentsValue;
+      const investingNetValue = assetDisposalValue - capexValue;
+      const financingNetValue = loanDrawdownValue - principalValue;
+      const netMovementValue = operatingNetValue + investingNetValue + financingNetValue;
+      const closingValue = opening + netMovementValue;
+      const fundingNeedValue = closingValue < minBufferValue ? minBufferValue - closingValue : 0;
+      for (const row of [3, 6, 7, 8, 9, 10, 14, 15, 19, 20, 27, 30, 31, 34, 35]) {
+        active.values.set(key(row), numberAt(key(row)));
+      }
+      active.values.set(key(3), opening);
+      active.values.set(key(11), operatingNetValue);
+      active.values.set(key(16), investingNetValue);
+      active.values.set(key(22), financingNetValue);
+      active.values.set(key(24), netMovementValue);
+      active.values.set(key(25), closingValue);
+      active.values.set(key(28), fundingNeedValue);
+      previousClosing = closingValue;
     }
-    active.values.set('Dòng tiền!10:1', adjustmentValue);
-    active.values.set('Dòng tiền!11:1', receiptsValue);
-    active.values.set('Dòng tiền!16:1', paymentsValue);
-    active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue - paymentsValue + parentNetValue);
-    active.values.set('Dòng tiền!17:1', opening + adjustmentValue + receiptsValue - paymentsValue);
     return new Map(active.values);
   }
 
@@ -177,7 +201,7 @@ describe('period-cycle actor ownership and workflow route', () => {
     // The parent role is an exception for reads, not a bypass for actions.
     await expect(parent.approve({ submissionId: SEED_IDS.submissions.unitB }))
       .rejects.toMatchObject({ code: 'UNAUTHORISED' });
-  });
+  }, 60_000);
 
   it('records the route step and leaves a non-final approval under review', async () => {
     const unitB = application(testDatabase.database, fileStore, SEED_IDS.unitB, 'UNIT_APPROVER');

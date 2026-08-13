@@ -37,6 +37,7 @@ INVALID_APPROVAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200f"
 INVALID_APPROVAL_SUBMISSION_ID="00000000-0000-4000-8000-00000000300f"
 DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
 DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
+DEBT_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000804"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
 DEMO_PERIOD_ID="00000000-0000-4000-8000-000000000323"
@@ -1031,6 +1032,55 @@ prove_template_draft() {
   echo "[delivery-test] template catalogue/list + draft save/reload/publish through ingress: HTTP 200/201/200/200; tvId=${created_tv_id}"
 }
 
+build_six_month_input_payload() {
+  local submission_id="$1"
+  local principal_values="$2"
+  local receipt_values="$3"
+  local supplier_values="$4"
+
+  SUBMISSION_ID="$submission_id" \
+  PRINCIPAL_VALUES="$principal_values" \
+  RECEIPT_VALUES="$receipt_values" \
+  SUPPLIER_VALUES="$supplier_values" \
+    node <<'NODE'
+const submissionId = process.env.SUBMISSION_ID;
+const columns = ['B', 'C', 'D', 'E', 'F', 'G'];
+const parseValues = (name) => {
+  const values = String(process.env[name] ?? '').split(',');
+  if (values.length !== columns.length || values.some((value) => !/^\d+$/.test(value))) {
+    throw new Error(`${name} must contain six unsigned integer values`);
+  }
+  return values;
+};
+const cells = [];
+const addRow = (row, values) => values.forEach((rawValue, index) => {
+  cells.push({
+    sheetName: 'Dòng tiền',
+    cellRef: `${columns[index]}${row}`,
+    rawValue,
+    valueType: 'NUMBER',
+    reason: null,
+  });
+});
+addRow(7, parseValues('RECEIPT_VALUES'));
+addRow(8, parseValues('SUPPLIER_VALUES'));
+addRow(9, ['0', '0', '0', '0', '0', '0']);
+addRow(10, ['0', '0', '0', '0', '0', '0']);
+addRow(11, ['0', '0', '0', '0', '0', '0']);
+addRow(15, ['0', '0', '0', '0', '0', '0']);
+addRow(16, ['0', '0', '0', '0', '0', '0']);
+addRow(20, parseValues('PRINCIPAL_VALUES'));
+cells.push({
+  sheetName: 'Dòng tiền',
+  cellRef: 'B32',
+  rawValue: '0',
+  valueType: 'NUMBER',
+  reason: 'Delivery fixture adjustment input.',
+});
+process.stdout.write(JSON.stringify({ submissionId, cells }));
+NODE
+}
+
 prove_demo_approval() {
   local parent_token="$1"
   local unit_token=""
@@ -1041,6 +1091,7 @@ prove_demo_approval() {
   local action_response="$TMP_DIR/demo-approval-action.body"
   local action_error="$TMP_DIR/demo-approval-action.error"
   local action_status=""
+  local patch_payload=""
   local history_response="$TMP_DIR/demo-approval-history.body"
   local history_error="$TMP_DIR/demo-approval-history.error"
   local history_status=""
@@ -1072,6 +1123,11 @@ prove_demo_approval() {
   " < "$issue_response")"
   echo "[delivery-test] demo period issued through ingress: HTTP 201 unitA=${submission_id}"
 
+  patch_payload="$(build_six_month_input_payload \
+    "$submission_id" \
+    '111001010,112001013,113001016,114001019,115001022,116001025' \
+    '300000000,0,0,0,0,0' \
+    '120000000,0,0,0,0,0')"
   unit_token="$(fetch_token_for_user unit-a-demo)"
   if ! action_status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -1079,7 +1135,7 @@ prove_demo_approval() {
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery demo adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B12\",\"rawValue\":\"300\",\"valueType\":\"NUMBER\",\"reason\":null},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B17\",\"rawValue\":\"120\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
+    --data "$patch_payload" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] demo receipt/payment patch request could not reach the API" >&2
@@ -1149,7 +1205,7 @@ prove_demo_approval() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --header "Authorization: Bearer ${unit_token}" \
     --output "$history_response" --write-out '%{http_code}' \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=D%C3%B2ng%20ti%E1%BB%81n&cellRef=B18" 2>"$history_error")"; then
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/cell-history?sheetName=D%C3%B2ng%20ti%E1%BB%81n&cellRef=B26" 2>"$history_error")"; then
     echo "[delivery-test] demo closing history request could not reach the API" >&2
     sed -n '1,4p' "$history_error" >&2 || true
     return 1
@@ -1161,22 +1217,97 @@ prove_demo_approval() {
   fi
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$history_response', 'utf8'));
-    if (response.totalValue !== '4222000180.000000000'
+    if (response.totalValue !== '4402000000.000000000'
       || response.components?.length !== 1
       || response.components[0]?.componentKey !== 'closing-balance') process.exit(1);
   "
-  # Watched-red condition: with B17 added instead of subtracted, the same
-  # request returns 4222000420.000000000, so this exact persisted-value check
-  # catches the sign error through the ingress.
-  echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4222000180.000000000 (receipt 300 - payment 120)"
+  # Watched-red condition: with the outflow added instead of subtracted, the
+  # same request returns 4642000000.000000000, so this exact persisted-value
+  # check catches the sign error through the ingress. The loan drawdown equals
+  # the seeded principal so the proof isolates the operating cash movement.
+  echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4402000000.000000000 (receipt 300m - supplier payment 120m)"
+
+  # The C26 owner is the first future-period owner exercised through ingress.
+  # C4 carries B26 forward and the C-period inputs neutralise the seeded April
+  # principal, so C26 must be the same 4,402,000,000 at April's coordinate.
+  prove_cell_history_for "$unit_token" "$submission_id" C26 DERIVED closing-balance "4402000000.000000000"
 
   # D5 — a cell that names no component shows every live component at its
-  # coordinate, and they sum to the figure. B10 carries February's seeded
+  # coordinate, and they sum to the figure. B4 carries February's seeded
   # closing, which is deliberately two components. This is the only submission
-  # in the run whose B10 reaches that data: the DELIVERY_CYCLE period's
+  # in the run whose B4 reaches that data: the DELIVERY_CYCLE period's
   # previous month holds a single injected fact and could not tell a working
   # sum from a query that returns the first row it finds.
-  prove_cell_history_components_for "$unit_token" "$submission_id" B10 "4222000000.000000000"
+  prove_cell_history_components_for "$unit_token" "$submission_id" B4 "4222000000.000000000"
+  prove_debt_plan "$parent_token" "$unit_token"
+}
+
+prove_debt_plan() {
+  local parent_token="$1"
+  local unit_token="$2"
+  local issue_response="$TMP_DIR/demo-debt-issue.body"
+  local issue_error="$TMP_DIR/demo-debt-issue.error"
+  local issue_status=""
+  local submission_id=""
+  local detail_response="$TMP_DIR/demo-debt-detail.body"
+  local detail_error="$TMP_DIR/demo-debt-detail.error"
+  local detail_status=""
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEBT_TEMPLATE_VERSION_ID}\",\"periodId\":\"${DEMO_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo "[delivery-test] debt-plan issuance request could not reach the API" >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != "201" ]; then
+    echo "[delivery-test] debt-plan issuance returned HTTP $issue_status" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const unit = response.issued.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  echo "[delivery-test] debt-plan issued through ingress: HTTP 201 unitA=${submission_id}"
+
+  if ! detail_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$detail_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" 2>"$detail_error")"; then
+    echo "[delivery-test] debt-plan detail request could not reach the API" >&2
+    sed -n '1,4p' "$detail_error" >&2 || true
+    return 1
+  fi
+  if [ "$detail_status" != "200" ]; then
+    echo "[delivery-test] debt-plan detail returned HTTP $detail_status" >&2
+    cat "$detail_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$detail_response', 'utf8'));
+    const sheet = response.workbook?.sheets?.find((candidate) => candidate.name === 'Kế hoạch vay – trả nợ');
+    const b4 = sheet?.cells?.find((cell) => cell.addr?.row === 3 && cell.addr?.col === 1);
+    if (response.submission?.templateCode !== 'DEBT_PLAN'
+      || response.submission?.templateName !== 'Kế hoạch vay – trả nợ'
+      || b4?.value !== 4402000000) process.exit(1);
+  "
+  # Watched-red condition: pointing this GET at the cash-flow template, or
+  # binding B4 to another indicator, returns the wrong template/value and the
+  # exact identity-plus-value assertion exits 1.
+  prove_cell_history_for "$unit_token" "$submission_id" B4 DERIVED closing-balance "4402000000.000000000" "Kế hoạch vay – trả nợ"
+  echo "[delivery-test] debt-plan opens and reads approved cash closing through ingress: HTTP 200 value=4402000000.000000000"
 }
 
 prove_period_cycle() {
@@ -1194,27 +1325,64 @@ prove_period_cycle() {
   local action_error="$TMP_DIR/period-cycle-action.error"
   local action_status=""
   local patch_status=""
+  local patch_payload=""
 
-  # Use a fresh period so this proof exercises creation rather than the
-  # already-seeded live-version conflict. The seeded working_calendar covers
-  # this date, and these facts give the new unit row a native currency for the
-  # real approval calculation.
+  # Use six short, deterministic MONTH periods so this proof exercises both
+  # issuance and future-offset owners without colliding with the seeded month
+  # starts. The dates are all covered by working_calendar, and the first
+  # period follows the seeded June 1 period for its carry-forward read.
   kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
     env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
       --command="
         INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id)
-        VALUES ('${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE', DATE '2026-06-01', DATE '2026-06-30', 2026, NULL)
+        VALUES
+          ('${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_0', DATE '2026-06-02', DATE '2026-06-02', 2026, NULL),
+          ('00000000-0000-4000-8000-00000000210b'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_1', DATE '2026-06-03', DATE '2026-06-03', 2026, NULL),
+          ('00000000-0000-4000-8000-00000000210c'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_2', DATE '2026-06-04', DATE '2026-06-04', 2026, NULL),
+          ('00000000-0000-4000-8000-00000000210d'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_3', DATE '2026-06-05', DATE '2026-06-05', 2026, NULL),
+          ('00000000-0000-4000-8000-00000000210e'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_4', DATE '2026-06-06', DATE '2026-06-06', 2026, NULL),
+          ('00000000-0000-4000-8000-00000000210f'::uuid, '00000000-0000-4000-8000-000000000001'::uuid, 'MONTH', 'DELIVERY_CYCLE_5', DATE '2026-06-07', DATE '2026-06-07', 2026, NULL)
         ON CONFLICT DO NOTHING;
         INSERT INTO fact_value (
           fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
           dim_tuple_id, fiscal_year, source_type, component_key, value_num,
           currency_code, valid_from, created_by, submission_id, snapshot_id, reason
         ) VALUES
-          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000501'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'opening-balance', 100, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
-          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000502'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'receipts', 20, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
-          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 20, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
-          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000101'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 0, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
-          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '00000000-0000-4000-8000-000000000325'::uuid, '00000000-0000-4000-8000-000000000505'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'closing-balance', 100, 'VND', TIMESTAMPTZ '2026-05-31 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL)
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000501'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'opening-balance', 100, 'VND', TIMESTAMPTZ '2026-06-02 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000502'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'INPUT', 'receipts', 20, 'VND', TIMESTAMPTZ '2026-06-02 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 20, 'VND', TIMESTAMPTZ '2026-06-02 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000101'::uuid, '${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000504'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'net-movement', 0, 'VND', TIMESTAMPTZ '2026-06-02 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL),
+          (gen_random_uuid(), '00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000102'::uuid, '00000000-0000-4000-8000-000000000326'::uuid, '00000000-0000-4000-8000-000000000505'::uuid, '00000000-0000-4000-8000-000000000601'::uuid, '00000000-0000-4000-8000-000000000701'::uuid, 2026, 'DERIVED', 'closing-balance', 100, 'VND', TIMESTAMPTZ '2026-06-01 08:00:00+00', 'delivery-fixture', NULL, NULL, NULL)
+        ON CONFLICT DO NOTHING;
+        INSERT INTO fact_value (
+          fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+          dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+          currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+        )
+        SELECT gen_random_uuid(),
+               '00000000-0000-4000-8000-000000000001'::uuid,
+               '00000000-0000-4000-8000-000000000102'::uuid,
+               source.period_id,
+               source.indicator_id,
+               '00000000-0000-4000-8000-000000000601'::uuid,
+               '00000000-0000-4000-8000-000000000701'::uuid,
+               2026, 'DERIVED', source.component_key, source.value_num, 'VND',
+               TIMESTAMPTZ '2026-06-02 08:00:00+00', 'delivery-fixture', NULL, NULL,
+               'Delivery fixture locked source.'
+        FROM (VALUES
+          ('${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 100::numeric),
+          ('00000000-0000-4000-8000-00000000210b'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 110::numeric),
+          ('00000000-0000-4000-8000-00000000210c'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 120::numeric),
+          ('00000000-0000-4000-8000-00000000210d'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 130::numeric),
+          ('00000000-0000-4000-8000-00000000210e'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 140::numeric),
+          ('00000000-0000-4000-8000-00000000210f'::uuid, '00000000-0000-4000-8000-000000000515'::uuid, 'loan-principal', 150::numeric),
+          ('${PERIOD_CYCLE_PERIOD_ID}'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1000::numeric),
+          ('00000000-0000-4000-8000-00000000210b'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1010::numeric),
+          ('00000000-0000-4000-8000-00000000210c'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1020::numeric),
+          ('00000000-0000-4000-8000-00000000210d'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1030::numeric),
+          ('00000000-0000-4000-8000-00000000210e'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1040::numeric),
+          ('00000000-0000-4000-8000-00000000210f'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1050::numeric)
+        ) AS source(period_id, indicator_id, component_key, value_num)
         ON CONFLICT DO NOTHING;
       "
 
@@ -1269,13 +1437,18 @@ prove_period_cycle() {
 
   unit_a_token="$(fetch_token_for_user unit-a-demo)"
   unit_b_token="$(fetch_token_for_user unit-b-demo)"
+  patch_payload="$(build_six_month_input_payload \
+    "$unit_a_submission_id" \
+    '100,110,120,130,140,150' \
+    '0,0,0,0,0,0' \
+    '0,0,0,0,0,0')"
   if ! patch_status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request PATCH \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_a_token}" \
-    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"cells\":[{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B11\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":\"Delivery fixture adjustment input.\"},{\"sheetName\":\"Dòng tiền\",\"cellRef\":\"B17\",\"rawValue\":\"0\",\"valueType\":\"NUMBER\",\"reason\":null}]}" \
+    --data "$patch_payload" \
     --output "$action_response" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/cells" 2>"$action_error")"; then
     echo "[delivery-test] adjustment patch request could not reach the API" >&2
@@ -1379,18 +1552,18 @@ prove_cell_history() {
   # that owns a component displays only that component — `binding.repository`
   # has always filtered materialisation that way — so its history must be
   # scoped the same. Until 2026-08-11 this proof demanded TWO components on
-  # B9 and its comment called scoping-to-the-binding a failure. That pinned the
+  # B31 and its comment called scoping-to-the-binding a failure. That pinned the
   # wrong side of a fork: the read path returned every component at the
-  # coordinate, so B11's panel reported 4,322,000,000 where its adjustment is
+  # coordinate, so B32's panel reported 4,322,000,000 where its adjustment is
   # 100,000,000 — the whole indicator coordinate, on screen, to a finance
   # reader. The expected value is narrowed here because the old one asserted a
   # defect, and the replacement is stronger: both cells are checked, by exact
   # component key, and each must carry its own component and no other.
-  prove_cell_history_for "$token" "$submission_id" B9 INPUT opening-balance
-  prove_cell_history_for "$token" "$submission_id" B11 ADJUSTMENT legacy-coefficient
-  # B10's proof is NOT here. This submission belongs to the DELIVERY_CYCLE
+  prove_cell_history_for "$token" "$submission_id" B31 INPUT opening-balance
+  prove_cell_history_for "$token" "$submission_id" B32 ADJUSTMENT legacy-coefficient
+  # B4's proof is NOT here. This submission belongs to the DELIVERY_CYCLE
   # period, whose previous period holds one harness-injected closing fact, so
-  # B10 resolves to a single component no matter how the read path behaves. The
+  # B4 resolves to a single component no matter how the read path behaves. The
   # seeded two-component February only reaches a submission on the demo March
   # period, and that is where the proof lives — `prove_demo_cycle`.
 }
@@ -1401,10 +1574,11 @@ prove_cell_history_for() {
   local cell_ref="$3"
   local expected_source_type="$4"
   local expected_component_key="$5"
+  local expected_total="${6:-}"
   local response_file="$TMP_DIR/cell-history-${cell_ref}.body"
   local error_file="$TMP_DIR/cell-history-${cell_ref}.error"
   local status=""
-  local sheet_name='Dòng tiền'
+  local sheet_name="${7:-Dòng tiền}"
   local encoded_sheet_name=""
   encoded_sheet_name="$(node -p "encodeURIComponent(process.argv[1])" "$sheet_name")"
 
@@ -1432,10 +1606,11 @@ prove_cell_history_for() {
       || components.length !== 1
       || components[0].sourceType !== '$expected_source_type'
       || components[0].componentKey !== '$expected_component_key'
-      || components.some((component) => component.rows?.length !== 1)) process.exit(1);
+      || components.some((component) => component.rows?.length !== 1)
+      || ('$expected_total' && response.totalValue !== '$expected_total')) process.exit(1);
   "
   # Watched-red conditions, both reachable by a one-line change to the read
-  # path: drop the component predicate and B9 comes back carrying the
+  # path: drop the component predicate and B31 comes back carrying the
   # ADJUSTMENT as well, so `length !== 1` fails; scope by source type alone and
   # the component key stops matching. The two calls together also fail if
   # history ever answers the same payload for every cell.

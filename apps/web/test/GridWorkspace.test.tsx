@@ -83,6 +83,8 @@ function draftSubmission(): GetSubmissionResponse {
     submissionId,
     tenantId: '00000000-0000-4000-8000-000000000001',
     tvId: '00000000-0000-4000-8000-000000000802',
+    templateCode: 'CASHFLOW_DEMO',
+    templateName: 'Dòng tiền Demo',
     entityId: '00000000-0000-4000-8000-000000000102',
     entityCode: 'ENTITY_1',
     entityName: 'Entity 1',

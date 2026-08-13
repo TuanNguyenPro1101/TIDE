@@ -24,10 +24,18 @@ export function submissionKindLabel(
   return t(`queue.kindValues.${submission.kind}`);
 }
 
+export function submissionTemplateLabel(
+  submission: Pick<SubmissionSummary, 'templateCode' | 'templateName'>,
+  t: Translate,
+): string {
+  return t('queue.templateValue', { name: submission.templateName, code: submission.templateCode });
+}
+
 export function submissionAccessibleLabel(submission: SubmissionSummary, t: Translate): string {
   return t('queue.openDetail', {
     entity: submissionEntityLabel(submission, t),
     period: submissionPeriodLabel(submission, t),
     kind: submissionKindLabel(submission, t),
+    template: submissionTemplateLabel(submission, t),
   });
 }

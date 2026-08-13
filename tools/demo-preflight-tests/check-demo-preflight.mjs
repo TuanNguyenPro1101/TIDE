@@ -62,14 +62,14 @@ const cleanContract = {
     { code: 'UNIT_B', entityId: 'unit-b-id' },
     { code: 'UNIT_C', entityId: 'unit-c-id' },
   ],
-  issuedRows: [
-    { kind: 'UNIT', entityId: 'parent-id', state: 'DRAFT' },
-    { kind: 'UNIT', entityId: 'unit-a-id', state: 'DRAFT' },
-    { kind: 'UNIT', entityId: 'unit-b-id', state: 'DRAFT' },
-    { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT' },
-    { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT' },
-  ],
-  issued: 5,
+  issuedRows: ['CASHFLOW_DEMO', 'DEBT_PLAN'].flatMap((templateCode) => [
+    { kind: 'UNIT', entityId: 'parent-id', state: 'DRAFT', templateCode },
+    { kind: 'UNIT', entityId: 'unit-a-id', state: 'DRAFT', templateCode },
+    { kind: 'UNIT', entityId: 'unit-b-id', state: 'DRAFT', templateCode },
+    { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT', templateCode },
+    { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT', templateCode },
+  ]),
+  issued: 10,
   skipped: 0,
 };
 
@@ -82,7 +82,7 @@ assert.equal(isExpectedResetResult({
 }), false, 'a wrong entity id must fail the end-state guard');
 assert.equal(isExpectedResetResult({
   ...cleanContract,
-  issuedRows: [...cleanContract.issuedRows.slice(0, 4), cleanContract.issuedRows[0]],
+  issuedRows: cleanContract.issuedRows.map((row, index) => index === 9 ? { ...row, kind: 'UNIT' } : row),
 }), false, 'a missing kind and duplicate row must fail the end-state guard');
 assert.equal(isExpectedResetResult({
   ...cleanContract,
@@ -90,6 +90,12 @@ assert.equal(isExpectedResetResult({
     ? { ...row, state: 'APPROVED' }
     : row),
 }), false, 'an approved row must fail the clean demo end-state guard');
+assert.equal(isExpectedResetResult({
+  ...cleanContract,
+  issuedRows: cleanContract.issuedRows.map((row, index) => index === 5
+    ? { ...row, templateCode: 'UNEXPECTED_FORM' }
+    : row),
+}), false, 'an issuance row from an unexpected template must fail the end-state guard');
 
 assert.equal(isRecognizableWebHealth('{"status":"ok","service":"web","version":"0.1.0"}'), true);
 assert.equal(isRecognizableViteResponse({

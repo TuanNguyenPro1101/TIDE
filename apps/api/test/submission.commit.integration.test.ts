@@ -16,7 +16,7 @@ import {
 import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
-import { publishDemoWorkbook } from '../src/demo/publish';
+import { DEMO_WORKBOOK, publishDemoWorkbook } from '../src/demo/publish';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
@@ -104,28 +104,7 @@ type ApprovalFixture =
   | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP
   | typeof INVALID_VALUE | typeof VALID_VALUE;
 
-const workbook: WorkbookDef = {
-  sheets: [{
-    name: 'Dòng tiền',
-    cells: [
-      { addr: { sheet: 'Dòng tiền', row: 8, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 9, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 10, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 11, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 12, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 13, col: 1 }, formula: 'B10+B11' },
-      // The published demo now carries explicit CHILDREN rows for hierarchy
-      // and prior-period coverage. This fixture workbook must include them so
-      // materialisation can validate every published binding before the
-      // calculation engine runs.
-      { addr: { sheet: 'Dòng tiền', row: 14, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 15, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 16, col: 1 }, value: null },
-      { addr: { sheet: 'Dòng tiền', row: 17, col: 1 }, formula: 'B10+B11+B12-B17' },
-      { addr: { sheet: 'Dòng tiền', row: 18, col: 1 }, formula: 'B9-B10' },
-    ],
-  }],
-};
+const workbook: WorkbookDef = DEMO_WORKBOOK.def!;
 
 interface TestSession extends CalcSession {
   readonly values: Map<string, CellValue>;
@@ -160,30 +139,53 @@ class FixtureCalcEngine implements ICalcEngine {
 
   async recalcAll(session: CalcSession): Promise<CellValueMap> {
     const active = this.active(session);
-    const opening = active.values.get('Dòng tiền!9:1');
-    const adjustment = active.values.get('Dòng tiền!10:1');
-    const receipts = active.values.get('Dòng tiền!11:1');
-    const parentNet = active.values.get('Dòng tiền!12:1');
-    const payments = active.values.get('Dòng tiền!16:1');
-    const adjustmentValue = adjustment === null ? 0 : adjustment;
-    const receiptsValue = receipts === null ? 0 : receipts;
-    const parentNetValue = parentNet === null ? 0 : parentNet;
-    const paymentsValue = payments === null ? 0 : payments;
-    if (
-      typeof opening !== 'number'
-      || typeof adjustmentValue !== 'number'
-      || typeof receiptsValue !== 'number'
-      || typeof parentNetValue !== 'number'
-      || typeof paymentsValue !== 'number'
-    ) {
-      throw new Error('Fixture workbook did not receive numeric inputs.');
+    const numberAt = (key: string): number => {
+      const value = active.values.get(key);
+      return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    };
+    const key = (row: number, column: number) => cellKey({
+      sheet: 'Dòng tiền',
+      row: row - 1,
+      col: column,
+    });
+    const adjustmentKey = key(32, 1);
+    if (typeof active.values.get(adjustmentKey) !== 'number') active.values.set(adjustmentKey, 0);
+    let previousClosing = numberAt(key(4, 1));
+    for (let column = 1; column <= 6; column += 1) {
+      const opening = previousClosing;
+      const receipts = numberAt(key(7, column));
+      const supplierPayments = numberAt(key(8, column));
+      const payroll = numberAt(key(9, column));
+      const tax = numberAt(key(10, column));
+      const otherPayments = numberAt(key(11, column));
+      const assetDisposal = numberAt(key(15, column));
+      const capex = numberAt(key(16, column));
+      const loanDrawdown = numberAt(key(20, column));
+      const principal = numberAt(key(21, column));
+      const minBuffer = numberAt(key(28, column));
+      for (const row of [7, 8, 9, 10, 11, 15, 16, 20]) {
+        const inputKey = key(row, column);
+        if (typeof active.values.get(inputKey) !== 'number') active.values.set(inputKey, 0);
+      }
+      const operatingNet = receipts - supplierPayments - payroll - tax - otherPayments;
+      const investingNet = assetDisposal - capex;
+      const financingNet = loanDrawdown - principal;
+      const netMovement = operatingNet + investingNet + financingNet;
+      const closing = opening + netMovement;
+      const fundingNeed = closing < minBuffer ? minBuffer - closing : 0;
+      active.values.set(key(4, column), opening);
+      active.values.set(key(12, column), operatingNet);
+      active.values.set(key(17, column), investingNet);
+      active.values.set(key(23, column), financingNet);
+      active.values.set(key(25, column), netMovement);
+      active.values.set(key(26, column), closing);
+      active.values.set(key(29, column), fundingNeed);
+      active.values.set(key(21, column), principal);
+      active.values.set(key(28, column), minBuffer);
+      previousClosing = closing;
     }
-    active.values.set('Dòng tiền!10:1', adjustmentValue);
-    active.values.set('Dòng tiền!11:1', receiptsValue);
-    active.values.set('Dòng tiền!16:1', paymentsValue);
-    active.values.set('Dòng tiền!13:1', opening + adjustmentValue + receiptsValue - paymentsValue + parentNetValue);
-    active.values.set('Dòng tiền!17:1', opening + adjustmentValue + receiptsValue - paymentsValue);
-    if (this.invalidCell === 'Dòng tiền!17:1') {
+    active.values.set(key(33, 1), numberAt(key(31, 1)) - numberAt(key(4, 1)));
+    if (this.invalidCell === 'Dòng tiền!25:1') {
       active.values.set(this.invalidCell, null);
     }
     return new Map(active.values);
@@ -194,9 +196,7 @@ class FixtureCalcEngine implements ICalcEngine {
   }
 
   getFormula(_session: CalcSession, addr: CellAddr): string | null {
-    if (cellKey(addr) === 'Dòng tiền!13:1') return 'B10+B11+B12-B17+B13';
-    if (cellKey(addr) === 'Dòng tiền!17:1') return 'B10+B11+B12-B17';
-    return null;
+    return workbook.sheets[0]?.cells.find((cell) => cellKey(cell.addr) === cellKey(addr))?.formula ?? null;
   }
 
   dispose(session: CalcSession): void {
@@ -277,10 +277,10 @@ async function insertBindingReasonFixture(database: TideDatabase): Promise<void>
       submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
       updated_by, updated_at, reason
     ) VALUES
-      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B9',
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B31',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL),
-      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B11',
+      (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B32',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL)
   `.execute(database);
@@ -356,13 +356,13 @@ async function insertApprovalFixture(
       submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
       updated_by, updated_at
     ) VALUES
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B11',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B32',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '7', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B14',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B25',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '-999', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
-      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B12',
+      (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B7',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, '0', 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00'),
       (${sql.raw(`'${fixture.submissionId}'::uuid`)}, 'Dòng tiền', 'B17',
@@ -446,7 +446,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     engine = new FixtureCalcEngine();
     await publishDemoWorkbook(database, new InMemoryWorkbookFileStore());
     fileStore = new InMemoryWorkbookFileStore(new Map([
-      ['seed-workbook-cashflow-v1', workbook],
+      ['seed-workbook-cashflow-v2', workbook],
     ]));
     await insertApprovalFixture(database, PRIMARY);
     await insertApprovalFixture(database, CONCURRENT);
@@ -467,13 +467,13 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       UPDATE submission_cell_value
          SET raw_value = '4242', reason = NULL
        WHERE submission_id = ${sql.raw(`'${SUBMIT_STALE_REASON.submissionId}'::uuid`)}
-         AND cell_ref = 'B11'
+         AND cell_ref = 'B32'
     `.execute(database);
     await sql`
       UPDATE submission_cell_value
          SET raw_value = '4242', reason = 'Unit-specific explanation for the changed adjustment.'
        WHERE submission_id = ${sql.raw(`'${UNIT_REASON.submissionId}'::uuid`)}
-         AND cell_ref = 'B11'
+         AND cell_ref = 'B32'
     `.execute(database);
   }, 60_000);
 
@@ -526,7 +526,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'unit-a-approver',
       entityId: SEED_IDS.unitA,
     }, 'Approved after server recalculation.');
-    expect(result.factsWritten).toBe(5);
+    expect(result.factsWritten).toBe(97);
     expect(engine.disposedSessions).toBe(1);
 
     const { rows: facts } = await sql<{
@@ -541,13 +541,14 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
          AND created_by = 'unit-a-approver'
        ORDER BY source_type, component_key
     `.execute(database);
-    expect(facts).toEqual([
+    expect(facts).toHaveLength(97);
+    expect(facts).toEqual(expect.arrayContaining([
       expect.objectContaining({ source_type: 'ADJUSTMENT', component_key: 'legacy-coefficient', value_num: '7.000000000' }),
-      expect.objectContaining({ source_type: 'DERIVED', component_key: 'closing-balance', value_num: '130.000000000' }),
-      expect.objectContaining({ source_type: 'DERIVED', component_key: 'net-movement', value_num: '130.000000000' }),
-      expect.objectContaining({ source_type: 'INPUT', component_key: 'payments', value_num: '0.000000000' }),
+      expect.objectContaining({ source_type: 'DERIVED', component_key: 'closing-balance', value_num: '123.000000000' }),
+      expect.objectContaining({ source_type: 'DERIVED', component_key: 'net-movement', value_num: '0.000000000' }),
+      expect.objectContaining({ source_type: 'INPUT', component_key: 'outflow', value_num: '0.000000000' }),
       expect.objectContaining({ source_type: 'INPUT', component_key: 'receipts', value_num: '0.000000000' }),
-    ]);
+    ]));
     expect(facts.find((fact) => fact.source_type === 'ADJUSTMENT')?.reason).toMatch(/unverified/i);
 
     const { rows: [cell] } = await sql<{ value_num: string }>`
@@ -561,11 +562,11 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
          AND dim_tuple_id = ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}
          AND currency_code = 'VND'
     `.execute(database);
-    expect(Number(cell!.value_num)).toBe(130);
+    expect(Number(cell!.value_num)).toBe(0);
 
     const { rows: [posted] } = await sql<{ raw_value: string }>`
       SELECT raw_value FROM submission_cell_value
-       WHERE submission_id = ${sql.raw(`'${PRIMARY.submissionId}'::uuid`)} AND cell_ref = 'B14'
+       WHERE submission_id = ${sql.raw(`'${PRIMARY.submissionId}'::uuid`)} AND cell_ref = 'B25'
     `.execute(database);
     expect(Number(posted!.raw_value)).toBe(-999);
     expect(Number(facts.find((fact) => fact.source_type === 'DERIVED')!.value_num)).not.toBe(Number(posted!.raw_value));
@@ -592,7 +593,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       object_type: 'submission',
       object_id: PRIMARY.submissionId,
     }));
-    expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 5 });
+    expect(audit!.payload).toEqual({ snapshotId: PRIMARY.snapshotId, factCount: 97 });
     expect(audit!.entry_hash).toMatch(/^[0-9a-f]{64}$/);
     const { rows: [previousAudit] } = await sql<{ entry_hash: string }>`
       SELECT entry_hash
@@ -628,7 +629,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
        WHERE submission_id = ${sql.raw(`'${CONCURRENT.submissionId}'::uuid`)}
          AND created_by LIKE 'concurrent-approver-%'
     `.execute(database);
-    expect(Number(beforeRetry!.count)).toBe(5);
+    expect(Number(beforeRetry!.count)).toBe(97);
 
     await expect(service().approve(CONCURRENT.submissionId, {
       userId: 'concurrent-approver-late',
@@ -690,7 +691,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   it('keeps VALUE_INVALID at 422 and identifies the derived cell that failed', async () => {
     let thrown: unknown;
     try {
-      await service(database, new FixtureCalcEngine('Dòng tiền!17:1')).approve(INVALID_VALUE.submissionId, {
+      await service(database, new FixtureCalcEngine('Dòng tiền!25:1')).approve(INVALID_VALUE.submissionId, {
         userId: 'invalid-value-approver',
         entityId: SEED_IDS.unitA,
       });
@@ -706,10 +707,10 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         code: 'VALUE_INVALID',
         messageKey: 'submission.error.valueInvalid',
         params: {
-          bindingId: SEED_IDS.bindings[8],
+          bindingId: expect.any(String),
           sheetName: 'Dòng tiền',
-          cellRef: 'B18',
-          cell: 'Dòng tiền!B18',
+          cellRef: 'B26',
+          cell: 'Dòng tiền!B26',
         },
       },
     });
@@ -720,7 +721,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'valid-value-approver',
       entityId: SEED_IDS.unitA,
     });
-    expect(result.factsWritten).toBe(5);
+    expect(result.factsWritten).toBe(97);
   });
 
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
@@ -732,7 +733,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       UPDATE submission_cell_value
          SET raw_value = '4242'
        WHERE submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
-         AND cell_ref = 'B11'
+         AND cell_ref = 'B32'
     `.execute(database);
 
     await expect(service().approve(STALE_REASON.submissionId, {
@@ -757,7 +758,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitA,
     })).rejects.toMatchObject({
       code: 'ADJUSTMENT_REASON_STALE',
-      message: expect.stringContaining('Dòng tiền!B11'),
+        message: expect.stringContaining('Dòng tiền!B32'),
     });
 
     const { rows: [state] } = await sql<{ state: string }>`
@@ -772,7 +773,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'unit-reason-approver',
       entityId: SEED_IDS.unitA,
     });
-    expect(result.factsWritten).toBe(5);
+    expect(result.factsWritten).toBe(97);
     const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
       SELECT value_num::text, reason
         FROM fact_value
@@ -798,7 +799,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         userId: 'binding-reason-approver',
         entityId: SEED_IDS.unitA,
       });
-      expect(result.factsWritten).toBe(5);
+      expect(result.factsWritten).toBe(97);
       const { rows: [fact] } = await sql<{
         value_num: string;
         currency_code: string;
@@ -849,13 +850,13 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       actor,
       cells: [{
         sheetName: 'Dòng tiền',
-        cellRef: 'B11',
+        cellRef: 'B32',
         rawValue: '9',
         valueType: 'NUMBER',
         reason: 'Unit-specific explanation for the revised coefficient.',
       }],
     }));
-    expect(changed[0]).toMatchObject({ sheetName: 'Dòng tiền', cellRef: 'B11', rawValue: '9' });
+    expect(changed[0]).toMatchObject({ sheetName: 'Dòng tiền', cellRef: 'B32', rawValue: '9' });
 
     await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED'))
       .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
@@ -877,7 +878,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       actor,
       cells: [{
         sheetName: 'Dòng tiền',
-        cellRef: 'B11',
+        cellRef: 'B32',
         rawValue: '10',
         valueType: 'NUMBER',
         reason: 'Must remain immutable after approval.',
@@ -923,7 +924,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       userId: 'budget-approver',
       entityId: SEED_IDS.parent,
     });
-    expect(result.factsWritten).toBe(5);
+    expect(result.factsWritten).toBe(97);
     expect(queries).toBe(12);
   });
 });

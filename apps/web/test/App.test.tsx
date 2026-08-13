@@ -64,6 +64,8 @@ function summary(index: number) {
     submissionId: submissionIds[index],
     tenantId: IDs.tenant,
     tvId: IDs.tv,
+    templateCode: 'CASHFLOW_DEMO',
+    templateName: 'Dòng tiền Demo',
     entityId: [IDs.unitA, IDs.unitB, IDs.unitC, IDs.unitP][index],
     entityCode: ['UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT'][index],
     entityName: ['Đơn vị A', 'Đơn vị B', 'Đơn vị C', 'Tổng công ty'][index],

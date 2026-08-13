@@ -62,7 +62,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const bindings = await repository.getBindings(SEED_IDS.templateVersion, SEED_IDS.tenant);
     expect(bindings).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        cellRef: 'B9',
+        cellRef: 'B31',
         direction: 'READ',
         indicatorId: SEED_IDS.indicators.cashOpening,
         sourceType: 'INPUT',
@@ -71,7 +71,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
         entityScope: 'SELF',
       }),
       expect.objectContaining({
-        cellRef: 'B10',
+        cellRef: 'B4',
         direction: 'READ',
         indicatorId: SEED_IDS.indicators.cashClosing,
         sourceType: null,
@@ -80,7 +80,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
         entityScope: 'SELF',
       }),
       expect.objectContaining({
-        cellRef: 'B11',
+        cellRef: 'B32',
         direction: 'WRITE',
         sourceType: 'ADJUSTMENT',
         componentKey: 'legacy-coefficient',
@@ -131,12 +131,12 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const childrenBinding = bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[5]);
     const priorChildrenBinding = bindings.find((binding) => binding.bindingId === SEED_IDS.bindings[6]);
     expect(childrenBinding).toEqual(expect.objectContaining({
-      cellRef: 'B15',
+      cellRef: 'B35',
       entityScope: 'CHILDREN',
       periodOffset: 0,
     }));
     expect(priorChildrenBinding).toEqual(expect.objectContaining({
-      cellRef: 'B16',
+      cellRef: 'B36',
       entityScope: 'CHILDREN',
       periodOffset: -1,
     }));

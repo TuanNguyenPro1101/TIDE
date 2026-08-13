@@ -13,6 +13,8 @@ const summary = {
   submissionId,
   tenantId: '00000000-0000-4000-8000-00000000b902',
   tvId: '00000000-0000-4000-8000-00000000b903',
+  templateCode: 'FIXTURE_FORM',
+  templateName: 'Biểu mẫu kiểm thử',
   entityId: '00000000-0000-4000-8000-00000000b904',
   entityCode: 'UNIT_FIXTURE',
   entityName: 'Fixture Unit',

@@ -200,9 +200,9 @@ describe('deterministic demo seed', () => {
     );
     expect(periods).toEqual([
       { grain: 'DAY', count: '31' },
-      { grain: 'MONTH', count: '13' },
-      { grain: 'QUARTER', count: '4' },
-      { grain: 'YEAR', count: '1' },
+      { grain: 'MONTH', count: '25' },
+      { grain: 'QUARTER', count: '8' },
+      { grain: 'YEAR', count: '2' },
     ]);
 
     const { rows: [priorFact] } = await pool.query<{ partition_name: string; value_num: string }>(
@@ -337,6 +337,113 @@ describe('deterministic demo seed', () => {
       [SEED_IDS.tenant, SEED_IDS.unitA, SEED_IDS.months[1], SEED_IDS.indicators.cashClosing],
     );
     expect(closing?.reason).toBe('Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.');
+  });
+
+  it('seeds six-month locked source facts with varied native VND values', async () => {
+    const { rows: [forecast] } = await pool.query<{
+      count: string;
+      entities: string;
+      periods: string;
+      indicators: string;
+      currencies: string;
+      missing_provenance: string;
+    }>(
+      `SELECT count(*) AS count,
+              count(DISTINCT entity_id) AS entities,
+              count(DISTINCT period_id) AS periods,
+              count(DISTINCT indicator_id) AS indicators,
+              count(DISTINCT currency_code) AS currencies,
+              count(*) FILTER (WHERE submission_id IS NOT NULL OR snapshot_id IS NOT NULL OR reason IS NULL) AS missing_provenance
+         FROM fact_value
+        WHERE tenant_id = $1
+          AND indicator_id = ANY($2::uuid[])
+          AND period_id = ANY($3::uuid[])
+          AND source_type = 'DERIVED'`,
+      [
+        SEED_IDS.tenant,
+        [SEED_IDS.indicators.cashLoanPrincipal, SEED_IDS.indicators.cashMinBuffer],
+        SEED_IDS.months.slice(2, 8),
+      ],
+    );
+    expect(forecast).toEqual({
+      count: '48',
+      entities: '4',
+      periods: '6',
+      indicators: '2',
+      currencies: '1',
+      missing_provenance: '0',
+    });
+
+    const { rows: [variation] } = await pool.query<{ distinct_values: string }>(
+      `SELECT count(DISTINCT value_num) AS distinct_values
+         FROM fact_value
+        WHERE tenant_id = $1
+          AND indicator_id = $2
+          AND period_id = ANY($3::uuid[])`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashMinBuffer, SEED_IDS.months.slice(2, 8)],
+    );
+    // A flat source series would make a wrong LAST/SUM or funding-need result
+    // indistinguishable from the intended one.
+    expect(Number(variation!.distinct_values)).toBeGreaterThan(6);
+  });
+
+  it('seeds the debt-plan vocabulary and distinct February carry facts', async () => {
+    const { rows: indicators } = await pool.query<{
+      code: string;
+      name: string;
+      agg_method: string;
+      input_mode: string;
+      sign_convention: string;
+    }>(
+      `SELECT code, name, agg_method, input_mode, sign_convention
+         FROM indicator
+        WHERE tenant_id = $1 AND code IN ('DEBT_DRAWDOWN', 'DEBT_CLOSING')
+        ORDER BY code`,
+      [SEED_IDS.tenant],
+    );
+    expect(indicators).toEqual([
+      {
+        code: 'DEBT_CLOSING',
+        name: 'Dư nợ cuối kỳ',
+        agg_method: 'LAST',
+        input_mode: 'DERIVED_ONLY',
+        sign_convention: 'NATURAL',
+      },
+      {
+        code: 'DEBT_DRAWDOWN',
+        name: 'Rút vốn vay trong kỳ',
+        agg_method: 'SUM',
+        input_mode: 'INPUT_ONLY',
+        sign_convention: 'INFLOW_POSITIVE',
+      },
+    ]);
+
+    const { rows: components } = await pool.query<{ component_key: string; name: string }>(
+      `SELECT component_key, name
+         FROM indicator_component
+        WHERE tenant_id = $1 AND indicator_id = $2
+        ORDER BY component_key`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.debtClosing],
+    );
+    expect(components).toEqual([{ component_key: 'debt-closing', name: 'Dư nợ cuối kỳ' }]);
+
+    const { rows: facts } = await pool.query<{ code: string; value_num: string; currency_code: string }>(
+      `SELECT entity.code, fact.value_num::text, fact.currency_code
+         FROM fact_value fact
+         JOIN entity ON entity.entity_id = fact.entity_id AND entity.tenant_id = fact.tenant_id
+        WHERE fact.tenant_id = $1
+          AND fact.indicator_id = $2
+          AND fact.period_id = $3
+          AND fact.component_key = 'debt-closing'
+        ORDER BY entity.code`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.debtClosing, SEED_IDS.months[1]],
+    );
+    expect(facts).toEqual([
+      { code: 'PARENT', value_num: '710000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_A', value_num: '820000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_B', value_num: '930000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_C', value_num: '1040000000.000000000', currency_code: 'VND' },
+    ]);
   });
 
   it('populates tenant_id on every seeded table', async () => {

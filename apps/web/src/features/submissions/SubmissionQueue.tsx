@@ -9,6 +9,7 @@ import {
   submissionEntityLabel,
   submissionKindLabel,
   submissionPeriodLabel,
+  submissionTemplateLabel,
 } from './labels';
 
 type QueueProps = {
@@ -58,6 +59,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
         submissionEntityLabel(submission, t),
         submissionPeriodLabel(submission, t),
         submissionKindLabel(submission, t),
+        submissionTemplateLabel(submission, t),
         submission.submissionId,
       ].join(' ').toLocaleLowerCase('vi-VN');
       return matchesState && (!query || haystack.includes(query));
@@ -116,6 +118,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
               <tr>
                 <th scope="col" className="table__select"><span className="sr-only">{t('common.selected')}</span></th>
                 <th scope="col">{t('queue.unit')}</th>
+                <th scope="col">{t('queue.templateName')}</th>
                 <th scope="col">{t('queue.period')}</th>
                 <th scope="col">{t('queue.kindLabel')}</th>
                 <th scope="col">{t('queue.state')}</th>
@@ -140,6 +143,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
                     <td>
                       <div className="table-primary">{submissionEntityLabel(submission, t)}</div>
                     </td>
+                    <td>{submissionTemplateLabel(submission, t)}</td>
                     <td className="numeric">{submissionPeriodLabel(submission, t)}</td>
                     <td>{submissionKindLabel(submission, t)}</td>
                     <td><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
@@ -170,6 +174,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
           </div>
           <dl className="meta-list">
             <div><dt>{t('queue.period')}</dt><dd>{submissionPeriodLabel(selected, t)}</dd></div>
+            <div><dt>{t('queue.templateName')}</dt><dd>{submissionTemplateLabel(selected, t)}</dd></div>
             <div><dt>{t('queue.kindLabel')}</dt><dd>{submissionKindLabel(selected, t)}</dd></div>
             <div><dt>{t('queue.version')}</dt><dd className="numeric">{selected.versionNo}</dd></div>
             <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.dueAt)}</dd></div>

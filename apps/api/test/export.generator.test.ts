@@ -299,6 +299,8 @@ const summary: SubmissionSummaryRecord = {
   submissionId: IDS.submission,
   tenantId: IDS.tenant,
   tvId: IDS.tv,
+  templateCode: 'FIXTURE_FORM',
+  templateName: 'Biểu mẫu kiểm thử',
   entityId: IDS.entity,
   entityCode: 'UNIT_FIXTURE',
   entityName: 'Fixture Unit',

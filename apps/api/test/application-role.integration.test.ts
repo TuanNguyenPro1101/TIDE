@@ -40,7 +40,7 @@ describe('API database access as tide_app', () => {
       'role-publish-test',
     );
 
-    expect(result).toEqual({ published: true, fileId: 'seed-workbook-cashflow-v1' });
+    expect(result).toEqual({ published: true, fileId: 'seed-workbook-cashflow-v2' });
     const published = await sql<{ status: string; workbook_file_id: string | null }>`
       SELECT status, workbook_file_id
         FROM template_version
@@ -49,7 +49,7 @@ describe('API database access as tide_app', () => {
     `.execute(applicationDatabase);
     expect(published.rows[0]).toEqual({
       status: 'PUBLISHED',
-      workbook_file_id: 'seed-workbook-cashflow-v1',
+      workbook_file_id: 'seed-workbook-cashflow-v2',
     });
   });
 });

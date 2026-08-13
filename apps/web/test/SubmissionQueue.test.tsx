@@ -9,6 +9,8 @@ import { formatPeriodCode } from '../src/i18n';
 const base = {
   tenantId: '00000000-0000-4000-8000-000000000001',
   tvId: '00000000-0000-4000-8000-000000000802',
+  templateCode: 'CASHFLOW_DEMO',
+  templateName: 'Dòng tiền Demo',
   periodId: '00000000-0000-4000-8000-000000000303',
   periodCode: '2026-03',
   scenarioId: '00000000-0000-4000-8000-000000000601',
@@ -27,6 +29,8 @@ function submission(input: {
   entityName: string;
   kind: 'UNIT' | 'CONSOLIDATED';
   submissionId: string;
+  templateCode?: string;
+  templateName?: string;
 }) {
   return submissionSummarySchema.parse({ ...base, ...input });
 }
@@ -93,5 +97,47 @@ describe('submission queue identity labels', () => {
 
     expect(screen.getAllByText('Hồ sơ hợp nhất').length).toBeGreaterThan(0);
     expect(screen.queryByText('Hồ sơ đơn vị')).toBeNull();
+  });
+
+  it('distinguishes submissions from two templates and searches the template code', () => {
+    const cash = submission({
+      submissionId: '00000000-0000-4000-8000-000000000903',
+      entityId: '00000000-0000-4000-8000-000000000101',
+      entityCode: 'PARENT',
+      entityName: 'Tổng công ty',
+      kind: 'UNIT',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
+    });
+    const debt = submission({
+      submissionId: '00000000-0000-4000-8000-000000000904',
+      entityId: '00000000-0000-4000-8000-000000000101',
+      entityCode: 'PARENT',
+      entityName: 'Tổng công ty',
+      kind: 'UNIT',
+      templateCode: 'DEBT_PLAN',
+      templateName: 'Kế hoạch vay – trả nợ',
+    });
+
+    render(
+      <SubmissionQueue
+        error={null}
+        loading={false}
+        onOpen={() => undefined}
+        onRefresh={() => undefined}
+        onSelect={() => undefined}
+        selectedId={null}
+        submissions={[cash, debt]}
+      />,
+    );
+
+    expect(screen.getAllByText('Dòng tiền Demo · CASHFLOW_DEMO').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Kế hoạch vay – trả nợ · DEBT_PLAN').length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm kiếm' }), {
+      target: { value: 'DEBT_PLAN' },
+    });
+    expect(screen.getAllByText('Kế hoạch vay – trả nợ · DEBT_PLAN').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Dòng tiền Demo · CASHFLOW_DEMO')).toBeNull();
   });
 });

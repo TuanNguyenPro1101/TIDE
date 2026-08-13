@@ -216,6 +216,8 @@ describe('submission API client', () => {
           submissionId,
           tenantId: '00000000-0000-4000-8000-000000000001',
           tvId: '00000000-0000-4000-8000-000000000802',
+          templateCode: 'CASHFLOW_DEMO',
+          templateName: 'Dòng tiền Demo',
           entityId: '00000000-0000-4000-8000-000000000102',
           entityCode: 'UNIT_A',
           entityName: 'Unit A',

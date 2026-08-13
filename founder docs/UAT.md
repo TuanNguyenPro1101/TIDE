@@ -1,22 +1,21 @@
-# UAT — demo hồ sơ dòng tiền
+# UAT — biểu mẫu dự báo dòng tiền sáu tháng
 
-Tài liệu này dành cho Brian chạy một mình trên máy local. Mỗi bước đều có
-nhãn hoặc con số nhìn thấy để phân biệt đúng và sai. Các bước dưới đây vẫn là
-kịch bản có thể chạy lại; mục 5–6 ghi acceptance thực tế ngày **2026-08-11**,
-không thay thế cho việc ghi lại witness mới nếu chạy một lượt khác.
+Tài liệu này dành cho Brian chạy một mình trên máy local. Mỗi bước có nhãn,
+địa chỉ ô, trạng thái, số tiền hoặc phần mở rộng tệp để phân biệt đúng và sai.
+Phạm vi của lượt này là form demo sáu tháng; các điểm chưa có bằng chứng được
+ghi rõ, không suy diễn thành PASS.
 
 ## 1. Khởi động sạch
 
-Mở một terminal tại thư mục gốc của checkout TIDE. Đường chạy chính không cần
-Node hoặc pnpm trên host; Docker build dùng runtime đã pin trong API image và
-script kiểm tra lại bằng preflight bên trong image.
+Mở terminal tại thư mục gốc checkout TIDE. Đường chạy này dùng Compose và
+không cần Node hoặc pnpm trên host; API image mang runtime đã pin.
 
 ```bash
 ./tools/demo-up.sh
 ```
 
-Kết quả đúng: lệnh kết thúc với exit code `0`, các dòng `PASS` của preflight,
-rồi đúng một block cuối:
+Kết quả đúng: exit code `0`, các dòng `PASS` của preflight, và block cuối có
+đúng các dòng chính sau:
 
 ```text
 TIDE DEMO READY
@@ -28,450 +27,276 @@ Login unit-c-demo: tide-demo-password
 Period: 2026-03
 ```
 
-Script tự dựng PostgreSQL, Keycloak, MinIO, API và web; chờ readiness thực,
-reset local database trong API image, migrate/seed/publish/load rồi issue đúng
-5 hồ sơ từ response thật. End state phải là bốn `UNIT` của `UNIT_A`, `UNIT_B`,
-`UNIT_C`, `PARENT` và một `CONSOLIDATED` của `PARENT`, tất cả `DRAFT`, kỳ
-`2026-03`. Không dùng database ngoài local. Script không in access token.
+Script phải tự chờ PostgreSQL, Keycloak, MinIO, API và web readiness; chạy
+reset, migrate, seed, publish, opening-balance load và issue theo các public
+path hiện có. Nó không được chỉ đợi container ở trạng thái `Up`, không in
+access token, và không dùng database ngoài local. Nếu một bước fail, giữ lại
+message FAIL và chạy đúng lệnh sửa mà script nêu ra.
 
-Kiểm tra trình duyệt tại **http://localhost:8080/** sau khi thấy block trên.
-Issuer được kiểm tra đúng là
-`http://keycloak.localhost:8081/realms/tide`; không đổi thành
-`http://localhost:8081` vì Keycloak sẽ kết thúc bằng `Restart login cookie not
-found`. Port `5173` cũng không phải origin của realm demo.
+Issuer đúng là
+`http://keycloak.localhost:8081/realms/tide`. Không thay bằng
+`http://localhost:8081` — login có thể mở nhưng kết thúc bằng `Restart login
+cookie not found`. Origin web là `http://localhost:8080/`, không dùng port
+Vite mặc định `5173`.
 
-Giữa hai lượt UAT, hoặc khi muốn xoá toàn bộ dữ liệu demo của checkout này:
-
-```bash
-./tools/demo-down.sh
-```
-
-Kết quả đúng: exit code `0` và dòng `TIDE demo-down` xác nhận Compose project
-riêng của checkout cùng named volumes đã được dừng và xoá. Lệnh không đụng tới
-container của checkout khác. Chạy lại `./tools/demo-up.sh` để dựng một lượt
-sạch; chạy lại chính `demo-up.sh` cũng reset về cùng contract thay vì nhân đôi
-dữ liệu.
-
-`pnpm demo:reset` vẫn là đường kiểm thử developer được giữ trong repo; nó không
-phải đường khởi động UAT một lệnh. Preflight thường (`pnpm demo:preflight`) vẫn
-kiểm tra Node, pnpm, Docker, clock, port, issuer, thư mục filesystem và
-`demo:reset` thật khi chạy trong môi trường Node đúng `.nvmrc`. Đường Compose
-trên dùng MinIO cho workbook/export và chạy cùng contract preflight bằng Node
-22 trong API image.
-
-### Ghi chú môi trường khi dùng preflight developer
-
-`pnpm demo:preflight` vẫn là gate riêng cho developer. Đường UAT bên trên không
-gọi lệnh này từ host để tránh phụ thuộc Node/pnpm của máy demo; `demo-up.sh` đã
-chạy cùng mã preflight bằng Node 22 trong API image.
-
-Nếu đang điều tra một môi trường developer thay vì chạy UAT, dùng lệnh sau:
-
-```bash
-pnpm demo:preflight
-```
-
-Kết quả đúng: exit code `0`, các dòng `PASS` cho Node đúng `.nvmrc`, command và
-Docker, database local, clock PostgreSQL, port/origin, OIDC issuer, thư mục lưu
-file và contract issue thật. Nó không tự khởi động hoặc để lại service/container.
-
-Preflight coi chênh lệch clock host–PostgreSQL lớn hơn **60 giây** là lỗi. Nếu
-thấy `demo-preflight: FAIL — clock PostgreSQL lệch ...`, dừng UAT và đo hai
-nguồn bằng các lệnh chỉ đọc:
-
-```bash
-docker compose exec -T postgres psql -U tide -d tide -Atqc "SELECT extract(epoch FROM clock_timestamp())::double precision"
-date +%s.%N
-```
-
-Nếu vẫn lệch quá 60 giây, đồng bộ lại đồng hồ host hoặc Docker Desktop/VM, chờ
-PostgreSQL healthy rồi đo lại. Restart một container riêng lẻ không chứng minh
-được drift đã hết vĩnh viễn; lỗi này là môi trường Docker/host, không phải phép
-tính ứng dụng.
-
-## 2. Đường click nhìn thấy được
-
-### 2.1 Đăng nhập và mở hồ sơ Unit A
-
-1. Ở `http://localhost:8080/`, xác nhận màn hình có tiêu đề **`Đăng nhập TIDE`**
-    và nút **`Đăng nhập`**. Bấm nút này.
-2. Trên Keycloak, nhập username **`unit-a-demo`** và password
-   **`tide-demo-password`**, rồi gửi form đăng nhập. Quay lại SPA là đúng khi
-   nhìn thấy thanh điều hướng có **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**;
-   nếu còn màn hình đăng nhập thì phiên chưa thành công.
-3. Trong bảng **`Danh sách hồ sơ cần xử lý`**, tìm đúng hàng có đủ các witness:
-    **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`**,
-    trạng thái **`Bản nháp`**, hạn
-   **`09/03/2026`**. Không dùng submission UUID làm tiêu chí vì UUID có thể khác
-   sau mỗi lần reset.
-4. Bấm **`Xem chi tiết`** trên hàng đó. Trang đúng có phần **`Chi tiết hồ sơ`**,
-    kỳ **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`**, và trạng thái trên badge
-    là **`Bản nháp`**. Nếu mã đơn vị,
-   kỳ hoặc trạng thái khác, quay lại danh sách và không nhập số liệu vào hồ sơ
-   đó.
-
-### 2.2 Kiểm tra số dư trước khi nhập
-
-5. Mở tab **`Nội dung hồ sơ`** và sheet **`Dòng tiền`**. Nhận diện các hàng
-   bằng cả địa chỉ ô và nhãn, không dựa vào vị trí màn hình:
-
-   - **B9 — `Số dư đầu kỳ · đối chiếu số liệu nguồn`**: `4.222.000.000`.
-   - **B10 — `Số dư đầu kỳ · kỳ trước`**: `4.222.000.000`.
-   - **B19 — `Chênh lệch số dư đầu kỳ`**: `0`.
-
-   B9 và B10 phải bằng nhau theo giá trị, không chỉ cùng tồn tại. B9/B10 là
-   số liệu đọc từ fact store, không phải ô để thay bằng số nhập tay trong lượt
-   này.
-
-### 2.3 Nhập thu, chi, điều chỉnh và quan sát phép tính
-
-   **Bấm đúp vào ô mới vào được chế độ nhập.** Chọn một lần chỉ là chọn ô; đây
-   là hành vi của lưới, không phải ô bị khoá.
-
-   Gõ số theo cách tự nhiên. Round G đã sửa đường nhập liệu: `1.000` là **một
-   nghìn**, `1.000.000` là **một triệu**, và một chuỗi không đọc được như
-   `1.000.000.00` bị **từ chối kèm thông báo có tên ô** thay vì lặng lẽ biến ô
-   thành chữ. Sửa một ô đã có số giờ an toàn.
-
-   Thanh **`Công thức hoặc nguồn hình thành`** phía trên lưới cho biết ô đang
-   chọn được tính bằng công thức nào, hoặc lấy từ nguồn nào khi ô không có công
-   thức. Câu bị cắt thì rê chuột vào để đọc đủ.
-
-6. Tại **B12 — `Tiền thu trong kỳ`**, nhập chuỗi chữ số thô chính xác
-   **`1000000000`**. Tại **B17 — `Tiền chi trong kỳ`**, nhập chuỗi chữ số thô
-   chính xác **`250000000`**. Đây là hai ô đơn vị được phép nhập.
-7. Tại **B11 — `Số dư đầu kỳ · điều chỉnh`**, nhập chuỗi chữ số thô chính xác
-   **`100000000`**. B11 là adjustment bắt buộc; mở nút **`Mở cột lý do`**,
-   tìm dòng **`Ô Dòng tiền!B11`** trong cột **`Lý do điều chỉnh`**, rồi điền câu:
-   **`Điều chỉnh theo số liệu rà soát tháng 03/2026.`** Không để trống lý do.
-
-   Sau khi nhập, grid phải format theo locale `vi` thành lần lượt
-   **`1.000.000.000`**, **`250.000.000`** và **`100.000.000`**. Dấu chấm này là
-   định dạng hiển thị; không nhập các dấu phân cách vào ô.
-8. Sau khi cả ba ô đã có giá trị, quan sát hàng **B18 — `Số dư cuối kỳ`**.
-   Witness đúng trên grid là **`5.072.000.000`** (không có hậu tố tiền tệ) và
-   phép tính:
-
-   ```text
-   4.222.000.000 + 100.000.000 + 1.000.000.000 - 250.000.000
-   = 5.072.000.000
-   ```
-
-   Thu làm tăng số dư đúng `1.000.000.000`; chi làm giảm đúng `250.000.000`.
-   Nếu B18 không ra số finite, hoặc B19 không còn `0`, dừng UAT và ghi lại
-   địa chỉ ô cùng giá trị đang hiển thị — không thay expected value để làm xanh
-   kết quả.
-9. Sau khi sửa ô, có thể chờ chỉ báo batch **`Đã xếp ... ô vào một lần lưu.`**
-   nếu nó xuất hiện. Không cần coi chỉ báo này là kết quả của nút lưu explicit;
-   đây chỉ là tín hiệu autosave/batch.
-10. Bấm **`Lưu bản nháp`**. Kết quả đúng của thao tác explicit save là toast
-    **`Đã cập nhật trạng thái hồ sơ.`**. Đây là kết quả của nút lưu tường minh;
-    chỉ báo batch ở bước trước là tín hiệu autosave, không phải toast của nút
-    này. Sau toast, tải lại trang. SSO phải đưa Brian trở lại danh sách mà không
-    nhập lại mật khẩu; mở lại đúng hàng có **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng
-    03/2026`**, **`Hồ sơ đơn vị`**, **`Bản nháp`**, rồi xác nhận B11, B12, B17 vẫn
-    giữ đúng các giá trị đã nhập và B18 vẫn là **`5.072.000.000`**. Nếu reload
-    làm mất phiên hoặc dữ liệu, dừng UAT.
-
-### 2.4 Gửi, tiếp nhận, phê duyệt
-
-11. Ở bảng **`Thao tác`**, bấm **`Gửi duyệt`**. Witness đúng: badge chuyển từ
-    **`Bản nháp`** sang **`Đã nộp`**; phần **`Tiến trình xử lý`** cũng đánh dấu
-    bước đã qua.
-12. Khi nút **`Nhận xử lý`** xuất hiện, bấm nút đó. Witness đúng: badge là
-    **`Đang xử lý`**, không phải `Đã nộp`.
-13. Bấm **`Phê duyệt`**. Witness đúng: badge là **`Đã phê duyệt`**, B18 vẫn là
-    **`5.072.000.000`**, và biểu mẫu hiển thị trạng thái chỉ xem/không còn
-    ô nhập. Đây là lúc server tính lại số liệu; không coi giá trị do trình
-    duyệt gửi lên là nguồn sự thật.
-
-Trong đường demo Unit A, `unit-a-demo` thực hiện các bước trên cho hồ sơ của
-chính Unit A. Không đổi sang `parent-demo` để phê duyệt hồ sơ Unit A: quyền
-đọc của parent rộng hơn, nhưng quy tắc entity không cho parent hành động trên
-hồ sơ của đơn vị khác; đổi người ở đây đúng ra phải bị từ chối.
-
-### 2.5 Xuất Excel và PDF
-
-14. Trong khu vực **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, rồi bấm
-    **`Xuất hồ sơ ra Excel`**. Chờ đến khi thấy toast **`Đã tạo tệp.`**. Kiểm
-    tra thư mục Downloads có một file tên dạng **`tide-<export-id>.xlsx`**;
-    `<export-id>` là runtime-generated, nhưng phần mở rộng phải là `.xlsx`.
-15. Vẫn ở khu vực **`Xuất hồ sơ`**, chọn **`PDF (.pdf)`**, rồi bấm
-    **`Xuất hồ sơ ra PDF`**. Chờ đúng toast **`Đã tạo tệp.`**. Kiểm tra có file
-    tên dạng **`tide-<export-id>.pdf`**, không phải file `.xlsx` đổi tên. Nếu
-    nút xuất bị disabled ở `Bản nháp`, đó là đúng: chỉ hồ sơ đã có snapshot
-    mới được xuất.
-
-### 2.6 Mở provenance của một con số
-
-16. Trong **`Nội dung hồ sơ`**, chọn ô **B18 — `Số dư cuối kỳ`**. Đợi panel
-    **`Nguồn hình thành số liệu`** xuất hiện. Cell-history không locale-format
-    decimal string. Các witness đúng là:
-
-    - **`Ô Dòng tiền!B18`**.
-    - **`Tổng ô: 5072000000.000000000 VND`**.
-    - Thành phần **`Hệ thống tính`**, **`Mã thành phần: closing-balance`**.
-    - **`Đang dùng: 5072000000.000000000 VND`** và dòng **`Đang dùng`** của
-      lịch sử fact.
-17. Chọn lại B11 nếu cần kiểm tra reason của adjustment: panel phải có thành
-    phần **`Điều chỉnh`**, mã **`legacy-coefficient`**, actor/thời điểm và câu
-    **`Điều chỉnh theo số liệu rà soát tháng 03/2026.`**. Đây là bằng chứng
-    provenance; không chấp nhận một panel chỉ hiển thị số cuối cùng mà không
-    có thành phần, người tạo, thời gian và lý do.
-
-### 2.7 Kiểm tra phạm vi đọc và quyền thao tác
-
-Đây là pass tối thiểu riêng cho bốn tài khoản, không dùng đuôi UUID làm witness:
-
-- Đăng nhập **`unit-a-demo`**: danh sách có **`Đơn vị A · UNIT_A`**, không có
-  hàng **`Đơn vị B · UNIT_B`** hoặc **`Đơn vị C · UNIT_C`**.
-- Đăng nhập **`unit-b-demo`**: danh sách có **`Đơn vị B · UNIT_B`**, không có
-  hàng của A hoặc C.
-- Đăng nhập **`unit-c-demo`**: danh sách có **`Đơn vị C · UNIT_C`**, không có
-  hàng của A hoặc B.
-- Đăng nhập **`parent-demo`**: danh sách đọc được hồ sơ của A, B, C và
-  **`Tổng công ty · PARENT`**. Với kỳ tháng 03, hai hàng của parent phải tách
-  biệt bằng loại **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**.
-
-Parent được đọc mọi hồ sơ trong tenant để bảng tiến độ có ý nghĩa, nhưng chỉ
-được thao tác trên hồ sơ có entity **`PARENT`**. Mở hồ sơ đơn vị khác rồi thử
-thao tác phải nhận từ chối quyền (HTTP `403`, mã `UNAUTHORISED`), không phải
-đổi trạng thái. Không coi việc nhìn thấy hàng là được phép phê duyệt hàng đó.
-
-### 2.8. Rehearsal vòng trả hồ sơ của Unit B
-
-Đây là bằng chứng riêng do CTO đã chạy, không phải yêu cầu dùng lại hồ sơ Unit A.
-Với tài khoản và hồ sơ Unit B, chuỗi nhìn thấy là:
-
-**`Bản nháp → Đã nộp → Đang xử lý → Đã trả lại → Đã nộp → Đang xử lý → Đã phê duyệt`**.
-
-Khi trả hồ sơ, comment của reviewer xuất hiện cả trong banner của biểu mẫu và
-tab **`Lịch sử xử lý`**. Sau khi sửa **`Tiền thu trong kỳ`** từ
-**`900.000.000`** thành **`910.000.000`**, closing đổi từ
-**`5.283.000.000`** thành **`5.293.000.000`**; `version_no` vẫn là **`1`**.
-Đây là resubmit cùng version, không phải v2. Hồ sơ sau approval là chỉ xem.
-
-## 3. Reset giữa các lượt và trạng thái DB phải đạt
-
-Sau mỗi pass, dừng API và SPA bằng `Ctrl-C`, rồi chạy lại từ thư mục gốc:
+Đường developer vẫn có thể chạy riêng:
 
 ```bash
 pnpm demo:reset
 ```
 
-Kết quả đúng: exit code `0`, JSON có `event` là `demo_reset_complete`,
-`period` là **`2026-03`**, `issued` là **`5`**, và `states` cho cả `UNIT` lẫn
-`CONSOLIDATED` là **`DRAFT`**. Khởi động lại Terminal 2 và Terminal 3 theo mục
-1 trước khi mở trình duyệt.
+Kết quả đúng: exit code `0`, marker `demo_reset_complete`, period `2026-03`,
+`issued: 10`: mỗi mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN` có bốn `UNIT` và một
+`CONSOLIDATED`, mọi state là `DRAFT`. Contract phải được tạo từ hai response
+issuance thật; không thay bằng một phép đếm thủ công. Lệnh này chỉ dùng với
+database demo local và tự dừng API tạm thời trước khi thoát.
 
-Sau reset, trạng thái dữ liệu chính xác phải là:
+Sau khi hoàn tất một lượt, dừng stack của chính checkout bằng:
 
-- Có đúng **4 hồ sơ `UNIT`** cho **`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`** và
-  đúng **1 hồ sơ `CONSOLIDATED`** cho cùng kỳ **`2026-03`**.
-- Cả năm hồ sơ đều là **`DRAFT`**. Không dùng lại hồ sơ đã phê duyệt từ pass
-  trước.
-- Với mỗi đơn vị, opening balance của tháng 03 ở B9 bằng đúng closing balance
-  của tháng 02 ở B10; trong demo Unit A, cả hai hiển thị là
-  **`4.222.000.000`** và provenance/fact store mang currency code **`VND`**.
-- Vì B9 bằng B10, B19 **`Chênh lệch số dư đầu kỳ`** là **`0`** cho từng đơn vị.
-- B11 không được mô tả là “blank = zero”. O30 còn mở: adjustment rỗng vẫn có
-  thể làm approval bị `VALUE_INVALID`, và fact store INSERT-only chưa có thiết
-  kế để rút lại adjustment cũ bằng cách xoá trắng ô.
+```bash
+./tools/demo-down.sh
+```
 
-Lặp lại `pnpm demo:reset` lần thứ hai là một kiểm tra idempotence: marker vẫn
-phải cho `2026-03`, `issued: 5`, và database không có thêm hồ sơ/fact do lần
-chạy trước.
+Kết quả đúng: exit code `0` và dòng `TIDE demo-down`; chỉ Compose project cùng
+named volumes của checkout này bị dừng/xoá. Không chạy lệnh này trong checkout
+chính đang giữ database của người khác.
 
-### 3.1. Kiểm chứng phiên sau reload và đổi tài khoản
+## 2. Đường click nhìn thấy được
 
-Sau khi Unit A đã đăng nhập, tải lại trang một lần. Kết quả đúng là trang quay
-trở lại danh sách hồ sơ với hàng **`Đơn vị A · UNIT_A`**, không yêu cầu nhập lại
-mật khẩu. Đây là SSO của Keycloak; access/refresh token của TIDE vẫn chỉ ở bộ
-nhớ.
+### 2.1 Đăng nhập và chọn hồ sơ
 
-Để đổi tài khoản, bấm nút avatar **`T`** ở góc phải (nhãn trợ năng
-**`Đăng xuất`**), rồi trên Keycloak xác nhận nút **`Logout`**. Sau khi quay về
-trang **`Đăng nhập TIDE`**, đăng nhập tài khoản khác. Kết quả đúng trong lượt đã
-kiểm chứng: `unit-b-demo` hiển thị hàng **`Đơn vị B · UNIT_B`** và không còn
-hàng của Unit A. Nếu reload hiện lại màn đăng nhập hoặc đổi tài khoản vẫn giữ
-đơn vị trước, ghi FAIL thay vì tiếp tục demo.
+1. Mở `http://localhost:8080/`. Nhìn thấy tiêu đề **`Đăng nhập TIDE`** và nút
+   **`Đăng nhập`**, rồi bấm nút.
+2. Trên Keycloak nhập username **`unit-a-demo`**, password
+   **`tide-demo-password`**. Sau khi quay về SPA, witness đúng là có thanh
+   **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**; nếu vẫn ở trang login thì dừng.
+3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, mẫu biểu
+   **`Dòng tiền Demo · CASHFLOW_DEMO`**, **`Kỳ · Tháng 03/2026`**, loại
+   **`Hồ sơ đơn vị`**, trạng thái **`Bản nháp`**, hạn **`09/03/2026`**.
+   Submission UUID được sinh runtime; seed IDs là cố định, chỉ ID của các
+   submission được issue ở runtime, nên không dùng đuôi UUID làm tiêu chí.
+4. Bấm **`Xem chi tiết`**. Trang đúng có **`Chi tiết hồ sơ`**, kỳ **`Kỳ · Tháng
+   03/2026`**, loại **`Hồ sơ đơn vị`** và badge **`Bản nháp`**.
 
-## 4. Các điểm còn gồ ghề đã biết
+### 2.2 Nhận diện form sáu tháng
 
-Đây là các debt/open question đã ghi trong `MEMORY.md`, không phải lý do để tự
-ý đổi phạm vi UAT:
+5. Mở tab **`Nội dung hồ sơ`**, sheet **`Dòng tiền`**. Phải thấy cột A là nhãn
+   và sáu cột dữ liệu **B, C, D, E, F, G**. Hàng 2 ghi **`Chỉ tiêu`** và
+   **`Tháng 1`** đến **`Tháng 6`**. Đây là sáu offset từ kỳ issue, chưa phải tên
+   tháng lịch thật; không đổi thành `2026-03` bằng suy đoán.
+6. Kiểm tra các hàng bằng cả nhãn và địa chỉ:
 
-- **Nhập số (P0, round G):** ô soạn thảo nhận chuỗi đã định dạng, và bộ chuyển
-  đổi dùng `Number()`. `1.000` ra **1**, `1.000.000` thành **chữ** rồi B14 ra
-  `#VALUE!`. Chỉ gõ chữ số thô, và xoá sạch ô trước khi gõ lại.
-- **Bảng xuất xứ (round G):** in `4222000000.000000000 VND` thay vì tiền đã
-  định dạng; ô chưa duyệt báo "Chưa có số liệu nguồn tại ô này" trong khi lý do
-  thật là hồ sơ chưa được duyệt; người ghi hiển thị mã kỹ thuật (**O31**).
-- **Giao diện (round G):** thanh điều hướng trái không cố định; lăn chuột trong
-  lưới lại cuộn khung Chi tiết hồ sơ; nút **Lưu bản nháp** dính **Huỷ hồ sơ** và
-  thiếu màu để nhận ra là nút.
+   | Ô / hàng | Nhãn | Hành vi đúng |
+   |---|---|---|
+   | B4; C4:G4 | `SỐ DƯ TIỀN ĐẦU KỲ` | B4 đọc closing kỳ trước; C4=`B26`, D4=`C26` … G4=`F26` |
+   | B7 | `Thu từ khách hàng` | nhập được, INPUT |
+   | B8:B11 | bốn khoản chi hoạt động | nhập được, số dương, trừ khỏi subtotal |
+   | B12 | `Dòng tiền hoạt động kinh doanh` | công thức `B7-SUM(B8:B11)` |
+   | B15:B16 | đầu tư | nhập được, B17=`B15-B16` |
+   | B20 | `Rút vốn vay` | nhập được |
+   | B21 | `Trả nợ gốc vay` | có số seed, bị khóa |
+   | B23 | `Dòng tiền hoạt động tài chính` | công thức `B20-B21` |
+   | B25 | `DÒNG TIỀN THUẦN TRONG KỲ` | công thức `B12+B17+B23` |
+   | B26 | `SỐ DƯ TIỀN CUỐI KỲ` | công thức `B4+B25` |
+   | B28 | `Định mức tồn quỹ tối thiểu` | có số seed, bị khóa |
+   | B29 | `Nhu cầu vốn bổ sung` | `IF(B26<B28,B28-B26,0)`; ít nhất một tháng có số khác 0 |
+   | B31 | `Số dư đầu kỳ · đối chiếu số liệu nguồn` | opening statement, chỉ đọc |
+   | B32 | `Số dư đầu kỳ · điều chỉnh` | adjustment, cần reason |
+   | B33 | `Chênh lệch số dư đầu kỳ` | `IF(B31="","",B31-B4)` |
+   | B35:B36 | dòng thu của đơn vị con | CHILDREN, chỉ đọc |
 
-- **Issuer/redirect:** dùng `keycloak.localhost:8081` và SPA port `8080`. Đây
-  là rough edge vận hành local rõ nhất; `localhost:8081` gây
-  `Restart login cookie not found`, còn port `5173` bị realm từ chối
-  `redirect_uri`.
-- **O30 — adjustment rỗng:** chưa có quyết định nghiệp vụ cho trường hợp kỳ
-  không có điều chỉnh. Không thử “để trống = 0”, không ghi đè hay xoá fact để
-  làm approval chạy.
-- **Bảng theo dõi kỳ — BLOCKED:** trên lượt browser mới, danh sách parent vẫn
-  hiện hồ sơ seed của `2026-01` và `2026-02`, nhưng combobox **`Kỳ`** chỉ có
-  đúng một option **`Tháng 03/2026`**. Đây không phải lỗi thao tác native
-  `<select>`: hai option kia không có để chọn. Query
-  `GET /issuances/periods` trong `apps/api/src/data/issuance.repository.ts`
-  đang yêu cầu event issue `NULL → DRAFT`, trong khi các hồ sơ lịch sử seed
-  không có event đó. Đây là defect ở data danger zone, chưa sửa trong UAT này;
-  không tuyên bố rằng picker đã chọn được tháng 01/02.
-- **Hợp nhất parent:** trust-closure đã sửa đường pin child snapshot. Refresh
-  của `parent-demo` pin `UNIT_A`, `UNIT_B`, `UNIT_C`, mỗi bản **version 1**, và
-  danh sách thiếu là **rỗng**. B15 hiển thị
-  **`2.710.000.000`**, khớp ba fact `1.000.000.000 + 910.000.000 +
-  800.000.000`. B16 hiển thị **`Tổng ô: —`** vì demo seed không có fact thu kỳ
-  trước của child; đây là thiếu dữ liệu demo, không phải lỗi tính toán và không
-  được tự ý seed thêm. Không submit hoặc approve hồ sơ hợp nhất khi adjustment
-  owning còn rỗng (O30).
-- **Univer width:** browser smoke vẫn tái hiện chính xác 3 lỗi vendor
-  `The column width is less than 0, need to adjust page width to make it great than 0`
-  dù canvas đo được rộng **900px**. Mitigation thử nghiệm trì hoãn native mount
-  cho zero-width đã được revert vì không loại bỏ warning thật; candidate không
-  ship fix hoặc fixture zero-width nào. Đây vẫn là rough edge/report-only; không
-  coi console sạch cho tới khi có một fix an toàn được chứng minh ở 1200x800 và
-  1440x900. Không phát hiện `favicon.ico` 404 trong lượt acceptance.
-- **Provenance B11 — PASS ở lượt browser mới:** sau khi Unit A nhập và approve,
-  grid hiển thị B11 là `100.000.000`; panel **`Nguồn hình thành số liệu`** cho
-  đúng ô B11 hiển thị **`Tổng ô: 100000000.000000000 VND`**, thành phần
-  `legacy-coefficient`, và reason **`Điều chỉnh theo số liệu rà soát tháng
-  03/2026.`**. Mismatch cũ `4.322.000.000` không còn là witness hiện tại.
-- **Hiệu năng SPA:** bundle chính khoảng `1,537 kB gzip` theo ghi nhận hiện
-  tại; số cold-load/calc cần đo đúng trước khi tối ưu, không suy ra từ riêng
-  `dist`.
-- **pg-boss clock skew:** log từng cảnh báo lệch đồng hồ khoảng 433 giây trong
-  môi trường chạy, dù export vẫn hoàn tất. `pnpm demo:preflight` hiện đo
-  `clock_timestamp()` của PostgreSQL so với `date` của host và fail ở ngưỡng
-  60 giây; phép đo developer hiện tại lệch khoảng **0,03 giây**. Đây là finding
-  môi trường Docker/host, chưa đổi scheduler, queue hay state machine; xem
-  quy trình đồng bộ ở mục **Preflight**.
-- **PDF provenance:** approver và snapshot hiện vẫn là UUID thô. Không đổi
-  contract metadata/API trong UAT này.
-- **O26:** chưa quyết định parent có được ép một hồ sơ đã phê duyệt sang phiên
-  bản mẫu mới hay không. Không dùng thao tác đó trong UAT này.
-- Các open question nghiệp vụ khác chưa được đường demo này kiểm chứng gồm
-  hệ số hợp nhất O23, dòng hợp nhất trùng O24, nguồn số dư ngày O25, cách chia
-  `AVG` O28, và ký số/O12. Chúng không được giả định là đã giải quyết chỉ vì
-  export hoặc approval chạy được.
+   B4 là binding non-owning `CASH_CLOSING`, offset `-1`, không có component.
+   Không biến B4 thành owner và không sửa B35/B36: đó là các điểm chứng minh
+   carry-forward và consolidation.
 
-## 5. Acceptance ngày 2026-08-11 và ma trận phạm vi authoritative
+### 2.3 Nhập số và quan sát phép tính
 
-Kết luận có phạm vi: **GO cho demo hẹp một hồ sơ dòng tiền của đơn vị**;
-**NO-GO cho full 12-capability story**. Trust-closure đã gỡ blocker watermark
-của refresh hợp nhất; parent chưa submit/approve. Provenance B11 hiện đã khớp
-với component được chọn, còn generic formula-precedent provenance vẫn thiếu
-dependency metadata. Không dùng kết quả GO của Unit A để tuyên bố hệ thống đã
-hoàn tất tất cả workflow doanh nghiệp.
+7. Bấm đúp ô nhập; chọn một lần không phải là nhập. Gõ **chữ số thô**, không
+   gõ dấu chấm phân cách:
 
-Ma trận dưới đây là taxonomy authoritative của phạm vi nghiệp vụ, không phải danh
-sách thao tác trên trình duyệt.
+   - B7 `1000000000` — thu từ khách hàng;
+   - B8 `250000000` — chi trả nhà cung cấp;
+   - B15 `0`, B16 `0` — không có dòng đầu tư trong lượt này;
+   - B20 `111001010` — trung hòa số `Trả nợ gốc vay` seeded của Unit A tại
+     offset 0.
 
-| # | Capability authoritative | Trạng thái | Evidence / khoảng trống |
+   Để kiểm tra các tháng sau, có thể gõ `0` vào C7:C8, C15:C16 và
+   **C20 `112001013`**, là số principal của offset 1 của Unit A. Các ô B21/G21
+   và B28/G28 phải vẫn bị khóa, không nhận số nhập.
+
+   Grid phải hiển thị theo locale vi: `1.000.000.000`, `250.000.000` và các
+   số tương ứng; đây chỉ là display format. Một giá trị không hiểu được phải
+   bị từ chối với tên ô, không biến thành text hoặc số đoán mò.
+
+8. B32 nhập **`0`** và mở **`Mở cột lý do`**. Ở dòng **`Ô Dòng tiền!B32`**,
+   cột **`Lý do điều chỉnh`**, nhập:
+   **`Điều chỉnh theo số liệu rà soát tháng 03/2026.`**. B32 là owning
+   adjustment nên reason không được bỏ trống; O30 vẫn giữ nguyên, không mô tả
+   blank là zero.
+
+9. Sau khi các số trên được tính, B12 phải là `750.000.000`, B17 là `0`, B23
+   là `0`, B25 là `750.000.000`, và B26 phải là:
+
+   ```text
+   4.222.000.000 + (1.000.000.000 - 250.000.000) + 0 + 0
+   = 4.972.000.000
+   ```
+
+   Với buffer B28 `5.000.000.000`, B29 phải là `28.000.000`. Đây là witness
+   phân biệt funding need thật với dòng luôn bằng 0. B33 vẫn là `0` vì B31 và
+   B4 cùng là `4.222.000.000` khi adjustment nhập `0`.
+
+10. Sau chỉnh sửa, có thể chờ chỉ báo batch **`Đã xếp ... ô vào một lần lưu.`**
+    nếu nó xuất hiện. Bấm **`Lưu bản nháp`** để flush rõ ràng. Toast đúng của
+    nút explicit là **`Đã cập nhật trạng thái hồ sơ.`**. Refresh rồi mở lại đúng
+    hàng; B7, B8, B20, B32 và B26 phải giữ số, B33 vẫn `0`.
+
+11. Sửa B7 trong cột B rồi quan sát C4. C4 phải thay đổi theo B26; sau đó
+    closing C26 phải dùng opening mới. Đây là chain trong chính workbook. Nhập
+    một số khác ở B7 và xác minh closing đổi đúng cùng delta, không phải chỉ
+    “có thay đổi”.
+
+### 2.4 Submit, receive, approve
+
+12. Bấm **`Gửi duyệt`**. Badge đúng: **`Bản nháp → Đã nộp`**.
+13. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
+14. Bấm **`Phê duyệt`**. Badge đúng: **`Đã phê duyệt`**; form thành chỉ đọc,
+    các ô locked không nhập được. Server phải tính lại figures trước approval;
+    không coi giá trị browser là nguồn sự thật.
+15. Mở lại B26 sau approval. Cell-history phải chỉ ra fact closing tại kỳ
+    offset 0 và các owner tương lai phải có fact ở các period tương ứng, không
+    dồn tất cả vào `2026-03`. Xuất hiện fact ở C26 là bằng chứng deployed path
+    đã chạy owner future offset.
+
+### 2.5 Xuất và provenance
+
+16. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm **`Xuất hồ sơ ra
+    Excel`**. Toast đúng **`Đã tạo tệp.`** và Downloads có file mở rộng
+    **`.xlsx`**.
+17. Chọn **`PDF (.pdf)`**, bấm **`Xuất hồ sơ ra PDF`**. Toast đúng **`Đã tạo
+    tệp.`** và Downloads có file mở rộng **`.pdf`**. Mở file; layout expected
+    là PDF một trang A4 ngang khi đường export hiện tại được dùng.
+18. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền hiển
+    thị và component `closing-balance`; với số ví dụ trên, raw history có dạng
+    `4972000000.000000000 VND`. Chọn B4 để thấy nhiều component closing sau khi
+    seed split; tổng phải đúng giá trị B4, không được trả về một component ngẫu
+    nhiên. Chọn B32 để kiểm tra component `legacy-coefficient`, reason và actor.
+
+### 2.6 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
+
+19. Quay về **`Danh sách hồ sơ`** và tìm mã **`DEBT_PLAN`**. Hàng đúng hiển thị
+    mẫu **`Kế hoạch vay – trả nợ · DEBT_PLAN`**, cùng kỳ **`Tháng 03/2026`**;
+    không nhầm với hàng **`Dòng tiền Demo · CASHFLOW_DEMO`**. Mở **`Xem chi
+    tiết`**, sheet là **`Kế hoạch vay – trả nợ`**, có sáu cột B..G.
+20. Trước khi duyệt hồ sơ dòng tiền, kiểm tra các ô theo nhãn: **B4 `Số dư tiền
+    cuối kỳ · từ biểu mẫu dòng tiền`** và **B6 `Nhu cầu vốn bổ sung`** hiển thị
+    em dash/trống; đây là bằng chứng chưa có fact forecast từ biểu mẫu thứ nhất.
+    **B5 `Định mức tồn quỹ tối thiểu` có thể đã có số** vì J1 seed sẵn source
+    buffer — không xoá fact này chỉ để làm màn hình trống.
+21. Quay lại hàng **`Dòng tiền Demo · CASHFLOW_DEMO`** của Unit A, nhập và duyệt
+    theo các bước 7–14. Sau khi badge là **`Đã phê duyệt`**, mở lại
+    **`Kế hoạch vay – trả nợ · DEBT_PLAN`**. B4 phải bằng B26 của biểu mẫu dòng
+    tiền theo từng cột; B6 phải nhận đúng funding-need đã được server ghi sau
+    approval. Không được seed sẵn closing forecast để làm bước này “đẹp”: nếu
+    liên kết hỏng, B4 phải vẫn trống.
+22. Ở **`DEBT_PLAN`**, B10 **`Rút vốn vay trong kỳ`** là ô nhập mới, B11
+    **`Trả nợ gốc trong kỳ`** là source đã khóa, B12 **`Dư nợ cuối kỳ`** là
+    công thức `B9+B10-B11`, và B14 là công thức chênh lệch. Không có dòng lãi
+    suất trong lượt này; phần trăm/RATIO là follow-up chưa đo.
+
+### 2.7 Phạm vi tài khoản
+
+- `unit-a-demo`: thấy hàng **`Đơn vị A · UNIT_A`**, không thấy hàng của B/C.
+- `unit-b-demo`: thấy **`Đơn vị B · UNIT_B`**, không thấy hàng của A/C.
+- `unit-c-demo`: thấy **`Đơn vị C · UNIT_C`**, không thấy hàng của A/B.
+- `parent-demo`: đọc được A/B/C và **`Tổng công ty · PARENT`**; hai hàng
+  `2026-03` của PARENT tách bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**.
+
+Parent được đọc rộng để dùng progress board, nhưng chỉ được thao tác trên
+entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` với mã
+`UNAUTHORISED`; thấy được hàng không có nghĩa là được phép đổi trạng thái.
+
+## 3. Reset giữa các lượt và DB end state
+
+Sau mỗi pass, dừng API/web của chính lượt đó rồi chạy:
+
+```bash
+pnpm demo:reset
+```
+
+End state chính xác:
+
+- kỳ issue là **`2026-03`**;
+- có đúng **10 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
+  mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`) và đúng
+  **1 CONSOLIDATED** của `PARENT`;
+- cả mười state là **`DRAFT`**;
+- mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
+  **`4.222.000.000 VND`**;
+- B31 opening source bằng B4 nên B33 reconciliation là **`0`** khi reset;
+- B21 và B28 có facts seeded, thay đổi theo entity/tháng, và ít nhất một B29
+  khác 0;
+- không có fact nào bị update/delete. Re-load là INSERT-only.
+
+Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng mười submission,
+không tăng số fact hoặc tạo duplicate. `./tools/demo-up.sh` cũng phải cho cùng
+contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook files.
+
+## 4. Đã biết / không được tự ý sửa
+
+- Header **`Tháng 1` … `Tháng 6`** là offset placeholder. Binding hiện không
+  mang nhãn period để render tên tháng lịch thật; đây là limitation cần quyết
+  định riêng.
+- Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
+  bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
+  sang wall-clock.
+- `B35/B36` CHILDREN là phần chứng minh consolidation. Nếu parent refresh,
+  kiểm tra pin child version/watermark và phân biệt missing với số 0; không seed
+  business data mới chỉ để làm UI đẹp.
+- B16-style prior-child data có thể là em dash nếu demo không có fact; em dash
+  khác số 0.
+- `O30` vẫn mở: owning adjustment trống không tự động thành zero và không được
+  làm approval pass bằng blank-as-zero.
+- Generic formula-precedent provenance chưa có dependency metadata; không tuyên
+  bố cell history đã chứng minh mọi precedent chỉ vì closing fact có giá trị.
+- Univer trên form rộng chưa có benchmark chính thức cho range formulas. Nếu
+  console có warning vendor hoặc recalc chậm, ghi viewport, thời điểm và log;
+  không viết formula parser hay sửa calc-engine trong lượt UAT.
+- Token vẫn chỉ ở memory; reload thành công dựa vào Keycloak SSO cookie. Logout
+  phải đi qua RP logout để đổi user thật, không chỉ xoá state local.
+
+## 5. Ma trận phạm vi authoritative và execution record
+
+Ma trận này là taxonomy capability, không phải 12 click trên browser.
+
+| # | Capability | Trạng thái | Bằng chứng / khoảng trống |
 |---:|---|---|---|
-| 1 | Thiết kế biểu mẫu / validation | PARTIAL | Designer, bands và publish validation đã có; parity đầy đủ cho authoring chưa được chứng minh |
-| 2 | Issue 3 pilot / SLA | PARTIAL | Issue, due date, board và overdue có; email notification chưa có |
-| 3 | Auto-fill mọi nguồn | PARTIAL | Mới có opening balance và carry-forward; chưa phủ mọi nguồn theo contract |
-| 4 | Live calculation + min-cash alert | PARTIAL | Thu/chi, adjustment và closing tính live; chưa có cảnh báo min-cash |
-| 5 | Contract forecast attributes | MISSING | Chưa có các thuộc tính forecast theo contract |
-| 6 | Narratives / warnings | PARTIAL | Adjustment bắt buộc reason; narrative đầy đủ và cảnh báo nghiệp vụ chưa có |
-| 7 | Submit validation / server recalc / snapshot | PASS | Submit, server recalculation và approval của Unit A/B/C thành công; dữ liệu được đọc theo snapshot |
-| 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có, nhưng resubmit vẫn cùng version; thay đổi state/version là Ask First |
-| 9 | Unit approval + digital signature | PARTIAL | Approval có; chưa có ký số thật |
-| 10 | Parent SLA board + overdue / reminder | PARTIAL | Board, due date và overdue có; reminder notification chưa có |
-| 11 | Consolidate 3 units + parent approve / freeze | PARTIAL | Refresh pin A/B/C v1, missing none; B15 `2.710.000.000` khớp `1.000b + 910m + 800m`; B16 là em dash vì seed không có fact kỳ trước; parent chưa submit/approve do O30 |
-| 12 | Excel/PDF + writeback + cell history | PARTIAL | XLSX/PDF, history và structured provenance UI có; B11 provenance hiện đúng component/value/reason; chưa writeback Data Platform, generic formula-precedent thiếu dependency metadata, approver/snapshot PDF còn UUID thô |
+| 1 | Thiết kế biểu mẫu / validation | PARTIAL | J1 dùng bands và validation; UI authoring đầy đủ chưa được chứng minh |
+| 2 | Issue pilot / SLA | PARTIAL | Issue, due date, board có; email chưa có |
+| 3 | Auto-fill mọi nguồn | PARTIAL | Opening/carry và locked sources B21/B28; chưa phủ mọi source |
+| 4 | Live calculation + min-cash alert | PARTIAL | Subtotal, net, closing, funding need có; min-cash alert chưa có |
+| 5 | Contract forecast attributes | MISSING | Chưa có contract metadata |
+| 6 | Narratives / warnings | PARTIAL | Adjustment reason có; narratives và warning nghiệp vụ chưa đủ |
+| 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
+| 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có; v2 resubmission chưa có |
+| 9 | Unit approval + digital signature | PARTIAL | Approval có; digital signature chưa có |
+| 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; reminder chưa có |
+| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có; parent approve/freeze còn ràng buộc O30 |
+| 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
 
-### 5.1. Execution evidence: browser click path đã chạy
+Execution record cho **J1 candidate**: CTO ghi bổ sung ngày, commit, browser,
+viewport, PASS/FAIL sau khi chạy browser thật. Không điền PASS dựa trên test
+local hoặc output cũ.
 
-Bảng này ghi lại đường click đã kiểm chứng riêng; không dùng nó để định nghĩa
-12 capability authoritative ở trên.
-
-| # | Bước nhìn thấy | Trạng thái | Witness acceptance |
-|---:|---|---|---|
-| 1 | Khởi động sạch, reset và issue kỳ `2026-03` | PASS | DB có 5 hồ sơ được issue |
-| 2 | Đăng nhập Keycloak và xác lập quyền | PASS | Bearer thật; A/B/C/parent có phạm vi đúng |
-| 3 | Mở đúng kỳ và đúng hồ sơ đơn vị | PASS | Hàng Unit A: `Đơn vị A · UNIT_A`, `Tháng 03/2026`, `Hồ sơ đơn vị` |
-| 4 | Đọc opening/carry và nhận biết ô khóa | PASS | B9/B10 Unit A đều `4.222.000.000`; reconciliation bằng `0` |
-| 5 | Nhập thu, chi và adjustment có reason | PASS | A: `100m / 1.000m / 250m`; B: `200m / 900m / 150m`; C: `50m / 800m / 120m` |
-| 6 | Quan sát server-relevant cash-flow arithmetic | PASS | B18: A `5.072b`, B `5.283b`, C `5.174b` |
-| 7 | Lưu explicit và kiểm tra dữ liệu còn sau reload | PASS | Unit A giữ input/reason; sau reload vẫn ở danh sách với `Đơn vị A · UNIT_A`, không nhập lại mật khẩu |
-| 8 | Gửi hồ sơ | PASS | `Bản nháp → Đã nộp` |
-| 9 | Nhận xử lý và review | PASS | `Đã nộp → Đang xử lý` |
-| 10 | Phê duyệt và chuyển chỉ xem | PASS | Unit A: `Đang xử lý → Đã phê duyệt` |
-| 11 | Xuất bằng chứng và mở provenance | PASS | XLSX/PDF tạo thành công; PDF một trang A4 ngang, nhãn tiếng Việt và em dash cho figure rỗng; provenance B18 PASS |
-| 12 | Parent refresh và đọc số liệu hợp nhất | PARTIAL | Pin A/B/C v1, missing none; B15 `2.710b` đúng ba fact; B16 em dash vì seed thiếu fact kỳ trước; parent chưa submit/approve |
-
-### Bằng chứng từng đơn vị và phạm vi quyền
-
-| Tài khoản | B11 adjustment | B12 receipts | B17 payments | B18 closing |
-|---|---:|---:|---:|---:|
-| `unit-a-demo` | `100.000.000` | `1.000.000.000` | `250.000.000` | `5.072.000.000` |
-| `unit-b-demo` | `200.000.000` | `900.000.000` | `150.000.000` | `5.283.000.000` |
-| `unit-c-demo` | `50.000.000` | `800.000.000` | `120.000.000` | `5.174.000.000` |
-
-Các lượt Unit A/B/C đều đi tới **`APPROVED`**. Số hồ sơ nhìn thấy theo quyền là
-**A: 2, B: 2, C: 3, parent: 10**. `parent-demo` phân biệt được hai hồ sơ
-tháng 03 của PARENT bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**; parent có
-quyền đọc rộng nhưng không được thao tác trên hồ sơ đơn vị khác.
-
-Vì vậy quyết định hiện tại là **GO có điều kiện cho narrow cash-flow unit
-demo**, **NO-GO cho full 12-capability enterprise story**; consolidation đã
-qua blocker refresh/pin nhưng vẫn **PARTIAL**, chưa có parent submit/approve.
-
-## 6. Biên bản thực thi
-
-Đây là execution record của lượt acceptance CTO cung cấp ngày **2026-08-11**;
-bảng bổ sung bên dưới ghi riêng developer smoke mới chạy trên candidate này.
-Nếu chạy lại với commit hoặc môi trường khác, tạo một dòng mới và ghi nguyên
-văn witness nhìn thấy được.
-
-| Phần | Ngày | Commit | Browser/OS | PASS/FAIL | Witness thực tế |
+| Phần | Ngày | Commit | Runtime/browser | PASS/FAIL | Witness |
 |---|---|---|---|---|---|
-| Khởi động sạch | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Node `v22.18.0`; OIDC Keycloak hoạt động; kỳ `2026-03` có 5 hồ sơ |
-| Phạm vi đọc và quyền | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | A/B/C/parent lần lượt thấy `2/2/3/10`; parent tách UNIT/CONSOLIDATED |
-| Click path và approval | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Unit A B18 `5.072.000.000`; chuỗi `DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED` |
-| Unit B return/resubmit | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | Comment hiện banner/history; `900m → 910m`, B18 `5.283b → 5.293b`, version `1` |
-| Unit C approval | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | B18 `5.174.000.000` |
-| Parent board | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | `3 APPROVED`, `2 DRAFT`, overdue `2`; terminal không tô overdue, bước tiếp theo trung tính |
-| Export XLSX/PDF | 2026-08-11 | `d593c84` | Browser UAT CTO | PASS | XLSX tạo; PDF bearer thật, `DONE`, error null, một trang A4 ngang, nhãn Việt và em dash |
-| Provenance và consolidation | 2026-08-11 | `d593c84` | Browser UAT CTO | PARTIAL | B18 provenance PASS; B11 hiện đúng `100m` theo developer smoke; pin A/B/C v1, B15 `2.710b`, B16 em dash do seed thiếu fact; chưa submit/approve parent |
-| SSO sau reload và đổi tài khoản | 2026-08-11 | `feature/provenance-and-session` | Chrome, Node `v22.18.0` containers | PASS | Unit A reload quay lại danh sách không nhập mật khẩu; RP logout hiện trang Keycloak `Logging out`/`Logout`; sau xác nhận, `unit-b-demo` hiển thị `Đơn vị B · UNIT_B` |
+| `demo-up.sh` sạch | ____ | ____ | Node `v22.18.0` / ____ | ____ | tail nguyên văn |
+| Form 6 cột B:G | ____ | ____ | ____ | ____ | sáu header + cuộn |
+| Nhập và chain B26:C26 | ____ | ____ | ____ | ____ | số trước/sau và delta |
+| B21/B28 locked, B29 khác 0 | ____ | ____ | ____ | ____ | ô từ chối nhập / funding need |
+| Submit → approve | ____ | ____ | ____ | ____ | state và future fact |
+| XLSX/PDF/provenance | ____ | ____ | ____ | ____ | filename + figure |
+| Phạm vi bốn tài khoản | ____ | ____ | ____ | ____ | A/B/C/parent |
 
-### 6.1. Nghiệm thu cuối trên candidate
-
-Lượt này dùng đúng `pnpm -F web dev` không có issuer override, API chạy
-`NODE_ENV=production`, bearer Keycloak thật, và browser tích hợp ở cả
-**1200×800** và **1440×900**.
-
-| Hạng mục | PASS/FAIL/BLOCKED | Witness thực tế |
-|---|---|---|
-| Default startup + login | PASS | `http://localhost:8080/config.json` trả issuer canonical; `unit-a-demo` login thành công; API log chọn `keycloak-jwks` |
-| Unit A nhập và approve | PASS | B11 `100.000.000`, B12 `1.000.000.000`, B17 `250.000.000`, B18 grid `5.072.000.000`; chuỗi tới `Đã phê duyệt` |
-| Unit B/C nhập và approve | PASS | Unit B B12 `910.000.000`, B18 `5.293.000.000`; Unit C B12 `800.000.000`, B18 `5.174.000.000`; cả hai tới `Đã phê duyệt` |
-| B11 provenance | PASS | Chọn B11 thấy `Tổng ô: 100000000.000000000 VND`, `legacy-coefficient`, reason đúng; không còn 4.322b |
-| Parent period picker | BLOCKED | Parent list có hồ sơ `2026-01`/`2026-02`, nhưng combobox `Kỳ` có đúng option `Tháng 03/2026`; option thiếu nên chưa có click/select witness cho 01/02 |
-| Univer 1200×800 | BLOCKED | Mỗi mount ghi 3 lần exact warning; save/rerender tiếp tục ghi nhóm warning; không claim console sạch |
-| Univer 1440×900 | BLOCKED | Mỗi mount ghi 3 lần exact warning; nguồn là `chunk-Q4ANTG56.js` của vendor, không có fix an toàn trong scope |
-| Consolidated B15/B16 | PARTIAL | Rerun sạch đã pin A/B/C v1, missing none; B15 `2.710.000.000` và panel tách đúng ba hàng `800m`, `910m`, `1.000m` ở cả hai viewport; B16 `Tổng ô: —` vì không có fact kỳ trước; chưa parent submit/approve do O30 |
-
-Lượt nghiệm thu cuối không ghi nhận **favicon 404**. Browser smoke ở cả
-**1200×800** và **1440×900** vẫn ghi chính xác 3 warning Univer nói trên ở mỗi
-lần mount; save/rerender tạo thêm đúng các nhóm warning tương tự. Canvas form có
-width dương, nhưng `#univer-doc-main-canvas` của editor tài liệu vendor có
-`clientWidth=0`; source trỏ vào `@univerjs/docs-ui` layout `_lineOperator`, không
-phải sizing API của TIDE. Mitigation zero-width đã thử nhưng được revert vì
-không loại bỏ warning thực tế. P1-2 vì vậy vẫn **BLOCKED/report-only** và
-candidate không có fix/fixture grid nào cho mục này.
-
-Nếu witness trên màn hình khác tài liệu ở một lượt sau, ghi nguyên văn label, số,
-HTTP status hoặc filename vào execution record trước khi quyết định sửa tài liệu.
+Khi một witness fail, giữ đúng label, ô, raw/display value, HTTP status hoặc
+filename. Không đổi expected value chỉ để làm bảng PASS.

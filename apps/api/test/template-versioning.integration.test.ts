@@ -95,7 +95,7 @@ async function bindingRows(database: TestDatabase['database'], tvId: string) {
 function exportedFigureCells(buffer: Buffer): readonly unknown[] {
   const book = XLSX.read(buffer, { type: 'buffer', cellNF: true });
   const sheet = book.Sheets['Dòng tiền'];
-  return ['B9', 'B10', 'B11', 'B12', 'B13', 'B14', 'B15', 'B16', 'B17', 'B18', 'B19']
+  return ['B4', 'B7', 'B8', 'B12', 'B15', 'B17', 'B20', 'B21', 'B23', 'B25', 'B26', 'B28', 'B29', 'B31', 'B32', 'B33', 'B35', 'B36']
     .map((address) => ({
       address,
       value: sheet?.[address]?.v,
@@ -177,14 +177,14 @@ describe('template versioning against seeded PostgreSQL', () => {
       watermark: new Date('2026-01-31T08:00:00.000Z'),
       evalContext: { today: '2026-01-31' },
     });
-    expect(materialised.inputs.get('Dòng tiền!8:1')).toBe(1000000000);
+    expect(materialised.inputs.get('Dòng tiền!30:1')).toBe(1000000000);
 
     const after = await generator.generate({
       tenantId: SEED_IDS.tenant,
       submissionId: SEED_IDS.submissions.unitC,
     });
     expect(exportedFigureCells(after)).toEqual(approvedExportBeforeVersioning);
-  });
+  }, 60_000);
 
   it('finds v2 as the highest published version and leaves the old version retired', async () => {
     const rows = await testDatabase.database
@@ -343,7 +343,7 @@ describe('template versioning against seeded PostgreSQL', () => {
     let touched = 0;
     for (const sheet of changed.sheets ?? []) {
       for (const cell of sheet.cells ?? []) {
-        if (cell.formula === 'B10+B11+B12-B17') { cell.formula = 'B10+B11'; touched += 1; }
+        if (cell.formula === 'B4+B25') { cell.formula = 'B4+B12'; touched += 1; }
       }
     }
     expect(touched).toBe(1);

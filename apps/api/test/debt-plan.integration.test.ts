@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { createCalcEngine } from '@tide/calc-engine';
+import { SEED_IDS } from '@tide/db';
+
+import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { BindingService } from '../src/binding/binding.service';
+import { PostgresBindingRepository } from '../src/data/binding.repository';
+import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
+import { PostgresSubmissionRepository } from '../src/data/submission.repository';
+import { loadDemoOpeningBalances } from '../src/demo/opening-balances';
+import { publishDebtPlanWorkbook } from '../src/demo/publish-debt-plan';
+import { publishDemoWorkbook } from '../src/demo/publish';
+import { SubmissionCommitService } from '../src/submission/commit.service';
+import type { DraftCellPatchInput } from '../src/submission/types';
+import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+const CASH_SHEET = 'Dòng tiền';
+const DEBT_SHEET = 'Kế hoạch vay – trả nợ';
+const PERIOD_ID = SEED_IDS.months[2];
+const ACTOR = { userId: 'j2-unit-a', entityId: SEED_IDS.unitA } as const;
+
+function columnName(offset: number): string {
+  return String.fromCharCode('B'.charCodeAt(0) + offset);
+}
+
+function cashDraftCells(): DraftCellPatchInput[] {
+  const cells: DraftCellPatchInput[] = [
+    { sheetName: CASH_SHEET, cellRef: 'B32', rawValue: '0', valueType: 'NUMBER', reason: 'J2 cross-form fixture adjustment.' },
+  ];
+  for (let offset = 0; offset < 6; offset += 1) {
+    const column = columnName(offset);
+    cells.push(
+      { sheetName: CASH_SHEET, cellRef: `${column}7`, rawValue: String(100000000 + offset * 1000000), valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}8`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}9`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}10`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}11`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}15`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}16`, rawValue: '0', valueType: 'NUMBER', reason: null },
+      { sheetName: CASH_SHEET, cellRef: `${column}20`, rawValue: '0', valueType: 'NUMBER', reason: null },
+    );
+  }
+  return cells;
+}
+
+async function materialiseDebt(
+  database: TestDatabase['database'],
+  fileStore: InMemoryWorkbookFileStore,
+) {
+  const repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
+  return new BindingService(repository, fileStore).materialise({
+    tvId: SEED_IDS.debtTemplateVersion,
+    entityId: SEED_IDS.unitA,
+    periodId: PERIOD_ID,
+    scenarioId: SEED_IDS.scenarioPlan,
+    watermark: new Date('2027-01-01T00:00:00.000Z'),
+    evalContext: { today: '2026-03-01' },
+  });
+}
+
+describe('J2 debt plan reads approved cash-flow facts', () => {
+  const fixtures: TestDatabase[] = [];
+
+  afterEach(async () => {
+    while (fixtures.length > 0) await fixtures.pop()!.cleanup();
+  });
+
+  it('keeps rows 4 and 6 empty before cash approval, then reads all six closing balances', async () => {
+    const fixture = await createTestDatabase();
+    fixtures.push(fixture);
+    const { database } = fixture;
+    const fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(database, fileStore);
+    await publishDebtPlanWorkbook(database, fileStore);
+    await loadDemoOpeningBalances(database);
+
+    const issuance = new PostgresIssuanceRepository(database);
+    const issueInput = {
+      periodId: PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    } as const;
+    const cash = await issuance.issue({
+      tvId: SEED_IDS.templateVersion,
+      ...issueInput,
+      tenantId: SEED_IDS.tenant,
+      actor: 'j2-issuer',
+    });
+    const debt = await issuance.issue({
+      tvId: SEED_IDS.debtTemplateVersion,
+      ...issueInput,
+      tenantId: SEED_IDS.tenant,
+      actor: 'j2-issuer',
+    });
+    const cashUnit = cash.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    const debtUnit = debt.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    expect(cashUnit).toBeDefined();
+    expect(debtUnit).toBeDefined();
+
+    const beforeApproval = await materialiseDebt(database, fileStore);
+    expect(beforeApproval.inputs.get(`${DEBT_SHEET}!3:1`)).toBeNull();
+    expect(beforeApproval.inputs.get(`${DEBT_SHEET}!5:1`)).toBeNull();
+    // J1 deliberately seeds the minimum-buffer source row. It is therefore
+    // available before approval; the cash closing and funding-need rows are
+    // the cross-form values this fixture proves.
+    expect(beforeApproval.inputs.get(`${DEBT_SHEET}!4:1`)).toBeGreaterThan(0);
+
+    const submissionRepository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    await submissionRepository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: cashUnit!.submissionId,
+      actor: ACTOR,
+      cells: cashDraftCells(),
+    }));
+    const commit = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
+    await commit.submit(cashUnit!.submissionId, ACTOR);
+    await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
+    await commit.approve(cashUnit!.submissionId, ACTOR);
+
+    const closingRows = await sql<{ period_id: string; value_num: string }>`
+      SELECT period_id, value_num::text
+        FROM fact_value
+       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND submission_id = ${sql.raw(`'${cashUnit!.submissionId}'::uuid`)}
+         AND indicator_id = ${sql.raw(`'${SEED_IDS.indicators.cashClosing}'::uuid`)}
+         AND source_type = 'DERIVED'
+         AND component_key = 'closing-balance'
+       ORDER BY period_id
+    `.execute(database);
+    expect(closingRows.rows).toHaveLength(6);
+    const expectedClosing = closingRows.rows.map((row) => Number(row.value_num));
+    const fundingRows = await sql<{ value_num: string }>`
+      SELECT value_num::text
+        FROM fact_value
+       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND submission_id = ${sql.raw(`'${cashUnit!.submissionId}'::uuid`)}
+         AND indicator_id = ${sql.raw(`'${SEED_IDS.indicators.cashFundingNeed}'::uuid`)}
+         AND source_type = 'DERIVED'
+         AND component_key = 'funding-need'
+       ORDER BY period_id
+    `.execute(database);
+    expect(fundingRows.rows).toHaveLength(6);
+    const expectedFunding = fundingRows.rows.map((row) => Number(row.value_num));
+
+    const afterApproval = await materialiseDebt(database, fileStore);
+    const actualClosing = Array.from({ length: 6 }, (_, offset) => (
+      afterApproval.inputs.get(`${DEBT_SHEET}!3:${offset + 1}`)
+    ));
+    expect(actualClosing).toEqual(expectedClosing);
+    const actualFunding = Array.from({ length: 6 }, (_, offset) => (
+      afterApproval.inputs.get(`${DEBT_SHEET}!5:${offset + 1}`)
+    ));
+    expect(actualFunding).toEqual(expectedFunding);
+  }, 120_000);
+});
