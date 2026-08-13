@@ -2,7 +2,7 @@
 
 import { StrictMode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider, authorizationUrl, logoutUrl, useAuth } from '../src/auth';
 import type { AuthContextValue } from '../src/auth';
@@ -20,6 +20,61 @@ const config: RuntimeConfig = {
 const PKCE_VERIFIER = 'tide.auth.pkce.verifier';
 const OAUTH_STATE = 'tide.auth.oauth.state';
 const REDIRECT_URI = 'tide.auth.redirect.uri';
+
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  const storage = {
+    get length() {
+      return values.size;
+    },
+    clear() {
+      for (const key of values.keys()) delete (storage as Record<string, unknown>)[key];
+      values.clear();
+    },
+    getItem(key: string) {
+      return values.get(key) ?? null;
+    },
+    key(index: number) {
+      return [...values.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      values.delete(key);
+      delete (storage as Record<string, unknown>)[key];
+    },
+    setItem(key: string, value: string) {
+      const serialized = String(value);
+      values.set(key, serialized);
+      Object.defineProperty(storage, key, {
+        configurable: true,
+        enumerable: true,
+        value: serialized,
+        writable: true,
+      });
+    },
+  } as Storage & Record<string, unknown>;
+  return storage;
+}
+
+function ensureBrowserStorage(): void {
+  let sessionStorage: Storage | undefined;
+  let localStorage: Storage | undefined;
+  try {
+    sessionStorage = window.sessionStorage;
+  } catch {
+    sessionStorage = undefined;
+  }
+  try {
+    localStorage = window.localStorage;
+  } catch {
+    localStorage = undefined;
+  }
+  if (!sessionStorage) {
+    Object.defineProperty(window, 'sessionStorage', { configurable: true, value: memoryStorage() });
+  }
+  if (!localStorage) {
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+  }
+}
 
 function AuthStatusProbe() {
   const auth = useAuth();
@@ -54,10 +109,13 @@ function expectNoTokenInStorage(): void {
   expect(entries.some(([key, value]) => /access|refresh|token/i.test(key) || /access|refresh|token/i.test(value))).toBe(false);
 }
 
+beforeEach(ensureBrowserStorage);
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   resetApiClient();
+  ensureBrowserStorage();
   window.sessionStorage.clear();
   window.localStorage.clear();
   window.history.replaceState({}, '', '/');

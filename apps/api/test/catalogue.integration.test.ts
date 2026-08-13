@@ -154,6 +154,23 @@ describe('GET /catalogue against seeded PostgreSQL', () => {
     expect(systemIndicator?.parentId).toBe(SEED_IDS.indicators.cashNet);
   });
 
+  it('keeps each cash-flow input component named after its own line', async () => {
+    const response = await catalogueFor(testDatabase.database, SEED_IDS.tenant).getCatalogue();
+    const expected = new Map([
+      ['CASH_SUPPLIER_PAYMENTS', 'Chi trả nhà cung cấp'],
+      ['CASH_PAYROLL', 'Chi lương và bảo hiểm'],
+      ['CASH_TAX', 'Nộp thuế'],
+      ['CASH_OTHER_PAYMENTS', 'Chi khác'],
+      ['CASH_ASSET_DISPOSAL', 'Thu thanh lý tài sản'],
+      ['CASH_CAPEX', 'Chi mua sắm tài sản cố định'],
+    ]);
+
+    for (const [code, name] of expected) {
+      const indicator = response.indicators.find((entry) => entry.code === code);
+      expect(indicator?.components).toContainEqual({ componentKey: expect.any(String), name });
+    }
+  });
+
   it('parses the endpoint response against the shared Zod contract', async () => {
     const response = await catalogueFor(testDatabase.database, SEED_IDS.tenant).getCatalogue();
 
