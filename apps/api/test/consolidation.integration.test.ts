@@ -323,20 +323,20 @@ describe('partial input consolidation', () => {
     const approved = await commit.approve(consolidated.submissionId, parentActor);
     expect(approved.event?.toState).toBe('APPROVED');
 
-    const summary = await repository.getSubmissionSummary(consolidated.submissionId);
-    expect(summary?.snapshot).not.toBeNull();
-    if (!summary?.snapshot) return;
+    const detail = await repository.getSubmissionDetail(consolidated.submissionId);
+    expect(detail?.snapshot).not.toBeNull();
+    if (!detail?.snapshot) return;
     const materialised = await new BindingService(
       repository.bindingRepository,
       fileStore,
     ).materialise({
-      tvId: summary.tvId,
-      entityId: summary.entityId,
-      periodId: summary.periodId,
-      scenarioId: summary.scenarioId,
-      watermark: summary.snapshot.factWatermark,
-      evalContext: summary.snapshot.evalContext,
-      consolidatedSubmissionId: summary.submissionId,
+      tvId: detail.summary.tvId,
+      entityId: detail.summary.entityId,
+      periodId: detail.summary.periodId,
+      scenarioId: detail.summary.scenarioId,
+      watermark: detail.snapshot.factWatermark,
+      evalContext: detail.snapshot.evalContext,
+      consolidatedSubmissionId: detail.summary.submissionId,
     });
     expect(materialised.inputs.get('Dòng tiền!34:1')).toBe(123000000);
   }, 120_000);

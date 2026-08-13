@@ -121,7 +121,6 @@ interface TestSession extends CalcSession {
 /** A test engine keeps the service contract real without changing calc-engine's public surface. */
 class FixtureCalcEngine implements ICalcEngine {
   disposedSessions = 0;
-  readonly lastPartialClosings: string[] = [];
 
   constructor(
     private readonly invalidCell?: string,
@@ -161,7 +160,6 @@ class FixtureCalcEngine implements ICalcEngine {
     });
     const adjustmentKey = key(32, 1);
     if (typeof active.values.get(adjustmentKey) !== 'number') active.values.set(adjustmentKey, 0);
-    this.lastPartialClosings.length = 0;
     let previousClosing = numberAt(key(4, 1));
     for (let column = 1; column <= 6; column += 1) {
       const opening = previousClosing;
@@ -199,7 +197,6 @@ class FixtureCalcEngine implements ICalcEngine {
       active.values.set(key(29, column), fundingNeed);
       active.values.set(key(21, column), principal);
       active.values.set(key(28, column), minBuffer);
-      if (this.preserveBlankInputs) this.lastPartialClosings.push(closing.toFixed(9));
       previousClosing = closing;
     }
     active.values.set(key(33, 1), numberAt(key(31, 1)) - numberAt(key(4, 1)));
@@ -258,7 +255,7 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === RETURN_LOOP) return SEED_IDS.months[9];
   if (fixture === INVALID_VALUE) return SEED_IDS.months[10];
   if (fixture === VALID_VALUE) return SEED_IDS.months[11];
-  if (fixture === PARTIAL_INPUT) return SEED_IDS.months[3];
+  if (fixture === PARTIAL_INPUT) return SEED_IDS.months[2];
   return SEED_IDS.months[3];
 }
 
@@ -345,6 +342,9 @@ async function insertApprovalFixture(
   const snapshotWatermark = fixture === PARTIAL_INPUT
     ? '2026-12-31 08:00:00+00'
     : '2026-02-02 08:00:00+00';
+  const priorClosingValidFrom = fixture === PARTIAL_INPUT
+    ? '2026-03-01 08:00:00+00'
+    : '2026-02-01 08:00:00+00';
   await sql`
     INSERT INTO submission (
       submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
@@ -415,11 +415,28 @@ async function insertApprovalFixture(
        ${sql.raw(`'${entityId}'::uuid`)}, ${sql.raw(`'${priorPeriodId}'::uuid`)},
        ${sql.raw(`'${SEED_IDS.indicators.cashClosing}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
        ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'DERIVED', 'closing-balance',
-       123, 'VND', TIMESTAMPTZ '2026-02-01 08:00:00+00', 'fixture-owner',
+       123, 'VND', ${priorClosingValidFrom}::timestamptz, 'fixture-owner',
        ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${fixture.snapshotId}'::uuid`)}, NULL)
   `.execute(database);
 
   if (fixture === PARTIAL_INPUT) {
+    // The seeded February coordinate has a second live component worth
+    // 22,000,000. A zero correction keeps this fixture's carry-forward at
+    // exactly 123 without deleting or updating the INSERT-only fact history.
+    await sql`
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+      ) VALUES (
+        ${sql.raw(`'${randomUUID()}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        ${sql.raw(`'${entityId}'::uuid`)}, ${sql.raw(`'${priorPeriodId}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.indicators.cashClosing}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.emptyTuple}'::uuid`)}, 2026, 'ADJUSTMENT', 'late-closing-adjustment',
+        0, 'VND', TIMESTAMPTZ '2026-03-01 08:01:00+00', 'fixture-owner',
+        ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${fixture.snapshotId}'::uuid`)},
+        'Fixture correction keeps the carry-forward coordinate deterministic.')
+    `.execute(database);
     await sql`
       UPDATE submission_cell_value
          SET raw_value = '100000000'
@@ -489,7 +506,6 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await insertApprovalFixture(database, RETURN_LOOP);
     await insertApprovalFixture(database, INVALID_VALUE);
     await insertApprovalFixture(database, VALID_VALUE);
-    await insertApprovalFixture(database, PARTIAL_INPUT);
     await insertBindingReasonFixture(database);
     await sql`
       UPDATE submission
@@ -758,41 +774,68 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   });
 
   it('approves one filled INPUT cell, skips untouched INPUT facts, and carries blanks as zero', async () => {
-    const partialEngine = new FixtureCalcEngine(undefined, true);
-    const result = await service(database, partialEngine).approve(PARTIAL_INPUT.submissionId, {
-      userId: 'partial-input-approver',
-      entityId: SEED_IDS.unitA,
-    });
-    expect(result.event?.toState).toBe('APPROVED');
+    const partialDatabase = await createTestDatabase();
+    const partialFileStore = new InMemoryWorkbookFileStore();
+    try {
+      await publishDemoWorkbook(partialDatabase.database, partialFileStore);
+      await insertApprovalFixture(partialDatabase.database, PARTIAL_INPUT);
 
-    const { rows: inputFacts } = await sql<{
-      component_key: string;
-      value_num: string;
-    }>`
-      SELECT component_key, value_num::text
-       FROM fact_value
-       WHERE submission_id = ${sql.raw(`'${PARTIAL_INPUT.submissionId}'::uuid`)}
-         AND source_type = 'INPUT'
-         AND created_by = 'partial-input-approver'
-       ORDER BY component_key
-    `.execute(database);
-    expect(inputFacts).toEqual([{ component_key: 'receipts', value_num: '100000000.000000000' }]);
+      const partialRepository = new PostgresSubmissionRepository(partialDatabase.database, SEED_IDS.tenant);
+      const partialEngine = new FixtureCalcEngine(undefined, true);
+      const partialService = new SubmissionCommitService(
+        partialRepository,
+        partialFileStore,
+        () => partialEngine,
+      );
+      const result = await partialService.approve(PARTIAL_INPUT.submissionId, {
+        userId: 'partial-input-approver',
+        entityId: SEED_IDS.unitA,
+      });
+      expect(result.event?.toState).toBe('APPROVED');
 
-    const { rows: closingFacts } = await sql<{
-      period_id: string;
-      value_num: string;
-    }>`
-      SELECT f.period_id, f.value_num::text
-       FROM fact_value f
-       JOIN period p ON p.period_id = f.period_id AND p.tenant_id = f.tenant_id
-       WHERE f.submission_id = ${sql.raw(`'${PARTIAL_INPUT.submissionId}'::uuid`)}
-         AND f.source_type = 'DERIVED'
-         AND f.component_key = 'closing-balance'
-         AND f.created_by = 'partial-input-approver'
-       ORDER BY p.start_date
-    `.execute(database);
-    expect(closingFacts).toHaveLength(6);
-    expect(closingFacts.map((row) => row.value_num)).toEqual(partialEngine.lastPartialClosings);
+      const { rows: inputFacts } = await sql<{
+        component_key: string;
+        value_num: string;
+      }>`
+        SELECT component_key, value_num::text
+         FROM fact_value
+         WHERE submission_id = ${sql.raw(`'${PARTIAL_INPUT.submissionId}'::uuid`)}
+           AND source_type = 'INPUT'
+           AND created_by = 'partial-input-approver'
+         ORDER BY component_key
+      `.execute(partialDatabase.database);
+      expect(inputFacts).toEqual([{ component_key: 'receipts', value_num: '100000000.000000000' }]);
+
+      const { rows: closingFacts } = await sql<{
+        period_id: string;
+        value_num: string;
+      }>`
+        SELECT f.period_id, f.value_num::text
+         FROM fact_value f
+         JOIN period p ON p.period_id = f.period_id AND p.tenant_id = f.tenant_id
+         WHERE f.submission_id = ${sql.raw(`'${PARTIAL_INPUT.submissionId}'::uuid`)}
+           AND f.source_type = 'DERIVED'
+           AND f.component_key = 'closing-balance'
+           AND f.created_by = 'partial-input-approver'
+         ORDER BY p.start_date
+      `.execute(partialDatabase.database);
+      expect(closingFacts).toHaveLength(6);
+      // B7 is the only filled INPUT: 100,000,000. The other INPUT cells are
+      // null and contribute zero; seeded principal remains an outflow. The
+      // first opening is the fixture's 123, then each opening is the prior
+      // closing. The six principal values are 111001010, 112001013,
+      // 113001016, 114001019, 115001022 and 116001025.
+      expect(closingFacts.map((row) => row.value_num)).toEqual([
+        '-11000887.000000000',
+        '-123001900.000000000',
+        '-236002916.000000000',
+        '-350003935.000000000',
+        '-465004957.000000000',
+        '-581005982.000000000',
+      ]);
+    } finally {
+      await partialDatabase.cleanup();
+    }
   });
 
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
