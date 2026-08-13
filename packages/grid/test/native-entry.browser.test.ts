@@ -104,6 +104,53 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
   }
 });
 
+it('shows only a centered confirmation action for a protected cell', async () => {
+  await page.viewport(900, 500);
+  const host = document.createElement('div');
+  host.style.width = '900px';
+  host.style.height = '500px';
+  document.body.append(host);
+
+  const target = { sheet: 'S1', row: 9, col: 4 } as const;
+  const workbook = {
+    sheets: [{
+      name: 'S1',
+      cells: [{ addr: target, value: 1_000_000_000, numberFormat: '#,##0', locked: true }],
+    }],
+  } as const;
+  const instance = createNativeGridInstance();
+
+  try {
+    await instance.mount(host, workbook, false, () => undefined, undefined, [], target);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    instance.resize();
+    await expect.poll(() => document.querySelector('canvas[id^="univer-sheet-main-canvas"]')).not.toBeNull();
+    const canvas = document.querySelector('canvas[id^="univer-sheet-main-canvas"]');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+
+    await userEvent.dblClick(canvas);
+    await expect.poll(() => document.querySelector('.sheet-permission-user-dialog')).not.toBeNull();
+    const dialog = document.querySelector('.sheet-permission-user-dialog');
+    expect(dialog).not.toBeNull();
+    if (!dialog) return;
+
+    const close = dialog.querySelector(':scope > button');
+    const footer = dialog.querySelector('.univer-flex.univer-justify-end');
+    expect(close).not.toBeNull();
+    expect(footer).not.toBeNull();
+    if (!close || !footer) return;
+    expect(getComputedStyle(close).display).toBe('none');
+    expect(getComputedStyle(footer).justifyContent).toBe('center');
+    const actions = footer.querySelectorAll('button');
+    expect(actions).toHaveLength(1);
+    expect(actions[0]?.textContent).toBe('Xác nhận');
+  } finally {
+    instance.dispose();
+    host.remove();
+  }
+});
+
 it('shows the selected bound cell description in the source bar', async () => {
   await page.viewport(900, 500);
   const mount = document.createElement('div');

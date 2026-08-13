@@ -375,7 +375,7 @@ a {
 }
 
 .queue-layout {
-  grid-template-columns: minmax(0, 1fr) 286px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .detail-layout {

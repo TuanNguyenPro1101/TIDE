@@ -1,0 +1,8 @@
+/* Univer's protected-cell dialog is scoped by its public range-permission class. */
+.sheet-permission-user-dialog > button {
+  display: none;
+}
+
+.sheet-permission-user-dialog .univer-flex.univer-justify-end {
+  justify-content: center;
+}

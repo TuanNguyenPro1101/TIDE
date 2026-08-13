@@ -32,20 +32,6 @@ const stateOptions: Array<SubmissionState | 'ALL'> = [
   'CANCELLED',
 ];
 
-function stageKey(state: SubmissionState): string {
-  return state === 'DRAFT'
-    ? 'draft'
-    : state === 'SUBMITTED'
-      ? 'submitted'
-      : state === 'UNDER_REVIEW'
-        ? 'underReview'
-        : state === 'RETURNED'
-          ? 'returned'
-          : state === 'APPROVED'
-            ? 'approved'
-            : 'cancelled';
-}
-
 export function SubmissionQueue({ submissions, selectedId, loading, error, onSelect, onOpen, onRefresh }: QueueProps) {
   const { t } = useTranslation();
   const [stateFilter, setStateFilter] = useState<SubmissionState | 'ALL'>('ALL');
@@ -60,13 +46,14 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
         submissionPeriodLabel(submission, t),
         submissionKindLabel(submission, t),
         submissionTemplateLabel(submission, t),
+        submission.entityCode,
+        submission.periodCode,
+        submission.templateCode,
         submission.submissionId,
       ].join(' ').toLocaleLowerCase('vi-VN');
       return matchesState && (!query || haystack.includes(query));
     });
   }, [search, stateFilter, submissions, t]);
-
-  const selected = submissions.find((submission) => submission.submissionId === selectedId) ?? filteredSubmissions[0];
 
   return (
     <div className="queue-layout">
@@ -124,7 +111,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
                 <th scope="col">{t('queue.state')}</th>
                 <th scope="col" className="numeric-cell">{t('queue.version')}</th>
                 <th scope="col" className="numeric-cell">{t('queue.dueDate')}</th>
-                <th scope="col" className="table__action"><span className="sr-only">{t('queue.preview')}</span></th>
+                <th scope="col" className="table__action"><span className="sr-only">{t('common.viewDetail')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -162,27 +149,6 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
           </Table>
         )}
       </section>
-
-      {selected && !loading && !error && (
-        <aside className="preview-panel" aria-labelledby="preview-heading">
-          <div className="preview-panel__header">
-            <div>
-              <p className="section-kicker">{t('queue.preview')}</p>
-              <h2 id="preview-heading">{submissionEntityLabel(selected, t)}</h2>
-            </div>
-            <Badge state={selected.state}>{t(`states.${selected.state}`)}</Badge>
-          </div>
-          <dl className="meta-list">
-            <div><dt>{t('queue.period')}</dt><dd>{submissionPeriodLabel(selected, t)}</dd></div>
-            <div><dt>{t('queue.templateName')}</dt><dd>{submissionTemplateLabel(selected, t)}</dd></div>
-            <div><dt>{t('queue.kindLabel')}</dt><dd>{submissionKindLabel(selected, t)}</dd></div>
-            <div><dt>{t('queue.version')}</dt><dd className="numeric">{selected.versionNo}</dd></div>
-            <div><dt>{t('queue.dueDate')}</dt><dd className="numeric">{formatDate(selected.dueAt)}</dd></div>
-            <div><dt>{t('detail.currentStage')}</dt><dd>{t(`stages.${stageKey(selected.state)}`)}</dd></div>
-          </dl>
-          <Button className="button--full" onClick={() => onOpen(selected.submissionId)}>{t('common.viewDetail')}</Button>
-        </aside>
-      )}
     </div>
   );
 }
