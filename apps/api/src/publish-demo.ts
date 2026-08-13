@@ -2,6 +2,7 @@ import { createDatabase } from '@tide/db';
 
 import { createWorkbookFileStore } from './binding/file-store';
 import { publishDemoWorkbook } from './demo/publish';
+import { publishDebtPlanWorkbook } from './demo/publish-debt-plan';
 import { loadEnvironment } from './config';
 
 async function main(): Promise<void> {
@@ -17,13 +18,15 @@ async function main(): Promise<void> {
   });
   const database = createDatabase({ connectionString: environment.DATABASE_URL });
   try {
-    const result = await publishDemoWorkbook(
-      database,
-      createWorkbookFileStore(environment),
-    );
+    const fileStore = createWorkbookFileStore(environment);
+    const cashflow = await publishDemoWorkbook(database, fileStore);
+    const debt = await publishDebtPlanWorkbook(database, fileStore);
     process.stdout.write(JSON.stringify({
-      event: result.published ? 'demo_publish_complete' : 'demo_publish_already_complete',
-      workbookFileId: result.fileId,
+      event: cashflow.published || debt.published ? 'demo_publish_complete' : 'demo_publish_already_complete',
+      workbooks: [
+        { templateCode: 'CASHFLOW_DEMO', workbookFileId: cashflow.fileId },
+        { templateCode: 'DEBT_PLAN', workbookFileId: debt.fileId },
+      ],
     }) + '\n');
   } finally {
     await database.destroy();

@@ -123,6 +123,8 @@ export const SEED_IDS = {
     cashFinancingNet: '00000000-0000-4000-8000-000000000516',
     cashMinBuffer: '00000000-0000-4000-8000-000000000517',
     cashFundingNeed: '00000000-0000-4000-8000-000000000518',
+    debtDrawdown: '00000000-0000-4000-8000-000000000519',
+    debtClosing: '00000000-0000-4000-8000-000000000520',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
@@ -134,6 +136,8 @@ export const SEED_IDS = {
   },
   template: '00000000-0000-4000-8000-000000000801',
   templateVersion: '00000000-0000-4000-8000-000000000802',
+  debtTemplate: '00000000-0000-4000-8000-000000000803',
+  debtTemplateVersion: '00000000-0000-4000-8000-000000000804',
   bindings: [
     '00000000-0000-4000-8000-000000000811',
     '00000000-0000-4000-8000-000000000812',
@@ -177,12 +181,19 @@ export const SEED_IDS = {
   ],
   forecastFacts: Array.from({ length: 48 }, (_, index) =>
     `00000000-0000-4000-8000-${String(1020 + index).padStart(12, '0')}`),
+  debtFacts: [
+    '00000000-0000-4000-8000-000000001068',
+    '00000000-0000-4000-8000-000000001069',
+    '00000000-0000-4000-8000-000000001070',
+    '00000000-0000-4000-8000-000000001071',
+  ],
   events: [
     '00000000-0000-4000-8000-000000001101',
     '00000000-0000-4000-8000-000000001102',
   ],
   approval: '00000000-0000-4000-8000-000000001201',
   workflowRoute: '00000000-0000-4000-8000-000000001301',
+  debtWorkflowRoute: '00000000-0000-4000-8000-000000001302',
 } as const;
 
 const SEEDED_AT = '2026-01-31T08:00:00.000Z';
@@ -624,6 +635,37 @@ async function insertFacts(client: PoolClient): Promise<void> {
       }
     }
   }
+
+  // J2 — the debt form carries the prior-month debt balance from the same
+  // fact store. These are only the February carry values; forecast-month debt
+  // values are written by the debt form, not fabricated here.
+  const debtClosingBalances = [
+    [SEED_IDS.parent, '710000000'],
+    [SEED_IDS.unitA, '820000000'],
+    [SEED_IDS.unitB, '930000000'],
+    [SEED_IDS.unitC, '1040000000'],
+  ] as const;
+  for (const [index, [entityId, value]] of debtClosingBalances.entries()) {
+    await client.query(
+      `INSERT INTO fact_value (
+         fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+         created_by, submission_id, snapshot_id, reason
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'debt-closing', $8,
+                 'VND', TIMESTAMPTZ '2026-02-28 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'Dư nợ đầu kỳ theo kế hoạch bản demo.')`,
+      [
+        SEED_IDS.debtFacts[index],
+        SEED_IDS.tenant,
+        entityId,
+        SEED_IDS.months[1],
+        SEED_IDS.indicators.debtClosing,
+        SEED_IDS.scenarioPlan,
+        SEED_IDS.emptyTuple,
+        value,
+      ],
+    );
+  }
 }
 
 async function insertSeedAuditEntries(client: PoolClient): Promise<void> {
@@ -713,7 +755,9 @@ export async function seedDemo(connectionString: string): Promise<void> {
        ($16, $2, 'CASH_LOAN_PRINCIPAL', 'Trả nợ gốc vay', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'OUTFLOW_POSITIVE'),
        ($17, $2, 'CASH_FINANCING_NET', 'Dòng tiền hoạt động tài chính', 'SUM', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
        ($18, $2, 'CASH_MIN_BUFFER', 'Định mức tồn quỹ tối thiểu', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
-       ($19, $2, 'CASH_FUNDING_NEED', 'Nhu cầu vốn bổ sung', 'NONE', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
+       ($19, $2, 'CASH_FUNDING_NEED', 'Nhu cầu vốn bổ sung', 'NONE', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL'),
+       ($20, $2, 'DEBT_DRAWDOWN', 'Rút vốn vay trong kỳ', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
+       ($21, $2, 'DEBT_CLOSING', 'Dư nợ cuối kỳ', 'LAST', 'DERIVED_ONLY', 'MONEY', 'VND', 'NATURAL')`,
       [
         SEED_IDS.indicators.cashOpening,
         SEED_IDS.tenant,
@@ -734,6 +778,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashFinancingNet,
         SEED_IDS.indicators.cashMinBuffer,
         SEED_IDS.indicators.cashFundingNeed,
+        SEED_IDS.indicators.debtDrawdown,
+        SEED_IDS.indicators.debtClosing,
       ],
     );
     await client.query(
@@ -758,7 +804,9 @@ export async function seedDemo(connectionString: string): Promise<void> {
          ($1, $16, 'loan-principal', 'Trả nợ gốc vay'),
          ($1, $17, 'financing-net', 'Dòng tiền hoạt động tài chính'),
          ($1, $18, 'min-buffer', 'Định mức tồn quỹ tối thiểu'),
-         ($1, $19, 'funding-need', 'Nhu cầu vốn bổ sung')`,
+         ($1, $19, 'funding-need', 'Nhu cầu vốn bổ sung'),
+         ($1, $20, 'debt-drawdown', 'Rút vốn vay trong kỳ'),
+         ($1, $21, 'debt-closing', 'Dư nợ cuối kỳ')`,
       [
         SEED_IDS.tenant,
         SEED_IDS.indicators.cashOpening,
@@ -779,6 +827,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashFinancingNet,
         SEED_IDS.indicators.cashMinBuffer,
         SEED_IDS.indicators.cashFundingNeed,
+        SEED_IDS.indicators.debtDrawdown,
+        SEED_IDS.indicators.debtClosing,
       ],
     );
     await client.query(
@@ -807,6 +857,21 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
        VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
       [SEED_IDS.workflowRoute, SEED_IDS.tenant, SEED_IDS.templateVersion],
+    );
+    await client.query(
+      `INSERT INTO template (template_id, tenant_id, code, name)
+       VALUES ($1, $2, 'DEBT_PLAN', 'Kế hoạch vay – trả nợ')`,
+      [SEED_IDS.debtTemplate, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+       VALUES ($1, $2, $3, 1, 'DRAFT', NULL, NULL, NULL)`,
+      [SEED_IDS.debtTemplateVersion, SEED_IDS.debtTemplate, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+       VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
+      [SEED_IDS.debtWorkflowRoute, SEED_IDS.tenant, SEED_IDS.debtTemplateVersion],
     );
 
     await client.query(

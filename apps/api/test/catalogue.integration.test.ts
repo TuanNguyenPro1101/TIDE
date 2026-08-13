@@ -163,9 +163,9 @@ describe('GET /catalogue against seeded PostgreSQL', () => {
   it('reports the current unpaginated catalogue size', async () => {
     const response = await catalogueFor(testDatabase.database, SEED_IDS.tenant).getCatalogue();
 
-    expect(response.indicators).toHaveLength(19);
+    expect(response.indicators).toHaveLength(21);
     expect(response.currencies).toHaveLength(2);
     expect(response.dimensionTuples).toHaveLength(1);
-    expect(response.indicators.reduce((total, indicator) => total + indicator.components.length, 0)).toBe(22);
+    expect(response.indicators.reduce((total, indicator) => total + indicator.components.length, 0)).toBe(24);
   });
 });

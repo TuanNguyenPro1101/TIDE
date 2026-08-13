@@ -387,6 +387,65 @@ describe('deterministic demo seed', () => {
     expect(Number(variation!.distinct_values)).toBeGreaterThan(6);
   });
 
+  it('seeds the debt-plan vocabulary and distinct February carry facts', async () => {
+    const { rows: indicators } = await pool.query<{
+      code: string;
+      name: string;
+      agg_method: string;
+      input_mode: string;
+      sign_convention: string;
+    }>(
+      `SELECT code, name, agg_method, input_mode, sign_convention
+         FROM indicator
+        WHERE tenant_id = $1 AND code IN ('DEBT_DRAWDOWN', 'DEBT_CLOSING')
+        ORDER BY code`,
+      [SEED_IDS.tenant],
+    );
+    expect(indicators).toEqual([
+      {
+        code: 'DEBT_CLOSING',
+        name: 'Dư nợ cuối kỳ',
+        agg_method: 'LAST',
+        input_mode: 'DERIVED_ONLY',
+        sign_convention: 'NATURAL',
+      },
+      {
+        code: 'DEBT_DRAWDOWN',
+        name: 'Rút vốn vay trong kỳ',
+        agg_method: 'SUM',
+        input_mode: 'INPUT_ONLY',
+        sign_convention: 'INFLOW_POSITIVE',
+      },
+    ]);
+
+    const { rows: components } = await pool.query<{ component_key: string; name: string }>(
+      `SELECT component_key, name
+         FROM indicator_component
+        WHERE tenant_id = $1 AND indicator_id = $2
+        ORDER BY component_key`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.debtClosing],
+    );
+    expect(components).toEqual([{ component_key: 'debt-closing', name: 'Dư nợ cuối kỳ' }]);
+
+    const { rows: facts } = await pool.query<{ code: string; value_num: string; currency_code: string }>(
+      `SELECT entity.code, fact.value_num::text, fact.currency_code
+         FROM fact_value fact
+         JOIN entity ON entity.entity_id = fact.entity_id AND entity.tenant_id = fact.tenant_id
+        WHERE fact.tenant_id = $1
+          AND fact.indicator_id = $2
+          AND fact.period_id = $3
+          AND fact.component_key = 'debt-closing'
+        ORDER BY entity.code`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.debtClosing, SEED_IDS.months[1]],
+    );
+    expect(facts).toEqual([
+      { code: 'PARENT', value_num: '710000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_A', value_num: '820000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_B', value_num: '930000000.000000000', currency_code: 'VND' },
+      { code: 'UNIT_C', value_num: '1040000000.000000000', currency_code: 'VND' },
+    ]);
+  });
+
   it('populates tenant_id on every seeded table', async () => {
     const tables = [
       'tenant',

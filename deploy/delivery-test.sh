@@ -37,6 +37,7 @@ INVALID_APPROVAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-00000000200f"
 INVALID_APPROVAL_SUBMISSION_ID="00000000-0000-4000-8000-00000000300f"
 DEMO_TEMPLATE_ID="00000000-0000-4000-8000-000000000801"
 DEMO_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000802"
+DEBT_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000804"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
 DEMO_PERIOD_ID="00000000-0000-4000-8000-000000000323"
@@ -1238,6 +1239,75 @@ prove_demo_approval() {
   # previous month holds a single injected fact and could not tell a working
   # sum from a query that returns the first row it finds.
   prove_cell_history_components_for "$unit_token" "$submission_id" B4 "4222000000.000000000"
+  prove_debt_plan "$parent_token" "$unit_token"
+}
+
+prove_debt_plan() {
+  local parent_token="$1"
+  local unit_token="$2"
+  local issue_response="$TMP_DIR/demo-debt-issue.body"
+  local issue_error="$TMP_DIR/demo-debt-issue.error"
+  local issue_status=""
+  local submission_id=""
+  local detail_response="$TMP_DIR/demo-debt-detail.body"
+  local detail_error="$TMP_DIR/demo-debt-detail.error"
+  local detail_status=""
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEBT_TEMPLATE_VERSION_ID}\",\"periodId\":\"${DEMO_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo "[delivery-test] debt-plan issuance request could not reach the API" >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != "201" ]; then
+    echo "[delivery-test] debt-plan issuance returned HTTP $issue_status" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const unit = response.issued.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  echo "[delivery-test] debt-plan issued through ingress: HTTP 201 unitA=${submission_id}"
+
+  if ! detail_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$detail_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" 2>"$detail_error")"; then
+    echo "[delivery-test] debt-plan detail request could not reach the API" >&2
+    sed -n '1,4p' "$detail_error" >&2 || true
+    return 1
+  fi
+  if [ "$detail_status" != "200" ]; then
+    echo "[delivery-test] debt-plan detail returned HTTP $detail_status" >&2
+    cat "$detail_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$detail_response', 'utf8'));
+    const sheet = response.workbook?.sheets?.find((candidate) => candidate.name === 'Kế hoạch vay – trả nợ');
+    const b4 = sheet?.cells?.find((cell) => cell.addr?.row === 3 && cell.addr?.col === 1);
+    if (response.submission?.templateCode !== 'DEBT_PLAN'
+      || response.submission?.templateName !== 'Kế hoạch vay – trả nợ'
+      || b4?.value !== 4402000000) process.exit(1);
+  "
+  # Watched-red condition: pointing this GET at the cash-flow template, or
+  # binding B4 to another indicator, returns the wrong template/value and the
+  # exact identity-plus-value assertion exits 1.
+  prove_cell_history_for "$unit_token" "$submission_id" B4 DERIVED closing-balance "4402000000.000000000" "Kế hoạch vay – trả nợ"
+  echo "[delivery-test] debt-plan opens and reads approved cash closing through ingress: HTTP 200 value=4402000000.000000000"
 }
 
 prove_period_cycle() {
@@ -1508,7 +1578,7 @@ prove_cell_history_for() {
   local response_file="$TMP_DIR/cell-history-${cell_ref}.body"
   local error_file="$TMP_DIR/cell-history-${cell_ref}.error"
   local status=""
-  local sheet_name='Dòng tiền'
+  local sheet_name="${7:-Dòng tiền}"
   local encoded_sheet_name=""
   encoded_sheet_name="$(node -p "encodeURIComponent(process.argv[1])" "$sheet_name")"
 

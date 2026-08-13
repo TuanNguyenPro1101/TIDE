@@ -221,7 +221,9 @@ run_step \
    mc rm --force local/tide-workbooks/seed-workbook-cashflow-v1.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-workbook-cashflow-v2.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-cashflow-v2.json >/dev/null 2>&1 || true'
+   mc rm --force local/tide-workbooks/seed-authored-cashflow-v2.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-workbook-debt-plan-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-debt-plan-v1.json >/dev/null 2>&1 || true'
 
 run_step \
   'database migrations' \
@@ -294,13 +296,23 @@ if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
         JOIN demo_tenant t ON t.tenant_id = p.tenant_id
         WHERE p.code = '2026-03'
       ),
-      'templateVersion', (
-        SELECT json_build_object('tv_id', tv.tv_id)
-        FROM template_version tv
-        JOIN template t ON t.template_id = tv.template_id
-          AND t.tenant_id = tv.tenant_id
-        JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
-        WHERE t.code = 'CASHFLOW_DEMO' AND tv.version_no = 1
+      'templateVersions', json_build_object(
+        'CASHFLOW_DEMO', (
+          SELECT json_build_object('tv_id', tv.tv_id)
+          FROM template_version tv
+          JOIN template t ON t.template_id = tv.template_id
+            AND t.tenant_id = tv.tenant_id
+          JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
+          WHERE t.code = 'CASHFLOW_DEMO' AND tv.version_no = 1
+        ),
+        'DEBT_PLAN', (
+          SELECT json_build_object('tv_id', tv.tv_id)
+          FROM template_version tv
+          JOIN template t ON t.template_id = tv.template_id
+            AND t.tenant_id = tv.tenant_id
+          JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
+          WHERE t.code = 'DEBT_PLAN' AND tv.version_no = 1
+        )
       ),
       'scenario', (
         SELECT json_build_object('scenario_id', s.scenario_id)
@@ -331,14 +343,15 @@ const issuer = process.env.KEYCLOAK_ISSUER_URL;
 const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
 const entities = seed.entities;
 const period = seed.period;
-const templateVersion = seed.templateVersion;
+const templateVersions = seed.templateVersions;
 const scenario = seed.scenario;
 const hierarchy = seed.hierarchy;
 if (
   !seed.tenantId
   || entities.length !== 4
   || !period
-  || !templateVersion
+  || !templateVersions?.CASHFLOW_DEMO
+  || !templateVersions?.DEBT_PLAN
   || !scenario
   || !hierarchy
 ) {
@@ -359,49 +372,55 @@ void (async () => {
   if (!tokenResponse.ok) throw new Error(`Keycloak token request returned ${tokenResponse.status}`);
   const token = (await tokenResponse.json()).access_token;
 
-  const response = await fetch('http://api:3000/issuances', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      tvId: templateVersion.tv_id,
-      periodId: period.period_id,
-      scenarioId: scenario.scenario_id,
-      hvId: hierarchy.hv_id,
-    }),
-  });
-  const payload = await response.json();
-  if (response.status !== 201) throw new Error(`issuance returned HTTP ${response.status}`);
-
   const expectedEntityIds = entities.map(({ entity_id: entityId }) => entityId).sort();
   const parentEntityId = entities.find(({ code }) => code === 'PARENT').entity_id;
-  const issued = payload.issued ?? [];
-  const unitRows = issued.filter(({ kind }) => kind === 'UNIT');
-  const consolidatedRows = issued.filter(({ kind }) => kind === 'CONSOLIDATED');
-  const actualUnitIds = unitRows.map(({ entityId }) => entityId).sort();
-  const actualPairs = issued.map(({ entityId, kind }) => `${kind}:${entityId}`).sort();
   const expectedPairs = [
     ...expectedEntityIds.map((entityId) => `UNIT:${entityId}`),
     `CONSOLIDATED:${parentEntityId}`,
   ].sort();
-  if (
-    issued.length !== 5
-    || (payload.skipped ?? []).length !== 0
-    || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedEntityIds)
-    || consolidatedRows.length !== 1
-    || consolidatedRows[0].entityId !== parentEntityId
-    || JSON.stringify(actualPairs) !== JSON.stringify(expectedPairs)
-    || issued.some(({ state }) => state !== 'DRAFT')
-  ) {
-    throw new Error(`unexpected issuance shape: ${JSON.stringify(payload)}`);
+  async function issue(templateCode) {
+    const response = await fetch('http://api:3000/issuances', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tvId: templateVersions[templateCode].tv_id,
+        periodId: period.period_id,
+        scenarioId: scenario.scenario_id,
+        hvId: hierarchy.hv_id,
+      }),
+    });
+    const payload = await response.json();
+    if (response.status !== 201) throw new Error(`${templateCode} issuance returned HTTP ${response.status}`);
+    const issued = payload.issued ?? [];
+    const unitRows = issued.filter(({ kind }) => kind === 'UNIT');
+    const consolidatedRows = issued.filter(({ kind }) => kind === 'CONSOLIDATED');
+    const actualUnitIds = unitRows.map(({ entityId }) => entityId).sort();
+    const actualPairs = issued.map(({ entityId, kind }) => `${kind}:${entityId}`).sort();
+    if (
+      issued.length !== 5
+      || (payload.skipped ?? []).length !== 0
+      || JSON.stringify(actualUnitIds) !== JSON.stringify(expectedEntityIds)
+      || consolidatedRows.length !== 1
+      || consolidatedRows[0].entityId !== parentEntityId
+      || JSON.stringify(actualPairs) !== JSON.stringify(expectedPairs)
+      || issued.some(({ state }) => state !== 'DRAFT')
+    ) {
+      throw new Error(`unexpected ${templateCode} issuance shape: ${JSON.stringify(payload)}`);
+    }
+    return issued.map(({ entityId, kind, state }) => ({ entityId, kind, state, templateCode }));
   }
 
+  const issuedRows = [
+    ...(await issue('CASHFLOW_DEMO')),
+    ...(await issue('DEBT_PLAN')),
+  ];
   process.stdout.write(JSON.stringify({
     event: 'demo_reset_complete',
     period: { periodId: period.period_id, code: period.code },
     expectedEntities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
-    issuedRows: issued.map(({ entityId, kind, state }) => ({ entityId, kind, state })),
-    issued: issued.length,
-    skipped: (payload.skipped ?? []).length,
+    issuedRows,
+    issued: issuedRows.length,
+    skipped: 0,
   }) + '\n');
 })().catch((error) => {
   process.stderr.write(`${error.message}\n`);

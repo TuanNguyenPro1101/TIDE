@@ -46,8 +46,10 @@ pnpm demo:reset
 ```
 
 Kết quả đúng: exit code `0`, marker `demo_reset_complete`, period `2026-03`,
-`issued: 5`, gồm bốn `UNIT` và một `CONSOLIDATED`, mọi state là `DRAFT`. Lệnh
-này chỉ dùng với database demo local và tự dừng API tạm thời trước khi thoát.
+`issued: 10`: mỗi mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN` có bốn `UNIT` và một
+`CONSOLIDATED`, mọi state là `DRAFT`. Contract phải được tạo từ hai response
+issuance thật; không thay bằng một phép đếm thủ công. Lệnh này chỉ dùng với
+database demo local và tự dừng API tạm thời trước khi thoát.
 
 Sau khi hoàn tất một lượt, dừng stack của chính checkout bằng:
 
@@ -68,10 +70,11 @@ chính đang giữ database của người khác.
 2. Trên Keycloak nhập username **`unit-a-demo`**, password
    **`tide-demo-password`**. Sau khi quay về SPA, witness đúng là có thanh
    **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**; nếu vẫn ở trang login thì dừng.
-3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, **`Kỳ · Tháng
-   03/2026`**, loại **`Hồ sơ đơn vị`**, trạng thái **`Bản nháp`**, hạn
-   **`09/03/2026`**. Submission UUID được sinh runtime, không dùng đuôi UUID làm
-   tiêu chí.
+3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, mẫu biểu
+   **`Dòng tiền Demo · CASHFLOW_DEMO`**, **`Kỳ · Tháng 03/2026`**, loại
+   **`Hồ sơ đơn vị`**, trạng thái **`Bản nháp`**, hạn **`09/03/2026`**.
+   Submission UUID được sinh runtime; seed IDs là cố định, chỉ ID của các
+   submission được issue ở runtime, nên không dùng đuôi UUID làm tiêu chí.
 4. Bấm **`Xem chi tiết`**. Trang đúng có **`Chi tiết hồ sơ`**, kỳ **`Kỳ · Tháng
    03/2026`**, loại **`Hồ sơ đơn vị`** và badge **`Bản nháp`**.
 
@@ -179,7 +182,29 @@ chính đang giữ database của người khác.
     seed split; tổng phải đúng giá trị B4, không được trả về một component ngẫu
     nhiên. Chọn B32 để kiểm tra component `legacy-coefficient`, reason và actor.
 
-### 2.6 Phạm vi tài khoản
+### 2.6 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
+
+19. Quay về **`Danh sách hồ sơ`** và tìm mã **`DEBT_PLAN`**. Hàng đúng hiển thị
+    mẫu **`Kế hoạch vay – trả nợ · DEBT_PLAN`**, cùng kỳ **`Tháng 03/2026`**;
+    không nhầm với hàng **`Dòng tiền Demo · CASHFLOW_DEMO`**. Mở **`Xem chi
+    tiết`**, sheet là **`Kế hoạch vay – trả nợ`**, có sáu cột B..G.
+20. Trước khi duyệt hồ sơ dòng tiền, kiểm tra các ô theo nhãn: **B4 `Số dư tiền
+    cuối kỳ · từ biểu mẫu dòng tiền`** và **B6 `Nhu cầu vốn bổ sung`** hiển thị
+    em dash/trống; đây là bằng chứng chưa có fact forecast từ biểu mẫu thứ nhất.
+    **B5 `Định mức tồn quỹ tối thiểu` có thể đã có số** vì J1 seed sẵn source
+    buffer — không xoá fact này chỉ để làm màn hình trống.
+21. Quay lại hàng **`Dòng tiền Demo · CASHFLOW_DEMO`** của Unit A, nhập và duyệt
+    theo các bước 7–14. Sau khi badge là **`Đã phê duyệt`**, mở lại
+    **`Kế hoạch vay – trả nợ · DEBT_PLAN`**. B4 phải bằng B26 của biểu mẫu dòng
+    tiền theo từng cột; B6 phải nhận đúng funding-need đã được server ghi sau
+    approval. Không được seed sẵn closing forecast để làm bước này “đẹp”: nếu
+    liên kết hỏng, B4 phải vẫn trống.
+22. Ở **`DEBT_PLAN`**, B10 **`Rút vốn vay trong kỳ`** là ô nhập mới, B11
+    **`Trả nợ gốc trong kỳ`** là source đã khóa, B12 **`Dư nợ cuối kỳ`** là
+    công thức `B9+B10-B11`, và B14 là công thức chênh lệch. Không có dòng lãi
+    suất trong lượt này; phần trăm/RATIO là follow-up chưa đo.
+
+### 2.7 Phạm vi tài khoản
 
 - `unit-a-demo`: thấy hàng **`Đơn vị A · UNIT_A`**, không thấy hàng của B/C.
 - `unit-b-demo`: thấy **`Đơn vị B · UNIT_B`**, không thấy hàng của A/C.
@@ -202,9 +227,10 @@ pnpm demo:reset
 End state chính xác:
 
 - kỳ issue là **`2026-03`**;
-- có đúng **4 UNIT**: `UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`;
-- có đúng **1 CONSOLIDATED** của `PARENT`;
-- cả năm state là **`DRAFT`**;
+- có đúng **10 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
+  mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`) và đúng
+  **1 CONSOLIDATED** của `PARENT`;
+- cả mười state là **`DRAFT`**;
 - mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
   **`4.222.000.000 VND`**;
 - B31 opening source bằng B4 nên B33 reconciliation là **`0`** khi reset;
@@ -212,9 +238,9 @@ End state chính xác:
   khác 0;
 - không có fact nào bị update/delete. Re-load là INSERT-only.
 
-Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng năm submission,
+Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng mười submission,
 không tăng số fact hoặc tạo duplicate. `./tools/demo-up.sh` cũng phải cho cùng
-contract khi chạy lại mà không cần sửa tay workbook files.
+contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook files.
 
 ## 4. Đã biết / không được tự ý sửa
 
