@@ -168,6 +168,38 @@ round is drift wearing a green tick.
 - **Do not declare a gate on a leg you did not measure.** State the reliance and
   what would break it.
 
+## The machine I hand them, and staying reachable while they work
+
+**Four rounds in a row stopped on a port my own stack was holding** — 5432 and
+8080 in J1, 8080 again in J3, 9000 in J4. Every time the agent reported it
+plainly and refused to stop my containers, which is correct. And every time the
+cost landed on them: J1 and J4 both handed back **without the browser acceptance
+I had asked for**, because that acceptance was unreachable on the machine I gave
+them. Twice I then hit the same wall myself, ten minutes later, having written
+the brief that walked into it.
+
+The rules that follow, and they are mine to keep, not the agent's:
+
+- **Free the machine before handing out the round, and say in the brief what is
+  free.** A "Machine state you can rely on" line is worthless unless I made it
+  true first. If I want my stack up for my own review, the round's acceptance
+  must not need those ports.
+- **`demo-up.sh` and `deploy/delivery-test.sh` cannot both run** — both bind
+  8080. The demo stack also holds 5432, 8081 and 9000. The delivery test can be
+  moved to another ingress port (an agent used 18080); `demo-up.sh` cannot.
+- **Name the escape hatch in the brief.** An agent who does not know an
+  alternative port exists will correctly stop rather than invent one.
+- **A blocked acceptance is my debt, not theirs.** When a round hands back
+  missing a step because the machine denied it, say so in the merge and finish
+  the step myself — never let it read as an agent who did not finish.
+
+And the wider habit, because the port thing is only its clearest symptom:
+**do not be a gate that appears at the end.** The brief is a starting position,
+not a contract; ask what the agent is running into partway through, offer the
+environment facts they cannot see from inside a worktree, and answer the stop
+questions fast. A round-trip spent on something I could have said in one line
+is a round-trip I chose to spend.
+
 ## Parallel work
 
 One agent, one worktree, one branch, one task:
