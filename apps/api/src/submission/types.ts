@@ -18,6 +18,8 @@ export interface SubmissionSummaryRecord {
   readonly submissionId: string;
   readonly tenantId: string;
   readonly tvId: string;
+  readonly templateCode: string;
+  readonly templateName: string;
   readonly entityId: string;
   readonly entityCode: string;
   readonly entityName: string;

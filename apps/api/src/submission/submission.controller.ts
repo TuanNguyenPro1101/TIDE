@@ -48,6 +48,8 @@ function summaryResponse(summary: {
   readonly submissionId: string;
   readonly tenantId: string;
   readonly tvId: string;
+  readonly templateCode: string;
+  readonly templateName: string;
   readonly entityId: string;
   readonly entityCode: string;
   readonly entityName: string;
@@ -67,6 +69,8 @@ function summaryResponse(summary: {
     submissionId: summary.submissionId,
     tenantId: summary.tenantId,
     tvId: summary.tvId,
+    templateCode: summary.templateCode,
+    templateName: summary.templateName,
     entityId: summary.entityId,
     entityCode: summary.entityCode,
     entityName: summary.entityName,

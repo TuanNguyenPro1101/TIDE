@@ -145,6 +145,8 @@ describe('shared submission contract', () => {
       submissionId,
       tenantId: '00000000-0000-0000-0000-000000000902',
       tvId: '00000000-0000-0000-0000-000000000903',
+      templateCode: 'FORM_A',
+      templateName: 'Biểu mẫu A',
       entityId: '00000000-0000-0000-0000-000000000904',
       entityCode: 'UNIT_A',
       entityName: 'Unit A',

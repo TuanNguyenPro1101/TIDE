@@ -17,6 +17,9 @@ const CROSS_TENANT_EVENT = '00000000-0000-4000-8000-00000000e902';
 const ORDERED_EVENT_LOW = '00000000-0000-4000-8000-00000000e903';
 const ORDERED_EVENT_HIGH = '00000000-0000-4000-8000-00000000e904';
 const OTHER_ENTITY = '00000000-0000-4000-8000-00000000e905';
+const LIST_TEMPLATE_ID = '00000000-0000-4000-8000-00000000e906';
+const LIST_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000e907';
+const LIST_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e908';
 
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
@@ -155,6 +158,52 @@ describe('submission detail query budget', () => {
     });
     await expect(repositoryFactory.forTenant(OTHER_TENANT).getSubmissionDetail(SEED_IDS.submissions.unitA))
       .resolves.toBeUndefined();
+  });
+
+  it('keeps two template submissions distinguishable in the list response', async () => {
+    await sql`
+      INSERT INTO template (template_id, tenant_id, code, name)
+      VALUES (${sql.raw(`'${LIST_TEMPLATE_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, 'LIST_FIXTURE', 'Biểu mẫu kiểm tra')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status)
+      VALUES (
+        ${sql.raw(`'${LIST_TEMPLATE_VERSION_ID}'::uuid`)},
+        ${sql.raw(`'${LIST_TEMPLATE_ID}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        1, 'DRAFT'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO submission (
+        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+        due_at, created_at, kind, version_no, is_current
+      ) VALUES (
+        ${sql.raw(`'${LIST_SUBMISSION_ID}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+        ${sql.raw(`'${LIST_TEMPLATE_VERSION_ID}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.months[2]}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+        'DRAFT', TIMESTAMPTZ '2026-03-09 08:00:00+00', TIMESTAMPTZ '2026-03-02 08:00:00+00',
+        'UNIT', 1, TRUE
+      )
+    `.execute(testDatabase.database);
+
+    try {
+      const result = await new PostgresSubmissionRepositoryFactory(testDatabase.database)
+        .forTenant(SEED_IDS.tenant)
+        .listSubmissions({ page: 1, pageSize: 50, entityId: SEED_IDS.unitA });
+      expect(result.items.map(({ templateCode, templateName }) => ({ templateCode, templateName })))
+        .toEqual(expect.arrayContaining([
+          { templateCode: 'CASHFLOW_DEMO', templateName: 'Dòng tiền Demo' },
+          { templateCode: 'LIST_FIXTURE', templateName: 'Biểu mẫu kiểm tra' },
+        ]));
+    } finally {
+      await sql`DELETE FROM submission WHERE submission_id = ${sql.raw(`'${LIST_SUBMISSION_ID}'::uuid`)}`.execute(testDatabase.database);
+      await sql`DELETE FROM template_version WHERE tv_id = ${sql.raw(`'${LIST_TEMPLATE_VERSION_ID}'::uuid`)}`.execute(testDatabase.database);
+      await sql`DELETE FROM template WHERE template_id = ${sql.raw(`'${LIST_TEMPLATE_ID}'::uuid`)}`.execute(testDatabase.database);
+    }
   });
 
   it('materialises the seeded monthly values from DAY-grain facts', async () => {

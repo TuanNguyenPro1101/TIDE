@@ -41,6 +41,8 @@ interface SubmissionRow {
   submission_id: string;
   tenant_id: string;
   tv_id: string;
+  template_code: string;
+  template_name: string;
   entity_id: string;
   entity_code: string;
   entity_name: string;
@@ -178,6 +180,8 @@ function summaryFromRow(row: SubmissionRow): SubmissionSummaryRecord {
     submissionId: row.submission_id,
     tenantId: row.tenant_id,
     tvId: row.tv_id,
+    templateCode: row.template_code,
+    templateName: row.template_name,
     entityId: row.entity_id,
     entityCode: row.entity_code,
     entityName: row.entity_name,
@@ -288,10 +292,18 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       .innerJoin('period as p', (join) => join
         .onRef('p.period_id', '=', 's.period_id')
         .onRef('p.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('template_version as tv', (join) => join
+        .onRef('tv.tv_id', '=', 's.tv_id')
+        .onRef('tv.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('template as t', (join) => join
+        .onRef('t.template_id', '=', 'tv.template_id')
+        .onRef('t.tenant_id', '=', 'tv.tenant_id'))
       .select([
         's.submission_id',
         's.tenant_id',
         's.tv_id',
+        't.code as template_code',
+        't.name as template_name',
         's.entity_id',
         'e.code as entity_code',
         'e.name as entity_name',
@@ -354,10 +366,18 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       .innerJoin('period as p', (join) => join
         .onRef('p.period_id', '=', 's.period_id')
         .onRef('p.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('template_version as tv', (join) => join
+        .onRef('tv.tv_id', '=', 's.tv_id')
+        .onRef('tv.tenant_id', '=', 's.tenant_id'))
+      .innerJoin('template as t', (join) => join
+        .onRef('t.template_id', '=', 'tv.template_id')
+        .onRef('t.tenant_id', '=', 'tv.tenant_id'))
       .select([
         's.submission_id',
         's.tenant_id',
         's.tv_id',
+        't.code as template_code',
+        't.name as template_name',
         's.entity_id',
         'e.code as entity_code',
         'e.name as entity_name',
@@ -402,6 +422,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       SELECT s.submission_id,
              s.tenant_id,
              s.tv_id,
+             t.code AS template_code,
+             t.name AS template_name,
              s.entity_id,
              e.code AS entity_code,
              e.name AS entity_name,
@@ -441,6 +463,12 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
         JOIN period p
           ON p.period_id = s.period_id
          AND p.tenant_id = s.tenant_id
+        JOIN template_version tv
+          ON tv.tv_id = s.tv_id
+         AND tv.tenant_id = s.tenant_id
+        JOIN template t
+          ON t.template_id = tv.template_id
+         AND t.tenant_id = tv.tenant_id
         LEFT JOIN derivation_snapshot snapshot
           ON snapshot.snapshot_id = s.snapshot_id
          AND snapshot.tenant_id = s.tenant_id
