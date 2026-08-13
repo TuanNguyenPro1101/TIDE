@@ -154,6 +154,25 @@ describe('GET /catalogue against seeded PostgreSQL', () => {
     expect(systemIndicator?.parentId).toBe(SEED_IDS.indicators.cashNet);
   });
 
+  // Enumerated from the catalogue, not from a written list: several indicators
+  // deliberately share a component *key* to keep a band contiguous, and the
+  // defect this guards was four of them sharing one section-level *name*, so
+  // the source bar said "Dòng tiền ra hoạt động kinh doanh" on the tax line. A
+  // list of the six known indicators would let the seventh pass in silence.
+  it('never lets two indicators share one component name', async () => {
+    const response = await catalogueFor(testDatabase.database, SEED_IDS.tenant).getCatalogue();
+    const owners = new Map<string, string[]>();
+    for (const indicator of response.indicators) {
+      for (const component of indicator.components) {
+        owners.set(component.name, [...owners.get(component.name) ?? [], indicator.code]);
+      }
+    }
+
+    const shared = [...owners].filter(([, codes]) => codes.length > 1);
+    expect(shared).toEqual([]);
+    expect(owners.size).toBeGreaterThan(0);
+  });
+
   it('parses the endpoint response against the shared Zod contract', async () => {
     const response = await catalogueFor(testDatabase.database, SEED_IDS.tenant).getCatalogue();
 

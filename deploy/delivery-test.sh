@@ -1126,7 +1126,7 @@ prove_demo_approval() {
   patch_payload="$(build_six_month_input_payload \
     "$submission_id" \
     '111001010,112001013,113001016,114001019,115001022,116001025' \
-    '300000000,0,0,0,0,0' \
+    '300000000,50000000,0,0,0,0' \
     '120000000,0,0,0,0,0')"
   unit_token="$(fetch_token_for_user unit-a-demo)"
   if ! action_status="$(curl --silent --show-error \
@@ -1228,9 +1228,11 @@ prove_demo_approval() {
   echo "[delivery-test] demo closing balance through ingress: HTTP 200 value=4402000000.000000000 (receipt 300m - supplier payment 120m)"
 
   # The C26 owner is the first future-period owner exercised through ingress.
-  # C4 carries B26 forward and the C-period inputs neutralise the seeded April
-  # principal, so C26 must be the same 4,402,000,000 at April's coordinate.
-  prove_cell_history_for "$unit_token" "$submission_id" C26 DERIVED closing-balance "4402000000.000000000"
+  # B26 = 4,222,000,000 + (300,000,000 - 120,000,000) + 0 financing
+  #     = 4,402,000,000.
+  # C26 = B26 + (50,000,000 - 0) + 0 financing
+  #     = 4,452,000,000. The distinct receipt keeps a silent B-to-C copy red.
+  prove_cell_history_for "$unit_token" "$submission_id" C26 DERIVED closing-balance "4452000000.000000000"
 
   # D5 — a cell that names no component shows every live component at its
   # coordinate, and they sum to the figure. B4 carries February's seeded

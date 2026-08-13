@@ -44,6 +44,16 @@ function cashDraftCells(): DraftCellPatchInput[] {
   return cells;
 }
 
+function debtDraftCells(): DraftCellPatchInput[] {
+  return Array.from({ length: 6 }, (_, offset) => ({
+    sheetName: DEBT_SHEET,
+    cellRef: `${columnName(offset)}10`,
+    rawValue: String((offset + 1) * 10000000),
+    valueType: 'NUMBER' as const,
+    reason: null,
+  }));
+}
+
 async function materialiseDebt(
   database: TestDatabase['database'],
   fileStore: InMemoryWorkbookFileStore,
@@ -151,5 +161,31 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       afterApproval.inputs.get(`${DEBT_SHEET}!5:${offset + 1}`)
     ));
     expect(actualFunding).toEqual(expectedFunding);
+
+    const debtSubmissionRepository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    await debtSubmissionRepository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: debtUnit!.submissionId,
+      actor: ACTOR,
+      cells: debtDraftCells(),
+    }));
+    const debtCommit = new SubmissionCommitService(debtSubmissionRepository, fileStore, createCalcEngine);
+    await debtCommit.submit(debtUnit!.submissionId, ACTOR);
+    await debtCommit.transition(debtUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
+    await debtCommit.approve(debtUnit!.submissionId, ACTOR);
+
+    const debtClosingRows = await sql<{ period_id: string; value_num: string }>`
+      SELECT fact.period_id, fact.value_num::text
+        FROM fact_value fact
+        JOIN period ON period.period_id = fact.period_id AND period.tenant_id = fact.tenant_id
+       WHERE fact.tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+         AND fact.submission_id = ${sql.raw(`'${debtUnit!.submissionId}'::uuid`)}
+         AND fact.indicator_id = ${sql.raw(`'${SEED_IDS.indicators.debtClosing}'::uuid`)}
+         AND fact.source_type = 'DERIVED'
+         AND fact.component_key = 'debt-closing'
+       ORDER BY period.start_date, period.period_id
+    `.execute(database);
+    expect(debtClosingRows.rows).toHaveLength(6);
+    expect(debtClosingRows.rows.map((row) => row.period_id)).toEqual(SEED_IDS.months.slice(2, 8));
+    expect(new Set(debtClosingRows.rows.map((row) => row.period_id)).size).toBe(6);
   }, 120_000);
 });
