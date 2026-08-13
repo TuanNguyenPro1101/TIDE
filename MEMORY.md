@@ -22,21 +22,21 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-12
+## Where we are — 2026-08-13
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 39 tables, migrations `0001`–`0020`, 69 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/db` | 39 tables, migrations `0001`–`0020`, 72 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | 186 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
-| `apps/web` | 61 tests. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 196 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
+| `apps/web` | 62 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
-| demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`, each with an opening balance matching its seeded February closing. `pnpm demo:reset` stays as the developer path. The unit types **Tiền thu** and **Tiền chi**; both move the closing balance |
+| demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
 
 **Three structural properties, not luck.** No token claim is consulted for
 tenant, entity or role — they come from `app_user`. A consolidated figure is
@@ -61,38 +61,50 @@ saw it. **A fixture in the wrong place is not a weak fixture, it is no fixture**
 — ask which row the assertion will actually read before writing the value.
 
 **A green suite is not evidence that a human can use the thing.** Four CI jobs
-green, the delivery test proving approval and both export formats through the
-ingress — and the founder could not enter a number correctly. `Number("1.000")`
-is `1`, so a Vietnamese-grouped figure is silently stored a thousand times too
-small, and `Number("1.000.000")` is `NaN`, so the cell becomes text and the
-derived row answers `#VALUE!`. Nothing in CI types a key: browser parity runs
-Chromium only to compare formula results. **A guard that never presses a key
-cannot see the product's core interaction.** The Playwright and Vitest Browser
-Mode toolchain is already in the repo for calc-engine — there is no dependency
-excuse for not driving the grid.
+green and both export formats proven through the ingress — and the founder could
+not type a number: `Number("1.000")` is `1`, `Number("1.000.000")` is `NaN`.
+Nothing in CI presses a key; browser parity only compares formula results.
+**A guard that never presses a key cannot see the product's core interaction**,
+and the Playwright toolchain is already here for calc-engine.
 
-**A UI fixture must assert what the user sees, not a proxy for it.** Round G
-reported the grid's wheel fixed; its fixture asserted a parent React `onWheel`
-was never called, which stopping propagation satisfies while the browser goes on
-scrolling the ancestor — the founder hit it immediately. The replacement asserts
-both halves: the outer panel's `scrollTop` is unchanged **and** the canvas pixels
-changed, so a fix that cancels the event and freezes the sheet fails too.
-**A spy that was not called is not a panel that did not move.**
+**A UI fixture must assert what the user sees, not a proxy for it.** Round G's
+wheel fixture asserted a parent `onWheel` was never called — which stopping
+propagation satisfies while the browser scrolls the ancestor anyway. The
+replacement asserts the panel's `scrollTop` is unchanged **and** the canvas
+pixels changed. **A spy that was not called is not a panel that did not move.**
 
 **A start-up script does not exist until its success path has been walked.**
-Round I delivered `demo-up.sh` with a tested failure path and a success path
-nobody had run — the founder's stack held a port, so the smoke test never went.
-There were **seven** defects on that path. Four were structural and each was
-invisible to any unit test: a healthcheck on the wrong port, the same check with
-shell quoting so broken it could not pass anywhere, a wait on `ps -q` that
-cannot see a one-shot job because it has already exited, and a URL identity gap
-— every probe ran against `127.0.0.1:8080` while the script printed
-`localhost:8080`, which on macOS is a different address, so a stale dev server
-on `[::1]:8080` answered the printed URL while every check passed. **A status
-code cannot tell two servers apart; the body can.** Type the command on a clean
-machine, and prove the URL you hand the operator is served by what you started.
+`demo-up.sh` shipped with a tested failure path and a success path nobody had
+run — a held port meant the smoke test never went. **Seven** defects sat on it,
+including a URL identity gap: every probe hit `127.0.0.1:8080` while the script
+printed `localhost:8080`, a different address on macOS, so a stale server
+answered the printed URL while every check passed. **A status code cannot tell
+two servers apart; the body can.**
 
-**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). Seeded indicator and component names are **English**, so the source bar reads "Opening cash balance · opening-balance" to a Vietnamese reader — seed data, and the description builder already prefers a registered name over a key. `apps/web/test/auth.test.tsx` passes on Node 22.18.0 and fails on 26 with `window.sessionStorage` undefined — a suite that is red for anyone on a newer Node teaches people to ignore red. **O26** may the parent force an approved submission onto v2 · **O30** must a unit type into an adjustment cell every period · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live?
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. **O26** may the parent force an approved submission onto v2 · **O30** must a unit type into an adjustment cell every period · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout.
+
+**A guard in the right place beats the guard that was ordered.** J1's brief asked
+for a fixture counting six distinct `period_id`s. What J2 built instead — the
+debt form reading all six closing balances the cash form wrote — catches the same
+collapse *and* proves why the chain exists. It also closed J1's gap without
+anyone noticing, which is the tell: **when a round's fixture is stronger than the
+brief's, the brief was aiming at the mechanism instead of the promise.** Ask what
+a user would lose, not which column would move.
+
+**Two commands that cannot run at once will block three rounds before anyone says
+so.** `demo-up.sh` and `deploy/delivery-test.sh` both bind port 8080. It stopped
+an agent's smoke test, then mine, then mine again. Neither script says it, and
+the failure surfaces as a k3d networking error four minutes into an image build.
+**When two entry points contend for a port, say so where both are read.**
+
+**CI can go red on wall-clock while every committed threshold holds.** The demo
+form grew from eleven rows in one column to 101 bindings over six, so twelve
+commit cases went from comfortably inside vitest's 5s default to ~6s each on a
+runner — 13.9s locally against 71.5s in CI. The query-count budgets those same
+tests assert never moved. **Separate the clock from the thresholds before
+touching either**: raising a default that was sized for a smaller product is not
+the same as loosening a number someone committed to, and only one of them is
+allowed.
 
 ## Lessons — each of these cost real time
 
@@ -139,26 +151,21 @@ first**, and only then the fixture.
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Twenty-odd near-miss findings so far, every one the
 reviewer's environment rather than the code: `$?` after a pipeline reads the last
-command in the pipe · the DOM read straight after `.click()` predates React's
-re-render · an engine session never `dispose`d returned the first workbook's
-values for the second · an API measured twice after a `pkill` whose pattern never
-matched, so the old process still held the port · a browser probe that read a
-`state` the app had already regenerated between the read and the navigation.
-**A control costs one tool call and is the difference between a finding and a
-libel**: reproduce clean, run one, check the artefact on disk holds what you just
-wrote, and confirm the process you are measuring is the one you just started.
-And check the probe can tell the two answers apart before trusting it — a
-synthetic PKCE callback could not distinguish the fixed code from the broken one,
-while the round's own fixture could.
+command in the pipe · a shell chain ending in `tail` reported exit 0 while the
+script inside it had failed · the DOM read straight after `.click()` predates
+React's re-render · an undisposed engine session returned the first workbook's
+values for the second · a `pkill` whose pattern never matched, so the old process
+still held the port · a suite reported as failing when the database was simply
+not running. **A control costs one tool call and is the difference between a
+finding and a libel**: reproduce clean, run one, and confirm the thing you are
+measuring is the thing you just started.
 
-**Test data that cannot be told apart proves nothing.** A harness keyed fixture
-cases *by formula string* while arithmetic companions reused stratum B's shapes,
-so it matched the wrong one — twelve phantom failures; key on id or order. And a
-tenant-isolation fixture seeded the foreign tenant `USD / "United States
-dollar"`, byte-identical to the demo tenant's row, so dropping the tenant
-predicate from the currency query left it **green** — caught only by a row-count
-test written for something else. **Ask of every decoy: is it distinguishable
-from what the system legitimately holds?**
+**Test data that cannot be told apart proves nothing.** A tenant-isolation
+fixture seeded the foreign tenant `USD / "United States dollar"`, byte-identical
+to the demo tenant's row, so dropping the tenant predicate from the currency
+query left it **green**. A fixture keyed by formula string matched the wrong
+case — key on id or order. **Ask of every decoy: is it distinguishable from what
+the system legitimately holds?**
 
 **One rule, two implementations, and only one gets fixed.** Currency was absent
 from the live-row key in `fact_current` *and* from the watermark-pinned CTE the
