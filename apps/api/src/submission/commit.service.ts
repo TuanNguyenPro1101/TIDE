@@ -225,13 +225,13 @@ function calculatedValue(
   session: Parameters<ICalcEngine['getValue']>[0],
   recalculated: ReadonlyMap<string, CellValue>,
   binding: BindingRecord,
-): string {
+): CellValue {
   const address = addressFor(binding);
   const key = cellKey(address);
   const value = recalculated.has(key)
     ? recalculated.get(key) ?? null
     : engine.getValue(session, address);
-  return numericValue(value, binding);
+  return value;
 }
 
 function factsFromCalculation(
@@ -289,7 +289,14 @@ function factsFromCalculation(
       );
     }
 
-    const valueNum = calculatedValue(engine, session, recalculated, binding);
+    const value = calculatedValue(engine, session, recalculated, binding);
+    // Only an INPUT cell may be empty at approval. Skipping it does not
+    // retract an earlier live fact: fact_value is INSERT-only, so the user
+    // must enter 0 for an explicit correction at that coordinate.
+    if (sourceType === 'INPUT' && value === null) {
+      continue;
+    }
+    const valueNum = numericValue(value, binding);
     let reason: string | null = null;
     if (sourceType === 'ADJUSTMENT') {
       const adjustment = materialised.adjustments.find((candidate) => (

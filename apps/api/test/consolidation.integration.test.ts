@@ -6,8 +6,14 @@ import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS } from '@tide/db';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
+import { BindingService } from '../src/binding/binding.service';
 import { publishDemoWorkbook } from '../src/demo/publish';
-import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
+import { loadDemoOpeningBalances } from '../src/demo/opening-balances';
+import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
+import {
+  PostgresSubmissionRepository,
+  PostgresSubmissionRepositoryFactory,
+} from '../src/data/submission.repository';
 import { RequestContextProvider } from '../src/http/request-context';
 import { SubmissionApplicationService } from '../src/submission/application.service';
 import { SubmissionCommitService } from '../src/submission/commit.service';
@@ -249,4 +255,89 @@ describe('consolidated approval', () => {
     const summary = await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated);
     expect(summary?.state).toBe('APPROVED');
   });
+});
+
+describe('partial input consolidation', () => {
+  let testDatabase: TestDatabase;
+  let fileStore: InMemoryWorkbookFileStore;
+
+  beforeAll(async () => {
+    testDatabase = await createTestDatabase();
+    fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(testDatabase.database, fileStore);
+    await loadDemoOpeningBalances(testDatabase.database);
+  }, 60_000);
+
+  afterAll(async () => {
+    await testDatabase?.cleanup();
+  });
+
+  it('approves a parent with a child partial INPUT set and reads the child value', async () => {
+    const periodId = SEED_IDS.months[2];
+    const issuance = await new PostgresIssuanceRepository(testDatabase.database).issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      tenantId: SEED_IDS.tenant,
+      actor: 'partial-consolidation-issuer',
+    });
+    const child = issuance.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    const consolidated = issuance.issued.find((row) => row.entityId === SEED_IDS.parent && row.kind === 'CONSOLIDATED');
+    expect(child).toBeDefined();
+    expect(consolidated).toBeDefined();
+    if (!child || !consolidated) return;
+
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    const actor = { userId: 'partial-consolidation-unit-a', entityId: SEED_IDS.unitA } as const;
+    await repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: child.submissionId,
+      actor,
+      cells: [
+        { sheetName: 'Dòng tiền', cellRef: 'B7', rawValue: '123000000', valueType: 'NUMBER', reason: null },
+        { sheetName: 'Dòng tiền', cellRef: 'B32', rawValue: '0', valueType: 'NUMBER', reason: 'Partial child input fixture.' },
+      ],
+    }));
+
+    const commit = new SubmissionCommitService(repository, fileStore, createCalcEngine);
+    await commit.submit(child.submissionId, actor);
+    await commit.transition(child.submissionId, actor, 'UNDER_REVIEW');
+    await commit.approve(child.submissionId, actor);
+
+    const { rows: childInputs } = await sql<{ component_key: string; value_num: string }>`
+      SELECT component_key, value_num::text
+        FROM fact_value
+       WHERE submission_id = ${uuid(child.submissionId)}
+         AND source_type = 'INPUT'
+       ORDER BY component_key
+    `.execute(testDatabase.database);
+    expect(childInputs).toEqual([{ component_key: 'receipts', value_num: '123000000.000000000' }]);
+
+    await repository.withTransaction((transaction) => transaction.refreshConsolidationInputs({
+      submissionId: consolidated.submissionId,
+      actor: { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent },
+    }));
+    const parentActor = { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent } as const;
+    await commit.submit(consolidated.submissionId, parentActor);
+    await commit.transition(consolidated.submissionId, parentActor, 'UNDER_REVIEW');
+    const approved = await commit.approve(consolidated.submissionId, parentActor);
+    expect(approved.event?.toState).toBe('APPROVED');
+
+    const summary = await repository.getSubmissionSummary(consolidated.submissionId);
+    expect(summary?.snapshot).not.toBeNull();
+    if (!summary?.snapshot) return;
+    const materialised = await new BindingService(
+      repository.bindingRepository,
+      fileStore,
+    ).materialise({
+      tvId: summary.tvId,
+      entityId: summary.entityId,
+      periodId: summary.periodId,
+      scenarioId: summary.scenarioId,
+      watermark: summary.snapshot.factWatermark,
+      evalContext: summary.snapshot.evalContext,
+      consolidatedSubmissionId: summary.submissionId,
+    });
+    expect(materialised.inputs.get('Dòng tiền!34:1')).toBe(123000000);
+  }, 120_000);
 });
