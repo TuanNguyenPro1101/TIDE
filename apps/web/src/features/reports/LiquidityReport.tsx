@@ -91,16 +91,18 @@ export function LiquidityReportTable({ data }: { data: LiquidityReportResponse }
                 ))}
               </tr>
             ))}
-            <tr className="liquidity-report__total-row">
-              <th scope="row">{t('reports.totalFundingNeed')}</th>
-              {data.totals.map((total) => (
-                <td className="numeric-cell" key={total.periodId}>
-                  {total.fundingNeed === null
-                    ? t('reports.awaitingAllUnits')
-                    : moneyLabel(total.fundingNeed, t)}
-                </td>
-              ))}
-            </tr>
+            {data.rows.length > 1 && (
+              <tr className="liquidity-report__total-row">
+                <th scope="row">{t('reports.totalFundingNeed')}</th>
+                {data.totals.map((total) => (
+                  <td className="numeric-cell" key={total.periodId}>
+                    {total.fundingNeed === null
+                      ? t('reports.awaitingAllUnits')
+                      : moneyLabel(total.fundingNeed, t)}
+                  </td>
+                ))}
+              </tr>
+            )}
           </tbody>
         </Table>
       </div>

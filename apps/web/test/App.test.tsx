@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liquidityReportResponseSchema, submissionSummarySchema } from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
+import { LiquidityReportTable } from '../src/features/reports/LiquidityReport';
 
 vi.mock('@tide/grid', () => ({
   formatGridNumber: (value: number) => value.toLocaleString('vi-VN'),
@@ -390,6 +391,17 @@ describe('API-backed submission shell', () => {
     expect(screen.getAllByText('Chưa báo cáo').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/5\.000\.000\.000/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/(?:^|\s)0(?:\s|$)/)).toBeNull();
+  });
+
+  it('does not show a group total for a report scoped to one unit', () => {
+    const singleUnitReport = liquidityReportResponseSchema.parse({
+      ...liquidityReportPayload,
+      rows: [liquidityReportPayload.rows[0]!],
+    });
+
+    render(<LiquidityReportTable data={singleUnitReport} />);
+
+    expect(screen.queryByText('Tổng nhu cầu vốn bổ sung')).toBeNull();
   });
 
   it('defaults to the newest issued period and switches only among issued periods', async () => {

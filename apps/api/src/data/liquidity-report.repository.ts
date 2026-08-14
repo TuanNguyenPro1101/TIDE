@@ -96,6 +96,10 @@ export class PostgresLiquidityReportRepository implements LiquidityReportReposit
              AND submission.kind = 'UNIT'
              AND submission.state = 'APPROVED'
              AND submission.is_current = TRUE
+             -- This report is defined by the cash-flow template capability,
+             -- not by the indicator set alone. It deliberately follows the
+             -- template code across versions; consolidation pins a specific
+             -- tv_id because it answers a different snapshot question.
              AND template.code = 'CASHFLOW_DEMO'
            ORDER BY submission.entity_id, submission.version_no DESC, submission.submission_id DESC
         ),
@@ -125,6 +129,8 @@ export class PostgresLiquidityReportRepository implements LiquidityReportReposit
                  currency_code,
                  SUM(value_num) AS total_funding_need
             FROM eligible_cells
+            JOIN report_entities report_total_entity
+              ON report_total_entity.entity_id = eligible_cells.entity_id
            WHERE indicator_code = 'CASH_FUNDING_NEED'
            GROUP BY period_id, currency_code
         )

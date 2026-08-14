@@ -1352,6 +1352,32 @@ prove_liquidity_report() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --header "Authorization: Bearer ${unit_token}" \
     --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/liquidity?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601" 2>"$error_file")"; then
+    echo "[delivery-test] unit implicit liquidity report request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] unit implicit liquidity report returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  # Watched-red condition: the old query returned the tenant-wide total here;
+  # this assertion requires one row and a total equal to that row's own need.
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const row = response.rows?.[0];
+    const total = response.totals?.[0]?.fundingNeed;
+    if (response.rows?.length !== 1 || row?.entityCode !== 'UNIT_A' || row?.status !== 'REPORTED'
+      || total === null || JSON.stringify(total) !== JSON.stringify(row.values?.[0]?.fundingNeed)) process.exit(1);
+  "
+  echo "[delivery-test] unit implicit liquidity report scoped: HTTP 200 rows=1 total=own funding need"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/liquidity?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601&entityId=00000000-0000-4000-8000-000000000103" 2>"$error_file")"; then
     echo "[delivery-test] unit liquidity report authorization request could not reach the API" >&2
     sed -n '1,4p' "$error_file" >&2 || true

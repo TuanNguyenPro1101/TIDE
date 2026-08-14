@@ -35,7 +35,9 @@ describe('parent liquidity report', () => {
   let repository: PostgresLiquidityReportRepository;
   const approvedUnitASubmission = randomUUID();
   const approvedUnitASnapshot = randomUUID();
-  const draftUnitBSubmission = randomUUID();
+  const approvedUnitBSubmission = randomUUID();
+  const approvedUnitBSnapshot = randomUUID();
+  const draftUnitCSubmission = randomUUID();
 
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
@@ -49,6 +51,16 @@ describe('parent liquidity report', () => {
         ${uuid(approvedUnitASubmission)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
         ${uuid(SEED_IDS.unitA)}, ${uuid(SEED_IDS.months[2])}, ${uuid(SEED_IDS.scenarioPlan)}, 'DRAFT',
         'UNIT', 1, TRUE, TIMESTAMPTZ '2026-03-31 09:00:00+00'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO submission (
+        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+        kind, version_no, is_current, created_at
+      ) VALUES (
+        ${uuid(approvedUnitBSubmission)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
+        ${uuid(SEED_IDS.unitB)}, ${uuid(SEED_IDS.months[2])}, ${uuid(SEED_IDS.scenarioPlan)}, 'DRAFT',
+        'UNIT', 1, TRUE, TIMESTAMPTZ '2026-03-31 09:01:00+00'
       )
     `.execute(testDatabase.database);
     await sql`
@@ -68,12 +80,28 @@ describe('parent liquidity report', () => {
          AND tenant_id = ${uuid(SEED_IDS.tenant)}
     `.execute(testDatabase.database);
     await sql`
+      INSERT INTO derivation_snapshot (
+        snapshot_id, tenant_id, submission_id, tv_id, fact_watermark,
+        eval_context, fx_rate_scenario, calendar_version
+      ) VALUES (
+        ${uuid(approvedUnitBSnapshot)}, ${uuid(SEED_IDS.tenant)}, ${uuid(approvedUnitBSubmission)},
+        ${uuid(SEED_IDS.templateVersion)}, TIMESTAMPTZ '2026-03-31 08:01:00+00',
+        '{"today":"2026-03-31"}'::jsonb, 'PLAN-DEFAULT', '2026-DEMO'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED', snapshot_id = ${uuid(approvedUnitBSnapshot)}
+       WHERE submission_id = ${uuid(approvedUnitBSubmission)}
+         AND tenant_id = ${uuid(SEED_IDS.tenant)}
+    `.execute(testDatabase.database);
+    await sql`
       INSERT INTO submission (
         submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
         kind, version_no, is_current, created_at
       ) VALUES (
-        ${uuid(draftUnitBSubmission)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
-        ${uuid(SEED_IDS.unitB)}, ${uuid(SEED_IDS.months[2])}, ${uuid(SEED_IDS.scenarioPlan)}, 'DRAFT',
+        ${uuid(draftUnitCSubmission)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
+        ${uuid(SEED_IDS.unitC)}, ${uuid(SEED_IDS.months[2])}, ${uuid(SEED_IDS.scenarioPlan)}, 'DRAFT',
         'UNIT', 1, TRUE, TIMESTAMPTZ '2026-03-31 09:00:00+00'
       )
     `.execute(testDatabase.database);
@@ -126,6 +154,21 @@ describe('parent liquidity report', () => {
             ${uuid(approvedUnitASnapshot)}, 'distinguishable second live component'
           )
       `.execute(testDatabase.database);
+
+      const unitBFundingValue = String(700000000 + (offset * 1000000));
+      await sql`
+        INSERT INTO fact_value (
+          fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+          fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+          created_by, submission_id, snapshot_id, reason
+        ) VALUES (
+          ${uuid(randomUUID())}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.unitB)}, ${uuid(periodId)},
+          ${uuid(SEED_IDS.indicators.cashFundingNeed)}, ${uuid(SEED_IDS.scenarioPlan)}, ${uuid(SEED_IDS.emptyTuple)},
+          2026, 'DERIVED', 'funding-need', ${unitBFundingValue}, 'VND',
+          TIMESTAMPTZ '2026-03-31 10:01:00+00', 'liquidity-approved', ${uuid(approvedUnitBSubmission)},
+          ${uuid(approvedUnitBSnapshot)}, NULL
+        )
+      `.execute(testDatabase.database);
     }
 
     // A draft fact with a deliberately different value must not make a unit
@@ -136,10 +179,10 @@ describe('parent liquidity report', () => {
         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
         created_by, submission_id, snapshot_id, reason
       ) VALUES (
-        ${uuid(randomUUID())}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.unitB)}, ${uuid(SEED_IDS.months[2])},
+        ${uuid(randomUUID())}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.unitC)}, ${uuid(SEED_IDS.months[2])},
         ${uuid(SEED_IDS.indicators.cashClosing)}, ${uuid(SEED_IDS.scenarioPlan)}, ${uuid(SEED_IDS.emptyTuple)},
         2026, 'DERIVED', 'closing-balance', 999999999999, 'VND',
-        TIMESTAMPTZ '2026-03-31 11:00:00+00', 'liquidity-draft', ${uuid(draftUnitBSubmission)}, NULL, NULL
+        TIMESTAMPTZ '2026-03-31 11:00:00+00', 'liquidity-draft', ${uuid(draftUnitCSubmission)}, NULL, NULL
       )
     `.execute(testDatabase.database);
   }, 60_000);
@@ -167,24 +210,41 @@ describe('parent liquidity report', () => {
       minimumBuffer: { valueNum: '10200001013.000000000', currencyCode: 'VND' },
       fundingNeed: { valueNum: '500000000.000000000', currencyCode: 'VND' },
     });
-    expect(unitB?.status).toBe('NOT_REPORTED');
-    expect(unitB?.values.every((value) => value.closingBalance === null && value.fundingNeed === null)).toBe(true);
+    expect(unitB?.status).toBe('REPORTED');
+    const unitC = result.rows.find((row) => row.entityId === SEED_IDS.unitC);
+    expect(unitC?.status).toBe('NOT_REPORTED');
+    expect(unitC?.values.every((value) => value.closingBalance === null && value.fundingNeed === null)).toBe(true);
     expect(result.totals.every((total) => total.fundingNeed === null)).toBe(true);
   });
 
-  it('limits a unit actor to its own report and refuses a neighbour explicitly', async () => {
-    const unitBService = reportService(repository, SEED_IDS.unitB, 'UNIT_APPROVER');
-    await expect(unitBService.getReport({
-      periodId: SEED_IDS.months[2]!,
-      scenarioId: SEED_IDS.scenarioPlan,
-      entityId: SEED_IDS.unitA,
-    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
-
-    const own = await unitBService.getReport({
+  it('scopes an implicit unit total to that unit instead of the tenant', async () => {
+    const own = await reportService(repository, SEED_IDS.unitA, 'UNIT_APPROVER').getReport({
       periodId: SEED_IDS.months[2]!,
       scenarioId: SEED_IDS.scenarioPlan,
     });
-    expect(own.rows.map((row) => row.entityId)).toEqual([SEED_IDS.unitB]);
-    expect(own.rows[0]?.status).toBe('NOT_REPORTED');
+
+    expect(own.rows.map((row) => row.entityId)).toEqual([SEED_IDS.unitA]);
+    expect(own.rows[0]?.status).toBe('REPORTED');
+    expect(own.totals[0]?.fundingNeed).toEqual(own.rows[0]?.values[0]?.fundingNeed);
+    expect(own.totals[0]?.fundingNeed).not.toMatchObject({
+      valueNum: '1200000000.000000000',
+      currencyCode: 'VND',
+    });
+  });
+
+  it('limits a unit actor to its own report and refuses a neighbour explicitly', async () => {
+    const unitAService = reportService(repository, SEED_IDS.unitA, 'UNIT_APPROVER');
+    await expect(unitAService.getReport({
+      periodId: SEED_IDS.months[2]!,
+      scenarioId: SEED_IDS.scenarioPlan,
+      entityId: SEED_IDS.unitB,
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+
+    const own = await unitAService.getReport({
+      periodId: SEED_IDS.months[2]!,
+      scenarioId: SEED_IDS.scenarioPlan,
+    });
+    expect(own.rows.map((row) => row.entityId)).toEqual([SEED_IDS.unitA]);
+    expect(own.rows[0]?.status).toBe('REPORTED');
   });
 });
