@@ -255,8 +255,12 @@ contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook f
   business data mới chỉ để làm UI đẹp.
 - B16-style prior-child data có thể là em dash nếu demo không có fact; em dash
   khác số 0.
-- `O30` vẫn mở: owning adjustment trống không tự động thành zero và không được
-  làm approval pass bằng blank-as-zero.
+- `O30` **đã chốt** (founder, 2026-08-14, giao trong J6): ô owning `ADJUSTMENT`
+  để trống nghĩa là *kỳ này không có điều chỉnh* — approval chạy tiếp và **không
+  ghi fact**. Đây không phải blank-as-zero: ô trống **không rút lại** điều chỉnh
+  đã sống ở kỳ trước, vì `fact_value` chỉ INSERT. Muốn rút thì gõ số 0 kèm lý do
+  (D52). `DERIVED` vẫn từ chối, và chỉ `null` mới được bỏ qua — chuỗi, lỗi công
+  thức, `NaN`, `Infinity` vẫn `VALUE_INVALID`.
 - Generic formula-precedent provenance chưa có dependency metadata; không tuyên
   bố cell history đã chứng minh mọi precedent chỉ vì closing fact có giá trị.
 - Univer trên form rộng chưa có benchmark chính thức cho range formulas. Nếu
@@ -280,8 +284,8 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
 | 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có. **v2 không phải là thiếu — nó là quyết định ngược lại**: `RETURNED → SUBMITTED` khai báo `SAME_VERSION` trong `packages/shared/src/submission.ts`, kèm comment nói rõ là chủ ý. Kịch bản minh hoạ Bước 8 lại bán "lưu thành phiên bản 2". Phải chốt một trong hai trước khi nói câu đó trong phòng họp |
 | 9 | Unit approval + digital signature | PARTIAL | Approval có; digital signature chưa có |
-| 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; reminder chưa có |
-| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có; parent approve/freeze còn ràng buộc O30 |
+| 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; **`Báo cáo` — bảng thanh khoản toàn Tổng công ty — có từ J6**, đọc fact đã duyệt, phân biệt *chưa báo cáo* với 0; reminder chưa có |
+| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có. **Parent approve/freeze đã chứng minh**: CTO duyệt hồ sơ `CONSOLIDATED` của PARENT end-to-end trên `4ec5221` (submit → UNDER_REVIEW → approve, cả ba 201, state cuối `APPROVED`). Khoảng trống còn lại là roll-up ba đơn vị **chưa ai xem trên browser** — mới có test tích hợp |
 | 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
 
 Execution record cho **J1 candidate**: CTO ghi bổ sung ngày, commit, browser,
@@ -297,6 +301,9 @@ local hoặc output cũ.
 | Submit → approve | 2026-08-14 | `4482475` | Chromium, founder | PASS | `Bản nháp → Đã nộp → Đang xử lý → Đã phê duyệt`, cả bốn bước tick sau J5 |
 | XLSX/PDF/provenance | 2026-08-14 | `4482475` | Chromium, founder | PARTIAL | XLSX mở được và dòng 14 đã đúng định dạng sau J5; **PDF chưa ai mở bằng mắt** — mới chỉ chứng minh qua ingress (HTTP 200 + magic bytes) |
 | Phạm vi bốn tài khoản | ____ | ____ | ____ | **CHƯA CHẠY** | chưa ai đăng nhập B/C/parent trên trình duyệt; ranh giới quyền mới chỉ có test và delivery proof |
+| Ô điều chỉnh để trống (O30) | 2026-08-14 | `4ec5221` | Node `v22.18.0` trong image, qua ingress | PASS | bốn hồ sơ dòng tiền `2026-03` duyệt trót lọt với biểu mẫu **rỗng hoàn toàn** (201/201/201 mỗi hồ sơ) — trên `main` cũ chúng dừng ở `VALUE_INVALID` tại `Dòng tiền!B32`. CTO thu hẹp skip về chỉ `INPUT` và **xem hai fixture đỏ**, trong khi hai ca từ chối non-numeric vẫn xanh |
+| Hợp nhất: PARENT duyệt | 2026-08-14 | `4ec5221` | qua ingress, token thật | PASS | `submit → UNDER_REVIEW → approve` đều 201, state cuối `APPROVED`. **Chưa ai xem trên browser**, và số roll-up của ba đơn vị chưa được đối chiếu bằng mắt |
+| `Báo cáo` — thanh khoản toàn TCT | 2026-08-14 | `46e115d` | qua ingress, token thật | PASS (API) | parent thấy bốn dòng; sau khi cả bốn duyệt, tổng `3.254.012.136` khớp đúng tổng bốn dòng. Ranh giới quyền: unit-a nhận tổng `889.002.023` = số của chính nó, unit-b nhận `588.004.045` — **không** phải tổng cặp `1.477.006.068` mà bản `4ec5221` từng trả về. **Màn hình chưa ai mở bằng mắt sau bản sửa** |
 
 **Hai dòng chưa xanh, và không được đọc thành PASS.** Bản PDF mới được
 chứng minh là tải về được qua ingress, chưa ai mở ra nhìn; và ba tài khoản còn
