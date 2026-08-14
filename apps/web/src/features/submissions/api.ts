@@ -16,8 +16,10 @@ import {
   transitionSubmissionResponseSchema,
   issuanceProgressResponseSchema,
   issuancePeriodsResponseSchema,
+  liquidityReportResponseSchema,
   type IssuancePeriodsResponse,
   type IssuanceProgressResponse,
+  type LiquidityReportResponse,
   type CellHistoryResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
@@ -195,6 +197,11 @@ export function getIssuanceProgress(periodId: string, scenarioId: string): Promi
 
 export function getIssuancePeriods(): Promise<IssuancePeriodsResponse> {
   return request('/issuances/periods', issuancePeriodsResponseSchema);
+}
+
+export function getLiquidityReport(periodId: string, scenarioId: string): Promise<LiquidityReportResponse> {
+  const params = new URLSearchParams({ periodId, scenarioId });
+  return request(`/reports/liquidity?${params.toString()}`, liquidityReportResponseSchema);
 }
 
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {

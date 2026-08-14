@@ -14,6 +14,10 @@ const progressSources = [
   'src/features/submissions/SubmissionProgressBoard.tsx',
 ];
 
+const reportSources = [
+  'src/features/reports/LiquidityReport.tsx',
+];
+
 const cellHistorySources = [
   'src/features/submissions/CellHistoryPanel.tsx',
 ];
@@ -129,6 +133,28 @@ describe('template issue messages', () => {
     for (const source of progressSources) {
       const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
       for (const match of text.matchAll(/\bt\(\s*'(progress\.[A-Za-z0-9_.]+)'/g)) {
+        used.add(match[1]!);
+      }
+    }
+
+    const missing = [...used].filter((key) => {
+      const value = key.split('.').reduce<unknown>(
+        (node, part) => (typeof node === 'object' && node !== null
+          ? (node as Record<string, unknown>)[part]
+          : undefined),
+        resources.vi.translation,
+      );
+      return typeof value !== 'string' || value.length === 0 || value === key;
+    });
+
+    expect(missing.sort()).toEqual([]);
+  });
+
+  it('defines every reports.* key the liquidity report asks for', () => {
+    const used = new Set<string>();
+    for (const source of reportSources) {
+      const text = readFileSync(path.resolve(__dirname, '..', source), 'utf8');
+      for (const match of text.matchAll(/\bt\(\s*'(reports\.[A-Za-z0-9_.]+)'/g)) {
         used.add(match[1]!);
       }
     }

@@ -2,6 +2,53 @@ import { sql, type RawBuilder } from 'kysely';
 
 type SqlFragment = RawBuilder<unknown>;
 
+function periodOrderCte(tenantId: string): SqlFragment {
+  return sql`
+    period_order AS (
+      SELECT p.period_id,
+             p.tenant_id,
+             p.grain,
+             p.fiscal_year,
+             p.code,
+             row_number() OVER (
+               PARTITION BY p.tenant_id, p.grain
+               ORDER BY p.start_date, p.period_id
+             ) AS ordinal
+      FROM period p
+      WHERE p.tenant_id = ${tenantId}::uuid
+    )
+  `;
+}
+
+/** The ordered six-period window used by read-only report projections. */
+export function periodWindowCte(input: {
+  readonly tenantId: string;
+  readonly periodId: string;
+  readonly periodCount: number;
+}): SqlFragment {
+  return sql`
+    ${periodOrderCte(input.tenantId)},
+    base_period AS (
+      SELECT p.tenant_id, p.grain, po.ordinal
+      FROM period p
+      JOIN period_order po ON po.period_id = p.period_id
+      WHERE p.tenant_id = ${input.tenantId}::uuid
+        AND p.period_id = ${input.periodId}::uuid
+    ),
+    report_periods AS (
+      SELECT po.period_id,
+             po.code,
+             (po.ordinal - bp.ordinal)::int AS period_offset
+      FROM period_order po
+      JOIN base_period bp
+        ON bp.tenant_id = po.tenant_id
+       AND bp.grain = po.grain
+      WHERE po.ordinal >= bp.ordinal
+        AND po.ordinal < bp.ordinal + ${input.periodCount}
+    )
+  `;
+}
+
 /**
  * Resolve a binding's period offset against the same ordered period set used
  * by fact resolution. The caller must already provide a `request_methods` CTE
@@ -15,18 +62,7 @@ export function periodCoordinateCtes(input: {
   readonly periodId: string;
 }): SqlFragment {
   return sql`
-    period_order AS (
-      SELECT p.period_id,
-             p.tenant_id,
-             p.grain,
-             p.fiscal_year,
-             row_number() OVER (
-               PARTITION BY p.tenant_id, p.grain
-               ORDER BY p.start_date, p.period_id
-             ) AS ordinal
-      FROM period p
-      WHERE p.tenant_id = ${input.tenantId}::uuid
-    ),
+    ${periodOrderCte(input.tenantId)},
     base_period AS (
       SELECT p.tenant_id, p.grain, po.ordinal
       FROM period p

@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { submissionSummarySchema } from '@tide/shared';
+import { liquidityReportResponseSchema, submissionSummarySchema } from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
 
 vi.mock('@tide/grid', () => ({
@@ -228,6 +228,44 @@ const parentSummary = submissionSummarySchema.parse({
   submittedAt: null,
 });
 
+const liquidityPeriodIds = Array.from({ length: 6 }, (_, index) => `00000000-0000-4000-8000-00000000032${index + 1}`);
+const liquidityReportPayload = liquidityReportResponseSchema.parse({
+  periodId: liquidityPeriodIds[0],
+  scenarioId: IDs.scenario,
+  periods: liquidityPeriodIds.map((periodId, index) => ({
+    periodId,
+    code: `2026-${String(index + 3).padStart(2, '0')}`,
+    periodOffset: index,
+  })),
+  rows: [
+    {
+      entityId: IDs.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      status: 'REPORTED',
+      values: liquidityPeriodIds.map((periodId, index) => ({
+        periodId,
+        closingBalance: { valueNum: `${5000000000 + (index * 1000000)}.000000000`, currencyCode: 'VND' },
+        minimumBuffer: { valueNum: '6000000000.000000000', currencyCode: 'VND' },
+        fundingNeed: { valueNum: `${1000000000 - (index * 1000000)}.000000000`, currencyCode: 'VND' },
+      })),
+    },
+    ...[IDs.unitB, IDs.unitC, IDs.unitP].map((entityId, index) => ({
+      entityId,
+      entityCode: ['UNIT_B', 'UNIT_C', 'PARENT'][index],
+      entityName: ['Đơn vị B', 'Đơn vị C', 'Tổng công ty'][index],
+      status: 'NOT_REPORTED' as const,
+      values: liquidityPeriodIds.map((periodId) => ({
+        periodId,
+        closingBalance: null,
+        minimumBuffer: null,
+        fundingNeed: null,
+      })),
+    })),
+  ],
+  totals: liquidityPeriodIds.map((periodId) => ({ periodId, fundingNeed: null })),
+});
+
 function parentConsolidation(stale = false) {
   return {
     submissionId: parentSummary.submissionId,
@@ -274,6 +312,7 @@ beforeEach(() => {
     if (url.includes('/submissions?page=')) return response(listPayload);
     if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
     if (url.includes('/issuances/progress?')) return response(progressPayload);
+    if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
     if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
     if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, at: '2026-01-22T01:00:00.000Z' } });
@@ -336,6 +375,21 @@ describe('API-backed submission shell', () => {
     expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();
+  });
+
+  it('opens Báo cáo and distinguishes approved figures from a unit that has not reported', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    expect(screen.queryByRole('button', { name: 'Đơn vị' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Báo cáo' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+
+    expect(await screen.findByRole('heading', { name: 'Thanh khoản toàn Tổng công ty' })).toBeTruthy();
+    expect(screen.getAllByText('Số dư cuối kỳ').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Đã phê duyệt').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chưa báo cáo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/5\.000\.000\.000/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/(?:^|\s)0(?:\s|$)/)).toBeNull();
   });
 
   it('defaults to the newest issued period and switches only among issued periods', async () => {

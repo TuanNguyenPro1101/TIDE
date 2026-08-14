@@ -22,6 +22,7 @@ import {
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
+import { LiquidityReport } from './features/reports/LiquidityReport';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
@@ -29,12 +30,11 @@ import './design/tokens.css';
 import './styles.css';
 import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 
-type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor';
+type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor' | 'report';
 
 const navItems = [
   { key: 'overview', icon: 'grid' as const },
   { key: 'submissions', icon: 'document' as const },
-  { key: 'units', icon: 'users' as const },
   { key: 'catalog', icon: 'sliders' as const },
   { key: 'reports', icon: 'activity' as const },
 ] as const;
@@ -215,6 +215,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
   const showTemplates = () => setView('templates');
 
+  const showReport = () => setView('report');
+
   const openTemplateVersion = (tvId: string) => {
     setSelectedTemplateVersionId(tvId);
     setView('template-editor');
@@ -366,19 +368,23 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               ? view === 'queue' || view === 'detail'
               : item.key === 'overview'
                 ? view === 'progress'
-                : item.key === 'catalog' && (view === 'templates' || view === 'template-editor');
+                : item.key === 'catalog'
+                  ? view === 'templates' || view === 'template-editor'
+                  : item.key === 'reports' && view === 'report';
             const onClick = item.key === 'overview'
               ? showProgress
               : item.key === 'submissions'
                 ? showQueue
                 : item.key === 'catalog'
                   ? showTemplates
-                  : undefined;
+                  : item.key === 'reports'
+                    ? showReport
+                    : undefined;
             return (
               <button
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={t(`nav.${item.key}`)}
-                className={`nav-item ${isActive ? 'is-active' : 'is-unavailable'}`}
+                className={`nav-item ${isActive ? 'is-active' : onClick === undefined ? 'is-unavailable' : ''}`.trim()}
                 disabled={onClick === undefined}
                 key={item.key}
                 onClick={onClick}
@@ -418,6 +424,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               view === 'queue' ? t('app.queue')
                   : view === 'progress' ? t('app.progress')
                   : view === 'detail' ? t('app.detail')
+                    : view === 'report' ? t('app.reports')
                     : t('app.templates')
               }</p>
             </div>
@@ -450,6 +457,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
             />
           ) : view === 'progress' ? (
             <SubmissionProgressBoard onOpenSubmission={openDetail} />
+          ) : view === 'report' ? (
+            <LiquidityReport />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (

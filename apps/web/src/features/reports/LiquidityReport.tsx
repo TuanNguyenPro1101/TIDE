@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { LiquidityReportResponse } from '@tide/shared';
+
+import { Badge, Button, EmptyState, Select, Table } from '../../components/ui';
+import { formatMoney, formatPeriodCode, formatNumber } from '../../i18n';
+import { ApiRequestError } from '../submissions/api';
+import { useIssuancePeriods } from '../submissions/hooks';
+import { useLiquidityReport } from './hooks';
+
+function errorMessage(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
+  return error instanceof ApiRequestError ? t(error.messageKey, error.params) : t('errors.unexpected');
+}
+
+function moneyLabel(
+  value: LiquidityReportResponse['rows'][number]['values'][number]['closingBalance'],
+  t: (key: string) => string,
+): string {
+  if (value === null) return t('reports.noValue');
+  return formatMoney(Number(value.valueNum), value.currencyCode);
+}
+
+function Metric({
+  label,
+  value,
+  t,
+}: {
+  label: string;
+  value: LiquidityReportResponse['rows'][number]['values'][number]['closingBalance'];
+  t: (key: string) => string;
+}) {
+  return (
+    <div className="liquidity-report__metric">
+      <span className="liquidity-report__metric-label">{label}</span>
+      <strong className="numeric">{moneyLabel(value, t)}</strong>
+    </div>
+  );
+}
+
+export function LiquidityReportTable({ data }: { data: LiquidityReportResponse }) {
+  const { t } = useTranslation();
+  const reportedCount = data.rows.filter((row) => row.status === 'REPORTED').length;
+
+  return (
+    <section className="workspace-panel liquidity-report__panel" aria-labelledby="liquidity-report-heading">
+      <div className="panel-heading">
+        <div>
+          <p className="section-kicker">{t('app.reports')}</p>
+          <h1 id="liquidity-report-heading">{t('reports.title')}</h1>
+          <p className="panel-description">{t('reports.description')}</p>
+        </div>
+        <div className="liquidity-report__summary" aria-label={t('reports.summaryLabel')}>
+          <span>{t('reports.reportedUnits')}</span>
+          <strong className="numeric">{t('reports.summaryValue', {
+            reported: formatNumber(reportedCount),
+            total: formatNumber(data.rows.length),
+          })}</strong>
+        </div>
+      </div>
+
+      <div className="liquidity-report__table-wrap">
+        <Table caption={t('reports.tableCaption')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('reports.entity')}</th>
+              {data.periods.map((period) => <th className="numeric-cell" key={period.periodId} scope="col">{formatPeriodCode(period.code)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((row) => (
+              <tr key={row.entityId}>
+                <th scope="row">
+                  <div className="table-primary">{row.entityName}</div>
+                  <div className="table-secondary">{row.entityCode}</div>
+                  <Badge state={row.status === 'REPORTED' ? 'APPROVED' : 'DRAFT'}>
+                    {row.status === 'REPORTED' ? t('reports.reported') : t('reports.notReported')}
+                  </Badge>
+                </th>
+                {row.values.map((value) => (
+                  <td className="liquidity-report__value" key={value.periodId}>
+                    {row.status === 'NOT_REPORTED' ? (
+                      <span className="liquidity-report__not-reported">{t('reports.notReported')}</span>
+                    ) : (
+                      <>
+                        <Metric label={t('reports.closingBalance')} t={t} value={value.closingBalance} />
+                        <Metric label={t('reports.minimumBuffer')} t={t} value={value.minimumBuffer} />
+                        <Metric label={t('reports.fundingNeed')} t={t} value={value.fundingNeed} />
+                      </>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="liquidity-report__total-row">
+              <th scope="row">{t('reports.totalFundingNeed')}</th>
+              {data.totals.map((total) => (
+                <td className="numeric-cell" key={total.periodId}>
+                  {total.fundingNeed === null
+                    ? t('reports.awaitingAllUnits')
+                    : moneyLabel(total.fundingNeed, t)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
+export function LiquidityReport() {
+  const { t } = useTranslation();
+  const periods = useIssuancePeriods();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const options = periods.data?.periods ?? [];
+  const selected = options.find((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)
+    ?? options[0]
+    ?? null;
+  const { data, loading, error, reload } = useLiquidityReport(selected?.periodId ?? null, selected?.scenarioId ?? null);
+
+  useEffect(() => {
+    if (options.length === 0) {
+      setSelectedKey(null);
+      return;
+    }
+    const firstKey = `${options[0]!.periodId}:${options[0]!.scenarioId}`;
+    if (selectedKey === null || !options.some((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)) {
+      setSelectedKey(firstKey);
+    }
+  }, [options, selectedKey]);
+
+  if (periods.loading && periods.data === null) {
+    return <EmptyState title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
+  }
+  if (periods.error && periods.data === null) {
+    return (
+      <section className="content-card">
+        <EmptyState title={t('reports.errorTitle')} description={errorMessage(periods.error, t)} icon="activity" />
+        <Button variant="secondary" onClick={() => { void periods.reload(); }}>{t('common.refresh')}</Button>
+      </section>
+    );
+  }
+  if (!selected) {
+    return <EmptyState title={t('reports.emptyTitle')} description={t('reports.emptyDescription')} />;
+  }
+  if (loading && data === null) {
+    return <EmptyState title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
+  }
+  if (error && data === null) {
+    return (
+      <section className="content-card">
+        <EmptyState title={t('reports.errorTitle')} description={errorMessage(error, t)} icon="activity" />
+        <Button variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+      </section>
+    );
+  }
+  if (!data) return null;
+
+  return (
+    <div className="liquidity-report">
+      <div className="liquidity-report__controls" aria-label={t('reports.controlsLabel')} role="group">
+        <Select
+          id="liquidity-report-period"
+          label={t('reports.period')}
+          value={`${selected.periodId}:${selected.scenarioId}`}
+          onChange={(event) => setSelectedKey(event.target.value)}
+        >
+          {options.map((option) => (
+            <option key={`${option.periodId}:${option.scenarioId}`} value={`${option.periodId}:${option.scenarioId}`}>
+              {formatPeriodCode(option.code)}
+            </option>
+          ))}
+        </Select>
+        <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+      </div>
+      <LiquidityReportTable data={data} />
+    </div>
+  );
+}
