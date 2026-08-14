@@ -22,7 +22,7 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-13
+## Where we are — 2026-08-14
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
@@ -33,8 +33,8 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | 196 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
-| `apps/web` | 62 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 199 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
+| `apps/web` | 63 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
 | demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
 
@@ -81,7 +81,13 @@ printed `localhost:8080`, a different address on macOS, so a stale server
 answered the printed URL while every check passed. **A status code cannot tell
 two servers apart; the body can.**
 
-**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. **O26** may the parent force an approved submission onto v2 · **O30** must a unit type into an adjustment cell every period · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout · **O36** a display-only formula row has no binding, so it inherits no number format and the demo writes `[$VND] #,##0` into the template by hand — fine for a VND-only demo, wrong for a multi-currency form, which needs the format resolved rather than authored.
+**The UAT execution record in `founder docs/UAT.md` is filled, and two rows are
+deliberately not PASS**: the PDF has only been proven downloadable through the
+ingress and nobody has opened one, and three of the four demo accounts have
+never been logged into from a browser. Do not let either inherit a PASS from a
+delivery proof.
+
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. **O26** may the parent force an approved submission onto v2 · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout · **O36** a display-only formula row has no binding, so it inherits no number format and the demo writes `[$VND] #,##0` into the template by hand — fine for a VND-only demo, wrong for a multi-currency form, which needs the format resolved rather than authored.
 
 **A guard in the right place beats the guard that was ordered.** J1's brief asked
 for a fixture counting six distinct `period_id`s. What J2 built instead — the
@@ -206,13 +212,14 @@ submission, is settled: **"hồ sơ"**, with the vocabulary in `apps/web/AGENTS.
 average-balance ones — which then needs a further answer on zero versus
 carry-forward versus invalid. Nothing seeded uses `AVG`, so nothing changes yet.
 
-**O30 — must a unit type into an adjustment cell every period?** An owning
-`ADJUSTMENT` binding whose cell is empty makes approval refuse
-(`VALUE_INVALID`), so a unit with no adjustment this month cannot be approved
-until someone types one. "Empty means no component" reads better — but
-`fact_value` is INSERT-only, so blanking a cell would **not** retract a prior
-adjustment: the old row stays live. Retraction needs an explicit row with a
-reason (D52). Design it; do not patch it under demo pressure.
+**O30 is answered — the founder decided it on 2026-08-14.** An empty owning cell
+means *no component this period*: approval proceeds and writes no fact. J4 did
+this for `INPUT`, J6 extends it to `ADJUSTMENT`. Three limits hold in both
+cases and each has a fixture: only `null` qualifies, `DERIVED` still refuses,
+and — because `fact_value` is INSERT-only — **a blank does not retract**, so an
+earlier live value at that coordinate survives and retraction needs an explicit
+zero with a reason (D52). This was blocking capability 11: a parent could not
+approve a consolidated submission until it was settled.
 
 **O29 is answered in D62** and the reasoning lives there. What remains open is
 the client's: whether a unit approves internally before the parent. That answer
