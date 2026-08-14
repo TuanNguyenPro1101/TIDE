@@ -250,6 +250,13 @@ Two rules about evidence, both learned the expensive way:
   fixture.** Ask of every one you write: *what wrong answer would this still
   accept?* A seed holding one daily balance made `FIRST` and `LAST` return the
   same number, and hid an indicator that was wrong by a whole period.
+- **An authorisation fixture must use a subject that has something to hide.**
+  Both proofs that a unit cannot read its neighbours picked a unit with no
+  approved data, so they passed for the wrong reason and missed a group total
+  that reached every unit. Prove the boundary where a leak would be *visible*:
+  two subjects holding different figures, asking as one of them. And when a
+  response carries an **aggregate** beside a scoped list, scope the aggregate
+  too — a sum over N is N−1 subtractions away from the rows it summarises.
 - **A green suite is not evidence for the delivery path.** Open the app, and
   push and read CI. Eight rounds were merged on a laptop while the API could not
   start in a container at all.

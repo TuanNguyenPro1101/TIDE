@@ -33,8 +33,8 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | 199 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62) |
-| `apps/web` | 63 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 203 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62). **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value |
+| `apps/web` | 66 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
 | demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
 
@@ -66,6 +66,15 @@ not type a number: `Number("1.000")` is `1`, `Number("1.000.000")` is `NaN`.
 Nothing in CI presses a key; browser parity only compares formula results.
 **A guard that never presses a key cannot see the product's core interaction**,
 and the Playwright toolchain is already here for calc-engine.
+
+**The aggregate is the leak.** J6's report scoped its rows to the actor and left
+the totals row summing the whole tenant, so a unit read the group's funding need
+and could subtract its own to get its neighbour's — 889,002,023 out of
+1,477,006,068. Both authorisation proofs missed it because each picked a unit
+with **no** approved data: the total was null for the wrong reason. The rule is
+now in `AGENTS.md`; what stays here is how it was found — by approving a *second*
+unit on the running demo and asking again. **Two subjects with different figures
+is the smallest fixture that can see a leak; one subject can only see a crash.**
 
 **A UI fixture must assert what the user sees, not a proxy for it.** Round G's
 wheel fixture asserted a parent `onWheel` was never called — which stopping
@@ -218,8 +227,12 @@ this for `INPUT`, J6 extends it to `ADJUSTMENT`. Three limits hold in both
 cases and each has a fixture: only `null` qualifies, `DERIVED` still refuses,
 and — because `fact_value` is INSERT-only — **a blank does not retract**, so an
 earlier live value at that coordinate survives and retraction needs an explicit
-zero with a reason (D52). This was blocking capability 11: a parent could not
-approve a consolidated submission until it was settled.
+zero with a reason (D52). **It was never blocking capability 11** — I claimed in
+the J6 brief that a consolidated approval waited on it, and
+`factsFromCalculation` returns `[]` for `CONSOLIDATED` before that loop, on
+`main` as well. The agent hit the contradiction, reported it and did not
+manufacture a red. What O30 does unblock is a *unit* approving a form whose
+adjustment cell is untouched, which is the wall the founder hit in UAT.
 
 **O29 is answered in D62** and the reasoning lives there. What remains open is
 the client's: whether a unit approves internally before the parent. That answer
