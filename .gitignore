@@ -30,7 +30,7 @@ packages/calc-engine/test/.generated/
 *.pem
 *.key
 kubeconfig
-packages/calc-engine/test/__screenshots__/
+**/test/__screenshots__/
 
 # Verification artefacts — screenshots and traces are evidence for a round,
 # not sources. Keep them in the session report, not in the history.
