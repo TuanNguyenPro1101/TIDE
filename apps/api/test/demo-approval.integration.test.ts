@@ -382,7 +382,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
     await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
     const result = await service.approve(SEED_IDS.submissions.unitA, ACTOR);
-    expect(result.event.toState).toBe('APPROVED');
+    expect(result.event?.toState).toBe('APPROVED');
     const { rows: adjustmentFacts } = await sql`
       SELECT fact_id
         FROM fact_value
