@@ -278,9 +278,9 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 1 | Thiết kế biểu mẫu / validation | PARTIAL | J1 dùng bands và validation; UI authoring đầy đủ chưa được chứng minh |
 | 2 | Issue pilot / SLA | PARTIAL | Issue, due date, board có; email chưa có |
 | 3 | Auto-fill mọi nguồn | PARTIAL | Opening/carry và locked sources B21/B28; chưa phủ mọi source |
-| 4 | Live calculation + min-cash alert | PARTIAL | Subtotal, net, closing, funding need có; min-cash alert chưa có |
+| 4 | Live calculation + min-cash alert | **PASS** | Subtotal, net, closing, funding need có. **Min-cash alert có từ J7** và là chốt chặn thật, không phải chỉ hiển thị: dải cảnh báo sống trong lưới, và submit bị từ chối `MIN_CASH_COMMENT_REQUIRED` nếu không có giải trình — luật chạy trên số **server tự tính lại**, không phải số trình duyệt gửi lên. Chỉ áp cho biểu mẫu **sở hữu** số dư cuối kỳ; biểu mẫu chỉ đọc lại (`DEBT_PLAN`) không bị thu phí lần hai |
 | 5 | Contract forecast attributes | MISSING | Chưa có contract metadata |
-| 6 | Narratives / warnings | PARTIAL | Adjustment reason có; narratives và warning nghiệp vụ chưa đủ |
+| 6 | Narratives / warnings | PARTIAL | Adjustment reason có; **warning nghiệp vụ đầu tiên có từ J7** (thiếu hụt so với định mức), kèm giải trình lưu trên `submission_event` và hiện trong bảng lịch sử; narratives dạng tự do vẫn chưa có ô để gõ — `patchDraftCells` chỉ nhận ô có binding ghi được, nên một ô tường thuật là thay đổi mô hình dữ liệu |
 | 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
 | 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có. **v2 không phải là thiếu — nó là quyết định ngược lại**: `RETURNED → SUBMITTED` khai báo `SAME_VERSION` trong `packages/shared/src/submission.ts`, kèm comment nói rõ là chủ ý. Kịch bản minh hoạ Bước 8 lại bán "lưu thành phiên bản 2". Phải chốt một trong hai trước khi nói câu đó trong phòng họp |
 | 9 | Unit approval + digital signature | PARTIAL | Approval có; digital signature chưa có |
@@ -303,6 +303,7 @@ local hoặc output cũ.
 | Phạm vi bốn tài khoản | ____ | ____ | ____ | **CHƯA CHẠY** | chưa ai đăng nhập B/C/parent trên trình duyệt; ranh giới quyền mới chỉ có test và delivery proof |
 | Ô điều chỉnh để trống (O30) | 2026-08-14 | `4ec5221` | Node `v22.18.0` trong image, qua ingress | PASS | bốn hồ sơ dòng tiền `2026-03` duyệt trót lọt với biểu mẫu **rỗng hoàn toàn** (201/201/201 mỗi hồ sơ) — trên `main` cũ chúng dừng ở `VALUE_INVALID` tại `Dòng tiền!B32`. CTO thu hẹp skip về chỉ `INPUT` và **xem hai fixture đỏ**, trong khi hai ca từ chối non-numeric vẫn xanh |
 | Hợp nhất: PARENT duyệt | 2026-08-14 | `4ec5221` | qua ingress, token thật | PASS | `submit → UNDER_REVIEW → approve` đều 201, state cuối `APPROVED`. **Chưa ai xem trên browser**, và số roll-up của ba đơn vị chưa được đối chiếu bằng mắt |
+| Chặn nộp khi dưới định mức | 2026-08-14 | `4d93118` | qua ingress, token thật | PASS (API) | dòng tiền không giải trình → `422 MIN_CASH_COMMENT_REQUIRED` nêu offset `[0..5]`; có giải trình → 201 rồi duyệt được. `DEBT_PLAN` của cùng đơn vị, đang hiển thị đúng khoản thiếu hụt vừa duyệt, nộp `201` **không cần** giải trình. CTO đột biến `<` thành `<=` (5/6 fixture đỏ) và cho buffer thiếu đọc thành 0 (đúng 1 fixture đỏ). **Dải cảnh báo và ô soạn giải trình chưa ai xem bằng mắt sau bản thu hẹp** |
 | `Báo cáo` — thanh khoản toàn TCT | 2026-08-14 | `46e115d` | qua ingress, token thật | PASS (API) | parent thấy bốn dòng; sau khi cả bốn duyệt, tổng `3.254.012.136` khớp đúng tổng bốn dòng. Ranh giới quyền: unit-a nhận tổng `889.002.023` = số của chính nó, unit-b nhận `588.004.045` — **không** phải tổng cặp `1.477.006.068` mà bản `4ec5221` từng trả về. **Màn hình chưa ai mở bằng mắt sau bản sửa** |
 
 **Hai dòng chưa xanh, và không được đọc thành PASS.** Bản PDF mới được
