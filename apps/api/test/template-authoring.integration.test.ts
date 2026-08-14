@@ -184,6 +184,48 @@ describe('template authoring persistence against seeded PostgreSQL', () => {
       .rejects.toMatchObject({ code: 'TEMPLATE_VERSION_NOT_FOUND' });
   });
 
+  it('creates an empty first draft and refuses a duplicate code per tenant', async () => {
+    const created = await authoring.createTemplate({
+      code: 'SCREEN_CREATED',
+      name: 'SCREEN_CREATED_NAME',
+    });
+
+    expect(created).toMatchObject({
+      templateId: expect.any(String),
+      tvId: expect.any(String),
+      versionNo: 1,
+      status: 'DRAFT',
+      document: {
+        sheets: [{ name: 'SCREEN_CREATED', cells: [] }],
+        bindings: [],
+        bands: [],
+      },
+    });
+    await expect(authoring.getVersion(created.tvId)).resolves.toMatchObject({
+      tvId: created.tvId,
+      templateId: created.templateId,
+      status: 'DRAFT',
+      document: created.document,
+    });
+
+    await expect(authoring.createTemplate({
+      code: 'SCREEN_CREATED',
+      name: 'SCREEN_CREATED_OTHER_NAME',
+    })).rejects.toMatchObject({
+      code: 'TEMPLATE_CODE_EXISTS',
+      params: { code: 'SCREEN_CREATED' },
+    });
+
+    const foreignAuthoring = authoringFor(testDatabase.database, fileStore, FOREIGN_TENANT_ID);
+    await expect(foreignAuthoring.createTemplate({
+      code: 'SCREEN_CREATED',
+      name: 'FOREIGN_SCREEN_CREATED_NAME',
+    })).resolves.toMatchObject({
+      versionNo: 1,
+      status: 'DRAFT',
+    });
+  });
+
   it('stores the authored source on each new version and allocates after the highest version', async () => {
     const demoFileStore = new InMemoryWorkbookFileStore();
     const demoPublishing = publishingFor(testDatabase.database, demoFileStore);

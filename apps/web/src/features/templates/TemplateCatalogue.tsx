@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateVersionStatus } from '@tide/shared';
 
-import { Button, EmptyState, InlineError, Table } from '../../components/ui';
+import { Button, EmptyState, InlineError, Table, TextInput } from '../../components/ui';
 import { formatDate } from '../../i18n';
 import {
   ApiRequestError,
+  createTemplate,
   createTemplateVersion,
 } from './api';
 import { useTemplates } from './hooks';
@@ -27,6 +28,12 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
   const { templates, loading, error: loadFailure } = useTemplates();
   const [error, setError] = useState<string | null>(null);
   const [creatingVersionId, setCreatingVersionId] = useState<string | null>(null);
+  const [createFormOpen, setCreateFormOpen] = useState(false);
+  const [createCode, setCreateCode] = useState('');
+  const [createName, setCreateName] = useState('');
+  const [createCodeError, setCreateCodeError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creatingTemplate, setCreatingTemplate] = useState(false);
   const loadError = loadFailure
     ? loadFailure instanceof ApiRequestError
       ? t(loadFailure.messageKey, loadFailure.params)
@@ -46,6 +53,25 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
     }
   };
 
+  const submitNewTemplate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCreateCodeError(null);
+    setCreateError(null);
+    setCreatingTemplate(true);
+    try {
+      const created = await createTemplate(createCode, createName);
+      onOpenVersion(created.tvId);
+    } catch (reason: unknown) {
+      if (reason instanceof ApiRequestError && reason.code === 'TEMPLATE_CODE_EXISTS') {
+        setCreateCodeError(t('binding.error.templateCodeExists', reason.params));
+      } else {
+        setCreateError(reason instanceof ApiRequestError ? t(reason.messageKey, reason.params) : t('templates.loadError'));
+      }
+    } finally {
+      setCreatingTemplate(false);
+    }
+  };
+
   if (loading) {
     return <section className="content-card"><p>{t('templates.loading')}</p></section>;
   }
@@ -58,7 +84,64 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
           <h1 id="templates-heading">{t('templates.title')}</h1>
           <p>{t('templates.description')}</p>
         </div>
+        <Button
+          type="button"
+          onClick={() => {
+            setCreateFormOpen((open) => !open);
+            setCreateCodeError(null);
+            setCreateError(null);
+          }}
+        >
+          {t('templates.createTemplate')}
+        </Button>
       </div>
+      {createFormOpen && (
+        <form className="template-catalogue__create" onSubmit={(event) => { void submitNewTemplate(event); }}>
+          <div>
+            <h2>{t('templates.createTemplateTitle')}</h2>
+            <p>{t('templates.createTemplateDescription')}</p>
+          </div>
+          <div className="template-catalogue__create-fields">
+            <TextInput
+              autoComplete="off"
+              id="new-template-code"
+              label={t('templates.createTemplateCode')}
+              placeholder={t('templates.createTemplateCodePlaceholder')}
+              value={createCode}
+              error={createCodeError}
+              onChange={(event) => {
+                setCreateCode(event.currentTarget.value);
+                setCreateCodeError(null);
+              }}
+            />
+            <TextInput
+              autoComplete="off"
+              id="new-template-name"
+              label={t('templates.createTemplateName')}
+              placeholder={t('templates.createTemplateNamePlaceholder')}
+              value={createName}
+              onChange={(event) => setCreateName(event.currentTarget.value)}
+            />
+          </div>
+          {createError && <InlineError>{createError}</InlineError>}
+          <div className="template-catalogue__create-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setCreateFormOpen(false);
+                setCreateCodeError(null);
+                setCreateError(null);
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={creatingTemplate}>
+              {t('templates.createTemplateSubmit')}
+            </Button>
+          </div>
+        </form>
+      )}
       {(error ?? loadError) && <InlineError>{error ?? loadError}</InlineError>}
       {templates.length === 0 ? (
         <EmptyState title={t('templates.empty')} description={t('templates.description')} icon="sliders" />

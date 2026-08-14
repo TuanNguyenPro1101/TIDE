@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import {
   authoredTemplateDocumentSchema,
+  createTemplateRequestSchema,
+  createTemplateResponseSchema,
   createTemplateVersionRequestSchema,
   createTemplateVersionResponseSchema,
   publishTemplateRequestSchema,
@@ -70,6 +72,17 @@ export class TemplateAuthoringController {
   async listTemplates() {
     try {
       return await this.authoring.listTemplates();
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async createTemplate(@Body() body: unknown) {
+    try {
+      const request = parseContract(createTemplateRequestSchema, body);
+      return createTemplateResponseSchema.parse(await this.authoring.createTemplate(request));
     } catch (error) {
       throw mapApiError(error);
     }

@@ -1,6 +1,8 @@
-import { sql } from 'kysely';
-import type { TideDatabase } from '@tide/db';
+import { sql, type Transaction } from 'kysely';
+import type { Database, TideDatabase } from '@tide/db';
 import type { TemplateVersionStatus } from '@tide/shared';
+
+type QueryExecutor = TideDatabase | Transaction<Database>;
 
 export interface TemplateAuthoringVersionRecord {
   readonly tvId: string;
@@ -29,7 +31,24 @@ export type SaveTemplateDocumentResult =
   | { readonly kind: 'NOT_FOUND' }
   | { readonly kind: 'NOT_DRAFT'; readonly status: TemplateVersionStatus };
 
+export type CreateTemplateResult =
+  | {
+      readonly kind: 'CREATED';
+      readonly templateId: string;
+      readonly code: string;
+      readonly name: string;
+      readonly version: TemplateAuthoringVersionRecord;
+    }
+  | { readonly kind: 'DUPLICATE_CODE'; readonly code: string };
+
 export interface TemplateAuthoringRepository {
+  withTransaction<T>(callback: (repository: TemplateAuthoringRepository) => Promise<T>): Promise<T>;
+  createTemplate(input: {
+    readonly tenantId: string;
+    readonly code: string;
+    readonly name: string;
+    readonly authoredDocumentFileId: string;
+  }): Promise<CreateTemplateResult>;
   getTemplates(tenantId: string): Promise<readonly TemplateAuthoringTemplateRecord[]>;
   getTemplateVersion(
     tenantId: string,
@@ -48,7 +67,80 @@ function status(value: string): TemplateVersionStatus {
 }
 
 export class PostgresTemplateAuthoringRepository implements TemplateAuthoringRepository {
-  constructor(private readonly database: TideDatabase) {}
+  constructor(
+    private readonly database: QueryExecutor,
+    private readonly root: TideDatabase | undefined = database as TideDatabase,
+  ) {}
+
+  async withTransaction<T>(callback: (repository: TemplateAuthoringRepository) => Promise<T>): Promise<T> {
+    if (!this.root) {
+      throw new Error('A transaction cannot be started from a transaction-bound repository.');
+    }
+    return this.root.transaction().execute(async (transaction) => (
+      callback(new PostgresTemplateAuthoringRepository(transaction, undefined))
+    ));
+  }
+
+  async createTemplate(input: {
+    readonly tenantId: string;
+    readonly code: string;
+    readonly name: string;
+    readonly authoredDocumentFileId: string;
+  }): Promise<CreateTemplateResult> {
+    const template = await this.database
+      .insertInto('template')
+      .values({
+        tenant_id: input.tenantId,
+        code: input.code,
+        name: input.name,
+      })
+      .onConflict((oc) => oc.columns(['tenant_id', 'code']).doNothing())
+      .returning(['template_id', 'tenant_id', 'code', 'name'])
+      .executeTakeFirst();
+
+    if (!template) {
+      return { kind: 'DUPLICATE_CODE', code: input.code };
+    }
+
+    const version = await this.database
+      .insertInto('template_version')
+      .values({
+        template_id: template.template_id,
+        tenant_id: input.tenantId,
+        version_no: 1,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        authored_document_file_id: input.authoredDocumentFileId,
+        published_at: null,
+        published_by: null,
+      })
+      .returning([
+        'tv_id',
+        'template_id',
+        'tenant_id',
+        'version_no',
+        'status',
+        'published_at',
+        'authored_document_file_id',
+      ])
+      .executeTakeFirstOrThrow();
+
+    return {
+      kind: 'CREATED',
+      templateId: template.template_id,
+      code: template.code,
+      name: template.name,
+      version: {
+        tvId: version.tv_id,
+        templateId: version.template_id,
+        tenantId: version.tenant_id,
+        versionNo: version.version_no,
+        status: status(version.status),
+        publishedAt: version.published_at,
+        authoredDocumentFileId: version.authored_document_file_id,
+      },
+    };
+  }
 
   async getTemplates(tenantId: string): Promise<readonly TemplateAuthoringTemplateRecord[]> {
     const [templates, versions] = await Promise.all([

@@ -2303,6 +2303,37 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
 }
 
+.template-catalogue__create {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-canvas);
+}
+
+.template-catalogue__create h2 {
+  margin: 0;
+}
+
+.template-catalogue__create p {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.template-catalogue__create-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.template-catalogue__create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
 .template-catalogue table {
   min-width: 760px;
   margin-top: var(--space-6);

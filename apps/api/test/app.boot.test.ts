@@ -53,6 +53,7 @@ describe('the application boots with its routes mounted', () => {
       'GET /healthz',
       'GET /catalogue',
       'GET /templates',
+      'POST /templates',
       'GET /template-versions/:tvId',
       'PUT /template-versions/:tvId/document',
       'GET /submissions',

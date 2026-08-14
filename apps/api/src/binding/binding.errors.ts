@@ -15,7 +15,8 @@ export class BindingError extends Error {
       | 'TEMPLATE_VERSION_NOT_DRAFT'
       | 'TEMPLATE_SOURCE_NOT_PUBLISHED'
       | 'TEMPLATE_DRAFT_EXISTS'
-      | 'TEMPLATE_VERSION_CONFLICT',
+      | 'TEMPLATE_VERSION_CONFLICT'
+      | 'TEMPLATE_CODE_EXISTS',
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {

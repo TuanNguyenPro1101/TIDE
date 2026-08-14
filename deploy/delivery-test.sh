@@ -1032,6 +1032,82 @@ prove_template_draft() {
   echo "[delivery-test] template catalogue/list + draft save/reload/publish through ingress: HTTP 200/201/200/200; tvId=${created_tv_id}"
 }
 
+prove_template_creation() {
+  local token="$1"
+  local create_response="$TMP_DIR/template-create.body"
+  local create_error="$TMP_DIR/template-create.error"
+  local create_status=""
+
+  # Watched-red condition: before POST /templates existed this exact bearer
+  # request returned HTTP 404. Keep the response contract strict so a route
+  # that creates only a template, or only a version, cannot pass silently.
+  if ! create_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data '{"code":"SCREEN_CREATED_TEMPLATE","name":"SCREEN_CREATED_NAME"}' \
+    --output "$create_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates" 2>"$create_error")"; then
+    echo "[delivery-test] template creation request could not reach the API" >&2
+    sed -n '1,4p' "$create_error" >&2 || true
+    return 1
+  fi
+  if [ "$create_status" != "201" ]; then
+    echo "[delivery-test] template creation returned HTTP $create_status" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+  local created_tv_id=""
+  created_tv_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const sheet = response.document?.sheets?.[0];
+    if (!response.templateId || !response.tvId || response.versionNo !== 1
+      || response.status !== 'DRAFT'
+      || !sheet || sheet.name !== 'SCREEN_CREATED_TEMPLATE' || sheet.cells?.length !== 0
+      || response.document.bindings?.length !== 0 || response.document.bands?.length !== 0) process.exit(1);
+    process.stdout.write(response.tvId);
+  " < "$create_response")"
+  if [ -z "$created_tv_id" ]; then
+    echo "[delivery-test] template creation returned an invalid empty-draft contract" >&2
+    cat "$create_response" >&2
+    return 1
+  fi
+
+  local duplicate_response="$TMP_DIR/template-create-duplicate.body"
+  local duplicate_error="$TMP_DIR/template-create-duplicate.error"
+  local duplicate_status=""
+  if ! duplicate_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data '{"code":"SCREEN_CREATED_TEMPLATE","name":"SCREEN_CREATED_OTHER_NAME"}' \
+    --output "$duplicate_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates" 2>"$duplicate_error")"; then
+    echo "[delivery-test] duplicate template creation request could not reach the API" >&2
+    sed -n '1,4p' "$duplicate_error" >&2 || true
+    return 1
+  fi
+  if [ "$duplicate_status" != "409" ]; then
+    echo "[delivery-test] duplicate template creation returned HTTP $duplicate_status" >&2
+    cat "$duplicate_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$duplicate_response', 'utf8'));
+    if (response.error?.code !== 'TEMPLATE_CODE_EXISTS'
+      || response.error?.params?.code !== 'SCREEN_CREATED_TEMPLATE') process.exit(1);
+  "
+  echo "[delivery-test] template creation through ingress: HTTP 201 with empty DRAFT, duplicate HTTP 409 TEMPLATE_CODE_EXISTS"
+}
+
 build_six_month_input_payload() {
   local submission_id="$1"
   local principal_values="$2"
@@ -2193,6 +2269,7 @@ prove_template_versioning "$PUBLISH_TOKEN"
 # the GET below must fail its DRAFT_SAVED marker assertion instead of claiming
 # that a document was persisted. This is the proof for the authoring path.
 prove_template_draft "$PUBLISH_TOKEN"
+prove_template_creation "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
 # independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
 # point a generated publish at the read-only image filesystem and watch the

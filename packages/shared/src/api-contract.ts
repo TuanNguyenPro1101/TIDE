@@ -224,6 +224,12 @@ export const templatesResponseSchema = z.object({
 });
 export type TemplatesResponse = z.infer<typeof templatesResponseSchema>;
 
+export const createTemplateRequestSchema = z.object({
+  code: z.string().trim().min(1).max(255),
+  name: z.string().trim().min(1).max(255),
+});
+export type CreateTemplateRequest = z.infer<typeof createTemplateRequestSchema>;
+
 export const templateVersionDocumentResponseSchema = z.object({
   tvId: templateVersionIdSchema,
   templateId: templateIdSchema,
@@ -253,6 +259,15 @@ export const createTemplateVersionResponseSchema = z.object({
   document: authoredTemplateDocumentSchema,
 });
 export type CreateTemplateVersionResponse = z.infer<typeof createTemplateVersionResponseSchema>;
+
+export const createTemplateResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  templateId: templateIdSchema,
+  versionNo: z.number().int().positive().safe(),
+  status: z.literal('DRAFT'),
+  document: authoredTemplateDocumentSchema,
+});
+export type CreateTemplateResponse = z.infer<typeof createTemplateResponseSchema>;
 
 export const publishTemplateResponseSchema = z.object({
   tvId: templateVersionIdSchema,
