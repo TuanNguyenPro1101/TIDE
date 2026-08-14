@@ -72,10 +72,13 @@ describe('submission queue identity labels', () => {
       />,
     );
 
-    expect(screen.getAllByText('Tổng công ty · PARENT').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Kỳ · Tháng 03/2026').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Tổng công ty').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Tháng 03/2026').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Tổng công ty · PARENT')).toBeNull();
+    expect(screen.queryByText('Kỳ · Tháng 03/2026')).toBeNull();
     expect(screen.getAllByText('Hồ sơ đơn vị').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hồ sơ hợp nhất').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Xem nhanh')).toBeNull();
   });
 
   it('searches the kind label instead of exposing an opaque identifier', () => {
@@ -131,13 +134,15 @@ describe('submission queue identity labels', () => {
       />,
     );
 
-    expect(screen.getAllByText('Dòng tiền Demo · CASHFLOW_DEMO').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Kế hoạch vay – trả nợ · DEBT_PLAN').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Dòng tiền Demo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Kế hoạch vay – trả nợ').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Dòng tiền Demo · CASHFLOW_DEMO')).toBeNull();
+    expect(screen.queryByText('Kế hoạch vay – trả nợ · DEBT_PLAN')).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm kiếm' }), {
       target: { value: 'DEBT_PLAN' },
     });
-    expect(screen.getAllByText('Kế hoạch vay – trả nợ · DEBT_PLAN').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Dòng tiền Demo · CASHFLOW_DEMO')).toBeNull();
+    expect(screen.getAllByText('Kế hoạch vay – trả nợ').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Dòng tiền Demo')).toBeNull();
   });
 });

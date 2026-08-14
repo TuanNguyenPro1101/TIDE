@@ -19,6 +19,7 @@ import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
 import viUi from '@univerjs/ui/locale/vi-VN';
 import type { CellAddr, CellValue, WorkbookDef } from '@tide/calc-engine';
 import type { CellEdit, GridInstance, NumericEditRejection } from './types';
+import './univer-overrides.css';
 
 type StoredCell = { v?: unknown; f?: string; s?: string; displayV?: string };
 

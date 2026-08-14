@@ -7,7 +7,7 @@ export function submissionEntityLabel(
   submission: Pick<SubmissionSummary, 'entityCode' | 'entityName'>,
   t: Translate,
 ): string {
-  return t('queue.entityValue', { name: submission.entityName, code: submission.entityCode });
+  return t('queue.entityValue', { name: submission.entityName });
 }
 
 export function submissionPeriodLabel(
@@ -28,7 +28,7 @@ export function submissionTemplateLabel(
   submission: Pick<SubmissionSummary, 'templateCode' | 'templateName'>,
   t: Translate,
 ): string {
-  return t('queue.templateValue', { name: submission.templateName, code: submission.templateCode });
+  return t('queue.templateValue', { name: submission.templateName });
 }
 
 export function submissionAccessibleLabel(submission: SubmissionSummary, t: Translate): string {
