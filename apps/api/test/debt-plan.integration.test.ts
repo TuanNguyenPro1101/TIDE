@@ -176,11 +176,10 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       cells: debtDraftCells(),
     }));
     const debtCommit = new SubmissionCommitService(debtSubmissionRepository, fileStore, createCalcEngine);
-    await debtCommit.submit(
-      debtUnit!.submissionId,
-      ACTOR,
-      'Debt form fixture is below the configured cash buffer.',
-    );
+    // No comment on purpose. This form displays the shortfall CASHFLOW_DEMO
+    // owns and explained; charging a second explanation here would be a toll
+    // on a number this form cannot change.
+    await debtCommit.submit(debtUnit!.submissionId, ACTOR);
     await debtCommit.transition(debtUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
     await debtCommit.approve(debtUnit!.submissionId, ACTOR);
 

@@ -177,6 +177,7 @@ function assertMinimumCashComment(
       indicatorCode,
       periodOffset: binding.periodOffset,
       value: numericOrNull(calculatedValue(engine, session, recalculated, binding)),
+      owning: binding.sourceType !== null,
     }];
   });
   const shortfallOffsets = shortfallPeriodOffsets(values);

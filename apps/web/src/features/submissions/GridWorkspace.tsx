@@ -182,7 +182,12 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       if (binding === undefined) return [];
       const indicatorCode = codeByIndicatorId.get(binding.indicatorId);
       return indicatorCode === 'CASH_CLOSING' || indicatorCode === 'CASH_MIN_BUFFER'
-        ? [{ addr: cell.addr, indicatorCode, periodOffset: binding.periodOffset }]
+        ? [{
+          addr: cell.addr,
+          indicatorCode,
+          periodOffset: binding.periodOffset,
+          owning: binding.sourceType !== null,
+        }]
         : [];
     }));
   }, [catalogue, submission.workbook.sheets]);
@@ -229,6 +234,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     const offsets = shortfallPeriodOffsets(cashControlCells.map((cell, index) => ({
       indicatorCode: cell.indicatorCode,
       periodOffset: cell.periodOffset,
+      owning: cell.owning,
       value: values[index] === undefined
         ? null
         : typeof values[index] === 'number' && Number.isFinite(values[index])
