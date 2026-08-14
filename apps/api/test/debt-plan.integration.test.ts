@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import { sql } from 'kysely';
 import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS } from '@tide/db';
@@ -11,7 +12,9 @@ import { PostgresSubmissionRepository } from '../src/data/submission.repository'
 import { loadDemoOpeningBalances } from '../src/demo/opening-balances';
 import { publishDebtPlanWorkbook } from '../src/demo/publish-debt-plan';
 import { publishDemoWorkbook } from '../src/demo/publish';
+import { XlsxExportGenerator } from '../src/export/generator';
 import { SubmissionCommitService } from '../src/submission/commit.service';
+import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
 import type { DraftCellPatchInput } from '../src/submission/types';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
@@ -187,5 +190,20 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     expect(debtClosingRows.rows).toHaveLength(6);
     expect(debtClosingRows.rows.map((row) => row.period_id)).toEqual(SEED_IDS.months.slice(2, 8));
     expect(new Set(debtClosingRows.rows.map((row) => row.period_id)).size).toBe(6);
+
+    const debtXlsx = await new XlsxExportGenerator(
+      new PostgresSubmissionRepositoryFactory(database),
+      fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId: debtUnit!.submissionId });
+    const debtSheet = XLSX.read(debtXlsx, { type: 'buffer', cellNF: true }).Sheets[DEBT_SHEET];
+    // B14 = B10 - B6 = 10,000,000 - 789,002,023 = -779,002,023.
+    // B6 is the funding need produced by the approved cash-flow fixture;
+    // the explicit arithmetic keeps this display-only expectation reviewable.
+    // The formula is display-only, so its explicit template format—not a
+    // binding—must make it read like the money cells above.
+    expect(debtSheet?.B14?.v).toBe(-779002023);
+    expect(debtSheet?.B14?.z).toBe('[$VND] #,##0');
+    expect(debtSheet?.B14?.w).toBe('-VND 779,002,023');
   }, 120_000);
 });

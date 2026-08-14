@@ -24,6 +24,13 @@ describe('workflow track', () => {
     expect(track.at(-1)!.state).toBe('APPROVED');
     expect(track.at(-1)!.isCurrent).toBe(true);
     expect(track.slice(0, -1).every((step) => step.isPast)).toBe(true);
+    expect(track.every((step) => step.isDone)).toBe(true);
+  });
+
+  it('marks terminal states done without completing an in-progress review', () => {
+    expect(workflowTrack('CANCELLED').every((step) => step.isDone)).toBe(true);
+    expect(workflowTrack('UNDER_REVIEW').find((step) => step.state === 'UNDER_REVIEW')!.isDone).toBe(false);
+    expect(workflowTrack('UNDER_REVIEW').find((step) => step.state === 'APPROVED')!.isDone).toBe(false);
   });
 
   it('never marks a state ahead of the current one as past', () => {

@@ -120,7 +120,9 @@ function bindingDescription(
     ? t('detail.formulaBar.noSource')
     : t(`detail.formulaBar.source.${binding.sourceType}`);
   const scope = t(`detail.formulaBar.scope.${binding.entityScope}`);
-  return t('detail.formulaBar.binding', {
+  return t(component === indicator.name
+    ? 'detail.formulaBar.bindingWithoutComponent'
+    : 'detail.formulaBar.binding', {
     indicator: indicator.name,
     component,
     source,
