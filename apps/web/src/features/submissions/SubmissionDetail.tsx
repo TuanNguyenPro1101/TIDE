@@ -102,10 +102,17 @@ export function SubmissionDetail({
   const [activeTab, setActiveTab] = useState<'content' | 'history'>('content');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('XLSX');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
+  const [shortfallOffsets, setShortfallOffsets] = useState<readonly number[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const currentState = submission.submission.state;
   const nextStates = submission.legalNextStates;
-  const needsComment = pendingTarget ? transitionRequiresComment(currentState, pendingTarget) : false;
+  const shortfallPeriods = shortfallOffsets
+    .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+    .join(t('common.separator'));
+  const needsComment = pendingTarget
+    ? transitionRequiresComment(currentState, pendingTarget)
+      || (pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0)
+    : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
   const exportPending = exportState === 'QUEUED' || exportState === 'RUNNING';
   // A draft has no derivation snapshot, so an export of one can only fail with
@@ -157,7 +164,8 @@ export function SubmissionDetail({
       setCancelOpen(true);
       return;
     }
-    if (transitionRequiresComment(currentState, target)) {
+    if (transitionRequiresComment(currentState, target)
+      || (target === 'SUBMITTED' && shortfallOffsets.length > 0)) {
       setPendingTarget(target);
       setCommentError(false);
       return;
@@ -368,6 +376,7 @@ export function SubmissionDetail({
           <Suspense fallback={<div className="content-card grid-loading">{t('detail.gridLoading')}</div>}>
             <LazyGridWorkspace
               onRegisterFlush={registerGridFlush}
+              onShortfallChange={setShortfallOffsets}
               onValidationChange={setMissingCells}
               submission={submission}
             />
@@ -433,6 +442,11 @@ export function SubmissionDetail({
           )}
           {needsComment && (
             <div className="comment-composer">
+              {pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0 && (
+                <p className="comment-composer__hint">
+                  {t('detail.minimumCashCommentRequired', { periods: shortfallPeriods })}
+                </p>
+              )}
               <div className="field-heading"><label htmlFor="transition-comment">{t('detail.commentLabel')}</label><span>{t('common.required')}</span></div>
               <TextArea
                 aria-describedby={commentError ? 'comment-error' : undefined}
@@ -443,7 +457,11 @@ export function SubmissionDetail({
                 placeholder={t('detail.commentPlaceholder')}
                 value={comment}
               />
-              {commentError && <InlineError id="comment-error">{t('detail.commentRequired')}</InlineError>}
+              {commentError && <InlineError id="comment-error">{t(
+                pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0
+                  ? 'detail.submitCommentRequired'
+                  : 'detail.commentRequired',
+              )}</InlineError>}
               <div className="comment-composer__footer"><span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span><Button onClick={confirmTransition}>{t('common.confirm')}</Button></div>
             </div>
           )}

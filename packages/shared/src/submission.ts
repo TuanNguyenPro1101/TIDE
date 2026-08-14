@@ -82,6 +82,45 @@ export function adjustmentReasonRequired(input: {
   return valueChanged && reasonMissing;
 }
 
+export interface SubmitCommentPeriodValue {
+  readonly indicatorCode: string;
+  readonly periodOffset: number;
+  readonly value: number | null;
+}
+
+/**
+ * R5/D52 — a submit explanation is required only when the server's computed
+ * closing balance is strictly below a supplied minimum buffer. A missing
+ * buffer is not a zero threshold, so it cannot create a shortfall.
+ */
+export function shortfallPeriodOffsets(
+  values: readonly SubmitCommentPeriodValue[],
+): readonly number[] {
+  const closings = new Map<number, number | null>();
+  const buffers = new Map<number, number | null>();
+  for (const value of values) {
+    if (value.indicatorCode === 'CASH_CLOSING') {
+      closings.set(value.periodOffset, value.value);
+    } else if (value.indicatorCode === 'CASH_MIN_BUFFER') {
+      buffers.set(value.periodOffset, value.value);
+    }
+  }
+  return [...closings.keys()].filter((periodOffset) => {
+    const closing = closings.get(periodOffset);
+    const buffer = buffers.get(periodOffset);
+    return typeof closing === 'number'
+      && Number.isFinite(closing)
+      && typeof buffer === 'number'
+      && Number.isFinite(buffer)
+      && closing < buffer;
+  }).sort((left, right) => left - right);
+}
+
+/** D52 — the boolean predicate shared by server submit and the SPA. */
+export function submitCommentRequired(values: readonly SubmitCommentPeriodValue[]): boolean {
+  return shortfallPeriodOffsets(values).length > 0;
+}
+
 export function isNewVersionTransition(from: SubmissionState, to: SubmissionState): boolean {
   return getTransition(from, to)?.versionEffect === 'NEW_VERSION';
 }

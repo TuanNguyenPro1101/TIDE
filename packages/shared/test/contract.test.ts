@@ -18,6 +18,8 @@ import {
   materialisedWorkbookSchema,
   createExportRequestSchema,
   openingBalanceLoadSchema,
+  shortfallPeriodOffsets,
+  submitCommentRequired,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
@@ -28,6 +30,27 @@ describe('shared submission contract', () => {
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: 'Unit explanation.' })).toBe(false);
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: null })).toBe(true);
     expect(adjustmentReasonRequired({ originalValue: null, draftValue: 0, draftReason: 'New baseline.' })).toBe(false);
+  });
+
+  it('requires a submit comment only for strict closing-buffer shortfalls', () => {
+    const periods = [
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 99 },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 0, value: 100 },
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 1, value: 100 },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 1, value: 100 },
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 2, value: 90 },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 2, value: null },
+    ] as const;
+
+    expect(shortfallPeriodOffsets(periods)).toEqual([0]);
+    expect(submitCommentRequired(periods)).toBe(true);
+    expect(submitCommentRequired([
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 100 },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 0, value: 100 },
+    ])).toBe(false);
+    expect(submitCommentRequired([
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 99 },
+    ])).toBe(false);
   });
 
   it('exposes the six-state machine and the approved transition rules', () => {

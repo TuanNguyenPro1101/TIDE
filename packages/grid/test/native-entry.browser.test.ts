@@ -98,6 +98,7 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
 
     await expect.poll(() => edits.at(-1)?.value).toBe(1_000);
     expect(typeof edits.at(-1)?.value).toBe('number');
+    expect(instance.readValues([target])).toEqual([1_000]);
   } finally {
     instance.dispose();
     host.remove();

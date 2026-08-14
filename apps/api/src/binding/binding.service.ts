@@ -993,6 +993,13 @@ export class BindingService {
     return {
       def: { sheets: materialisedSheets },
       bindings,
+      // getBindings already joins indicator; keep the code on the materialised
+      // result without adding another database round trip to submit.
+      indicatorCodeById: new Map(
+        bindings.flatMap((binding) => binding.indicatorCode
+          ? [[binding.indicatorId, binding.indicatorCode] as const]
+          : []),
+      ),
       inputs,
       platformData,
       editable: [...editable].map((key) => {

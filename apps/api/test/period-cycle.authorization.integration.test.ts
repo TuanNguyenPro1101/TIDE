@@ -174,7 +174,10 @@ describe('period-cycle actor ownership and workflow route', () => {
         'authorization-fixture', NULL, NULL, NULL
       )
     `.execute(testDatabase.database);
-    await unitA.submit({ submissionId: SEED_IDS.submissions.unitA });
+    await unitA.submit({
+      submissionId: SEED_IDS.submissions.unitA,
+      comment: 'Authorization fixture is below the configured cash buffer.',
+    });
     await unitA.transition({
       submissionId: SEED_IDS.submissions.unitA,
       target: 'UNDER_REVIEW',
@@ -187,7 +190,10 @@ describe('period-cycle actor ownership and workflow route', () => {
     await expect(parent.approve({ submissionId: SEED_IDS.submissions.unitA }))
       .rejects.toMatchObject({ code: 'UNAUTHORISED' });
 
-    await parent.submit({ submissionId: SEED_IDS.submissions.consolidated });
+    await parent.submit({
+      submissionId: SEED_IDS.submissions.consolidated,
+      comment: 'Consolidation authorization fixture is below the configured cash buffer.',
+    });
     await parent.transition({
       submissionId: SEED_IDS.submissions.consolidated,
       target: 'UNDER_REVIEW',
@@ -205,7 +211,10 @@ describe('period-cycle actor ownership and workflow route', () => {
 
   it('records the route step and leaves a non-final approval under review', async () => {
     const unitB = application(testDatabase.database, fileStore, SEED_IDS.unitB, 'UNIT_APPROVER');
-    await unitB.submit({ submissionId: SEED_IDS.submissions.unitB });
+    await unitB.submit({
+      submissionId: SEED_IDS.submissions.unitB,
+      comment: 'Route fixture is below the configured cash buffer.',
+    });
     await unitB.transition({
       submissionId: SEED_IDS.submissions.unitB,
       target: 'UNDER_REVIEW',

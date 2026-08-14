@@ -102,6 +102,7 @@ const declarations: readonly BindingDeclaration[] = [
 const indicators: readonly IndicatorRecord[] = [
   {
     indicatorId: IDS.indicator,
+    code: 'INDICATOR_A',
     parentId: null,
     aggMethod: 'FIRST',
     inputMode: 'DERIVED_PLUS_ADJUSTMENT',
@@ -109,6 +110,7 @@ const indicators: readonly IndicatorRecord[] = [
   },
   {
     indicatorId: IDS.childIndicator,
+    code: 'INDICATOR_B',
     parentId: IDS.indicator,
     aggMethod: 'SUM',
     inputMode: 'DERIVED_ONLY',
@@ -116,6 +118,7 @@ const indicators: readonly IndicatorRecord[] = [
   },
   {
     indicatorId: IDS.weightedIndicator,
+    code: 'INDICATOR_C',
     parentId: null,
     aggMethod: 'WEIGHTED',
     inputMode: 'INPUT_ONLY',

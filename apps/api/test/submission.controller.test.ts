@@ -69,6 +69,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
           componentKey: 'opening-balance',
           valueType: 'MONEY',
         }],
+        indicatorCodeById: new Map([[indicatorId, 'INDICATOR_A']]),
         inputs: new Map([['S1!0:0', 10]]),
         platformData: new Map(),
         adjustments: [],

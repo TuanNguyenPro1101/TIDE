@@ -300,7 +300,11 @@ describe('partial input consolidation', () => {
     }));
 
     const commit = new SubmissionCommitService(repository, fileStore, createCalcEngine);
-    await commit.submit(child.submissionId, actor);
+    await commit.submit(
+      child.submissionId,
+      actor,
+      'Partial child input fixture is below the configured cash buffer.',
+    );
     await commit.transition(child.submissionId, actor, 'UNDER_REVIEW');
     await commit.approve(child.submissionId, actor);
 
@@ -318,7 +322,11 @@ describe('partial input consolidation', () => {
       actor: { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent },
     }));
     const parentActor = { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent } as const;
-    await commit.submit(consolidated.submissionId, parentActor);
+    await commit.submit(
+      consolidated.submissionId,
+      parentActor,
+      'Partial consolidation fixture is below the configured cash buffer.',
+    );
     await commit.transition(consolidated.submissionId, parentActor, 'UNDER_REVIEW');
     const approved = await commit.approve(consolidated.submissionId, parentActor);
     expect(approved.event?.toState).toBe('APPROVED');

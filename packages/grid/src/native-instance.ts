@@ -409,6 +409,8 @@ export function createNativeGridInstance(): GridInstance {
   let disposed = false;
   let normalizingNumericEdit = false;
   let unitId: string | undefined;
+  let nativeApi: NativeApi | undefined;
+  let numericFormats = new Map<string, string>();
 
   return {
     async mount(
@@ -467,6 +469,7 @@ export function createNativeGridInstance(): GridInstance {
       univer.__getInjector().get(TriggerCalculationController);
       univer.__getInjector().get(FormulaCalculationSessionController);
       const api = FUniver.newAPI(univer);
+      nativeApi = api;
       facade = api;
       if (!readOnly) {
         await protectLockedCells(api, workbook);
@@ -474,7 +477,7 @@ export function createNativeGridInstance(): GridInstance {
       unitId = api.getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
-      const numericFormats = new Map(
+      numericFormats = new Map(
         workbook.sheets.flatMap((sheet) => sheet.cells
           .filter((cell): cell is typeof cell & { numberFormat: string } => cell.numberFormat !== undefined)
           .map((cell) => [`${cell.addr.sheet}:${cell.addr.row}:${cell.addr.col}`, cell.numberFormat] as const)),
@@ -545,6 +548,16 @@ export function createNativeGridInstance(): GridInstance {
         .getRenderUnitById(unitId);
       renderer?.engine.resize();
     },
+    readValues(addrs) {
+      if (!nativeApi) return addrs.map(() => null);
+      return addrs.map((addr) => valueAt(
+        nativeApi!,
+        addr.sheet,
+        addr.row,
+        addr.col,
+        numericFormats,
+      ));
+    },
     dispose() {
       disposed = true;
       commandListener?.dispose();
@@ -560,6 +573,8 @@ export function createNativeGridInstance(): GridInstance {
       univer?.dispose();
       univer = undefined;
       facade = undefined;
+      nativeApi = undefined;
+      numericFormats = new Map();
       unitId = undefined;
     },
   };

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
 import { submissionSummarySchema } from '@tide/shared';
+import type { CellAddr, CellValue } from '@tide/calc-engine';
 import type { CellEdit, GridInstance, GridProps } from '@tide/grid';
 import { readCellValue } from '@tide/grid';
 import type { GetSubmissionResponse } from '@tide/shared';
@@ -13,6 +14,7 @@ const harness = vi.hoisted(() => ({
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
   emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
   emitNativeSelection: undefined as ((addr: { sheet: string; row: number; col: number } | null) => void) | undefined,
+  readNativeValues: undefined as ((addrs: readonly CellAddr[]) => readonly CellValue[]) | undefined,
   patchDraftCells: vi.fn(async () => ({ cells: [{ cellRef: 'B11' }] })),
   getCellHistory: vi.fn(async () => null),
   getCatalogue: vi.fn(async () => ({
@@ -38,6 +40,28 @@ const harness = vi.hoisted(() => ({
       signConvention: 'NATURAL',
       parentId: null,
       components: [{ componentKey: 'legacy-coefficient', name: 'Điều chỉnh số dư đầu kỳ' }],
+    }, {
+      indicatorId: '00000000-0000-4000-8000-000000000703',
+      code: 'CASH_CLOSING',
+      name: 'Số dư tiền cuối kỳ',
+      aggMethod: 'SUM',
+      inputMode: 'DERIVED_ONLY',
+      valueType: 'MONEY',
+      unit: 'VND',
+      signConvention: 'NATURAL',
+      parentId: null,
+      components: [{ componentKey: 'closing-balance', name: 'Số dư tiền cuối kỳ' }],
+    }, {
+      indicatorId: '00000000-0000-4000-8000-000000000704',
+      code: 'CASH_MIN_BUFFER',
+      name: 'Định mức tồn quỹ tối thiểu',
+      aggMethod: 'LAST',
+      inputMode: 'DERIVED_ONLY',
+      valueType: 'MONEY',
+      unit: 'VND',
+      signConvention: 'NATURAL',
+      parentId: null,
+      components: [{ componentKey: 'minimum-buffer', name: 'Định mức tồn quỹ tối thiểu' }],
     }],
     currencies: [],
     dimensionTuples: [],
@@ -73,6 +97,7 @@ vi.mock('@tide/grid', async () => {
       harness.emitNativeSelection = onSelectionChanged;
       harness.emitNativeRejected = onCellEditRejected;
     },
+    readValues: (addrs) => harness.readNativeValues?.(addrs) ?? addrs.map(() => null),
     scrollBy: () => undefined,
     resize: () => undefined,
     dispose: () => undefined,
@@ -166,6 +191,43 @@ function draftSubmission(): GetSubmissionResponse {
   };
 }
 
+function shortfallSubmission(): GetSubmissionResponse {
+  const draft = draftSubmission();
+  const sheet = draft.workbook.sheets[0]!;
+  return {
+    ...draft,
+    workbook: {
+      ...draft.workbook,
+      sheets: [{
+        ...sheet,
+        cells: [...sheet.cells, {
+          addr: { sheet: sheet.name, row: 25, col: 1 },
+          value: null,
+          locked: true,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000703',
+            entityScope: 'SELF',
+            periodOffset: 4,
+            sourceType: 'DERIVED',
+            componentKey: 'closing-balance',
+          },
+        }, {
+          addr: { sheet: sheet.name, row: 27, col: 1 },
+          value: 100,
+          locked: true,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000704',
+            entityScope: 'SELF',
+            periodOffset: 4,
+            sourceType: 'DERIVED',
+            componentKey: 'minimum-buffer',
+          },
+        }],
+      }],
+    },
+  };
+}
+
 describe('GridWorkspace formula/source bar', () => {
   afterEach(() => cleanup());
 
@@ -174,6 +236,7 @@ describe('GridWorkspace formula/source bar', () => {
       <I18nextProvider i18n={i18n}>
         <GridWorkspace
           onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
           onValidationChange={() => undefined}
           submission={draftSubmission()}
         />
@@ -205,6 +268,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     harness.emitNativeCells = undefined;
     harness.emitNativeRejected = undefined;
     harness.emitNativeSelection = undefined;
+    harness.readNativeValues = undefined;
     harness.patchDraftCells.mockClear();
     harness.getCellHistory.mockClear();
     harness.getCatalogue.mockClear();
@@ -216,6 +280,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
       <I18nextProvider i18n={i18n}>
         <GridWorkspace
           onRegisterFlush={(nextFlush) => { flush = nextFlush; }}
+          onShortfallChange={() => undefined}
           onValidationChange={() => undefined}
           submission={draftSubmission()}
         />
@@ -258,6 +323,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
       <I18nextProvider i18n={i18n}>
         <GridWorkspace
           onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
           onValidationChange={() => undefined}
           submission={draftSubmission()}
         />
@@ -270,5 +336,32 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Sheet1!B11');
     expect(alert.textContent).toContain('không được hiểu là số');
+  });
+
+  it('announces a later strict shortfall from native values and clears it at equality', async () => {
+    harness.readNativeValues = (addrs) => addrs.map((_addr, index) => index === 0 ? 99 : 100);
+    const observed: number[][] = [];
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onShortfallChange={(offsets) => { observed.push([...offsets]); }}
+          onValidationChange={() => undefined}
+          submission={shortfallSubmission()}
+        />
+      </I18nextProvider>,
+    );
+
+    const alert = await screen.findByTestId('minimum-cash-alert');
+    expect(alert.textContent).toContain('Tháng 5');
+    expect(observed.at(-1)).toEqual([4]);
+
+    harness.readNativeValues = (addrs) => addrs.map(() => 100);
+    await act(async () => {
+      harness.emitNativeCells?.([{ addr: address, value: 1 }]);
+      await new Promise((resolve) => window.setTimeout(resolve, 5));
+    });
+    await waitFor(() => expect(screen.queryByTestId('minimum-cash-alert')).toBeNull());
+    expect(observed.at(-1)).toEqual([]);
   });
 });

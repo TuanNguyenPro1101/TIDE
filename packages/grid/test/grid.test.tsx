@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Grid } from '../src/Grid';
 import { toWorkbookData } from '../src/native-instance';
 import type { CellAddr, WorkbookDef } from '@tide/calc-engine';
-import type { CellEdit, GridInstance, GridProps } from '../src/types';
+import type { CellEdit, GridInstance, GridProps, GridValueReaderRef } from '../src/types';
 
 afterEach(() => cleanup());
 
@@ -49,6 +49,10 @@ class FakeInstance implements GridInstance {
   }
 
   scrollBy(): void {}
+
+  readValues(addrs: readonly CellAddr[]): readonly null[] {
+    return addrs.map(() => null);
+  }
 
   dispose(): void {
     this.disposeCount += 1;
@@ -99,6 +103,22 @@ describe('Grid lifecycle', () => {
     expect(screen.getByTestId('grid-formula-bar').querySelector('output')?.getAttribute('title'))
       .toBe('Tiền thu trong kỳ · Số liệu nhập');
     view.unmount();
+  });
+
+  it('exposes the native value reader through the pull-only ref and clears it on dispose', () => {
+    const readValuesRef: GridValueReaderRef = { current: null };
+    const view = render(
+      <Grid
+        {...props(() => new FakeInstance())}
+        readValuesRef={readValuesRef}
+      />,
+    );
+
+    expect(readValuesRef.current).toBeTypeOf('function');
+    expect(readValuesRef.current?.([{ sheet: 'S1', row: 0, col: 0 }])).toEqual([null]);
+
+    view.unmount();
+    expect(readValuesRef.current).toBeNull();
   });
 
   it('disposes every instance when mounted and unmounted repeatedly', async () => {

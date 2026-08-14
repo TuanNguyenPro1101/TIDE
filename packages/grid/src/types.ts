@@ -15,6 +15,14 @@ export interface NumericEditRejection {
   readonly input: string;
 }
 
+/** Pull-only read of values already calculated by the native workbook. */
+export type GridValueReader = (addrs: readonly CellAddr[]) => readonly CellValue[];
+
+/** Mutable hand-off for consumers that need to re-read after an edit batch. */
+export interface GridValueReaderRef {
+  current: GridValueReader | null;
+}
+
 export interface GridReasonRow {
   readonly addr: CellAddr;
   readonly value: CellValue;
@@ -40,6 +48,8 @@ export interface GridInstance {
   scrollBy(deltaX: number, deltaY: number): void;
   /** Resize the existing engine surface without rebuilding its workbook. */
   resize(): void;
+  /** Read native values without exposing Univer types across the package boundary. */
+  readValues(addrs: readonly CellAddr[]): readonly CellValue[];
   dispose(): void;
 }
 
@@ -68,6 +78,8 @@ export interface GridProps {
   onSelectionChanged?: (addr: CellAddr | null) => void;
   /** Numeric input that cannot be parsed is refused instead of becoming text. */
   onCellEditRejected?: (rejection: NumericEditRejection) => void;
+  /** Pull handle used to re-read native formula results after an edit batch. */
+  readValuesRef?: GridValueReaderRef;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

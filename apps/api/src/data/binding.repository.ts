@@ -216,13 +216,14 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     const rows = await this.db
       .selectFrom('indicator')
-      .select(['indicator_id', 'parent_id', 'agg_method', 'input_mode', 'value_type', 'unit'])
+      .select(['indicator_id', 'code', 'parent_id', 'agg_method', 'input_mode', 'value_type', 'unit'])
       .where('tenant_id', '=', tenantId)
       .where('indicator_id', 'in', [...indicatorIds])
       .execute();
 
     return rows.map((row) => ({
       indicatorId: row.indicator_id,
+      code: row.code,
       parentId: row.parent_id,
       aggMethod: row.agg_method as IndicatorRecord['aggMethod'],
       inputMode: row.input_mode as IndicatorRecord['inputMode'],
@@ -277,6 +278,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'cell_binding.component_key',
         'cell_binding.currency_code as binding_currency_code',
         'cell_binding.adjustment_reason',
+        'i.code as indicator_code',
         'i.value_type as indicator_value_type',
         'i.unit as indicator_unit',
       ])
@@ -289,6 +291,7 @@ export class PostgresBindingRepository implements BindingRepository {
     return rows.map((row) => ({
       bindingId: row.binding_id,
       tvId: row.tv_id,
+      indicatorCode: row.indicator_code,
       tenantId: row.tenant_id,
       sheetName: row.sheet_name,
       cellRef: row.cell_ref,

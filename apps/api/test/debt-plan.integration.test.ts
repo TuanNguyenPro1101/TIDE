@@ -126,7 +126,11 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       cells: cashDraftCells(),
     }));
     const commit = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
-    await commit.submit(cashUnit!.submissionId, ACTOR);
+    await commit.submit(
+      cashUnit!.submissionId,
+      ACTOR,
+      'Cross-form cash fixture is below the configured cash buffer.',
+    );
     await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
     await commit.approve(cashUnit!.submissionId, ACTOR);
 
@@ -172,7 +176,11 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       cells: debtDraftCells(),
     }));
     const debtCommit = new SubmissionCommitService(debtSubmissionRepository, fileStore, createCalcEngine);
-    await debtCommit.submit(debtUnit!.submissionId, ACTOR);
+    await debtCommit.submit(
+      debtUnit!.submissionId,
+      ACTOR,
+      'Debt form fixture is below the configured cash buffer.',
+    );
     await debtCommit.transition(debtUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
     await debtCommit.approve(debtUnit!.submissionId, ACTOR);
 
