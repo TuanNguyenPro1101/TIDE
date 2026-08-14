@@ -278,7 +278,7 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 5 | Contract forecast attributes | MISSING | Chưa có contract metadata |
 | 6 | Narratives / warnings | PARTIAL | Adjustment reason có; narratives và warning nghiệp vụ chưa đủ |
 | 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
-| 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có; v2 resubmission chưa có |
+| 8 | Review / return / resubmit version 2 | PARTIAL | Return loop có. **v2 không phải là thiếu — nó là quyết định ngược lại**: `RETURNED → SUBMITTED` khai báo `SAME_VERSION` trong `packages/shared/src/submission.ts`, kèm comment nói rõ là chủ ý. Kịch bản minh hoạ Bước 8 lại bán "lưu thành phiên bản 2". Phải chốt một trong hai trước khi nói câu đó trong phòng họp |
 | 9 | Unit approval + digital signature | PARTIAL | Approval có; digital signature chưa có |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; reminder chưa có |
 | 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có; parent approve/freeze còn ràng buộc O30 |
@@ -290,13 +290,21 @@ local hoặc output cũ.
 
 | Phần | Ngày | Commit | Runtime/browser | PASS/FAIL | Witness |
 |---|---|---|---|---|---|
-| `demo-up.sh` sạch | ____ | ____ | Node `v22.18.0` / ____ | ____ | tail nguyên văn |
-| Form 6 cột B:G | ____ | ____ | ____ | ____ | sáu header + cuộn |
-| Nhập và chain B26:C26 | ____ | ____ | ____ | ____ | số trước/sau và delta |
-| B21/B28 locked, B29 khác 0 | ____ | ____ | ____ | ____ | ô từ chối nhập / funding need |
-| Submit → approve | ____ | ____ | ____ | ____ | state và future fact |
-| XLSX/PDF/provenance | ____ | ____ | ____ | ____ | filename + figure |
-| Phạm vi bốn tài khoản | ____ | ____ | ____ | ____ | A/B/C/parent |
+| `demo-up.sh` sạch | 2026-08-14 | `620dd3d` | Node `v22.18.0` trong image | PASS | tail `TIDE DEMO READY` + preflight `10 hồ sơ trên 2 mẫu biểu, tất cả DRAFT`; CTO chạy trên máy đã tắt hết stack |
+| Form 6 cột B:G | 2026-08-13 | `b31fc5f` | Chromium 1440×900 | PASS | sáu header `Tháng 1`…`Tháng 6`; vùng lưới đo được 737px, cột A ~389px nên phải cuộn ngang — founder đã chấp nhận |
+| Nhập và chain B26:C26 | 2026-08-14 | `9b26b26` | Chromium, dev + founder | PASS | `B7 = 100.000.000` → `B26 = 4.210.998.990`; CTO kiểm số học độc lập: 4.222.000.000 + 100.000.000 − 111.001.010 |
+| B21/B28 locked, B29 khác 0 | 2026-08-14 | `4482475` | Chromium, founder | PASS | hộp thoại bảo vệ hiện khi bấm đúp ô khoá; `B29 = 789.002.023` = 5.000.001.013 − 4.210.998.990 |
+| Submit → approve | 2026-08-14 | `4482475` | Chromium, founder | PASS | `Bản nháp → Đã nộp → Đang xử lý → Đã phê duyệt`, cả bốn bước tick sau J5 |
+| XLSX/PDF/provenance | 2026-08-14 | `4482475` | Chromium, founder | PARTIAL | XLSX mở được và dòng 14 đã đúng định dạng sau J5; **PDF chưa ai mở bằng mắt** — mới chỉ chứng minh qua ingress (HTTP 200 + magic bytes) |
+| Phạm vi bốn tài khoản | ____ | ____ | ____ | **CHƯA CHẠY** | chưa ai đăng nhập B/C/parent trên trình duyệt; ranh giới quyền mới chỉ có test và delivery proof |
+
+**Hai dòng chưa xanh, và không được đọc thành PASS.** Bản PDF mới được
+chứng minh là tải về được qua ingress, chưa ai mở ra nhìn; và ba tài khoản còn
+lại chưa ai đăng nhập bằng trình duyệt. Ghi ở đây để lần sau không phải đoán.
+
+Các ô "founder" ở trên ghi theo báo cáo UAT của founder; nếu build thực tế
+founder đi qua khác commit ghi trong bảng thì sửa cột commit, đừng sửa cột
+PASS/FAIL.
 
 Khi một witness fail, giữ đúng label, ô, raw/display value, HTTP status hoặc
 filename. Không đổi expected value chỉ để làm bảng PASS.
