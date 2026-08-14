@@ -304,6 +304,7 @@ export const resources = {
           catalogueLoading: 'Đang tải danh mục chỉ tiêu…',
           unavailable: 'Chưa xác định được nguồn hình thành của ô này.',
           binding: '{{indicator}} · {{component}} · {{source}} · {{scope}} · {{period}}',
+          bindingWithoutComponent: '{{indicator}} · {{source}} · {{scope}} · {{period}}',
           allComponents: 'tất cả thành phần',
           noSource: 'nguồn chưa cố định',
           source: {

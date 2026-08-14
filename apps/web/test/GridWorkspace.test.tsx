@@ -26,7 +26,18 @@ const harness = vi.hoisted(() => ({
       unit: 'VND',
       signConvention: 'INFLOW_POSITIVE',
       parentId: null,
-      components: [{ componentKey: 'receipts', name: 'Số liệu thu' }],
+      components: [{ componentKey: 'receipts', name: 'Tiền thu trong kỳ' }],
+    }, {
+      indicatorId: '00000000-0000-4000-8000-000000000702',
+      code: 'CASH_OPENING',
+      name: 'Số dư tiền đầu kỳ',
+      aggMethod: 'SUM',
+      inputMode: 'DERIVED_PLUS_ADJUSTMENT',
+      valueType: 'MONEY',
+      unit: 'VND',
+      signConvention: 'NATURAL',
+      parentId: null,
+      components: [{ componentKey: 'legacy-coefficient', name: 'Điều chỉnh số dư đầu kỳ' }],
     }],
     currencies: [],
     dimensionTuples: [],
@@ -126,6 +137,17 @@ function draftSubmission(): GetSubmissionResponse {
           formula: 'B11+1',
           value: null,
           locked: true,
+        }, {
+          addr: { sheet: 'Sheet1', row: 31, col: 1 },
+          value: 100_000_000,
+          locked: false,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000702',
+            entityScope: 'SELF',
+            periodOffset: 0,
+            sourceType: 'ADJUSTMENT',
+            componentKey: 'legacy-coefficient',
+          },
         }],
       }],
       values: [],
@@ -166,7 +188,12 @@ describe('GridWorkspace formula/source bar', () => {
 
     harness.emitNativeSelection?.(address);
     await waitFor(() => expect(bar.textContent).toContain(
-      'Tiền thu trong kỳ · Số liệu thu · số liệu nhập · đơn vị của hồ sơ · kỳ hiện tại',
+      'Tiền thu trong kỳ · số liệu nhập · đơn vị của hồ sơ · kỳ hiện tại',
+    ));
+    expect(bar.textContent).not.toContain('Tiền thu trong kỳ · Tiền thu trong kỳ');
+    harness.emitNativeSelection?.({ sheet: 'Sheet1', row: 31, col: 1 });
+    await waitFor(() => expect(bar.textContent).toContain(
+      'Số dư tiền đầu kỳ · Điều chỉnh số dư đầu kỳ · điều chỉnh · đơn vị của hồ sơ · kỳ hiện tại',
     ));
     expect(harness.getCatalogue).toHaveBeenCalledTimes(1);
   });

@@ -26,6 +26,7 @@ export function workflowTrack(current: SubmissionState) {
       state,
       isCurrent: index === all.length - 1,
       isPast: index < all.length - 1,
+      isDone: true,
     }));
   }
 
@@ -34,10 +35,12 @@ export function workflowTrack(current: SubmissionState) {
     : [...SPINE];
 
   const currentIndex = states.indexOf(current);
+  const terminal = current === 'APPROVED';
   return states.map((state, index) => ({
     state,
     isCurrent: index === currentIndex,
     isPast: index < currentIndex,
+    isDone: index < currentIndex || (terminal && index === currentIndex),
   }));
 }
 
@@ -477,9 +480,9 @@ export function SubmissionDetail({
         <section className="workflow-card" aria-labelledby="workflow-heading">
           <h2 id="workflow-heading">{t('detail.workflow')}</h2>
           <ol className="workflow-list">
-            {workflowTrack(currentState).map(({ state, isCurrent, isPast }) => (
+            {workflowTrack(currentState).map(({ state, isCurrent, isPast, isDone }) => (
               <li className={isCurrent ? 'is-current' : isPast ? 'is-past' : ''} key={state}>
-                <span className="workflow-list__marker">{isPast ? <Icon name="check" size={14} /> : null}</span>
+                <span className="workflow-list__marker">{isDone ? <Icon name="check" size={14} /> : null}</span>
                 <span>{t(`states.${state}`)}</span>
               </li>
             ))}

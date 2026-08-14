@@ -167,7 +167,11 @@ const demoCells = [
   ...formulaRow(29, (column) => `IF(${column}26<${column}28,${column}28-${column}26,0)`),
   { addr: { sheet: DEMO_SHEET, row: 30, col: 1 }, value: null },
   { addr: { sheet: DEMO_SHEET, row: 31, col: 1 }, value: null },
-  { addr: { sheet: DEMO_SHEET, row: 32, col: 1 }, formula: 'IF(B31="","",B31-B4)' },
+  {
+    addr: { sheet: DEMO_SHEET, row: 32, col: 1 },
+    formula: 'IF(B31="","",B31-B4)',
+    numberFormat: '[$VND] #,##0',
+  },
   { addr: { sheet: DEMO_SHEET, row: 34, col: 1 }, value: null },
   { addr: { sheet: DEMO_SHEET, row: 35, col: 1 }, value: null },
   ...formulaRow(4, (_column, previous) => `${previous}26`).slice(1),

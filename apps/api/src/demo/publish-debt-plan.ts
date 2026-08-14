@@ -23,13 +23,18 @@ function valueRow(row: number) {
   }));
 }
 
-function formulaRow(row: number, formula: (column: string, previous: string | null) => string) {
+function formulaRow(
+  row: number,
+  formula: (column: string, previous: string | null) => string,
+  numberFormat?: string,
+) {
   return PERIOD_OFFSETS.map((offset) => {
     const column = columnName(offset);
     const previous = offset === 0 ? null : columnName(offset - 1);
     return {
       addr: { sheet: DEBT_SHEET, row: row - 1, col: offset + 1 },
       formula: formula(column, previous),
+      ...(numberFormat === undefined ? {} : { numberFormat }),
     };
   });
 }
@@ -95,7 +100,7 @@ const debtCells = [
   ...valueRow(10),
   ...valueRow(11),
   ...formulaRow(12, (column) => `${column}9+${column}10-${column}11`),
-  ...formulaRow(14, (column) => `${column}10-${column}6`),
+  ...formulaRow(14, (column) => `${column}10-${column}6`, '[$VND] #,##0'),
   { addr: { sheet: DEBT_SHEET, row: 8, col: 1 }, value: null },
   ...formulaRow(9, (_column, previous) => `${previous}12`).slice(1),
 ];

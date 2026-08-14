@@ -86,6 +86,7 @@ describe('xlsx export against seeded PostgreSQL', () => {
     expect(firstCells.map((cell) => cell.address)).toEqual(['B4', 'B32', 'B7', 'B25', 'B8', 'B26']);
     expect(firstSheet?.B4?.z).toContain('VND');
     expect(firstSheet?.B32?.z).toContain('VND');
+    expect(firstSheet?.B33?.z).toBe('[$VND] #,##0');
     expect(firstSheet?.B4?.f).toBeUndefined();
     expect(typeof firstSheet?.B25?.v).toBe('number');
     expect(typeof firstSheet?.B26?.v).toBe('number');
