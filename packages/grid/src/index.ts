@@ -9,6 +9,8 @@ export type {
   GridLocale,
   GridProps,
   GridReasonRow,
+  GridValueReader,
+  GridValueReaderRef,
   NumericEditRejection,
   SubmissionCellBatch,
 } from './types';

@@ -11,6 +11,7 @@ import {
   canTransition,
   getTransition,
   isNewVersionTransition,
+  shortfallPeriodOffsets,
   type SubmissionState,
 } from '@tide/shared';
 
@@ -55,7 +56,8 @@ export class SubmissionCommitError extends Error {
       | 'CURRENCY_UNRESOLVED'
       | 'ADJUSTMENT_REASON_MISSING'
       | 'ADJUSTMENT_REASON_STALE'
-      | 'COMMENT_REQUIRED',
+      | 'COMMENT_REQUIRED'
+      | 'MIN_CASH_COMMENT_REQUIRED',
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
@@ -152,6 +154,39 @@ function numericValue(value: CellValue, binding: BindingRecord): string {
     );
   }
   return String(value);
+}
+
+function numericOrNull(value: CellValue): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function assertMinimumCashComment(
+  materialised: MaterialisedWorkbook,
+  indicatorCodeById: ReadonlyMap<string, string>,
+  engine: ICalcEngine,
+  session: Parameters<ICalcEngine['getValue']>[0],
+  recalculated: ReadonlyMap<string, CellValue>,
+  comment: string | null,
+): void {
+  const values = materialised.bindings.flatMap((binding) => {
+    const indicatorCode = indicatorCodeById.get(binding.indicatorId);
+    if (indicatorCode !== 'CASH_CLOSING' && indicatorCode !== 'CASH_MIN_BUFFER') {
+      return [];
+    }
+    return [{
+      indicatorCode,
+      periodOffset: binding.periodOffset,
+      value: numericOrNull(calculatedValue(engine, session, recalculated, binding)),
+      owning: binding.sourceType !== null,
+    }];
+  });
+  const shortfallOffsets = shortfallPeriodOffsets(values);
+  if (shortfallOffsets.length === 0 || comment !== null) return;
+  throw new SubmissionCommitError(
+    'MIN_CASH_COMMENT_REQUIRED',
+    'A submit comment is required when the computed closing balance is below the minimum cash buffer.',
+    { periodOffsets: shortfallOffsets },
+  );
 }
 
 function assertAdjustmentReasons(materialised: MaterialisedWorkbook): void {
@@ -400,6 +435,30 @@ export class SubmissionCommitService {
       });
       assertMaterialisationSucceeded(materialised);
       assertAdjustmentReasons(materialised);
+
+      // D52/R5 — submit validates the server's recalculation, not browser
+      // values. This is intentionally separate from approve's calculation;
+      // the session is always disposed even when the comment rule refuses.
+      const engine = this.engineFactory();
+      let session: Parameters<ICalcEngine['getValue']>[0] | undefined;
+      try {
+        session = await engine.loadWorkbook(
+          materialised.def,
+          materialised.inputs,
+          { platformData: materialised.platformData },
+        );
+        const recalculated = await engine.recalcAll(session);
+        assertMinimumCashComment(
+          materialised,
+          materialised.indicatorCodeById,
+          engine,
+          session,
+          recalculated,
+          submissionComment,
+        );
+      } finally {
+        if (session) engine.dispose(session);
+      }
 
       if (!await transaction.compareAndSetState({
         submissionId,

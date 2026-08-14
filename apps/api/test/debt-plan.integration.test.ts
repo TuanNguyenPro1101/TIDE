@@ -126,7 +126,11 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       cells: cashDraftCells(),
     }));
     const commit = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
-    await commit.submit(cashUnit!.submissionId, ACTOR);
+    await commit.submit(
+      cashUnit!.submissionId,
+      ACTOR,
+      'Cross-form cash fixture is below the configured cash buffer.',
+    );
     await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
     await commit.approve(cashUnit!.submissionId, ACTOR);
 
@@ -172,6 +176,9 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       cells: debtDraftCells(),
     }));
     const debtCommit = new SubmissionCommitService(debtSubmissionRepository, fileStore, createCalcEngine);
+    // No comment on purpose. This form displays the shortfall CASHFLOW_DEMO
+    // owns and explained; charging a second explanation here would be a toll
+    // on a number this form cannot change.
     await debtCommit.submit(debtUnit!.submissionId, ACTOR);
     await debtCommit.transition(debtUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
     await debtCommit.approve(debtUnit!.submissionId, ACTOR);

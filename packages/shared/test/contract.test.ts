@@ -18,6 +18,8 @@ import {
   materialisedWorkbookSchema,
   createExportRequestSchema,
   openingBalanceLoadSchema,
+  shortfallPeriodOffsets,
+  submitCommentRequired,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
@@ -28,6 +30,45 @@ describe('shared submission contract', () => {
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: 'Unit explanation.' })).toBe(false);
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: null })).toBe(true);
     expect(adjustmentReasonRequired({ originalValue: null, draftValue: 0, draftReason: 'New baseline.' })).toBe(false);
+  });
+
+  it('requires a submit comment only for strict closing-buffer shortfalls', () => {
+    const periods = [
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 99, owning: true },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 0, value: 100, owning: false },
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 1, value: 100, owning: true },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 1, value: 100, owning: false },
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 2, value: 90, owning: true },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 2, value: null, owning: false },
+    ] as const;
+
+    expect(shortfallPeriodOffsets(periods)).toEqual([0]);
+    expect(submitCommentRequired(periods)).toBe(true);
+    expect(submitCommentRequired([
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 100, owning: true },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 0, value: 100, owning: false },
+    ])).toBe(false);
+    expect(submitCommentRequired([
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 99, owning: true },
+    ])).toBe(false);
+  });
+
+  it('leaves a form that only displays another form closing unencumbered', () => {
+    // DEBT_PLAN reads the closing and buffer CASHFLOW_DEMO writes. The same
+    // figures that refuse the owning form must not refuse this one — the unit
+    // has already explained them and cannot change them here.
+    const readOnlyForm = [
+      { indicatorCode: 'CASH_CLOSING', periodOffset: 0, value: 99, owning: false },
+      { indicatorCode: 'CASH_MIN_BUFFER', periodOffset: 0, value: 100, owning: false },
+    ] as const;
+    const owningForm = readOnlyForm.map((value) => (
+      value.indicatorCode === 'CASH_CLOSING' ? { ...value, owning: true } : value
+    ));
+
+    expect(shortfallPeriodOffsets(readOnlyForm)).toEqual([]);
+    expect(submitCommentRequired(readOnlyForm)).toBe(false);
+    // The control: identical numbers, owned, still refuse.
+    expect(submitCommentRequired(owningForm)).toBe(true);
   });
 
   it('exposes the six-state machine and the approved transition rules', () => {

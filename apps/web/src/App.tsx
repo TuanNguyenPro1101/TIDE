@@ -40,7 +40,16 @@ const navItems = [
 ] as const;
 
 function displayError(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
-  if (error instanceof ApiRequestError) return t(error.messageKey, error.params);
+  if (error instanceof ApiRequestError) {
+    if (error.code === 'MIN_CASH_COMMENT_REQUIRED' && Array.isArray(error.params.periodOffsets)) {
+      const periods = error.params.periodOffsets
+        .filter((offset): offset is number => typeof offset === 'number' && Number.isInteger(offset))
+        .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+        .join(t('common.separator'));
+      return t(error.messageKey, { ...error.params, periods });
+    }
+    return t(error.messageKey, error.params);
+  }
   return t('errors.unexpected');
 }
 

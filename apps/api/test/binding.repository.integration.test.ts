@@ -65,6 +65,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
         cellRef: 'B31',
         direction: 'READ',
         indicatorId: SEED_IDS.indicators.cashOpening,
+        indicatorCode: 'CASH_OPENING',
         sourceType: 'INPUT',
         componentKey: 'opening-balance',
         periodOffset: 0,

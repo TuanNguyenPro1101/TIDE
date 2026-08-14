@@ -1152,9 +1152,11 @@ prove_demo_approval() {
   for transition in submit under-review; do
     local transition_target="SUBMITTED"
     local transition_path="submit"
+    local transition_body="{\"submissionId\":\"${submission_id}\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
     if [ "$transition" = "under-review" ]; then
       transition_target="UNDER_REVIEW"
       transition_path="transition"
+      transition_body="{\"submissionId\":\"${submission_id}\",\"target\":\"${transition_target}\"}"
     fi
     if ! action_status="$(curl --silent --show-error \
       --connect-timeout 2 --max-time 20 \
@@ -1162,7 +1164,7 @@ prove_demo_approval() {
       --request POST \
       --header 'content-type: application/json' \
       --header "Authorization: Bearer ${unit_token}" \
-      --data "{\"submissionId\":\"${submission_id}\"$(if [ "$transition_path" = "transition" ]; then printf ',\"target\":\"%s\"' "$transition_target"; fi)}" \
+      --data "$transition_body" \
       --output "$action_response" --write-out '%{http_code}' \
       "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/${transition_path}" 2>"$action_error")"; then
       echo "[delivery-test] demo ${transition} request could not reach the API" >&2
@@ -1408,6 +1410,7 @@ prove_period_cycle() {
   local action_status=""
   local patch_status=""
   local patch_payload=""
+  local unit_b_submission_id=""
 
   # Use six short, deterministic MONTH periods so this proof exercises both
   # issuance and future-offset owners without colliding with the seeded month
@@ -1464,9 +1467,26 @@ prove_period_cycle() {
           ('00000000-0000-4000-8000-00000000210d'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1030::numeric),
           ('00000000-0000-4000-8000-00000000210e'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1040::numeric),
           ('00000000-0000-4000-8000-00000000210f'::uuid, '00000000-0000-4000-8000-000000000517'::uuid, 'min-buffer', 1050::numeric)
-        ) AS source(period_id, indicator_id, component_key, value_num)
+       ) AS source(period_id, indicator_id, component_key, value_num)
+       ON CONFLICT DO NOTHING;
+        INSERT INTO fact_value (
+          fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+          dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+          currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+        ) VALUES (
+          gen_random_uuid(),
+          '00000000-0000-4000-8000-000000000001'::uuid,
+          '00000000-0000-4000-8000-000000000103'::uuid,
+          '${PERIOD_CYCLE_PERIOD_ID}'::uuid,
+          '00000000-0000-4000-8000-000000000517'::uuid,
+          '00000000-0000-4000-8000-000000000601'::uuid,
+          '00000000-0000-4000-8000-000000000701'::uuid,
+          2026, 'DERIVED', 'min-buffer', 1000, 'VND',
+          TIMESTAMPTZ '2026-06-02 08:00:00+00',
+          'delivery-fixture', NULL, NULL, 'Delivery fixture minimum cash buffer.'
+        )
         ON CONFLICT DO NOTHING;
-      "
+     "
 
   if ! issue_status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -1490,6 +1510,12 @@ prove_period_cycle() {
     const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
     if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
     const unit = response.issued.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  unit_b_submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const unit = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000103' && row.kind === 'UNIT');
     if (!unit?.submissionId) process.exit(1);
     process.stdout.write(unit.submissionId);
   " < "$issue_response")"
@@ -1547,9 +1573,11 @@ prove_period_cycle() {
     local transition_target="SUBMITTED"
     local transition_path="submit"
     local expected_status="201"
+    local transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
     if [ "$transition" = "under-review" ]; then
       transition_target="UNDER_REVIEW"
       transition_path="transition"
+      transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"target\":\"${transition_target}\"}"
     fi
     if ! action_status="$(curl --silent --show-error \
       --connect-timeout 2 --max-time 20 \
@@ -1557,7 +1585,7 @@ prove_period_cycle() {
       --request POST \
       --header 'content-type: application/json' \
       --header "Authorization: Bearer ${unit_a_token}" \
-      --data "{\"submissionId\":\"${unit_a_submission_id}\"$(if [ "$transition_path" = "transition" ]; then printf ',\"target\":\"%s\"' "$transition_target"; fi)}" \
+      --data "$transition_body" \
       --output "$action_response" --write-out '%{http_code}' \
       "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/${transition_path}" 2>"$action_error")"; then
       echo "[delivery-test] ${transition} request could not reach the API" >&2
@@ -1620,11 +1648,78 @@ prove_period_cycle() {
   "
   echo "[delivery-test] right-entity approval through ingress: HTTP 201 state=APPROVED"
 
+  prove_minimum_cash_comment "$unit_b_token" "$unit_b_submission_id"
+
   # The valid cycle above provides the two-component history fixture. Keep the
   # refusal proof on a separate seeded submission so a blank DERIVED cell is
   # still refused at approval rather than being made approvable as zero.
   prove_cell_history "$unit_a_token" "$unit_a_submission_id"
   prove_noncomputing_approval "$parent_token"
+}
+
+prove_minimum_cash_comment() {
+  local unit_token="$1"
+  local submission_id="$2"
+  local response_file="$TMP_DIR/minimum-cash-submit.body"
+  local error_file="$TMP_DIR/minimum-cash-submit.error"
+  local status=""
+
+  # The seeded period-cycle buffer is above its carried closing balance. A
+  # missing comment must therefore be refused at the public submit endpoint;
+  # the follow-up request proves the existing submission_event comment path.
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] minimum-cash refusal request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "422" ]; then
+    echo "[delivery-test] minimum-cash refusal returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    if (response.error?.code !== 'MIN_CASH_COMMENT_REQUIRED'
+      || !Array.isArray(response.error?.params?.periodOffsets)
+      || response.error.params.periodOffsets.length === 0) process.exit(1);
+  "
+  # Watched-red condition: removing the server-side guard makes this request
+  # return HTTP 201, so this ingress proof cannot be satisfied by a disabled
+  # browser button alone.
+  echo "[delivery-test] minimum-cash submit without comment through ingress: HTTP 422 code=MIN_CASH_COMMENT_REQUIRED"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] minimum-cash submit with comment could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] minimum-cash submit with comment returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    if (response.submission?.state !== 'SUBMITTED'
+      || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
+  "
+  echo "[delivery-test] minimum-cash submit with comment through ingress: HTTP 201 state=SUBMITTED event.comment=present"
 }
 
 prove_cell_history() {

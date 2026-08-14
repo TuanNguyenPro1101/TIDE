@@ -23,6 +23,7 @@ export function Grid({
   selectedCell = null,
   onSelectionChanged,
   onCellEditRejected,
+  readValuesRef,
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -119,6 +120,7 @@ export function Grid({
 
     const instance = instanceFactory();
     instanceRef.current = instance;
+    if (readValuesRef) readValuesRef.current = instance.readValues;
     let active = true;
     void Promise.resolve(instance.mount(
       host,
@@ -141,9 +143,10 @@ export function Grid({
       if (instanceRef.current === instance) {
         instanceRef.current = null;
       }
+      if (readValuesRef?.current === instance.readValues) readValuesRef.current = null;
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellEditRejected, emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, workbook]);
+  }, [emitCellEditRejected, emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, readValuesRef, workbook]);
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>

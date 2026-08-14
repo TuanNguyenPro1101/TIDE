@@ -588,7 +588,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const result = await service().submit(SEED_IDS.submissions.unitA, {
       userId: 'unit-a-preparer',
       entityId: SEED_IDS.unitA,
-    });
+    }, 'Fixture snapshot submit is below the configured cash buffer.');
     const { rows: [row] } = await sql<{
       state: string;
       snapshot_id: string;
@@ -630,7 +630,9 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitA,
     }, 'Approved after server recalculation.');
     expect(result.factsWritten).toBe(97);
-    expect(engine.disposedSessions).toBe(1);
+    // The submit guard now owns and disposes one server recalculation session
+    // before approve creates its own authoritative calculation session.
+    expect(engine.disposedSessions).toBe(2);
 
     const { rows: facts } = await sql<{
       source_type: string;

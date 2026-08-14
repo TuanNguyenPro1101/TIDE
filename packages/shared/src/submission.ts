@@ -82,6 +82,58 @@ export function adjustmentReasonRequired(input: {
   return valueChanged && reasonMissing;
 }
 
+export interface SubmitCommentPeriodValue {
+  readonly indicatorCode: string;
+  readonly periodOffset: number;
+  readonly value: number | null;
+  /**
+   * Whether this form owns the figure — a binding that writes a fact, rather
+   * than one that only displays what another form wrote.
+   */
+  readonly owning: boolean;
+}
+
+/**
+ * R5/D52 — a submit explanation is required only when the server's computed
+ * closing balance is strictly below a supplied minimum buffer. A missing
+ * buffer is not a zero threshold, so it cannot create a shortfall.
+ *
+ * The closing must be **owned** by the form being submitted. A template that
+ * merely reads someone else's closing — `DEBT_PLAN` reads the one
+ * `CASHFLOW_DEMO` writes — shows the shortfall without being able to change
+ * it, so demanding a second explanation there charges twice for one fact. The
+ * buffer is deliberately not tested this way: a threshold is supplied from
+ * outside by definition, and no form owns it.
+ */
+export function shortfallPeriodOffsets(
+  values: readonly SubmitCommentPeriodValue[],
+): readonly number[] {
+  const closings = new Map<number, number | null>();
+  const buffers = new Map<number, number | null>();
+  for (const value of values) {
+    if (value.indicatorCode === 'CASH_CLOSING') {
+      if (!value.owning) continue;
+      closings.set(value.periodOffset, value.value);
+    } else if (value.indicatorCode === 'CASH_MIN_BUFFER') {
+      buffers.set(value.periodOffset, value.value);
+    }
+  }
+  return [...closings.keys()].filter((periodOffset) => {
+    const closing = closings.get(periodOffset);
+    const buffer = buffers.get(periodOffset);
+    return typeof closing === 'number'
+      && Number.isFinite(closing)
+      && typeof buffer === 'number'
+      && Number.isFinite(buffer)
+      && closing < buffer;
+  }).sort((left, right) => left - right);
+}
+
+/** D52 — the boolean predicate shared by server submit and the SPA. */
+export function submitCommentRequired(values: readonly SubmitCommentPeriodValue[]): boolean {
+  return shortfallPeriodOffsets(values).length > 0;
+}
+
 export function isNewVersionTransition(from: SubmissionState, to: SubmissionState): boolean {
   return getTransition(from, to)?.versionEffect === 'NEW_VERSION';
 }

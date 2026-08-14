@@ -89,6 +89,8 @@ export interface AdjustmentMaterialisation {
 export interface MaterialisedWorkbook {
   readonly def: WorkbookDef;
   readonly bindings: readonly BindingRecord[];
+  /** Indicator codes resolved during the same materialisation query. */
+  readonly indicatorCodeById: ReadonlyMap<string, string>;
   readonly inputs: CellValueMap;
   readonly platformData: PlatformDataset;
   readonly editable: readonly CellAddr[];
@@ -129,6 +131,7 @@ export type CreateTemplateVersionResult =
 
 export interface IndicatorRecord {
   readonly indicatorId: string;
+  readonly code: string;
   readonly parentId: string | null;
   readonly aggMethod: IndicatorAggMethod;
   readonly inputMode: BindingInputMode;
@@ -147,6 +150,8 @@ export interface BindingRecord extends BindingDeclaration {
   readonly bindingId: string;
   readonly tenantId: string;
   readonly tvId: string;
+  /** Resolved from the existing binding query for server-side controls. */
+  readonly indicatorCode?: string;
   readonly periodOffset: number;
   readonly entityScope: BindingEntityScope;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';

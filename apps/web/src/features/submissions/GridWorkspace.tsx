@@ -4,6 +4,7 @@ import type { CellAddr } from '@tide/calc-engine';
 import {
   adjustmentReasonRequired,
   isSubmissionCellEditable,
+  shortfallPeriodOffsets,
   type CatalogueResponse,
   type MaterialisedCellBinding,
   type GetSubmissionResponse,
@@ -14,6 +15,7 @@ import {
   type CellEdit,
   type GridProps,
   type GridReasonRow,
+  type GridValueReader,
 } from '@tide/grid';
 
 import { getCatalogue } from '../templates/api';
@@ -24,6 +26,7 @@ type GridWorkspaceProps = {
   submission: GetSubmissionResponse;
   onRegisterFlush: (flush: () => Promise<void>) => void;
   onValidationChange: (missingCells: readonly string[]) => void;
+  onShortfallChange: (periodOffsets: readonly number[]) => void;
 };
 
 type LocalAdjustment = {
@@ -148,7 +151,7 @@ function serverWorkbook(workbook: GetSubmissionResponse['workbook']): GridProps[
   };
 }
 
-export default function GridWorkspace({ submission, onRegisterFlush, onValidationChange }: GridWorkspaceProps) {
+export default function GridWorkspace({ submission, onRegisterFlush, onValidationChange, onShortfallChange }: GridWorkspaceProps) {
   const { t } = useTranslation();
   const [savedCells, setSavedCells] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -159,6 +162,8 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const [cellHistoryLoading, setCellHistoryLoading] = useState(false);
   const [cellHistoryError, setCellHistoryError] = useState<unknown>(null);
   const [catalogue, setCatalogue] = useState<CatalogueResponse | null>(null);
+  const readValuesRef = useRef<GridValueReader | null>(null);
+  const [shortfallOffsets, setShortfallOffsets] = useState<readonly number[]>([]);
   const [adjustmentState, setAdjustmentState] = useState<Map<string, LocalAdjustment>>(
     () => new Map(submission.adjustments.map((adjustment) => [
       `${adjustment.sheetName}!${adjustment.cellRef}`,
@@ -168,6 +173,24 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
   const readOnly = !isSubmissionCellEditable(submission.submission.state);
   const workbook = useMemo(() => serverWorkbook(submission.workbook), [submission.workbook]);
+
+  const cashControlCells = useMemo(() => {
+    if (catalogue === null) return [];
+    const codeByIndicatorId = new Map(catalogue.indicators.map((indicator) => [indicator.indicatorId, indicator.code]));
+    return submission.workbook.sheets.flatMap((sheet) => sheet.cells.flatMap((cell) => {
+      const binding = cell.binding;
+      if (binding === undefined) return [];
+      const indicatorCode = codeByIndicatorId.get(binding.indicatorId);
+      return indicatorCode === 'CASH_CLOSING' || indicatorCode === 'CASH_MIN_BUFFER'
+        ? [{
+          addr: cell.addr,
+          indicatorCode,
+          periodOffset: binding.periodOffset,
+          owning: binding.sourceType !== null,
+        }]
+        : [];
+    }));
+  }, [catalogue, submission.workbook.sheets]);
 
   useEffect(() => {
     let active = true;
@@ -199,6 +222,40 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     setReasonPanelOpen(false);
     setSelectedCell(null);
   }, [submission.submission.submissionId, submission.adjustments]);
+
+  const evaluateMinimumCash = useCallback(() => {
+    const reader = readValuesRef.current;
+    if (reader === null || cashControlCells.length === 0) {
+      setShortfallOffsets([]);
+      onShortfallChange([]);
+      return;
+    }
+    const values = reader(cashControlCells.map((cell) => cell.addr));
+    const offsets = shortfallPeriodOffsets(cashControlCells.map((cell, index) => ({
+      indicatorCode: cell.indicatorCode,
+      periodOffset: cell.periodOffset,
+      owning: cell.owning,
+      value: values[index] === undefined
+        ? null
+        : typeof values[index] === 'number' && Number.isFinite(values[index])
+          ? values[index]
+          : null,
+    })));
+    setShortfallOffsets(offsets);
+    onShortfallChange(offsets);
+  }, [cashControlCells, onShortfallChange]);
+
+  const scheduleMinimumCashCheck = useCallback(() => {
+    window.setTimeout(evaluateMinimumCash, 0);
+  }, [evaluateMinimumCash]);
+
+  useEffect(() => {
+    scheduleMinimumCashCheck();
+    return () => {
+      setShortfallOffsets([]);
+      onShortfallChange([]);
+    };
+  }, [onShortfallChange, scheduleMinimumCashCheck, submission.submission.submissionId]);
 
   useEffect(() => {
     if (selectedCell === null) {
@@ -295,7 +352,8 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       return next;
     });
     push(cells);
-  }, [adjustmentByKey, push]);
+    scheduleMinimumCashCheck();
+  }, [adjustmentByKey, push, scheduleMinimumCashCheck, submission]);
 
   const handleNumericEditRejected = useCallback(({ addr }: { addr: CellAddr }) => {
     setNumericInputError(t('detail.numericInputInvalid', {
@@ -370,6 +428,15 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
           {t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}
         </p>
       )}
+      {shortfallOffsets.length > 0 && (
+        <p className="grid-workspace__warning" data-testid="minimum-cash-alert" role="alert">
+          {t('detail.minimumCashShortfall', {
+            periods: shortfallOffsets
+              .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+              .join(t('common.separator')),
+          })}
+        </p>
+      )}
       {numericInputError && <p className="grid-workspace__error" role="alert">{numericInputError}</p>}
       {saveError && <p className="grid-workspace__error" role="alert">{t(saveError)}</p>}
       {savedCells > 0 && <p className="grid-workspace__saved" role="status">{t('detail.savedCells', { count: savedCells })}</p>}
@@ -387,6 +454,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         reasonRows={reasonRows}
         onSelectionChanged={setSelectedCell}
         onCellEditRejected={handleNumericEditRejected}
+        readValuesRef={readValuesRef}
         workbook={workbook}
       />
       <CellHistoryPanel

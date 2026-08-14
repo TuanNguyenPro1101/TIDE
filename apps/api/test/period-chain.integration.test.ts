@@ -188,7 +188,7 @@ async function approveJanuary(
   await service.submit(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, 'January period-chain fixture is below the configured cash buffer.');
   await service.transition(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
@@ -276,7 +276,7 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   await service.submit(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, 'February period-chain fixture is below the configured cash buffer.');
   await service.transition(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
