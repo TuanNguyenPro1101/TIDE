@@ -290,10 +290,12 @@ function factsFromCalculation(
     }
 
     const value = calculatedValue(engine, session, recalculated, binding);
-    // Only an INPUT cell may be empty at approval. Skipping it does not
-    // retract an earlier live fact: fact_value is INSERT-only, so the user
-    // must enter 0 for an explicit correction at that coordinate.
-    if (sourceType === 'INPUT' && value === null) {
+    // Empty INPUT and ADJUSTMENT cells mean that this period has no new value.
+    // Skipping either one does not retract an earlier live fact: fact_value is
+    // INSERT-only, so the user must enter 0 for an explicit correction at that
+    // coordinate. DERIVED cells still go through numericValue and refuse a
+    // missing calculation.
+    if ((sourceType === 'INPUT' || sourceType === 'ADJUSTMENT') && value === null) {
       continue;
     }
     const valueNum = numericValue(value, binding);

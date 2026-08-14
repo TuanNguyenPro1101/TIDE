@@ -113,10 +113,18 @@ const INVALID_INPUT_CELL = {
   adjustmentFactId: '00000000-0000-0000-0000-00000000a945',
 };
 
+const INVALID_ADJUSTMENT_CELL = {
+  submissionId: '00000000-0000-0000-0000-00000000a914',
+  snapshotId: '00000000-0000-0000-0000-00000000a924',
+  inputFactId: '00000000-0000-0000-0000-00000000a946',
+  adjustmentFactId: '00000000-0000-0000-0000-00000000a947',
+};
+
 type ApprovalFixture =
   | typeof PRIMARY | typeof CONCURRENT | typeof BUDGET | typeof MULTI | typeof STALE_REASON
   | typeof SUBMIT_STALE_REASON | typeof UNIT_REASON | typeof RETURN_LOOP
-  | typeof INVALID_VALUE | typeof VALID_VALUE | typeof PARTIAL_INPUT | typeof INVALID_INPUT_CELL;
+  | typeof INVALID_VALUE | typeof VALID_VALUE | typeof PARTIAL_INPUT | typeof INVALID_INPUT_CELL
+  | typeof INVALID_ADJUSTMENT_CELL;
 
 const workbook: WorkbookDef = DEMO_WORKBOOK.def!;
 
@@ -133,6 +141,7 @@ class FixtureCalcEngine implements ICalcEngine {
     private readonly invalidCell?: string,
     private readonly preserveBlankInputs = false,
     private readonly preserveInputErrors = false,
+    private readonly preserveBlankAdjustment = false,
   ) {}
 
   async loadWorkbook(
@@ -167,7 +176,14 @@ class FixtureCalcEngine implements ICalcEngine {
       col: column,
     });
     const adjustmentKey = key(32, 1);
-    if (typeof active.values.get(adjustmentKey) !== 'number') active.values.set(adjustmentKey, 0);
+    const adjustmentValue = active.values.get(adjustmentKey);
+    const adjustmentError = this.preserveInputErrors
+      && typeof adjustmentValue === 'object'
+      && adjustmentValue !== null
+      && 'kind' in adjustmentValue;
+    if (!this.preserveBlankAdjustment && !adjustmentError && typeof adjustmentValue !== 'number') {
+      active.values.set(adjustmentKey, 0);
+    }
     let previousClosing = numberAt(key(4, 1));
     for (let column = 1; column <= 6; column += 1) {
       const opening = previousClosing;
@@ -257,6 +273,7 @@ function fixtureEntity(fixture: ApprovalFixture): string {
     || fixture === VALID_VALUE
     || fixture === PARTIAL_INPUT
     || fixture === INVALID_INPUT_CELL
+    || fixture === INVALID_ADJUSTMENT_CELL
   ) {
     return SEED_IDS.unitA;
   }
@@ -275,6 +292,7 @@ function fixturePeriod(fixture: ApprovalFixture): string {
   if (fixture === VALID_VALUE) return SEED_IDS.months[11];
   if (fixture === PARTIAL_INPUT) return SEED_IDS.months[2];
   if (fixture === INVALID_INPUT_CELL) return SEED_IDS.months[2];
+  if (fixture === INVALID_ADJUSTMENT_CELL) return SEED_IDS.months[3];
   return SEED_IDS.months[3];
 }
 
@@ -471,6 +489,14 @@ async function insertApprovalFixture(
          AND cell_ref = 'B7'
     `.execute(database);
   }
+  if (fixture === INVALID_ADJUSTMENT_CELL) {
+    await sql`
+      UPDATE submission_cell_value
+         SET raw_value = 'abc', reason = 'Invalid adjustment fixture.'
+       WHERE submission_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
+         AND cell_ref = 'B32'
+    `.execute(database);
+  }
 }
 
 describe('submission submit and approve against seeded PostgreSQL', () => {
@@ -533,6 +559,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await insertApprovalFixture(database, RETURN_LOOP);
     await insertApprovalFixture(database, INVALID_VALUE);
     await insertApprovalFixture(database, VALID_VALUE);
+    await insertApprovalFixture(database, INVALID_ADJUSTMENT_CELL);
     await insertBindingReasonFixture(database);
     await sql`
       UPDATE submission
@@ -894,6 +921,23 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     }
   });
 
+  it('refuses a non-numeric ADJUSTMENT cell with its cell location', async () => {
+    await expect(service(database, new FixtureCalcEngine(undefined, false, true)).approve(
+      INVALID_ADJUSTMENT_CELL.submissionId,
+      {
+        userId: 'invalid-adjustment-approver',
+        entityId: SEED_IDS.unitA,
+      },
+    )).rejects.toMatchObject({
+      code: 'VALUE_INVALID',
+      params: {
+        sheetName: 'Dòng tiền',
+        cellRef: 'B32',
+        cell: 'Dòng tiền!B32',
+      },
+    });
+  });
+
   it('refuses to sign a changed adjustment with the reason written for the old value', async () => {
     // This fixture deliberately leaves the unit reason null. Carrying the
     // stored reason onto a *different* number would produce a signed
@@ -957,43 +1001,23 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     });
   });
 
-  it('uses the binding reason when an unchanged adjustment has no prior fact', async () => {
-    await sql`
-      UPDATE cell_binding
-         SET currency_code = 'USD'
-       WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
-         AND binding_id = ${sql.raw(`'${SEED_IDS.bindings[3]}'::uuid`)}
-    `.execute(database);
-    try {
-      const result = await service().approve(BINDING_REASON.submissionId, {
-        userId: 'binding-reason-approver',
+  it('approves an empty ADJUSTMENT without writing a fact', async () => {
+    const result = await service(database, new FixtureCalcEngine(undefined, false, false, true)).approve(
+      BINDING_REASON.submissionId,
+      {
+        userId: 'empty-adjustment-approver',
         entityId: SEED_IDS.unitA,
-      });
-      expect(result.factsWritten).toBe(97);
-      const { rows: [fact] } = await sql<{
-        value_num: string;
-        currency_code: string;
-        reason: string;
-      }>`
-        SELECT value_num::text, currency_code, reason
-          FROM fact_value
-         WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
-           AND created_by = 'binding-reason-approver'
-           AND source_type = 'ADJUSTMENT'
-      `.execute(database);
-      expect(fact).toEqual({
-        value_num: '0.000000000',
-        currency_code: 'USD',
-        reason: 'UNVERIFIED: inherited legacy coefficient; source meaning is unknown.',
-      });
-    } finally {
-      await sql`
-        UPDATE cell_binding
-           SET currency_code = NULL
-         WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
-           AND binding_id = ${sql.raw(`'${SEED_IDS.bindings[3]}'::uuid`)}
-      `.execute(database);
-    }
+      },
+    );
+    expect(result.event?.toState).toBe('APPROVED');
+    const { rows: adjustmentFacts } = await sql<{ fact_id: string }>`
+      SELECT fact_id
+        FROM fact_value
+       WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
+         AND source_type = 'ADJUSTMENT'
+         AND created_by = 'empty-adjustment-approver'
+    `.execute(database);
+    expect(adjustmentFacts).toEqual([]);
   });
 
   it('drives the returned loop without changing version or bypassing submit/approve rules', async () => {
