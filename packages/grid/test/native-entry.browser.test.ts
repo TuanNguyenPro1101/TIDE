@@ -141,10 +141,22 @@ it('shows only a centered confirmation action for a protected cell', async () =>
     expect(footer).not.toBeNull();
     if (!close || !footer) return;
     expect(getComputedStyle(close).display).toBe('none');
-    expect(getComputedStyle(footer).justifyContent).toBe('center');
     const actions = footer.querySelectorAll('button');
     expect(actions).toHaveLength(1);
     expect(actions[0]?.textContent).toBe('Xác nhận');
+    // Geometry, not `justify-content`. A centred flex container still renders
+    // the button hard right when Univer gives it `margin-left: auto`, which is
+    // what the founder saw on screen while the property assertion passed.
+    const footerBox = footer.getBoundingClientRect();
+    const buttonBox = actions[0]!.getBoundingClientRect();
+    const offset = Math.abs(
+      (buttonBox.left + buttonBox.right) / 2 - (footerBox.left + footerBox.right) / 2,
+    );
+    // The footer must have free space or this cannot discriminate: with the
+    // width override it measures 286px against a 77px button, and flipping to
+    // flex-end moves the centre 104px.
+    expect(footerBox.width).toBeGreaterThan(buttonBox.width + 100);
+    expect(offset).toBeLessThan(2);
   } finally {
     instance.dispose();
     host.remove();

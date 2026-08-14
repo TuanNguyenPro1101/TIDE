@@ -3,6 +3,11 @@
   display: none;
 }
 
+/* `justify-content` alone does nothing here: Univer sizes this footer to its
+   content, so centre and right are the same point. That is why the property
+   assertion passed while the button still sat hard right on screen. Give the
+   footer the dialog's width first, and centring then has space to act. */
 .sheet-permission-user-dialog .univer-flex.univer-justify-end {
+  width: 100%;
   justify-content: center;
 }
