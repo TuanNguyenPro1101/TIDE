@@ -61,6 +61,7 @@ export interface SubmissionApprovalRecord {
   readonly actor: string;
   readonly decision: 'APPROVED' | 'RETURNED';
   readonly comment: string | null;
+  readonly onBehalfOf: string | null;
   readonly at: Date;
 }
 

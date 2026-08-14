@@ -297,10 +297,21 @@ export const submissionEventSchema = z.object({
   fromState: submissionStateSchema.nullable(),
   toState: submissionStateSchema,
   actor: actorSchema,
-  comment: z.string().nullable(),
+  comment: commentSchema.nullable(),
   at: z.string().datetime({ offset: true }),
 });
 export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
+
+export const submissionApprovalSchema = z.object({
+  actor: actorSchema,
+  decision: z.enum(['APPROVED', 'RETURNED']),
+  at: z.string().datetime({ offset: true }),
+  onBehalfOf: actorSchema.nullable(),
+  comment: commentSchema.nullable(),
+  versionNo: z.number().int().positive().safe(),
+  snapshotId: z.string().uuid().nullable(),
+});
+export type SubmissionApproval = z.infer<typeof submissionApprovalSchema>;
 
 export const consolidationIncludedSchema = z.object({
   childSubmissionId: submissionIdSchema,
@@ -341,6 +352,8 @@ export const submissionDetailSchema = z.object({
   canEditCells: z.boolean(),
   /** The latest persisted event is needed for the first-paint return notice. */
   latestEvent: submissionEventSchema.nullable(),
+  /** The immutable approval record is separate from the workflow event. */
+  approval: submissionApprovalSchema.nullable(),
   consolidation: consolidationStateSchema.nullable(),
   /** The server's materialisation. The browser renders it and never rebuilds it (R-4). */
   workbook: materialisedWorkbookSchema,

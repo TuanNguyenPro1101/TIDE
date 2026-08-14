@@ -280,6 +280,7 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
         actor: 'approver-fixture',
         decision: 'APPROVED',
         comment: 'Approved fixture.',
+        onBehalfOf: null,
         at: new Date('2026-02-01T08:00:00.000Z'),
       },
       consolidation: null,

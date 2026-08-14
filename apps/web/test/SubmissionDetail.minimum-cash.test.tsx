@@ -44,8 +44,28 @@ function draftSubmission(): GetSubmissionResponse {
     workbook: { sheets: [], values: [], platformData: [] },
     adjustments: [],
     latestEvent: null,
+    approval: null,
     consolidation: null,
     issues: [],
+  };
+}
+
+function approvedSubmission(): GetSubmissionResponse {
+  const draft = draftSubmission();
+  return {
+    ...draft,
+    submission: { ...draft.submission, state: 'APPROVED' },
+    legalNextStates: ['DRAFT'],
+    canEditCells: false,
+    approval: {
+      actor: 'approver-fixture',
+      decision: 'APPROVED',
+      at: '2026-03-02T08:00:00.000Z',
+      onBehalfOf: null,
+      comment: 'Đã kiểm tra số liệu.',
+      versionNo: 1,
+      snapshotId: '00000000-0000-4000-8000-000000001199',
+    },
   };
 }
 
@@ -123,5 +143,64 @@ describe('minimum-cash submit comment composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
 
     expect(await screen.findByText('Vui lòng nhập nhận xét giải trình trước khi gửi duyệt.')).toBeTruthy();
+  });
+
+  it('renders the approval record for an approved submission', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={approvedSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Bản ghi phê duyệt' })).toBeTruthy();
+    expect(screen.getByText('approver-fixture')).toBeTruthy();
+    expect(screen.getByText('00000000-0000-4000-8000-000000001199')).toBeTruthy();
+    expect(screen.getByText('Dữ liệu đã phê duyệt là bất biến; mọi điều chỉnh phải tạo phiên bản mới.')).toBeTruthy();
+  });
+
+  it('does not render an approval record for a returned submission', () => {
+    const returned = draftSubmission();
+    returned.submission = { ...returned.submission, state: 'RETURNED' };
+    returned.legalNextStates = ['SUBMITTED'];
+    returned.approval = null;
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={returned}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(screen.queryByRole('heading', { name: 'Bản ghi phê duyệt' })).toBeNull();
   });
 });

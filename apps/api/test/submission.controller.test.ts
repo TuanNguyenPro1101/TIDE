@@ -197,6 +197,66 @@ describe('SubmissionController contract boundary', () => {
     });
   });
 
+  it('projects an approved record and omits a returned decision from the approval block', async () => {
+    const service = application();
+    const detailMock = service.detail as ReturnType<typeof vi.fn>;
+    const base = await detailMock();
+    const draft = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    expect(draft.approval).toBeNull();
+    detailMock.mockResolvedValue({
+      ...base,
+      detail: {
+        ...base.detail,
+        summary: { ...base.detail.summary, state: 'APPROVED' },
+        snapshot: {
+          snapshotId: '00000000-0000-4000-8000-00000000b914',
+          factWatermark: new Date('2026-02-01T08:00:00.000Z'),
+          evalContext: { today: '2026-02-01' },
+        },
+        latestApproval: {
+          approvalId: '00000000-0000-4000-8000-00000000b915',
+          submissionId,
+          actor: 'approver-fixture',
+          decision: 'APPROVED',
+          comment: 'Approved fixture.',
+          onBehalfOf: 'delegate-fixture',
+          at: new Date('2026-02-01T08:00:00.000Z'),
+        },
+      },
+    });
+
+    const approved = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    expect(approved.approval).toEqual({
+      actor: 'approver-fixture',
+      decision: 'APPROVED',
+      at: '2026-02-01T08:00:00.000Z',
+      onBehalfOf: 'delegate-fixture',
+      comment: 'Approved fixture.',
+      versionNo: 1,
+      snapshotId: '00000000-0000-4000-8000-00000000b914',
+    });
+
+    detailMock.mockResolvedValue({
+      ...base,
+      detail: {
+        ...base.detail,
+        summary: { ...base.detail.summary, state: 'RETURNED' },
+        latestApproval: {
+          approvalId: '00000000-0000-4000-8000-00000000b916',
+          submissionId,
+          actor: 'return-fixture',
+          decision: 'RETURNED',
+          comment: 'Returned fixture.',
+          onBehalfOf: null,
+          at: new Date('2026-01-31T08:00:00.000Z'),
+        },
+      },
+    });
+
+    const returned = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    expect(returned.approval).toBeNull();
+  });
+
   it('rejects malformed bodies with a message key and no rendered sentence', async () => {
     const error = await controller().approve(submissionId, {
       submissionId,
