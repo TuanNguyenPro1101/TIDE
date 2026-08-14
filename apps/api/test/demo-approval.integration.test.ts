@@ -13,7 +13,6 @@ import { PostgresSubmissionRepository, PostgresSubmissionRepositoryFactory } fro
 import { buildPdfRenderModel, PdfExportGenerator } from '../src/export/pdf.generator';
 import { XlsxExportGenerator } from '../src/export/generator';
 import { ExportMaterialiser } from '../src/export/materialiser';
-import { submissionCommitHttpError } from '../src/http/api-errors';
 import { SubmissionCommitService } from '../src/submission/commit.service';
 import type { DraftCellPatchInput } from '../src/submission/types';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
@@ -371,7 +370,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     expect(b13?.text).toBe('—');
   }, 120_000);
 
-  it('keeps the VALUE_INVALID refusal and identifies an empty adjustment cell', async () => {
+  it('approves an empty adjustment without writing an adjustment fact', async () => {
     const fixture = await createDemoFixture();
     fixtures.push(fixture.testDatabase);
     await patchInputs(fixture, { receipts: 200000000, payments: 50000000 }, false);
@@ -382,18 +381,15 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     );
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
     await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
-    let thrown: unknown;
-    try {
-      await service.approve(SEED_IDS.submissions.unitA, ACTOR);
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toMatchObject({
-      code: 'VALUE_INVALID',
-      params: { bindingId: SEED_IDS.bindings[3], sheetName: SHEET, cellRef: 'B11', cell: `${SHEET}!B11` },
-    });
-    const httpError = submissionCommitHttpError(thrown as Parameters<typeof submissionCommitHttpError>[0]);
-    expect(httpError.getStatus()).toBe(422);
-    expect(httpError.getResponse()).toMatchObject({ error: { code: 'VALUE_INVALID', params: { cellRef: 'B11' } } });
+    const result = await service.approve(SEED_IDS.submissions.unitA, ACTOR);
+    expect(result.event?.toState).toBe('APPROVED');
+    const { rows: adjustmentFacts } = await sql`
+      SELECT fact_id
+        FROM fact_value
+       WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+         AND source_type = 'ADJUSTMENT'
+         AND component_key = 'legacy-coefficient'
+    `.execute(fixture.database);
+    expect(adjustmentFacts).toEqual([]);
   }, 60_000);
 });

@@ -1312,6 +1312,86 @@ prove_debt_plan() {
   echo "[delivery-test] debt-plan opens and reads approved cash closing through ingress: HTTP 200 value=4402000000.000000000"
 }
 
+prove_liquidity_report() {
+  local parent_token="$1"
+  local response_file="$TMP_DIR/liquidity-report.body"
+  local error_file="$TMP_DIR/liquidity-report.error"
+  local status=""
+  local unit_token=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/liquidity?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601" 2>"$error_file")"; then
+    echo "[delivery-test] liquidity report request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] liquidity report returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const unitA = response.rows?.find((row) => row.entityCode === 'UNIT_A');
+    const notReported = response.rows?.filter((row) => row.status === 'NOT_REPORTED');
+    if (response.periods?.length !== 6 || response.rows?.length !== 4
+      || unitA?.status !== 'REPORTED'
+      || unitA.values?.some((value) => value.closingBalance === null || value.fundingNeed === null)
+      || notReported?.length !== 3
+      || notReported.some((row) => row.values.some((value) => value.closingBalance !== null || value.fundingNeed !== null))) process.exit(1);
+  "
+  echo "[delivery-test] parent liquidity report through ingress: HTTP 200 approved=UNIT_A not-reported=3 periods=6"
+
+  unit_token="$(fetch_token_for_user unit-a-demo)"
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/liquidity?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601" 2>"$error_file")"; then
+    echo "[delivery-test] unit implicit liquidity report request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] unit implicit liquidity report returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  # Watched-red condition: the old query returned the tenant-wide total here;
+  # this assertion requires one row and a total equal to that row's own need.
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const row = response.rows?.[0];
+    const total = response.totals?.[0]?.fundingNeed;
+    if (response.rows?.length !== 1 || row?.entityCode !== 'UNIT_A' || row?.status !== 'REPORTED'
+      || total === null || JSON.stringify(total) !== JSON.stringify(row.values?.[0]?.fundingNeed)) process.exit(1);
+  "
+  echo "[delivery-test] unit implicit liquidity report scoped: HTTP 200 rows=1 total=own funding need"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${unit_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/liquidity?periodId=${PERIOD_CYCLE_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601&entityId=00000000-0000-4000-8000-000000000103" 2>"$error_file")"; then
+    echo "[delivery-test] unit liquidity report authorization request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  local error_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$response_file")"
+  if [ "$status" != "403" ] || [ "$error_code" != "UNAUTHORISED" ]; then
+    echo "[delivery-test] unit read of a neighbour was allowed: HTTP $status code=$error_code" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] unit neighbour liquidity report refused: HTTP 403 code=UNAUTHORISED"
+}
+
 prove_period_cycle() {
   local parent_token="$1"
   local unit_a_token=""
@@ -2011,6 +2091,7 @@ PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_catalogue "$ACCESS_TOKEN"
 prove_demo_approval "$PUBLISH_TOKEN"
 prove_period_cycle "$PUBLISH_TOKEN"
+prove_liquidity_report "$PUBLISH_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"
 # Watched-red condition: remove the PUT or make it point at a non-DRAFT row;
