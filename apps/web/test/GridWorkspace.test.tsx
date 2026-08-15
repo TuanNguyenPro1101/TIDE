@@ -12,6 +12,7 @@ import i18n from '../src/i18n';
 
 const harness = vi.hoisted(() => ({
   mountedReadOnly: undefined as boolean | undefined,
+  mountedWorkbook: undefined as GridProps['workbook'] | undefined,
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
   emitNativeRecalculated: undefined as (() => void) | undefined,
   emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
@@ -87,7 +88,7 @@ vi.mock('@tide/grid', async () => {
   const instanceFactory = (): GridInstance => ({
     mount: async (
       _host,
-      _workbook,
+      workbook,
       readOnly,
       onCellsChanged,
       onSelectionChanged,
@@ -97,6 +98,7 @@ vi.mock('@tide/grid', async () => {
       onRecalculated,
     ) => {
       harness.mountedReadOnly = readOnly;
+      harness.mountedWorkbook = workbook;
       harness.emitNativeCells = onCellsChanged;
       harness.emitNativeRecalculated = onRecalculated;
       harness.emitNativeSelection = onSelectionChanged;
@@ -391,5 +393,68 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     });
     await waitFor(() => expect(screen.queryByTestId('minimum-cash-alert')).toBeNull());
     expect(observed.at(-1)).toEqual([]);
+  });
+
+  // The same rule guards the PDF and the XLSX, and both are covered in
+  // apps/api/test/export.generator.test.ts. The grid is the third surface that
+  // injects a period caption, and it was the one with no fixture: a template
+  // designed on screen may already own its header row, and replacing a real
+  // figure with a plausible month is worse than showing no header at all.
+  it('labels an empty header cell but never overwrites one that carries a figure', async () => {
+    const occupied = draftSubmission();
+    const sheet = occupied.workbook.sheets[0]!;
+    occupied.workbook.sheets[0] = {
+      ...sheet,
+      cells: [
+        ...sheet.cells,
+        {
+          addr: { sheet: 'Sheet1', row: 1, col: 1 },
+          value: 25,
+          locked: false,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000701',
+            entityScope: 'SELF',
+            periodOffset: 0,
+            sourceType: 'INPUT',
+            componentKey: 'receipts',
+          },
+        },
+        {
+          addr: { sheet: 'Sheet1', row: 1, col: 2 },
+          value: null,
+          locked: true,
+        },
+        {
+          addr: { sheet: 'Sheet1', row: 12, col: 2 },
+          value: 7,
+          locked: true,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000701',
+            entityScope: 'SELF',
+            periodOffset: 1,
+            sourceType: 'INPUT',
+            componentKey: 'receipts',
+          },
+        },
+      ],
+    };
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
+          onValidationChange={() => undefined}
+          submission={occupied}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.mountedWorkbook).toBeDefined());
+    const mounted = harness.mountedWorkbook!.sheets[0]!.cells;
+    const cellAt = (col: number) => mounted.find((cell) => cell.addr.row === 1 && cell.addr.col === col);
+
+    expect(cellAt(1)?.value).toBe(25);
+    expect(cellAt(2)?.value).toBe('Tháng 04/2026');
   });
 });
