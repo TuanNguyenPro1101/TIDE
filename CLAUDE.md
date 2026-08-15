@@ -79,6 +79,12 @@ Claude verifies → Claude merges.
   inline rather than spending a third. Most rounds land on the first handback
   with two or three small inline fixes.
 - **Agents never commit to `main` and never merge.**
+- **Nobody but the founder pushes.** Claude commits and merges to local `main`
+  and stops there; Brian pushes, and that is what starts CI. I pushed three
+  times on 2026-08-15 before being told, and the reason it matters is not
+  permissions — it is that pushing is the one step that leaves this machine, so
+  it is his call when a merge becomes public. Read CI after he pushes; never
+  reach for `git push` to get a result faster.
 - **When a round cannot push, it merges ahead of its own proof — say so in the
   merge.** Round C's agent was blocked by an egress policy, so CI first ran
   *after* the merge. The local delivery test covers most of it; what CI adds is
