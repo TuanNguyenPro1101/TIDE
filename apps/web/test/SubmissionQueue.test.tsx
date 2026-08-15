@@ -72,6 +72,7 @@ describe('submission queue identity labels', () => {
       />,
     );
 
+    expect(screen.queryByText('Theo dõi các hồ sơ cần xử lý trong kỳ.')).toBeNull();
     expect(screen.getAllByText('Tổng công ty').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Tháng 03/2026').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('Tổng công ty · PARENT')).toBeNull();

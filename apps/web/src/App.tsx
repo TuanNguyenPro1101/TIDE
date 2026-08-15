@@ -447,17 +447,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
         <header className="topbar">
           <div className="topbar__leading">
             <button className="mobile-menu" aria-label={t('common.menu')} type="button"><Icon name="menu" /></button>
-            <div>
-              <p className="topbar__eyebrow">{t('app.title')}</p>
-              <p className="topbar__context">{
-              view === 'queue' ? t('app.queue')
-                  : view === 'progress' ? t('app.progress')
-                  : view === 'detail' ? t('app.detail')
-                    : view === 'report' ? t('app.reports')
-                    : view === 'administration' ? t('app.administration')
-                    : t('app.templates')
-              }</p>
-            </div>
+            <p className="topbar__product">{t('app.title')}</p>
           </div>
           <div className="topbar__actions">
             <span className="environment-chip"><span className="environment-chip__dot" aria-hidden="true" />{t('app.workspace')}</span>

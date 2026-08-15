@@ -96,11 +96,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
     <div className="progress-board">
       <section className="workspace-panel progress-board__panel" aria-labelledby="progress-heading">
         <div className="panel-heading">
-          <div>
-            <p className="section-kicker">{t('app.workspace')}</p>
-            <h1 id="progress-heading">{t('progress.title')}</h1>
-            <p className="panel-description">{t('progress.description')}</p>
-          </div>
+          <h1 id="progress-heading">{t('progress.title')}</h1>
           <div aria-label={t('progress.controlsLabel')} className="progress-board__controls" role="group">
             <Select
               id="progress-period"
@@ -121,7 +117,6 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
         <section aria-labelledby="progress-summary-heading" className="progress-overview">
           <div className="progress-section-heading">
             <h2 id="progress-summary-heading">{t('progress.summaryTitle')}</h2>
-            <p>{t('progress.summaryDescription')}</p>
           </div>
           <dl className="progress-summary" aria-label={t('progress.summaryLabel')}>
             {states.map((state) => {
@@ -143,17 +138,14 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
         <section aria-labelledby="progress-detail-heading" className="progress-detail">
           <div className="progress-section-heading">
             <h2 id="progress-detail-heading">{t('progress.detailTitle')}</h2>
-            <p>{t('progress.detailDescription')}</p>
           </div>
           <Table caption={t('progress.tableCaption')}>
             <thead>
               <tr>
-                <th scope="col">{t('progress.entity')}</th>
+                <th scope="col">{t('progress.record')}</th>
                 <th scope="col">{t('progress.template')}</th>
-                <th scope="col">{t('progress.kindLabel')}</th>
                 <th scope="col">{t('progress.state')}</th>
                 <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
-                <th scope="col" className="numeric-cell">{t('progress.workingDaysRemaining')}</th>
                 <th scope="col">{t('progress.lastEvent')}</th>
                 <th scope="col">{t('progress.nextStep')}</th>
                 <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
@@ -165,25 +157,35 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                 return (
                   <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
                     <td>
-                      <div className="table-primary">{item.entityCode}</div>
-                      <div className="table-secondary">{item.entityName}</div>
+                      <div className="table-primary progress-row__identity">
+                        <span>{item.entityName}</span>
+                        <span className="table-technical">{item.entityCode}</span>
+                      </div>
+                      <div className="table-secondary">{kindLabel(item.kind, t)}</div>
                     </td>
                     <td>
                       <div className="table-primary">{item.templateName}</div>
                       <div className="table-secondary">{item.templateCode}</div>
                     </td>
-                    <td>{kindLabel(item.kind, t)}</td>
                     <td><Badge state={item.state}>{stateLabel(item.state, t)}</Badge></td>
-                    <td className="numeric-cell">{formatDate(item.dueAt)}</td>
                     <td className="numeric-cell">
-                      {item.workingDaysRemaining === null
-                        ? t('common.notAvailable')
-                        : formatNumber(item.workingDaysRemaining)}
+                      <div className="table-primary numeric">{formatDate(item.dueAt)}</div>
+                      <div className="table-secondary progress-row__days">
+                        {item.workingDaysRemaining === null
+                          ? t('common.notAvailable')
+                          : <>
+                              <span className="numeric">{formatNumber(item.workingDaysRemaining)}</span>
+                              <span>{t('progress.workingDaysUnit')}</span>
+                            </>}
+                      </div>
                     </td>
                     <td>
                       {item.lastEvent === null
                         ? t('progress.noEvent')
-                        : <span>{item.lastEvent.actor}{t('common.separator')}{formatDateTime(item.lastEvent.at)}</span>}
+                        : <div className="progress-row__event">
+                            <span className="table-primary numeric">{formatDateTime(item.lastEvent.at)}</span>
+                            <span className="table-secondary table-technical">{item.lastEvent.actor}</span>
+                          </div>}
                     </td>
                     <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
                     <td className="table__action">
@@ -196,7 +198,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                         onClick={() => onOpenSubmission(item.submissionId)}
                         variant="secondary"
                       >
-                        {t('progress.open')}
+                        {t('progress.openShort')}
                       </Button>
                     </td>
                   </tr>

@@ -347,6 +347,8 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }));
 
     expect(await screen.findByRole('heading', { name: 'Theo dõi kỳ' })).toBeTruthy();
+    expect(screen.queryByText('Theo dõi trạng thái xử lý của các hồ sơ trong cùng một kỳ.')).toBeNull();
+    expect(screen.queryByText('Số lượng hồ sơ theo từng trạng thái trong kỳ đang chọn.')).toBeNull();
     const controls = screen.getByRole('group', { name: 'Điều khiển kỳ báo cáo' });
     expect(within(controls).getByRole('combobox', { name: 'Kỳ' })).toBeTruthy();
     expect(within(controls).getByRole('button', { name: 'Làm mới' })).toBeTruthy();
@@ -362,6 +364,17 @@ describe('API-backed submission shell', () => {
     const detailSection = screen.getByRole('heading', { name: 'Chi tiết hồ sơ' }).closest('section');
     expect(detailSection).not.toBeNull();
     expect(within(detailSection as HTMLElement).getByRole('table', { name: 'Bảng theo dõi tiến độ hồ sơ' })).toBeTruthy();
+    const progressTable = within(detailSection as HTMLElement).getByRole('table', { name: 'Bảng theo dõi tiến độ hồ sơ' });
+    expect(progressTable).toBeTruthy();
+    expect(within(progressTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Hồ sơ',
+      'Mẫu biểu',
+      'Trạng thái',
+      'Hạn xử lý',
+      'Sự kiện gần nhất',
+      'Bước tiếp theo',
+      'Mở hồ sơ',
+    ]);
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
     expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
@@ -394,6 +407,11 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quản trị' }));
 
     expect(await screen.findByRole('heading', { name: 'Quản trị' })).toBeTruthy();
+    const administrationHeading = screen.getByRole('heading', { name: 'Quản trị' });
+    expect(administrationHeading).toBeTruthy();
+    const administrationPage = administrationHeading.closest('section');
+    expect(administrationPage).not.toBeNull();
+    expect(within(administrationPage as HTMLElement).queryByText('Không gian làm việc')).toBeNull();
     expect(screen.getByText('Đơn vị và phân cấp tổ chức')).toBeTruthy();
     expect(screen.getByText('Người dùng và vai trò')).toBeTruthy();
     expect(screen.getByText('Kỳ và lịch làm việc')).toBeTruthy();

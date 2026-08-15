@@ -77,10 +77,9 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
   }
 
   return (
-    <section className="content-card template-catalogue" aria-labelledby="templates-heading">
+    <section className="workspace-panel template-catalogue" aria-labelledby="templates-heading">
       <div className="section-heading">
         <div>
-          <p className="section-kicker">{t('nav.templates')}</p>
           <h1 id="templates-heading">{t('templates.title')}</h1>
           <p>{t('templates.description')}</p>
         </div>
@@ -165,20 +164,22 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
                 <td className="numeric">{version.versionNo}</td>
                 <td><span className={`badge ${statusClass(version.status)}`}>{t(`templates.status.${version.status}`)}</span></td>
                 <td>{formatDate(version.publishedAt)}</td>
-                <td className="template-catalogue__actions">
-                  <Button variant="ghost" onClick={() => onOpenVersion(version.tvId)}>
-                    {t('templates.open')}
-                  </Button>
-                  {(version.status === 'PUBLISHED' || version.status === 'RETIRED') && (
-                    <Button
-                      disabled={creatingVersionId !== null}
-                      loading={creatingVersionId === version.tvId}
-                      variant="secondary"
-                      onClick={() => { void openDraft(template.templateId, version.tvId); }}
-                    >
-                      {t('templates.createVersion')}
+                <td className="template-catalogue__actions-cell">
+                  <div className="template-catalogue__actions">
+                    <Button variant="ghost" onClick={() => onOpenVersion(version.tvId)}>
+                      {t('templates.open')}
                     </Button>
-                  )}
+                    {(version.status === 'PUBLISHED' || version.status === 'RETIRED') && (
+                      <Button
+                        disabled={creatingVersionId !== null}
+                        loading={creatingVersionId === version.tvId}
+                        variant="secondary"
+                        onClick={() => { void openDraft(template.templateId, version.tvId); }}
+                      >
+                        {t('templates.createVersion')}
+                      </Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             )))}
