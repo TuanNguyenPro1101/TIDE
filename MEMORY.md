@@ -22,19 +22,19 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-14
+## Where we are — 2026-08-15
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 39 tables, migrations `0001`–`0020`, 72 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
+| `packages/db` | 39 tables, migrations `0001`–`0021`, 72 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
-| `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature |
-| `apps/api` | 203 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62). **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value |
-| `apps/web` | 66 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature. A **pull reader** and an **`onRecalculated` signal** driven by Univer's own completion event, so the SPA never inspects values the engine has not finished producing. Its Playwright browser suite runs in CI as *Gate 1 fixture and browser parity* — the only place a guard touches the real engine |
+| `apps/api` | 217 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62). **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value |
+| `apps/web` | 77 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
 | demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
 
@@ -103,13 +103,12 @@ printed `localhost:8080`, a different address on macOS, so a stale server
 answered the printed URL while every check passed. **A status code cannot tell
 two servers apart; the body can.**
 
-**The UAT execution record in `founder docs/UAT.md` is filled, and two rows are
-deliberately not PASS**: the PDF has only been proven downloadable through the
-ingress and nobody has opened one, and three of the four demo accounts have
-never been logged into from a browser. Do not let either inherit a PASS from a
-delivery proof.
+**The UAT execution record in `founder docs/UAT.md` is filled.** The PDF has now
+been opened by eye several times and reads correctly, including the approver
+name and the currency in all six columns. What is still not walked is the
+four-account browser scope. Do not let it inherit a PASS from a delivery proof.
 
-**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. **O26** may the parent force an approved submission onto v2 · **O31** which identity replaces the actor UUID (needs a display name on `app_user`, which has none) · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout · **O36** a display-only formula row has no binding, so it inherits no number format and the demo writes `[$VND] #,##0` into the template by hand — fine for a VND-only demo, wrong for a multi-currency form, which needs the format resolved rather than authored.
+**Live debts.** Period picker lists only `POST /issuances` periods (seeded January/February are invisible; reset deliberately issues March). The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. **O26** may the parent force an approved submission onto v2 · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout.
 
 **A guard in the right place beats the guard that was ordered.** J1's brief asked
 for a fixture counting six distinct `period_id`s. What J2 built instead — the
@@ -119,20 +118,16 @@ anyone noticing, which is the tell: **when a round's fixture is stronger than th
 brief's, the brief was aiming at the mechanism instead of the promise.** Ask what
 a user would lose, not which column would move.
 
-**Two commands that cannot run at once will block three rounds before anyone says
-so.** `demo-up.sh` and `deploy/delivery-test.sh` both bind port 8080. It stopped
-an agent's smoke test, then mine, then mine again. Neither script says it, and
-the failure surfaces as a k3d networking error four minutes into an image build.
-**When two entry points contend for a port, say so where both are read.**
-
-**CI can go red on wall-clock while every committed threshold holds.** The demo
-form grew from eleven rows in one column to 101 bindings over six, so twelve
-commit cases went from comfortably inside vitest's 5s default to ~6s each on a
-runner — 13.9s locally against 71.5s in CI. The query-count budgets those same
-tests assert never moved. **Separate the clock from the thresholds before
-touching either**: raising a default that was sized for a smaller product is not
-the same as loosening a number someone committed to, and only one of them is
-allowed.
+**CI can go red on wall-clock while every committed threshold holds** — and
+recognising that shape is not the same as proving it. Twice now: twelve commit
+cases outgrew vitest's 5s default (13.9s locally, 71.5s on the runner), and the
+Gate 2.5 carry test sat at 59,597 ms against a 60,000 ms limit until any change
+tipped it. The second time I blamed my own commit from one timing run per side
+on a busy laptop, published that in a commit message, and had to correct it.
+**Separate the clock from the thresholds, then measure before and after on the
+same machine** — raising a default sized for a smaller product is allowed;
+loosening a number someone committed to is not; and asserting which one you are
+doing without a measurement is how a wrong diagnosis gets written down.
 
 ## Lessons — each of these cost real time
 
@@ -194,13 +189,6 @@ to the demo tenant's row, so dropping the tenant predicate from the currency
 query left it **green**. A fixture keyed by formula string matched the wrong
 case — key on id or order. **Ask of every decoy: is it distinguishable from what
 the system legitimately holds?**
-
-**One rule, two implementations, and only one gets fixed.** Currency was absent
-from the live-row key in `fact_current` *and* from the watermark-pinned CTE the
-resolver builds itself; repairing the view alone would have left a green suite
-and an application that still lost facts. P1 then put the period-stepping rule
-in one file for the same reason. **Before writing the fix, find the second
-copy** — SQL views and hand-built CTEs are where a rule quietly forks.
 
 **A rule that cannot be followed is worse than a missing one.**
 `packages/db/AGENTS.md` said every grant lives in migration `0008`, which

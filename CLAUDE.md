@@ -124,6 +124,12 @@ the agent is. Three ways mine have failed:
   it decides whether the round runs or stops. When an agent stops on this, say
   plainly that the brief was wrong; stopping correctly is the behaviour we most
   need, and it is the first thing lost if the cost lands on them.
+- **Naming one file when the defect has a set.** J12's brief said "take the
+  currency out of `publish.ts`" and there are **two** seeded workbooks; the
+  round did exactly what I asked and left `DEBT_PLAN` holding the defect the
+  round existed to remove. The guard I asked for inherited the same blind spot.
+  Before naming a file, ask **is there a second one of these** — a second
+  template, a second document, a second entry point — and name the set instead.
 - **Asking for a stand-in.** Recorded in `AGENTS.md` as a rule now.
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
@@ -149,9 +155,25 @@ round is drift wearing a green tick.
   wrong answer would this still accept?* Then break it and watch. Round 0.1
   passed 97/97 with the period's cash receipts deleted from the closing balance;
   only breaking it on purpose found that.
+- **Verify a watched-red claim by reverting the source and running the test.**
+  Not by reading the report's paste. It takes one `git checkout main -- <src>`,
+  a test run, and a restore, and it is the only thing that separates a guard
+  that works from a guard written after the fix. Done twice in J11 and J12; both
+  times the claim held, and both times I would not have known otherwise.
 - **Open the app.** Two of the three findings in round 0.1 were invisible to a
   green suite: a February form whose opening balance was blank, and a
   reconciliation row printing minus the entire carried balance.
+- **Do not blame your own change for a red gate until you have measured before
+  and after on the same machine.** CI went red on my commit and I diagnosed it
+  from one timing run per side on a laptop that was also building containers,
+  then published that diagnosis in a commit message. The change made no
+  difference on CI; the test had been 0.7% from its limit for weeks. Correcting
+  it took a second commit. Measure, or say you have not.
+- **When an intermittent failure fits no code path, ask who else is connected
+  before briefing a round about the product.** Three sessions and a written
+  brief went into an export bug that was a dev server of mine from a retired
+  worktree, acting as a second queue worker. My own machine is part of the
+  system under test, and it is the part no agent can see.
 - **My probes are code, and they get the same suspicion as the agent's.** A
   probe that skipped the engine's `dispose` returned the first workbook's values
   for the second, and I nearly reported it as a defect; reversing the order was

@@ -275,6 +275,13 @@ Two rules about evidence, both learned the expensive way:
   two subjects holding different figures, asking as one of them. And when a
   response carries an **aggregate** beside a scoped list, scope the aggregate
   too — a sum over N is N−1 subtractions away from the rows it summarises.
+- **One capture per step, named for what is in it.** A screenshot filed under a
+  step it does not show is worse than a missing one: it turns a gap someone
+  could have closed into a claim someone has to disprove. A verification round
+  once filed one image under four step names, including the two that were the
+  whole point, and finding that took a hashing script. If a step cannot be
+  captured, name the file `-not-captured` and say why — that is a good outcome,
+  and the round that did it found a real defect the round that faked it missed.
 - **A green suite is not evidence for the delivery path.** Open the app, and
   push and read CI. Eight rounds were merged on a laptop while the API could not
   start in a container at all.
@@ -320,6 +327,27 @@ rewriting prose. In its own file a change shows up alone in a diff, and putting
 the comparison in the tool means it fails on a laptop too, not only in CI.
 **And a guard that reads a hand-written list tests the list**: enumerate from
 the source, or the first thing nobody remembered to add passes in silence.
+**Enumerate at every level, not just the innermost one.** A guard that walked
+every cell of one seeded workbook passed while the second workbook held the
+defect it was written for: a guard that reads one document tests one document.
+Ask what the *set* is — every cell, every document, every template, every
+tenant — and enumerate that.
+
+**And the same applies to the fix: find the second copy before you write it.**
+Three times now the rule lived in two places and only one was repaired —
+currency missing from both `fact_current`'s live-row key and the watermark CTE
+the resolver builds by hand, where fixing the view alone would have left a green
+suite over an application still losing facts; the period-stepping rule, which P1
+then moved into one file for this reason; and a currency hardcoded into **two**
+seeded workbooks where the round was briefed on one. SQL views beside
+hand-built CTEs, and seed documents beside their siblings, are where a rule
+quietly forks.
+
+**Watch a guard's margin, not only its colour.** The Gate 2.5 period-chain test
+passed CI at 59,597 ms against a 60,000 ms limit — 0.7% of headroom — for weeks,
+so the next change of any kind turned it red and looked like the culprit. One
+did, and I spent a round proving an innocent commit guilty. A guard nobody
+watches the margin of fails on a date of its own choosing.
 
 If a rule here could be checked mechanically but isn't, say so — that is worth
 more than the feature you were asked for.
