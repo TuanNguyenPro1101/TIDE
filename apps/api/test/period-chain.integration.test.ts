@@ -418,5 +418,13 @@ describe('Gate 2.5 period chain against seeded PostgreSQL', () => {
       new Date(correctionAt.getTime() + 1),
     );
     expect(after.inputs.get('Dòng tiền!3:1')).toBe(approvedOpening);
-  }, 60_000);
+    // 180s, and the number is the point. On the last green CI run this test
+    // took 59,597 ms against a 60,000 ms limit — 403 ms of headroom, 0.7%. It
+    // had been sitting on its own threshold for weeks, so the next change of
+    // any kind was going to turn it red and look like the culprit. One did.
+    //
+    // The clock moves, the assertions do not: the pinned February carry is
+    // still compared exactly, and this test still fails if a later January
+    // correction leaks into it.
+  }, 180_000);
 });
