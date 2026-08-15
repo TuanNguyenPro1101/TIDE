@@ -11,6 +11,7 @@ import type { GetSubmissionResponse } from '@tide/shared';
 import i18n from '../src/i18n';
 
 const harness = vi.hoisted(() => ({
+  mountedReadOnly: undefined as boolean | undefined,
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
   emitNativeRecalculated: undefined as (() => void) | undefined,
   emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
@@ -87,7 +88,7 @@ vi.mock('@tide/grid', async () => {
     mount: async (
       _host,
       _workbook,
-      _readOnly,
+      readOnly,
       onCellsChanged,
       onSelectionChanged,
       _markedCells,
@@ -95,6 +96,7 @@ vi.mock('@tide/grid', async () => {
       onCellEditRejected,
       onRecalculated,
     ) => {
+      harness.mountedReadOnly = readOnly;
       harness.emitNativeCells = onCellsChanged;
       harness.emitNativeRecalculated = onRecalculated;
       harness.emitNativeSelection = onSelectionChanged;
@@ -270,6 +272,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
   afterEach(() => {
     cleanup();
     harness.emitNativeCells = undefined;
+    harness.mountedReadOnly = undefined;
     harness.emitNativeRecalculated = undefined;
     harness.emitNativeRejected = undefined;
     harness.emitNativeSelection = undefined;
@@ -343,6 +346,24 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     expect(alert.textContent).toContain('không được hiểu là số');
   });
 
+  it('keeps a foreign draft in read-only mode', async () => {
+    const foreign = draftSubmission();
+    foreign.canEditCells = false;
+    foreign.legalNextStates = [];
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
+          onValidationChange={() => undefined}
+          submission={foreign}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.mountedReadOnly).toBe(true));
+  });
+
   it('announces a later strict shortfall from native values and clears it at equality', async () => {
     harness.readNativeValues = (addrs) => addrs.map((_addr, index) => index === 0 ? 99 : 100);
     const observed: number[][] = [];
@@ -358,7 +379,9 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     );
 
     const alert = await screen.findByTestId('minimum-cash-alert');
-    expect(alert.textContent).toContain('Tháng 5');
+    expect(alert.textContent).toContain('Tháng 07/2026');
+    expect(alert.className).toContain('grid-workspace__warning');
+    expect(alert.querySelector('svg')).not.toBeNull();
     expect(observed.at(-1)).toEqual([4]);
 
     harness.readNativeValues = (addrs) => addrs.map(() => 100);

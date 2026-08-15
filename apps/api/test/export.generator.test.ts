@@ -31,12 +31,14 @@ import {
   type PdfRenderModel,
 } from '../src/export/pdf.generator';
 import { ExportMaterialiser } from '../src/export/materialiser';
+import { numberFormatForCell } from '../src/export/render';
 import { displayedWidth, formattedCellText } from '../src/export/layout';
 import type {
   BindingRecord,
   BindingRepository,
   FactBindingValue,
   MaterialiseInput,
+  MaterialisedWorkbook,
   PersistedTemplateIssue,
   PlatformCallRecord,
   PlatformResolution,
@@ -155,6 +157,19 @@ const bindings: readonly BindingRecord[] = [
     currencyCode: 'VND',
   },
 ];
+
+describe('export number formats', () => {
+  it('places a negative sign after the native currency code', () => {
+    const numberFormat = numberFormatForCell(
+      { currencyByCell: new Map([['S1!0:0', 'VND']]) } as unknown as MaterialisedWorkbook,
+      new Map([['S1!0:0', bindings[0]!]]),
+      { addr: { sheet: 'S1', row: 0, col: 0 }, numberFormat: '#,##0' },
+      -111_001_010,
+    );
+
+    expect(formattedCellText(-111_001_010, numberFormat)).toBe('VND -111,001,010');
+  });
+});
 
 class ExportBindingRepository implements BindingRepository {
   openingValue = 1_000;
@@ -476,6 +491,8 @@ describe('xlsx export generation', () => {
       C1: { value: 1_025, formula: undefined },
     });
     const firstSheet = XLSX.read(first, { type: 'buffer', cellNF: true }).Sheets.S1;
+    expect(firstSheet?.B2?.v).toBe('Tháng 01/2026');
+    expect(firstSheet?.B2?.v).not.toBe('Tháng 1');
     const numericFormattedCells = Object.entries(firstSheet ?? {})
       .filter(([address, cell]) => /^[A-Z]+\d+$/u.test(address) && typeof cell?.v === 'number' && typeof cell?.z === 'string');
     expect(numericFormattedCells).not.toHaveLength(0);
@@ -526,6 +543,23 @@ describe('xlsx export generation', () => {
 });
 
 describe('pdf export generation', () => {
+  it('renders a real period header from the submission period and binding offset', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository());
+    const model = await pdfModel(repository, {
+      sheets: [{
+        ...workbook.sheets[0]!,
+        cells: [
+          ...workbook.sheets[0]!.cells,
+          { addr: { sheet: 'S1', row: 1, col: 0 }, value: 'Chỉ tiêu' },
+        ],
+      }],
+    });
+    const header = model.pages[0]?.rows.find((row) => row.row === 1);
+
+    expect(header?.cells.find((cell) => cell.col === 1)?.text).toBe('Tháng 01/2026');
+    expect(header?.cells.find((cell) => cell.col === 1)?.text).not.toBe('Tháng 1');
+  });
+
   it('uses the pinned snapshot, agrees with XLSX figures, and carries provenance', async () => {
     const bindingRepository = new ExportBindingRepository();
     bindingRepository.openingValue = 1_000_000_000;

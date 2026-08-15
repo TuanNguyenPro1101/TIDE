@@ -81,10 +81,6 @@ const debtBands: NonNullable<PublishWorkbookDocument['bands']> = [
 const debtCells = [
   { addr: { sheet: DEBT_SHEET, row: 0, col: 0 }, value: 'Kế hoạch vay – trả nợ' },
   { addr: { sheet: DEBT_SHEET, row: 1, col: 0 }, value: 'Chỉ tiêu' },
-  ...PERIOD_OFFSETS.map((offset) => ({
-    addr: { sheet: DEBT_SHEET, row: 1, col: offset + 1 },
-    value: `Tháng ${offset + 1}`,
-  })),
   { addr: { sheet: DEBT_SHEET, row: 3, col: 0 }, value: 'Số dư tiền cuối kỳ · từ biểu mẫu dòng tiền' },
   { addr: { sheet: DEBT_SHEET, row: 4, col: 0 }, value: 'Định mức tồn quỹ tối thiểu' },
   { addr: { sheet: DEBT_SHEET, row: 5, col: 0 }, value: 'Nhu cầu vốn bổ sung' },

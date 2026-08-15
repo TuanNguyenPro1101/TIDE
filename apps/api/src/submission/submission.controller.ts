@@ -33,6 +33,7 @@ import {
 import { cellKey, parseA1 } from '@tide/calc-engine';
 
 import { mapApiError, validationHttpError } from '../http/api-errors';
+import { RequestContextProvider } from '../http/request-context';
 import { SubmissionApplicationService } from './application.service';
 
 function parseContract<T>(schema: { safeParse(input: unknown): { success: true; data: T } | { success: false; error: unknown } }, input: unknown): T {
@@ -194,6 +195,8 @@ export class SubmissionController {
   constructor(
     @Inject(SubmissionApplicationService)
     private readonly application: SubmissionApplicationService,
+    @Inject(RequestContextProvider)
+    private readonly requestContext: RequestContextProvider,
   ) {}
 
   @Get()
@@ -246,6 +249,7 @@ export class SubmissionController {
     try {
       const path = parseContract(getSubmissionRequestSchema, { submissionId });
       const result = await this.application.detail(path.submissionId);
+      const canActOnSubmission = result.detail.summary.entityId === this.requestContext.get().actor.entityId;
       return getSubmissionResponseSchema.parse({
         submission: summaryResponse(result.detail.summary),
         cells: result.detail.cells.map((cell) => ({
@@ -256,8 +260,8 @@ export class SubmissionController {
           updatedBy: cell.updatedBy,
           updatedAt: iso(cell.updatedAt)!,
         })),
-        legalNextStates: legalNextStates(result.detail.summary.state),
-        canEditCells: result.materialised.editable.length > 0,
+        legalNextStates: canActOnSubmission ? legalNextStates(result.detail.summary.state) : [],
+        canEditCells: canActOnSubmission && result.materialised.editable.length > 0,
         latestEvent: eventResponse(result.detail.latestEvent),
         approval: approvalResponse(
           result.detail.latestApproval,

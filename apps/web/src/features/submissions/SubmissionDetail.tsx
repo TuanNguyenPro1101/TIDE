@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import {
   isNewVersionTransition,
-  legalNextStates,
+  periodOffsetToYearMonth,
   transitionRequiresComment,
   type ExportFormat,
   type ExportState,
@@ -105,9 +105,18 @@ export function SubmissionDetail({
   const [shortfallOffsets, setShortfallOffsets] = useState<readonly number[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const currentState = submission.submission.state;
+  // The API already scopes legal transitions to the caller. `canEditCells`
+  // only describes grid editing in the current state; reviewers may still
+  // have a legal return/approve action while the grid is read-only.
   const nextStates = submission.legalNextStates;
   const shortfallPeriods = shortfallOffsets
-    .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+    .map((offset) => {
+      const { year, month } = periodOffsetToYearMonth(submission.submission.periodCode, offset);
+      return t('common.monthLabel', {
+        month: String(month).padStart(2, '0'),
+        year,
+      });
+    })
     .join(t('common.separator'));
   const needsComment = pendingTarget
     ? transitionRequiresComment(currentState, pendingTarget)

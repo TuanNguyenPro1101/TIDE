@@ -3,6 +3,7 @@ import { HttpException } from '@nestjs/common';
 
 import { SubmissionController } from '../src/submission/submission.controller';
 import type { SubmissionApplicationService } from '../src/submission/application.service';
+import type { RequestContextProvider } from '../src/http/request-context';
 import { SubmissionCommitError } from '../src/submission/commit.service';
 
 const submissionId = '00000000-0000-4000-8000-00000000b901';
@@ -140,11 +141,38 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
   };
 }
 
-function controller() {
-  return new SubmissionController(application() as SubmissionApplicationService);
+function requestContext(entityId = summary.entityId): RequestContextProvider {
+  return {
+    get: () => ({
+      tenantId: summary.tenantId,
+      actor: { userId: 'actor', entityId },
+      roleCode: 'UNIT_APPROVER',
+    }),
+  } as RequestContextProvider;
+}
+
+function controller(
+  service = application(),
+  entityId = summary.entityId,
+) {
+  return new SubmissionController(service as SubmissionApplicationService, requestContext(entityId));
 }
 
 describe('SubmissionController contract boundary', () => {
+  it('only exposes edit and transition metadata to the submission entity', async () => {
+    const own = await controller(application(), summary.entityId).detail(submissionId);
+    const foreign = await controller(application(), '00000000-0000-4000-8000-00000000b999').detail(submissionId);
+
+    expect(own).toMatchObject({
+      canEditCells: true,
+      legalNextStates: ['SUBMITTED', 'CANCELLED'],
+    });
+    expect(foreign).toMatchObject({
+      canEditCells: false,
+      legalNextStates: [],
+    });
+  });
+
   it('validates and serialises list, detail, events, patch, submit, approve, and a generic transition', async () => {
     const current = controller();
     await expect(current.list({ page: '1', pageSize: '50' })).resolves.toMatchObject({
@@ -201,7 +229,7 @@ describe('SubmissionController contract boundary', () => {
     const service = application();
     const detailMock = service.detail as ReturnType<typeof vi.fn>;
     const base = await detailMock();
-    const draft = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    const draft = await controller(service).detail(submissionId);
     expect(draft.approval).toBeNull();
     detailMock.mockResolvedValue({
       ...base,
@@ -226,7 +254,7 @@ describe('SubmissionController contract boundary', () => {
       },
     });
 
-    const approved = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    const approved = await controller(service).detail(submissionId);
     expect(approved.approval).toEqual({
       actor: 'approver-fixture',
       actorName: 'Nguyễn Văn An',
@@ -255,7 +283,7 @@ describe('SubmissionController contract boundary', () => {
       },
     });
 
-    const returned = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
+    const returned = await controller(service).detail(submissionId);
     expect(returned.approval).toBeNull();
   });
 
@@ -291,7 +319,7 @@ describe('SubmissionController contract boundary', () => {
   });
 
   it('maps a concurrent approve conflict to HTTP 409 with a message key', async () => {
-    const current = new SubmissionController({
+    const current = controller({
       ...application(),
       approve: vi.fn().mockRejectedValue(new SubmissionCommitError(
         'CONFLICT',
@@ -311,7 +339,7 @@ describe('SubmissionController contract boundary', () => {
   });
 
   it('validates a required return comment at the contract boundary', async () => {
-    const current = new SubmissionController({
+    const current = controller({
       ...application(),
       transition: vi.fn().mockRejectedValue(new SubmissionCommitError(
         'COMMENT_REQUIRED',

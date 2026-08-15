@@ -6,6 +6,7 @@ import type { SubmissionRepositoryFactory } from '../submission/types';
 import { ExportError } from './export.errors';
 import { measureColumnWidths } from './layout';
 import { ExportMaterialiser } from './materialiser';
+import { periodHeadersForSheet } from './period-labels';
 import {
   bindingMap,
   renderCellsForSheet,
@@ -23,6 +24,7 @@ function worksheetValue(value: CellValue): XLSX.CellObject | undefined {
 function makeWorksheet(
   materialised: MaterialisedWorkbook,
   sheet: MaterialisedWorkbook['def']['sheets'][number],
+  periodCode: string,
   engine: ICalcEngine,
   session: CalcSession,
   recalculated: ReadonlyMap<string, CellValue>,
@@ -50,6 +52,16 @@ function makeWorksheet(
     worksheet[XLSX.utils.encode_cell({ r: cell.addr.row, c: cell.addr.col })] = output;
   }
 
+  for (const header of periodHeadersForSheet(periodCode, materialised.bindings, sheet.name)) {
+    const address = XLSX.utils.encode_cell({ r: 1, c: header.col });
+    worksheet[address] = { v: header.label, t: 's' };
+    minRow = Math.min(minRow, 1);
+    minCol = Math.min(minCol, header.col);
+    maxRow = Math.max(maxRow, 1);
+    maxCol = Math.max(maxCol, header.col);
+    displayCells.push({ col: header.col, value: header.label });
+  }
+
   if (maxRow >= 0 && maxCol >= 0) {
     worksheet['!ref'] = XLSX.utils.encode_range({
       s: { r: minRow, c: minCol },
@@ -72,7 +84,7 @@ export class XlsxExportGenerator implements ExportGenerator {
   }
 
   async generate(input: { readonly tenantId: string; readonly submissionId: string }): Promise<Buffer> {
-    const { materialised } = await this.materialiser.prepare(input);
+    const { detail, materialised } = await this.materialiser.prepare(input);
 
     const bindingByCell = bindingMap(materialised);
 
@@ -89,7 +101,7 @@ export class XlsxExportGenerator implements ExportGenerator {
       for (const sheet of materialised.def.sheets) {
         XLSX.utils.book_append_sheet(
           workbook,
-          makeWorksheet(materialised, sheet, engine, session, recalculated, bindingByCell),
+          makeWorksheet(materialised, sheet, detail.summary.periodCode, engine, session, recalculated, bindingByCell),
           sheet.name,
         );
       }

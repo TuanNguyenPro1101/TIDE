@@ -196,6 +196,10 @@ export const resources = {
       queue: {
         description: 'Theo dõi các hồ sơ cần xử lý trong kỳ.',
         stateFilter: 'Lọc theo trạng thái',
+        periodFilter: 'Lọc theo kỳ',
+        entityFilter: 'Lọc theo đơn vị',
+        allPeriods: 'Tất cả các kỳ',
+        allEntities: 'Tất cả đơn vị',
         searchPlaceholder: 'Tìm đơn vị, kỳ, mẫu biểu, loại hồ sơ hoặc mã hồ sơ',
         refreshComplete: 'Danh sách đã được làm mới.',
         selectedCount: '{{count}} hồ sơ đang hiển thị',
@@ -219,6 +223,9 @@ export const resources = {
         loadingTitle: 'Đang tải danh sách',
         loadingDescription: 'Đang đọc dữ liệu hồ sơ từ máy chủ.',
         errorTitle: 'Không tải được danh sách',
+        sortAscending: 'Sắp xếp {{column}} tăng dần',
+        sortDescending: 'Sắp xếp {{column}} giảm dần',
+        sortReset: 'Bỏ sắp xếp {{column}}',
       },
       progress: {
         title: 'Theo dõi kỳ',

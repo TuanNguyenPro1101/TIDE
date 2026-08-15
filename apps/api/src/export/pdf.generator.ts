@@ -13,6 +13,7 @@ import type { MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
 import type { SubmissionDetailRecord, SubmissionRepositoryFactory } from '../submission/types';
 import { formattedCellText, measureColumnWidths, type DisplayCell } from './layout';
 import { ExportMaterialiser } from './materialiser';
+import { periodHeadersForSheet } from './period-labels';
 import { bindingCell, bindingMap, renderCellsForSheet, type RenderCell } from './render';
 import type { ExportGenerator } from './types';
 
@@ -92,27 +93,48 @@ function textCell(rendered: RenderCell): PdfCell {
 function rowsForSheet(
   materialised: MaterialisedWorkbook,
   sheet: MaterialisedWorkbook['def']['sheets'][number],
+  periodCode: string,
   rendered: readonly RenderCell[],
 ): PdfRenderPage {
+  const headers = periodHeadersForSheet(periodCode, materialised.bindings, sheet.name);
   const bindingRows = new Set<number>();
   for (const binding of materialised.bindings) {
     const address = bindingCell(binding);
     if (address?.sheet === sheet.name) bindingRows.add(address.row);
   }
-
-  const cellsInBindingRows = rendered.filter((cell) => bindingRows.has(cell.cell.addr.row));
-  const rows = [...bindingRows].sort((left, right) => left - right).map((row) => ({
-    row,
-    cells: cellsInBindingRows
-      .filter((cell) => cell.cell.addr.row === row)
-      .sort((left, right) => left.cell.addr.col - right.cell.addr.col)
-      .map(textCell),
-  }));
-  const displayCells: DisplayCell[] = cellsInBindingRows.map((cell) => ({
+  const rowNumbers = new Set(
+    rendered
+      .filter((cell) => (
+        bindingRows.has(cell.cell.addr.row)
+        || cell.cell.formula !== undefined
+        || (cell.value !== null && cell.value !== '')
+      ))
+      .map((cell) => cell.cell.addr.row),
+  );
+  if (headers.length > 0) rowNumbers.add(1);
+  const headerByColumn = new Map(headers.map((header) => [header.col, header.label]));
+  const rows = [...rowNumbers].sort((left, right) => left - right).map((row) => {
+    const cellsByColumn = new Map(
+      rendered
+        .filter((cell) => cell.cell.addr.row === row)
+        .map((cell) => [cell.cell.addr.col, textCell(cell)]),
+    );
+    if (row === 1) {
+      for (const [col, label] of headerByColumn) {
+        cellsByColumn.set(col, { col, text: label, numeric: false });
+      }
+    }
+    return {
+      row,
+      cells: [...cellsByColumn.values()].sort((left, right) => left.col - right.col),
+    };
+  });
+  const displayCells: DisplayCell[] = rendered.map((cell) => ({
     col: cell.cell.addr.col,
     value: cell.value,
     numberFormat: cell.numberFormat,
   }));
+  displayCells.push(...headers.map((header) => ({ col: header.col, value: header.label })));
   // The width measurement is deliberately shared with XLSX. The PDF maps the
   // resulting character widths to points only after the measurement is done.
   const columnWidths = measureColumnWidths(displayCells);
@@ -130,7 +152,7 @@ function provenance(detail: SubmissionDetailRecord): readonly PdfProvenanceField
     { label: PDF_PROVENANCE_LABELS.submissionId, value: detail.summary.submissionId },
     { label: PDF_PROVENANCE_LABELS.versionNo, value: String(detail.summary.versionNo) },
     { label: PDF_PROVENANCE_LABELS.snapshotId, value: detail.snapshot?.snapshotId ?? '' },
-        // The name when the tenant has one, the id otherwise. Never an empty
+    // The name when the tenant has one, the id otherwise. Never an empty
     // string: a blank approver line is worse than an illegible one.
     { label: PDF_PROVENANCE_LABELS.approver, value: approval?.actorName ?? approval?.actor ?? '' },
     { label: PDF_PROVENANCE_LABELS.approvalTimestamp, value: approval?.at.toISOString() ?? '' },
@@ -139,8 +161,8 @@ function provenance(detail: SubmissionDetailRecord): readonly PdfProvenanceField
 
 /**
  * Build the data-only PDF model from the same materialised cells used by the
- * XLSX renderer. No row label or section name is authored here; both come from
- * the published workbook and its cell bindings (D58).
+ * XLSX renderer. Row labels and section names come from the published workbook;
+ * period headers are resolved from binding offsets and the submission period.
  */
 export function buildPdfRenderModel(
   detail: SubmissionDetailRecord,
@@ -153,6 +175,7 @@ export function buildPdfRenderModel(
   const pages = materialised.def.sheets.map((sheet) => rowsForSheet(
     materialised,
     sheet,
+    detail.summary.periodCode,
     renderCellsForSheet(materialised, sheet, engine, session, recalculated, bindingByCell),
   ));
   return { pages, provenance: provenance(detail) };

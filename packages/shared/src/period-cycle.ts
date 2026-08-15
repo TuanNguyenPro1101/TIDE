@@ -10,6 +10,30 @@ import {
   templateVersionIdSchema,
 } from './submission';
 
+export interface PeriodYearMonth {
+  readonly year: number;
+  readonly month: number;
+}
+
+/** Resolve a relative forecast offset without creating a display string. */
+export function periodOffsetToYearMonth(periodCode: string, offset: number): PeriodYearMonth {
+  if (!Number.isInteger(offset)) throw new Error('period offset must be an integer.');
+  const match = /^(\d{4})-(\d{2})$/u.exec(periodCode.trim());
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  if (match === null || month < 1 || month > 12) {
+    throw new Error(`Invalid period code: ${periodCode}`);
+  }
+
+  const monthIndex = year * 12 + month - 1 + offset;
+  const resolvedYear = Math.floor(monthIndex / 12);
+  const resolvedMonth = monthIndex - resolvedYear * 12 + 1;
+  if (resolvedYear < 1 || resolvedYear > 9999) {
+    throw new Error(`Period offset is outside the supported calendar: ${periodCode} (${offset}).`);
+  }
+  return { year: resolvedYear, month: resolvedMonth };
+}
+
 export const issueSubmissionsRequestSchema = z.object({
   tvId: templateVersionIdSchema,
   periodId: periodIdSchema,

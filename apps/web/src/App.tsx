@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ExportFormat, ExportState, GetSubmissionResponse, SubmissionEvent, SubmissionState, SubmissionSummary } from '@tide/shared';
+import { periodOffsetToYearMonth, type ExportFormat, type ExportState, type GetSubmissionResponse, type SubmissionEvent, type SubmissionState, type SubmissionSummary } from '@tide/shared';
 import { AuthProvider, type AuthContextValue, useAuth } from './auth';
 import { Icon } from './components/icons';
 import { Toast } from './components/ui';
@@ -39,12 +39,23 @@ const navItems = [
   { key: 'reports', icon: 'activity' as const },
 ] as const;
 
-function displayError(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
+function displayError(
+  error: unknown,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  periodCode?: string,
+): string {
   if (error instanceof ApiRequestError) {
     if (error.code === 'MIN_CASH_COMMENT_REQUIRED' && Array.isArray(error.params.periodOffsets)) {
       const periods = error.params.periodOffsets
         .filter((offset): offset is number => typeof offset === 'number' && Number.isInteger(offset))
-        .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+        .map((offset) => {
+          if (periodCode === undefined) return t('detail.minimumCashPeriod', { month: offset + 1 });
+          const { year, month } = periodOffsetToYearMonth(periodCode, offset);
+          return t('common.monthLabel', {
+            month: String(month).padStart(2, '0'),
+            year,
+          });
+        })
         .join(t('common.separator'));
       return t(error.messageKey, { ...error.params, periods });
     }
@@ -298,7 +309,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       setToastMessage(null);
       setToastVisible(true);
     } catch (error) {
-      setToastMessage(displayError(error, t));
+      setToastMessage(displayError(error, t, detail?.submission.periodCode));
       setToastVisible(true);
     }
   };

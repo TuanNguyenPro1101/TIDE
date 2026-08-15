@@ -50,6 +50,13 @@ export function valueForCell(
   return cell.value ?? null;
 }
 
+function currencyNumberFormat(currencyCode: string, authoredFormat: string): string {
+  const positiveFormat = authoredFormat
+    .split(';', 1)[0]!
+    .replace(/^\[\$[^\]]+\]\s*/u, '');
+  return `[$${currencyCode}] ${positiveFormat};[$${currencyCode}] -${positiveFormat}`;
+}
+
 export function numberFormatForCell(
   materialised: MaterialisedWorkbook,
   bindingByCell: ReadonlyMap<string, BindingRecord>,
@@ -60,10 +67,9 @@ export function numberFormatForCell(
   const binding = bindingByCell.get(key);
   if (!binding) {
     if (typeof value !== 'number' || cell.numberFormat === undefined) return cell.numberFormat;
-    if (cell.numberFormat.includes('[$')) return cell.numberFormat;
     const currencies = [...new Set(materialised.currencyByCell.values())];
     const currencyCode = currencies.length === 1 ? currencies[0] : undefined;
-    return currencyCode ? `[$${currencyCode}] ${cell.numberFormat}` : cell.numberFormat;
+    return currencyCode ? currencyNumberFormat(currencyCode, cell.numberFormat) : cell.numberFormat;
   }
   if (binding.valueType !== 'MONEY') return cell.numberFormat;
 
@@ -79,7 +85,7 @@ export function numberFormatForCell(
     );
   }
   return currencyCode
-    ? `[$${currencyCode}] ${cell.numberFormat ?? '#,##0'}`
+    ? currencyNumberFormat(currencyCode, cell.numberFormat ?? '#,##0')
     : cell.numberFormat;
 }
 

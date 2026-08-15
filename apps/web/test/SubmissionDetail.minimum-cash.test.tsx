@@ -104,7 +104,7 @@ describe('minimum-cash submit comment composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
 
     expect(await screen.findByLabelText('Nhận xét cho bước chuyển')).toBeTruthy();
-    expect(screen.getByText('Cần nhập nhận xét giải trình cho các tháng dưới định mức: Tháng 5.')).toBeTruthy();
+    expect(screen.getByText('Cần nhập nhận xét giải trình cho các tháng dưới định mức: Tháng 07/2026.')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Nhận xét cho bước chuyển'), {
       target: { value: 'Đã rà soát kế hoạch dòng tiền tháng 5.' },
