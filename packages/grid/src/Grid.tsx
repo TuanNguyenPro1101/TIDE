@@ -24,6 +24,7 @@ export function Grid({
   onSelectionChanged,
   onCellEditRejected,
   readValuesRef,
+  onRecalculated,
   instanceFactory = productionFactory,
 }: GridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -36,6 +37,8 @@ export function Grid({
   onSelectionChangedRef.current = onSelectionChanged;
   const onCellEditRejectedRef = useRef(onCellEditRejected);
   onCellEditRejectedRef.current = onCellEditRejected;
+  const onRecalculatedRef = useRef(onRecalculated);
+  onRecalculatedRef.current = onRecalculated;
   const selectedCellRef = useRef(selectedCell);
   selectedCellRef.current = selectedCell;
   const reasonByCellRef = useRef(new Map<string, string | null>());
@@ -63,6 +66,10 @@ export function Grid({
 
   const emitCellEditRejected = useCallback((rejection: Parameters<NonNullable<GridProps['onCellEditRejected']>>[0]) => {
     onCellEditRejectedRef.current?.(rejection);
+  }, []);
+
+  const emitRecalculated = useCallback(() => {
+    onRecalculatedRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -131,6 +138,7 @@ export function Grid({
       markedCells,
       selectedCellRef.current,
       emitCellEditRejected,
+      emitRecalculated,
     ))
       .catch((error: unknown) => {
         if (active) {
@@ -146,7 +154,7 @@ export function Grid({
       if (readValuesRef?.current === instance.readValues) readValuesRef.current = null;
       queueMicrotask(() => instance.dispose());
     };
-  }, [emitCellEditRejected, emitCellsChanged, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, readValuesRef, workbook]);
+  }, [emitCellEditRejected, emitCellsChanged, emitRecalculated, emitSelectionChanged, instanceFactory, locale, markedCells, readOnly, readValuesRef, workbook]);
 
   return (
     <div className="tide-grid" data-locale={locale} data-read-only={readOnly}>

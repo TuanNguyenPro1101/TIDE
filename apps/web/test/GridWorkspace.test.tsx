@@ -12,6 +12,7 @@ import i18n from '../src/i18n';
 
 const harness = vi.hoisted(() => ({
   emitNativeCells: undefined as ((cells: CellEdit[]) => void) | undefined,
+  emitNativeRecalculated: undefined as (() => void) | undefined,
   emitNativeRejected: undefined as ((rejection: { addr: { sheet: string; row: number; col: number }; input: string }) => void) | undefined,
   emitNativeSelection: undefined as ((addr: { sheet: string; row: number; col: number } | null) => void) | undefined,
   readNativeValues: undefined as ((addrs: readonly CellAddr[]) => readonly CellValue[]) | undefined,
@@ -92,8 +93,10 @@ vi.mock('@tide/grid', async () => {
       _markedCells,
       _selectedCell,
       onCellEditRejected,
+      onRecalculated,
     ) => {
       harness.emitNativeCells = onCellsChanged;
+      harness.emitNativeRecalculated = onRecalculated;
       harness.emitNativeSelection = onSelectionChanged;
       harness.emitNativeRejected = onCellEditRejected;
     },
@@ -267,6 +270,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
   afterEach(() => {
     cleanup();
     harness.emitNativeCells = undefined;
+    harness.emitNativeRecalculated = undefined;
     harness.emitNativeRejected = undefined;
     harness.emitNativeSelection = undefined;
     harness.readNativeValues = undefined;
@@ -360,7 +364,7 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     harness.readNativeValues = (addrs) => addrs.map(() => 100);
     await act(async () => {
       harness.emitNativeCells?.([{ addr: address, value: 1 }]);
-      await new Promise((resolve) => window.setTimeout(resolve, 5));
+      harness.emitNativeRecalculated?.();
     });
     await waitFor(() => expect(screen.queryByTestId('minimum-cash-alert')).toBeNull());
     expect(observed.at(-1)).toEqual([]);

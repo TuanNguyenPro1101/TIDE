@@ -105,6 +105,79 @@ it('types a Vietnamese numeric edit, refuses a malformed deletion, and keeps a n
   }
 });
 
+it('reads a recalculated formula through the native edit path', async () => {
+  await page.viewport(900, 500);
+  const host = document.createElement('div');
+  host.style.width = '900px';
+  host.style.height = '500px';
+  document.body.append(host);
+
+  const input = { sheet: 'S1', row: 9, col: 4 } as const;
+  const formula = { sheet: 'S1', row: 10, col: 4 } as const;
+  const threshold = { sheet: 'S1', row: 11, col: 4 } as const;
+  const workbook = {
+    sheets: [{
+      name: 'S1',
+      cells: [
+        { addr: input, value: 0, numberFormat: '#,##0', locked: false },
+        { addr: formula, formula: 'E10*2', value: null, numberFormat: '#,##0', locked: true },
+        { addr: threshold, value: 10, numberFormat: '#,##0', locked: true },
+      ],
+    }],
+  } as const;
+  const instance = createNativeGridInstance();
+  let editObserved = false;
+  let recalculationObserved = false;
+  let formulaValueAtEdit: number | null = null;
+
+  try {
+    await instance.mount(
+      host,
+      workbook,
+      false,
+      () => {
+        editObserved = true;
+      },
+      undefined,
+      [],
+      input,
+      undefined,
+      () => {
+        if (!editObserved) return;
+        recalculationObserved = true;
+        const value = instance.readValues([formula])[0];
+        formulaValueAtEdit = typeof value === 'number' ? value : null;
+      },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    instance.resize();
+    await expect.poll(() => document.querySelector('canvas[id^="univer-sheet-main-canvas"]')).not.toBeNull();
+    const canvas = document.querySelector('canvas[id^="univer-sheet-main-canvas"]');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+
+    await userEvent.dblClick(canvas);
+    const editor = document.querySelector('[contenteditable="true"]');
+    expect(editor).not.toBeNull();
+    if (!editor) return;
+    (editor as HTMLElement).focus();
+    await selectAllEditorText();
+    await userEvent.type(editor, '20');
+    await userEvent.keyboard('{Enter}');
+
+    await expect.poll(() => editObserved, { timeout: 5_000 }).toBe(true);
+    await expect.poll(() => recalculationObserved, { timeout: 5_000 }).toBe(true);
+    expect(formulaValueAtEdit).toBe(40);
+    expect(formulaValueAtEdit).toBeGreaterThan(10);
+    expect(instance.readValues([formula])).toEqual([40]);
+    expect(instance.readValues([threshold])).toEqual([10]);
+  } finally {
+    instance.dispose();
+    host.remove();
+  }
+});
+
 it('shows only a centered confirmation action for a protected cell', async () => {
   await page.viewport(900, 500);
   const host = document.createElement('div');

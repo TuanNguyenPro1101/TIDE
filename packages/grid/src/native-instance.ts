@@ -411,6 +411,7 @@ export function createNativeGridInstance(): GridInstance {
   let unitId: string | undefined;
   let nativeApi: NativeApi | undefined;
   let numericFormats = new Map<string, string>();
+  let calculationSequence: Promise<void> = Promise.resolve();
 
   return {
     async mount(
@@ -422,8 +423,10 @@ export function createNativeGridInstance(): GridInstance {
       markedCells = [],
       selectedCell = null,
       onCellEditRejected,
+      onRecalculated,
     ) {
       disposed = false;
+      calculationSequence = Promise.resolve();
       await Promise.all([
         import('@univerjs/docs-ui/lib/index.css'),
         import('@univerjs/sheets-ui/lib/index.css'),
@@ -516,6 +519,14 @@ export function createNativeGridInstance(): GridInstance {
         }
         if (changed.length > 0) {
           onCellsChanged(changed);
+          // Univer emits the command before formula results settle. Queue the
+          // native completion signal so readers never inspect the prior batch.
+          calculationSequence = calculationSequence
+            .then(() => api.getFormula().onCalculationResultApplied(30_000))
+            .then(() => {
+              if (!disposed) onRecalculated?.();
+            })
+            .catch(() => undefined);
         }
       });
       selectionListener = activeWorkbook?.onSelectionChange((selections) => {
@@ -533,6 +544,7 @@ export function createNativeGridInstance(): GridInstance {
         }
         onSelectionChanged?.({ sheet, row: selection.startRow, col: selection.startColumn });
       });
+      if (!disposed) onRecalculated?.();
     },
     scrollBy(deltaX, deltaY) {
       if (!facade) return;

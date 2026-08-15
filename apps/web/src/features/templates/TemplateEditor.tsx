@@ -864,6 +864,13 @@ function AxisEditor({
         </Select>
       )}
       <p className="field__hint">{t('templates.axisValuesHint')}</p>
+      {axis.field === 'periodOffset' && (
+        <p className="field__hint" data-testid="template-axis-parsed-values">
+          {t('templates.axisValuesParsed', {
+            values: values.map(String).join(t('templates.axisSeparator')),
+          })}
+        </p>
+      )}
       <Button disabled={disabled || index === 0} variant="danger" onClick={onRemove}>{t('templates.removeAxis')}</Button>
     </div>
   );
