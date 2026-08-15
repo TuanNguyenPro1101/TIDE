@@ -12,6 +12,15 @@ import type {
   ExportGenerator,
   TenantExportRepository,
 } from '../src/export/types';
+import { ExportError } from '../src/export/export.errors';
+
+class RecordingLogger extends JsonLogger {
+  readonly errors: Array<{ readonly message: unknown; readonly optionalParams: readonly unknown[] }> = [];
+
+  override error(message: unknown, ...optionalParams: unknown[]): void {
+    this.errors.push({ message, optionalParams });
+  }
+}
 
 const IDS = {
   tenant: '00000000-0000-0000-0000-000000000001',
@@ -113,6 +122,68 @@ describe('xlsx export queue boundary', () => {
 
     expect(repository.record).toMatchObject({ state: 'FAILED', error: 'GENERATION_FAILED' });
     expect((await repository.get(IDS.exportId))?.error).toBe('GENERATION_FAILED');
+  });
+
+  it('logs the underlying generator error with its message and stack', async () => {
+    const repository = new FakeExportRepository();
+    const logger = new RecordingLogger();
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      xlsxOnly({ generate: vi.fn().mockRejectedValue(new Error('distinct generator failure')) }),
+      new InMemoryExportFileStore(),
+      30,
+      logger,
+    );
+
+    await (queue as unknown as {
+      process(jobs: Array<{ readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }>): Promise<void>;
+    }).process([{
+      data: { exportId: IDS.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+    }]);
+
+    const failure = logger.errors.find((entry) => (
+      typeof entry.message === 'object'
+      && entry.message !== null
+      && 'event' in entry.message
+      && entry.message.event === 'export_failed'
+    ));
+    expect(failure?.message).toMatchObject({
+      event: 'export_failed',
+      exportId: IDS.exportId,
+      error: 'GENERATION_FAILED',
+      errorName: 'Error',
+      errorMessage: 'distinct generator failure',
+      errorStack: expect.stringContaining('Error: distinct generator failure'),
+    });
+  });
+
+  it('keeps a typed ExportError code in the failed export row and log', async () => {
+    const repository = new FakeExportRepository();
+    const logger = new RecordingLogger();
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      xlsxOnly({ generate: vi.fn().mockRejectedValue(new ExportError('FORMAT_UNSUPPORTED', 'fixture format failure')) }),
+      new InMemoryExportFileStore(),
+      30,
+      logger,
+    );
+
+    await (queue as unknown as {
+      process(jobs: Array<{ readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }>): Promise<void>;
+    }).process([{
+      data: { exportId: IDS.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+    }]);
+
+    expect(repository.record).toMatchObject({ state: 'FAILED', error: 'FORMAT_UNSUPPORTED' });
+    expect(logger.errors.some((entry) => (
+      typeof entry.message === 'object'
+      && entry.message !== null
+      && 'event' in entry.message
+      && entry.message.event === 'export_failed'
+      && (entry.message as { readonly error?: unknown }).error === 'FORMAT_UNSUPPORTED'
+    ))).toBe(true);
   });
 
   it('turns a foreign-tenant file lookup into a not-found result', async () => {
