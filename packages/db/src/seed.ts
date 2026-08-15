@@ -191,6 +191,13 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001101',
     '00000000-0000-4000-8000-000000001102',
   ],
+  issuanceEvents: [
+    '00000000-0000-4000-8000-000000001111',
+    '00000000-0000-4000-8000-000000001112',
+    '00000000-0000-4000-8000-000000001113',
+    '00000000-0000-4000-8000-000000001114',
+    '00000000-0000-4000-8000-000000001115',
+  ],
   approval: '00000000-0000-4000-8000-000000001201',
   workflowRoute: '00000000-0000-4000-8000-000000001301',
   debtWorkflowRoute: '00000000-0000-4000-8000-000000001302',
@@ -922,6 +929,23 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.months[0],
         SEED_IDS.scenarioPlan,
         SEED_IDS.hierarchy,
+      ],
+    );
+
+    await client.query(
+      `INSERT INTO submission_event (event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at)
+       VALUES
+       ($1, $2, $3, NULL, 'DRAFT', 'seed-owner', NULL, TIMESTAMPTZ '2026-01-05 08:00:00+00'),
+       ($4, $5, $3, NULL, 'DRAFT', 'seed-owner', NULL, TIMESTAMPTZ '2026-01-06 08:00:00+00'),
+       ($6, $7, $3, NULL, 'DRAFT', 'seed-owner', NULL, TIMESTAMPTZ '2026-01-07 08:00:00+00'),
+       ($8, $9, $3, NULL, 'DRAFT', 'seed-owner', NULL, TIMESTAMPTZ '2026-01-08 08:00:00+00'),
+       ($10, $11, $3, NULL, 'DRAFT', 'seed-owner', NULL, TIMESTAMPTZ '2026-02-05 08:00:00+00')`,
+      [
+        SEED_IDS.issuanceEvents[0], SEED_IDS.submissions.unitA, SEED_IDS.tenant,
+        SEED_IDS.issuanceEvents[1], SEED_IDS.submissions.unitB,
+        SEED_IDS.issuanceEvents[2], SEED_IDS.submissions.unitC,
+        SEED_IDS.issuanceEvents[3], SEED_IDS.submissions.consolidated,
+        SEED_IDS.issuanceEvents[4], SEED_IDS.submissions.unitCFebruary,
       ],
     );
 

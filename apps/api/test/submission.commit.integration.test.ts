@@ -607,7 +607,9 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     expect(row!.state).toBe('SUBMITTED');
     expect(row!.fact_watermark).toBeInstanceOf(Date);
     expect(row!.today).toMatch(/^20\d\d-\d\d-\d\d$/);
-    expect(Number(row!.event_count)).toBe(1);
+    // The seeded issuance event is part of the submission's history before
+    // this submit event; both are expected and neither is a duplicate.
+    expect(Number(row!.event_count)).toBe(2);
   });
 
   it('approves with server values, pins the watermark, writes facts, and audits the decision', async () => {

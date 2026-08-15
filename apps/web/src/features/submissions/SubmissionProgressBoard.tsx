@@ -149,6 +149,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
             <thead>
               <tr>
                 <th scope="col">{t('progress.entity')}</th>
+                <th scope="col">{t('progress.template')}</th>
                 <th scope="col">{t('progress.kindLabel')}</th>
                 <th scope="col">{t('progress.state')}</th>
                 <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
@@ -166,6 +167,10 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                     <td>
                       <div className="table-primary">{item.entityCode}</div>
                       <div className="table-secondary">{item.entityName}</div>
+                    </td>
+                    <td>
+                      <div className="table-primary">{item.templateName}</div>
+                      <div className="table-secondary">{item.templateCode}</div>
                     </td>
                     <td>{kindLabel(item.kind, t)}</td>
                     <td><Badge state={item.state}>{stateLabel(item.state, t)}</Badge></td>

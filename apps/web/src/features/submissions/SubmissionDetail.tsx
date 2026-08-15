@@ -173,6 +173,12 @@ export function SubmissionDetail({
       setCancelOpen(true);
       return;
     }
+    if (target === 'APPROVED') {
+      setPendingTarget(target);
+      setComment('');
+      setCommentError(false);
+      return;
+    }
     if (transitionRequiresComment(currentState, target)
       || (target === 'SUBMITTED' && shortfallOffsets.length > 0)) {
       setPendingTarget(target);
@@ -559,6 +565,37 @@ export function SubmissionDetail({
           closeLabel={t('common.close')}
           title={t('detail.cancelTitle')}
         />
+      )}
+
+      {pendingTarget === 'APPROVED' && (
+        <Modal
+          description={t('detail.approvalDescription')}
+          footer={<>
+            <Button onClick={() => { setPendingTarget(null); setComment(''); }} variant="ghost">{t('common.cancel')}</Button>
+            <Button onClick={confirmTransition} variant="primary">{t('common.confirm')}</Button>
+          </>}
+          onClose={() => { setPendingTarget(null); setComment(''); }}
+          closeLabel={t('common.close')}
+          title={t('detail.approvalTitle')}
+        >
+          <div className="comment-composer">
+            <div className="field-heading">
+              <label htmlFor="approval-comment">{t('detail.approvalCommentLabel')}</label>
+              <span>{t('common.optional')}</span>
+            </div>
+            <TextArea
+              aria-label={t('detail.approvalCommentLabel')}
+              id="approval-comment"
+              maxLength={1000}
+              onChange={(event) => { setComment(event.target.value); }}
+              placeholder={t('detail.approvalCommentPlaceholder')}
+              value={comment}
+            />
+            <div className="comment-composer__footer">
+              <span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

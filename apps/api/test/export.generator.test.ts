@@ -594,6 +594,32 @@ describe('pdf export generation', () => {
     expect(header?.cells.find((cell) => cell.col === 1)?.text).not.toBe('Tháng 1');
   });
 
+  it('does not repeat the sheet heading as a PDF content row, but keeps another title row', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository([]));
+    const repeatedTitleWorkbook: WorkbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value: 'S1' }],
+      }],
+    };
+    const distinctTitleWorkbook: WorkbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value: 'Tiêu đề riêng' }],
+      }],
+    };
+
+    const repeated = await pdfModel(repository, repeatedTitleWorkbook);
+    const distinct = await pdfModel(repository, distinctTitleWorkbook);
+    const repeatedRowText = repeated.pages[0]?.rows.flatMap((row) => row.cells.map((cell) => cell.text)) ?? [];
+    const distinctRowText = distinct.pages[0]?.rows.flatMap((row) => row.cells.map((cell) => cell.text)) ?? [];
+
+    expect(repeated.pages[0]?.sheetName).toBe('S1');
+    expect(repeatedRowText.filter((text) => text === 'S1')).toHaveLength(0);
+    expect(distinct.pages[0]?.sheetName).toBe('S1');
+    expect(distinctRowText).toContain('Tiêu đề riêng');
+  });
+
   it('uses the pinned snapshot, agrees with XLSX figures, and carries provenance', async () => {
     const bindingRepository = new ExportBindingRepository();
     bindingRepository.openingValue = 1_000_000_000;

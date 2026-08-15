@@ -130,13 +130,17 @@ describe('submission detail query budget', () => {
 
     const ordered = await repository.getSubmissionEvents(SEED_IDS.submissions.unitA);
     expect(ordered.map((event) => event.eventId)).toEqual([
+      SEED_IDS.issuanceEvents[0],
       ORDERED_EVENT_LOW,
       ORDERED_EVENT_HIGH,
     ]);
 
     const unitBEvents = await repository.getSubmissionEvents(SEED_IDS.submissions.unitB);
-    expect(unitBEvents).toHaveLength(1);
-    expect(unitBEvents[0]?.comment).toBe('Unverified coefficient needs confirmation before resubmission.');
+    expect(unitBEvents.map((event) => event.eventId)).toEqual([
+      SEED_IDS.issuanceEvents[1],
+      SEED_IDS.events[0],
+    ]);
+    expect(unitBEvents[1]?.comment).toBe('Unverified coefficient needs confirmation before resubmission.');
   });
 
   it('reads the submission-owned unit and period metadata with tenant-scoped joins', async () => {
