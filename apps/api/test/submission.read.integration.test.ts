@@ -20,6 +20,13 @@ const OTHER_ENTITY = '00000000-0000-4000-8000-00000000e905';
 const LIST_TEMPLATE_ID = '00000000-0000-4000-8000-00000000e906';
 const LIST_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000e907';
 const LIST_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e908';
+const APPROVED_UNIT_A_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e909';
+const APPROVED_UNIT_A_SNAPSHOT_ID = '00000000-0000-4000-8000-00000000e90a';
+const APPROVED_UNIT_B_SUBMISSION_ID = '00000000-0000-4000-8000-00000000e90b';
+const APPROVED_UNIT_B_SNAPSHOT_ID = '00000000-0000-4000-8000-00000000e90c';
+const APPROVED_UNIT_A_APPROVAL_ID = '00000000-0000-4000-8000-00000000e90d';
+const APPROVED_UNIT_B_APPROVAL_ID = '00000000-0000-4000-8000-00000000e90e';
+const RETURNED_UNIT_B_APPROVAL_ID = '00000000-0000-4000-8000-00000000e90f';
 
 describe('submission detail query budget', () => {
   let testDatabase: TestDatabase;
@@ -257,6 +264,128 @@ describe('submission detail query budget', () => {
     // F1 — the seeded January approval has its own CASH_CLOSING fact, so the
     // February carry-forward is visible in the real demo form.
     expect(february.materialised.inputs.get('Dòng tiền!3:1')).toBe(3425000000);
+  }, 60_000);
+
+  it('projects approval provenance while keeping a second approved unit unreadable', async () => {
+    await sql`
+      INSERT INTO submission (
+        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id, state,
+        snapshot_id, due_at, submitted_at, created_at, kind, version_no, is_current
+      ) VALUES
+        (${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.months[3]}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+         'DRAFT', NULL,
+         TIMESTAMPTZ '2026-04-09 08:00:00+00', TIMESTAMPTZ '2026-04-02 08:00:00+00',
+         TIMESTAMPTZ '2026-04-01 08:00:00+00', 'UNIT', 1, TRUE),
+        (${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${SEED_IDS.unitB}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.months[3]}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
+         'DRAFT', NULL,
+         TIMESTAMPTZ '2026-04-09 08:00:00+00', TIMESTAMPTZ '2026-04-02 08:00:00+00',
+         TIMESTAMPTZ '2026-04-01 08:00:00+00', 'UNIT', 1, TRUE)
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO derivation_snapshot (
+        snapshot_id, tenant_id, submission_id, tv_id, fact_watermark, eval_context,
+        fx_rate_scenario, calendar_version, created_at
+      ) VALUES
+        (${sql.raw(`'${APPROVED_UNIT_A_SNAPSHOT_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)},
+         TIMESTAMPTZ '2026-04-01 08:00:00+00', '{"today":"2026-04-01"}'::jsonb,
+         'PLAN-DEFAULT', '2026-DEMO', TIMESTAMPTZ '2026-04-01 08:00:00+00'),
+        (${sql.raw(`'${APPROVED_UNIT_B_SNAPSHOT_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
+         ${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)},
+         TIMESTAMPTZ '2026-04-01 08:00:00+00', '{"today":"2026-04-01"}'::jsonb,
+         'PLAN-DEFAULT', '2026-DEMO', TIMESTAMPTZ '2026-04-01 08:00:00+00')
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED',
+             snapshot_id = CASE submission_id
+               WHEN ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)} THEN ${sql.raw(`'${APPROVED_UNIT_A_SNAPSHOT_ID}'::uuid`)}
+               ELSE ${sql.raw(`'${APPROVED_UNIT_B_SNAPSHOT_ID}'::uuid`)}
+             END
+       WHERE submission_id IN (
+         ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)},
+         ${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)})
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO approval (
+        approval_id, submission_id, tenant_id, step_no, actor, decision, comment,
+        signature_ref, on_behalf_of, at
+      ) VALUES
+        (${sql.raw(`'${APPROVED_UNIT_A_APPROVAL_ID}'::uuid`)}, ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, 1, 'unit-a-approver', 'APPROVED', 'Approved unit A fixture.',
+         NULL, NULL, TIMESTAMPTZ '2026-04-02 08:00:00+00'),
+        (${sql.raw(`'${APPROVED_UNIT_B_APPROVAL_ID}'::uuid`)}, ${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)},
+         ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, 1, 'unit-b-approver', 'APPROVED', 'Approved unit B fixture.',
+         NULL, NULL, TIMESTAMPTZ '2026-04-02 08:00:00+00')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO approval (
+        approval_id, submission_id, tenant_id, step_no, actor, decision, comment,
+        signature_ref, on_behalf_of, at
+      ) VALUES (
+        ${sql.raw(`'${RETURNED_UNIT_B_APPROVAL_ID}'::uuid`)}, ${sql.raw(`'${SEED_IDS.submissions.unitB}'::uuid`)},
+        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, 1, 'return-reviewer', 'RETURNED', 'Return this fixture for correction.',
+        NULL, NULL, TIMESTAMPTZ '2026-04-03 08:00:00+00')
+    `.execute(testDatabase.database);
+
+    try {
+      const factory = new PostgresSubmissionRepositoryFactory(testDatabase.database);
+      await expect(factory.forTenant(SEED_IDS.tenant).getSubmissionDetail(SEED_IDS.submissions.unitB))
+        .resolves.toMatchObject({
+          latestApproval: {
+            actor: 'return-reviewer',
+            decision: 'RETURNED',
+            comment: 'Return this fixture for correction.',
+          },
+        });
+      const unitAReader = new SubmissionApplicationService(
+        new RequestContextProvider({
+          tideContext: {
+            tenantId: SEED_IDS.tenant,
+            actor: { userId: 'unit-a-reader', entityId: SEED_IDS.unitA },
+            roleCode: 'UNIT_APPROVER',
+          },
+        }),
+        factory,
+        fileStore,
+        () => { throw new Error('The approval read fixture must not load the calc engine.'); },
+      );
+
+      await expect(unitAReader.detail(APPROVED_UNIT_A_SUBMISSION_ID)).resolves.toMatchObject({
+        detail: {
+          summary: { state: 'APPROVED', entityId: SEED_IDS.unitA },
+          latestApproval: {
+            actor: 'unit-a-approver',
+            decision: 'APPROVED',
+            comment: 'Approved unit A fixture.',
+            onBehalfOf: null,
+            at: new Date('2026-04-02T08:00:00.000Z'),
+          },
+        },
+      });
+      await expect(unitAReader.detail(APPROVED_UNIT_B_SUBMISSION_ID))
+        .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    } finally {
+      await sql`DELETE FROM approval WHERE approval_id IN (
+        ${sql.raw(`'${APPROVED_UNIT_A_APPROVAL_ID}'::uuid`)},
+        ${sql.raw(`'${APPROVED_UNIT_B_APPROVAL_ID}'::uuid`)},
+        ${sql.raw(`'${RETURNED_UNIT_B_APPROVAL_ID}'::uuid`)})`.execute(testDatabase.database);
+      await sql`UPDATE submission
+                   SET state = 'DRAFT', snapshot_id = NULL
+                 WHERE submission_id IN (
+        ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)},
+        ${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)})`.execute(testDatabase.database);
+      await sql`DELETE FROM derivation_snapshot WHERE snapshot_id IN (
+        ${sql.raw(`'${APPROVED_UNIT_A_SNAPSHOT_ID}'::uuid`)},
+        ${sql.raw(`'${APPROVED_UNIT_B_SNAPSHOT_ID}'::uuid`)})`.execute(testDatabase.database);
+      await sql`DELETE FROM submission WHERE submission_id IN (
+        ${sql.raw(`'${APPROVED_UNIT_A_SUBMISSION_ID}'::uuid`)},
+        ${sql.raw(`'${APPROVED_UNIT_B_SUBMISSION_ID}'::uuid`)})`.execute(testDatabase.database);
+    }
   }, 60_000);
 
   it('writes a draft batch once, stores the unit reason, and rejects locked cells', async () => {

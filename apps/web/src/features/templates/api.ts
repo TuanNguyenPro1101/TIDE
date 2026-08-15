@@ -1,6 +1,8 @@
 import {
   authoredTemplateDocumentSchema,
   catalogueResponseSchema,
+  createTemplateRequestSchema,
+  createTemplateResponseSchema,
   createTemplateVersionRequestSchema,
   createTemplateVersionResponseSchema,
   publishTemplateRequestSchema,
@@ -11,6 +13,7 @@ import {
   templatesResponseSchema,
   type AuthoredTemplateDocument,
   type CatalogueResponse,
+  type CreateTemplateResponse,
   type CreateTemplateVersionResponse,
   type PublishTemplateRequest,
   type PublishTemplateResponse,
@@ -32,6 +35,14 @@ export class TemplatePublishValidationError extends Error {
 
 export function listTemplates(): Promise<TemplatesResponse> {
   return apiRequest('/templates', templatesResponseSchema);
+}
+
+export function createTemplate(code: string, name: string): Promise<CreateTemplateResponse> {
+  const body = createTemplateRequestSchema.parse({ code, name });
+  return apiRequest('/templates', createTemplateResponseSchema, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getTemplateVersion(tvId: string): Promise<TemplateVersionDocumentResponse> {

@@ -6,20 +6,24 @@ import { authoredTemplateDocumentSchema } from '@tide/shared';
 import { configureApiClient, resetApiClient } from '../src/features/submissions/api';
 
 vi.mock('@tide/grid', () => ({
-  Grid: ({ markedCells = [], onSelectionChanged, readOnly, selectedCell }: {
+  Grid: ({ markedCells = [], onCellsChanged, onSelectionChanged, readOnly, selectedCell }: {
     markedCells?: readonly { sheet: string; row: number; col: number }[];
+    onCellsChanged?: (cells: readonly { addr: { sheet: string; row: number; col: number }; value: string }[]) => void;
     onSelectionChanged?: (address: { sheet: string; row: number; col: number }) => void;
     readOnly?: boolean;
     selectedCell?: { sheet: string; row: number; col: number } | null;
   }) => (
     <div data-read-only={readOnly ? 'true' : 'false'} data-testid="template-grid">
       <button data-testid="select-cell" onClick={() => onSelectionChanged?.({ sheet: 'Sheet A', row: 0, col: 1 })} type="button" />
+      <button data-testid="emit-new-cell" onClick={() => onCellsChanged?.([{ addr: { sheet: 'Sheet A', row: 1, col: 2 }, value: 'Ô mới' }])} type="button" />
+      <button data-testid="emit-selected-cell" onClick={() => onCellsChanged?.([{ addr: { sheet: 'Sheet A', row: 0, col: 1 }, value: 'Ô đã chọn' }])} type="button" />
       <output data-testid="marked-cells">{markedCells.map((cell) => `${cell.sheet}:${cell.row}:${cell.col}`).join(',')}</output>
       <output data-testid="selected-cell">{selectedCell ? `${selectedCell.sheet}:${selectedCell.row}:${selectedCell.col}` : ''}</output>
     </div>
   ),
 }));
 
+import { TemplateCatalogue } from '../src/features/templates/TemplateCatalogue';
 import { TemplateEditor } from '../src/features/templates/TemplateEditor';
 
 const ids = {
@@ -114,6 +118,19 @@ function setupFetch(status: 'DRAFT' | 'PUBLISHED' | 'RETIRED' = 'DRAFT') {
   return fetchMock;
 }
 
+function setupCatalogueFetch() {
+  const fetchMock = vi.fn().mockResolvedValueOnce(response({
+    templates: [{
+      templateId: ids.template,
+      code: 'FORM_A',
+      name: 'Mẫu A',
+      versions: [{ tvId: ids.tv, versionNo: 1, status: 'DRAFT', publishedAt: null }],
+    }],
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -130,6 +147,54 @@ beforeEach(() => {
 });
 
 describe('template designer', () => {
+  it('creates a new empty template and opens its first draft', async () => {
+    const fetchMock = setupCatalogueFetch();
+    const newTvId = '00000000-0000-4000-8000-000000000706';
+    fetchMock.mockResolvedValueOnce(response({
+      tvId: newTvId,
+      templateId: '00000000-0000-4000-8000-000000000707',
+      versionNo: 1,
+      status: 'DRAFT',
+      document: { sheets: [{ name: 'SCREEN_CREATED', cells: [] }], bindings: [], bands: [] },
+    }, 201));
+    const onOpenVersion = vi.fn();
+
+    render(<TemplateCatalogue onOpenVersion={onOpenVersion} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo mẫu biểu' }));
+    fireEvent.change(screen.getByLabelText('Mã mẫu biểu mới'), { target: { value: 'SCREEN_CREATED' } });
+    fireEvent.change(screen.getByLabelText('Tên mẫu biểu mới'), { target: { value: 'SCREEN_CREATED_NAME' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo và mở bản nháp' }));
+
+    await waitFor(() => expect(onOpenVersion).toHaveBeenCalledWith(newTvId));
+    expect(JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({
+      code: 'SCREEN_CREATED',
+      name: 'SCREEN_CREATED_NAME',
+    });
+  });
+
+  it('shows a duplicate-code error on the code field', async () => {
+    const fetchMock = setupCatalogueFetch();
+    fetchMock.mockResolvedValueOnce(response({
+      error: {
+        code: 'TEMPLATE_CODE_EXISTS',
+        messageKey: 'binding.error.templateCodeExists',
+        params: { code: 'FORM_A' },
+      },
+    }, 409));
+
+    render(<TemplateCatalogue onOpenVersion={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo mẫu biểu' }));
+    fireEvent.change(screen.getByLabelText('Mã mẫu biểu mới'), { target: { value: 'FORM_A' } });
+    fireEvent.change(screen.getByLabelText('Tên mẫu biểu mới'), { target: { value: 'OTHER_NAME' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo và mở bản nháp' }));
+
+    expect(await screen.findByText('Mã mẫu biểu này đã tồn tại. Hãy chọn mã khác.')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: /Mã mẫu biểu mới/ }).getAttribute('aria-describedby'))
+      .toBe('new-template-code-error');
+  });
+
   it('round-trips a two-axis band through save and publish without UUID inputs', async () => {
     const fetchMock = setupFetch();
     fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));
@@ -147,6 +212,42 @@ describe('template designer', () => {
     const publishBody = JSON.parse(String((fetchMock.mock.calls[3] as [string, RequestInit])[1].body));
     expect(publishBody.bands).toEqual(document.bands);
     expect(publishBody.bindings).toEqual(document.bindings);
+  });
+
+  it('persists a newly authored cell from the grid before binding and publish', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByTestId('emit-new-cell'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const saveBody = JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body));
+    expect(saveBody.sheets[0].cells).toContainEqual({
+      addr: { sheet: 'Sheet A', row: 1, col: 2 },
+      value: 'Ô mới',
+    });
+  });
+
+  it('materialises a blank selected cell before its first edit', async () => {
+    const fetchMock = setupFetch();
+    fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByTestId('select-cell'));
+    fireEvent.click(screen.getByTestId('emit-selected-cell'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const saveBody = JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body));
+    expect(saveBody.sheets[0].cells).toContainEqual({
+      addr: { sheet: 'Sheet A', row: 0, col: 1 },
+      locked: false,
+      value: 'Ô đã chọn',
+    });
   });
 
   it('marks the located cell and renders the translated issue returned by publish', async () => {

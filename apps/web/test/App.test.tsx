@@ -142,6 +142,7 @@ function detail(index: number) {
         at: '2026-01-21T08:00:00.000Z',
       }
       : null,
+    approval: null,
     consolidation: null,
   };
 }

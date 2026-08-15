@@ -224,6 +224,12 @@ export const templatesResponseSchema = z.object({
 });
 export type TemplatesResponse = z.infer<typeof templatesResponseSchema>;
 
+export const createTemplateRequestSchema = z.object({
+  code: z.string().trim().min(1).max(255),
+  name: z.string().trim().min(1).max(255),
+});
+export type CreateTemplateRequest = z.infer<typeof createTemplateRequestSchema>;
+
 export const templateVersionDocumentResponseSchema = z.object({
   tvId: templateVersionIdSchema,
   templateId: templateIdSchema,
@@ -253,6 +259,15 @@ export const createTemplateVersionResponseSchema = z.object({
   document: authoredTemplateDocumentSchema,
 });
 export type CreateTemplateVersionResponse = z.infer<typeof createTemplateVersionResponseSchema>;
+
+export const createTemplateResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  templateId: templateIdSchema,
+  versionNo: z.number().int().positive().safe(),
+  status: z.literal('DRAFT'),
+  document: authoredTemplateDocumentSchema,
+});
+export type CreateTemplateResponse = z.infer<typeof createTemplateResponseSchema>;
 
 export const publishTemplateResponseSchema = z.object({
   tvId: templateVersionIdSchema,
@@ -297,10 +312,21 @@ export const submissionEventSchema = z.object({
   fromState: submissionStateSchema.nullable(),
   toState: submissionStateSchema,
   actor: actorSchema,
-  comment: z.string().nullable(),
+  comment: commentSchema.nullable(),
   at: z.string().datetime({ offset: true }),
 });
 export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
+
+export const submissionApprovalSchema = z.object({
+  actor: actorSchema,
+  decision: z.enum(['APPROVED', 'RETURNED']),
+  at: z.string().datetime({ offset: true }),
+  onBehalfOf: actorSchema.nullable(),
+  comment: commentSchema.nullable(),
+  versionNo: z.number().int().positive().safe(),
+  snapshotId: z.string().uuid().nullable(),
+});
+export type SubmissionApproval = z.infer<typeof submissionApprovalSchema>;
 
 export const consolidationIncludedSchema = z.object({
   childSubmissionId: submissionIdSchema,
@@ -341,6 +367,8 @@ export const submissionDetailSchema = z.object({
   canEditCells: z.boolean(),
   /** The latest persisted event is needed for the first-paint return notice. */
   latestEvent: submissionEventSchema.nullable(),
+  /** The immutable approval record is separate from the workflow event. */
+  approval: submissionApprovalSchema.nullable(),
   consolidation: consolidationStateSchema.nullable(),
   /** The server's materialisation. The browser renders it and never rebuilds it (R-4). */
   workbook: materialisedWorkbookSchema,

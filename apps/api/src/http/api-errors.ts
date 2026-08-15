@@ -33,6 +33,7 @@ const BINDING_ERROR_DEFINITIONS: Readonly<Record<BindingError['code'], ErrorDefi
   TEMPLATE_SOURCE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateSourceNotPublished' },
   TEMPLATE_DRAFT_EXISTS: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateDraftExists' },
   TEMPLATE_VERSION_CONFLICT: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateVersionConflict' },
+  TEMPLATE_CODE_EXISTS: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateCodeExists' },
   // 409, not 422: nothing is wrong with the request. The template has simply
   // not been published yet, and publishing it makes the same request succeed.
   TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },

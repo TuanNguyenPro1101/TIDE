@@ -378,17 +378,32 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
 
   const handleCellsChanged = (cells: readonly CellEdit[]) => {
     if (readOnly || !document) return;
-    const nextSheets = document.sheets.map((sheet) => ({
-      ...sheet,
-      cells: sheet.cells.map((cell) => {
-        const edit = cells.find((candidate) => candidate.addr.sheet === cell.addr.sheet
-          && candidate.addr.row === cell.addr.row
+    const nextSheets = document.sheets.map((sheet) => {
+      const sheetEdits = cells.filter((edit) => edit.addr.sheet === sheet.name);
+      const editedCells = sheet.cells.map((cell) => {
+        const edit = sheetEdits.find((candidate) => candidate.addr.row === cell.addr.row
           && candidate.addr.col === cell.addr.col);
         if (!edit) return cell;
         const { formula: _formula, ...withoutFormula } = cell;
         return { ...withoutFormula, value: edit.value };
-      }),
-    }));
+      });
+      const existingAddresses = new Set(sheet.cells.map((cell) => `${cell.addr.row}:${cell.addr.col}`));
+      const newCells = sheetEdits
+        .filter((edit) => !existingAddresses.has(`${edit.addr.row}:${edit.addr.col}`))
+        .map((edit) => ({ addr: edit.addr, value: edit.value }));
+      return { ...sheet, cells: [...editedCells, ...newCells] };
+    });
+    updateDocument({ ...document, sheets: nextSheets });
+  };
+
+  const handleSelectionChanged = (address: CellAddr | null) => {
+    setSelectedCell(address);
+    if (!address || !document) return;
+    const sheet = document.sheets.find((candidate) => candidate.name === address.sheet);
+    if (!sheet || sheet.cells.some((cell) => cell.addr.row === address.row && cell.addr.col === address.col)) return;
+    const nextSheets = document.sheets.map((candidate) => candidate.name === address.sheet
+      ? { ...candidate, cells: [...candidate.cells, { addr: address, value: null }] }
+      : candidate);
     updateDocument({ ...document, sheets: nextSheets });
   };
 
@@ -510,7 +525,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
             locale="vi"
             markedCells={markedCells}
             onCellsChanged={handleCellsChanged}
-            onSelectionChanged={setSelectedCell}
+            onSelectionChanged={handleSelectionChanged}
             readOnly={readOnly}
             selectedCell={selectedCell}
             workbook={workbook}

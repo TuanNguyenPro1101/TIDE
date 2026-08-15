@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   authoredTemplateDocumentSchema,
+  createTemplateResponseSchema,
   saveTemplateDocumentResponseSchema,
   templateVersionDocumentResponseSchema,
   templatesResponseSchema,
+  type CreateTemplateRequest,
   type AuthoredTemplateDocument,
 } from '@tide/shared';
 
@@ -50,6 +52,44 @@ export class TemplateAuthoringApplicationService {
           publishedAt: iso(version.publishedAt),
         })),
       })),
+    });
+  }
+
+  async createTemplate(input: CreateTemplateRequest) {
+    const context = this.requestContext.get();
+    const document = authoredTemplateDocumentSchema.parse({
+      sheets: [{ name: input.code, cells: [] }],
+      bindings: [],
+      bands: [],
+    });
+    const authoredDocumentFileId = `authored-${randomUUID()}`;
+    const result = await this.repository.withTransaction(async (transaction) => {
+      const created = await transaction.createTemplate({
+        tenantId: context.tenantId,
+        code: input.code,
+        name: input.name,
+        authoredDocumentFileId,
+      });
+      if (created.kind === 'CREATED') {
+        await this.fileStore.writeJson(document, authoredDocumentFileId);
+      }
+      return created;
+    });
+
+    if (result.kind === 'DUPLICATE_CODE') {
+      throw new BindingError(
+        'TEMPLATE_CODE_EXISTS',
+        'A template with this code already exists.',
+        { code: result.code },
+      );
+    }
+
+    return createTemplateResponseSchema.parse({
+      tvId: result.version.tvId,
+      templateId: result.templateId,
+      versionNo: result.version.versionNo,
+      status: 'DRAFT',
+      document,
     });
   }
 

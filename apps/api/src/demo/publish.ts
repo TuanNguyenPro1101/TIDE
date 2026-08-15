@@ -174,7 +174,13 @@ const demoCells = [
   },
   { addr: { sheet: DEMO_SHEET, row: 34, col: 1 }, value: null },
   { addr: { sheet: DEMO_SHEET, row: 35, col: 1 }, value: null },
-  ...formulaRow(4, (_column, previous) => `${previous}26`).slice(1),
+  // B4 carries the opening-balance binding and takes its currency format from
+  // the binding's MONEY value type. C4..G4 carry the same figure by formula and
+  // own no binding, so the export renderer has nothing to read and prints a
+  // bare number — the J5 defect, in the row a reader looks at first.
+  ...formulaRow(4, (_column, previous) => `${previous}26`)
+    .slice(1)
+    .map((cell) => ({ ...cell, numberFormat: '[$VND] #,##0' })),
 ];
 
 export const DEMO_WORKBOOK: PublishWorkbookDocument = {

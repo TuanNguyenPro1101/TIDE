@@ -27,6 +27,7 @@ import {
   transitionSubmissionRequestSchema,
   transitionSubmissionResponseSchema,
   legalNextStates,
+  type SubmissionApproval,
   type SubmissionSummary,
 } from '@tide/shared';
 import { cellKey, parseA1 } from '@tide/calc-engine';
@@ -85,6 +86,29 @@ function summaryResponse(summary: {
     dueAt: iso(summary.dueAt),
     submittedAt: iso(summary.submittedAt),
     createdAt: iso(summary.createdAt)!,
+  };
+}
+
+function approvalResponse(
+  approval: {
+    readonly actor: string;
+    readonly decision: 'APPROVED' | 'RETURNED';
+    readonly at: Date | string;
+    readonly onBehalfOf: string | null;
+    readonly comment: string | null;
+  } | null,
+  summary: { readonly state: SubmissionSummary['state']; readonly versionNo: number },
+  snapshotId: string | null,
+): SubmissionApproval | null {
+  if (approval === null || summary.state !== 'APPROVED' || approval.decision !== 'APPROVED') return null;
+  return {
+    actor: approval.actor,
+    decision: approval.decision,
+    at: iso(approval.at)!,
+    onBehalfOf: approval.onBehalfOf,
+    comment: approval.comment,
+    versionNo: summary.versionNo,
+    snapshotId,
   };
 }
 
@@ -233,6 +257,11 @@ export class SubmissionController {
         legalNextStates: legalNextStates(result.detail.summary.state),
         canEditCells: result.materialised.editable.length > 0,
         latestEvent: eventResponse(result.detail.latestEvent),
+        approval: approvalResponse(
+          result.detail.latestApproval,
+          result.detail.summary,
+          result.detail.snapshot?.snapshotId ?? null,
+        ),
         consolidation: consolidationResponse(result.detail.consolidation),
         workbook: materialisedWorkbookResponse(result.materialised),
         adjustments: result.materialised.adjustments.map((adjustment) => ({

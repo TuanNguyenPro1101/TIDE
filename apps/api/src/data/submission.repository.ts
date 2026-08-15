@@ -77,6 +77,7 @@ interface SubmissionDetailRow extends SubmissionRow {
   approval_actor: string | null;
   approval_decision: string | null;
   approval_comment: string | null;
+  approval_on_behalf_of: string | null;
   approval_at: Date | null;
 }
 
@@ -261,6 +262,7 @@ function approvalFromDetailRow(row: SubmissionDetailRow): SubmissionApprovalReco
     actor: row.approval_actor,
     decision: row.approval_decision,
     comment: row.approval_comment,
+    onBehalfOf: row.approval_on_behalf_of,
     at: row.approval_at,
   };
 }
@@ -455,6 +457,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              approval.actor AS approval_actor,
              approval.decision AS approval_decision,
              approval.comment AS approval_comment,
+             approval.on_behalf_of AS approval_on_behalf_of,
              approval.at AS approval_at
         FROM submission s
         JOIN entity e
@@ -476,7 +479,8 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
           ON c.submission_id = s.submission_id
          AND c.tenant_id = s.tenant_id
         LEFT JOIN LATERAL (
-          SELECT a.approval_id, a.submission_id, a.actor, a.decision, a.comment, a.at
+          SELECT a.approval_id, a.submission_id, a.actor, a.decision, a.comment,
+                 a.on_behalf_of, a.at
             FROM approval a
            WHERE a.submission_id = s.submission_id
              AND a.tenant_id = s.tenant_id

@@ -301,6 +301,40 @@ export function SubmissionDetail({
           </section>
         )}
 
+        {currentState === 'APPROVED' && submission.approval?.decision === 'APPROVED' && (
+          <section className="content-card approval-record" aria-labelledby="approval-record-heading">
+            <h2 id="approval-record-heading">{t('detail.approvalRecord')}</h2>
+            <p>{t('detail.approvalImmutable')}</p>
+            <div className="detail-meta-grid">
+              <div>
+                <span>{t('detail.approvalActor')}</span>
+                <strong>{submission.approval.actor}</strong>
+              </div>
+              <div>
+                <span>{t('detail.approvalDecision')}</span>
+                <strong>{t(`states.${submission.approval.decision}`)}</strong>
+              </div>
+              <div>
+                <span>{t('detail.approvalAt')}</span>
+                <strong className="numeric">{formatDateTime(submission.approval.at)}</strong>
+              </div>
+              <div>
+                <span>{t('detail.approvalVersion')}</span>
+                <strong className="numeric">{submission.approval.versionNo}</strong>
+              </div>
+              <div>
+                <span>{t('detail.approvalSnapshot')}</span>
+                <strong>{submission.approval.snapshotId ?? t('common.notAvailable')}</strong>
+              </div>
+              <div>
+                <span>{t('detail.approvalOnBehalfOf')}</span>
+                <strong>{submission.approval.onBehalfOf ?? t('common.notAvailable')}</strong>
+              </div>
+            </div>
+            <p><strong>{t('detail.approvalComment')}</strong> {submission.approval.comment ?? t('common.notAvailable')}</p>
+          </section>
+        )}
+
         <div className="detail-tabs" role="tablist" aria-label={t('detail.tabsLabel')}>
           {(['content', 'history'] as const).map((tab) => (
             <button

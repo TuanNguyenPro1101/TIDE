@@ -186,6 +186,7 @@ function draftSubmission(): GetSubmissionResponse {
       draftReason: null,
     }],
     latestEvent: null,
+    approval: null,
     consolidation: null,
     issues: [],
   };
