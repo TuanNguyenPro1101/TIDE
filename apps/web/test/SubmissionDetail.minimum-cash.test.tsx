@@ -59,6 +59,7 @@ function approvedSubmission(): GetSubmissionResponse {
     canEditCells: false,
     approval: {
       actor: 'approver-fixture',
+      actorName: 'Nguyễn Văn An',
       decision: 'APPROVED',
       at: '2026-03-02T08:00:00.000Z',
       onBehalfOf: null,
@@ -169,9 +170,40 @@ describe('minimum-cash submit comment composer', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Bản ghi phê duyệt' })).toBeTruthy();
-    expect(screen.getByText('approver-fixture')).toBeTruthy();
+    // The name the tenant supplied, not the id it is stored against.
+    expect(screen.getByText('Nguyễn Văn An')).toBeTruthy();
+    expect(screen.queryByText('approver-fixture')).toBeNull();
     expect(screen.getByText('00000000-0000-4000-8000-000000001199')).toBeTruthy();
     expect(screen.getByText('Dữ liệu đã phê duyệt là bất biến; mọi điều chỉnh phải tạo phiên bản mới.')).toBeTruthy();
+  });
+
+  it('falls back to the approver id when the tenant filled in no name', () => {
+    const nameless = approvedSubmission();
+    nameless.approval = { ...nameless.approval!, actorName: null };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={nameless}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    // An empty approver line is worse than an illegible one.
+    expect(screen.getByText('approver-fixture')).toBeTruthy();
   });
 
   it('does not render an approval record for a returned submission', () => {

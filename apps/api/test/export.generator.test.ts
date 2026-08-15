@@ -278,6 +278,7 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
         approvalId: '00000000-0000-0000-0000-000000000012',
         submissionId: IDS.submission,
         actor: 'approver-fixture',
+        actorName: 'Nguyễn Văn An',
         decision: 'APPROVED',
         comment: 'Approved fixture.',
         onBehalfOf: null,
@@ -383,6 +384,7 @@ function pdfGenerator(
 async function pdfModel(
   repository: ExportSubmissionRepository,
   pdfWorkbook: WorkbookDef = workbook,
+  withDetail: (detail: SubmissionDetailRecord) => SubmissionDetailRecord = (detail) => detail,
 ): Promise<PdfRenderModel> {
   const prepared = await new ExportMaterialiser(
     new ExportRepositoryFactory(repository),
@@ -393,7 +395,7 @@ async function pdfModel(
   const recalculated = await engine.recalcAll(session);
   try {
     return buildPdfRenderModel(
-      prepared.detail,
+      withDetail(prepared.detail),
       prepared.materialised,
       engine,
       session,
@@ -554,7 +556,8 @@ describe('pdf export generation', () => {
       { label: 'mã hồ sơ', value: IDS.submission },
       { label: 'phiên bản', value: '1' },
       { label: 'mã ảnh chụp', value: IDS.snapshot },
-      { label: 'người phê duyệt', value: 'approver-fixture' },
+      // The name wins over the id when the tenant has one.
+      { label: 'người phê duyệt', value: 'Nguyễn Văn An' },
       { label: 'thời điểm phê duyệt', value: '2026-02-01T08:00:00.000Z' },
     ]);
 
@@ -568,6 +571,19 @@ describe('pdf export generation', () => {
     const secondModel = await pdfModel(repository);
     expect(secondModel.pages[0]?.rows[0]?.cells.map((cell) => cell.text))
       .toEqual(model.pages[0]?.rows[0]?.cells.map((cell) => cell.text));
+  });
+
+  it('prints the approver id when the tenant filled in no name, never a blank', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository());
+    // The same approval, with the name this tenant never supplied.
+    const model = await pdfModel(repository, workbook, (detail) => ({
+      ...detail,
+      latestApproval: { ...detail.latestApproval!, actorName: null },
+    }));
+    const approver = model.provenance.find((field) => field.label === 'người phê duyệt');
+
+    expect(approver?.value).toBe('approver-fixture');
+    expect(approver?.value).not.toBe('');
   });
 
   it('embeds a subset that carries every Vietnamese codepoint it draws', async () => {

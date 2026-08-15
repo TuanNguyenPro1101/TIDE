@@ -130,7 +130,9 @@ function provenance(detail: SubmissionDetailRecord): readonly PdfProvenanceField
     { label: PDF_PROVENANCE_LABELS.submissionId, value: detail.summary.submissionId },
     { label: PDF_PROVENANCE_LABELS.versionNo, value: String(detail.summary.versionNo) },
     { label: PDF_PROVENANCE_LABELS.snapshotId, value: detail.snapshot?.snapshotId ?? '' },
-    { label: PDF_PROVENANCE_LABELS.approver, value: approval?.actor ?? '' },
+        // The name when the tenant has one, the id otherwise. Never an empty
+    // string: a blank approver line is worse than an illegible one.
+    { label: PDF_PROVENANCE_LABELS.approver, value: approval?.actorName ?? approval?.actor ?? '' },
     { label: PDF_PROVENANCE_LABELS.approvalTimestamp, value: approval?.at.toISOString() ?? '' },
   ];
 }

@@ -74,6 +74,7 @@ export interface AppUserTable {
   entity_id: string;
   role_code: string;
   is_active: Generated<boolean>;
+  display_name: string | null;
 }
 
 export interface PeriodTable {

@@ -319,6 +319,11 @@ export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
 
 export const submissionApprovalSchema = z.object({
   actor: actorSchema,
+  /**
+   * The approver's name from `app_user`. Null when the tenant has not filled
+   * one in — readers fall back to `actor`, never to an empty string.
+   */
+  actorName: z.string().trim().min(1).nullable(),
   decision: z.enum(['APPROVED', 'RETURNED']),
   at: z.string().datetime({ offset: true }),
   onBehalfOf: actorSchema.nullable(),

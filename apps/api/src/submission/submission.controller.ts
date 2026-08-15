@@ -92,6 +92,7 @@ function summaryResponse(summary: {
 function approvalResponse(
   approval: {
     readonly actor: string;
+    readonly actorName: string | null;
     readonly decision: 'APPROVED' | 'RETURNED';
     readonly at: Date | string;
     readonly onBehalfOf: string | null;
@@ -103,6 +104,7 @@ function approvalResponse(
   if (approval === null || summary.state !== 'APPROVED' || approval.decision !== 'APPROVED') return null;
   return {
     actor: approval.actor,
+    actorName: approval.actorName,
     decision: approval.decision,
     at: iso(approval.at)!,
     onBehalfOf: approval.onBehalfOf,

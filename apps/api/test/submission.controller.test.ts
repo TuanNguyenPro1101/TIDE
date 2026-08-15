@@ -217,6 +217,7 @@ describe('SubmissionController contract boundary', () => {
           approvalId: '00000000-0000-4000-8000-00000000b915',
           submissionId,
           actor: 'approver-fixture',
+          actorName: 'Nguyễn Văn An',
           decision: 'APPROVED',
           comment: 'Approved fixture.',
           onBehalfOf: 'delegate-fixture',
@@ -228,6 +229,7 @@ describe('SubmissionController contract boundary', () => {
     const approved = await new SubmissionController(service as SubmissionApplicationService).detail(submissionId);
     expect(approved.approval).toEqual({
       actor: 'approver-fixture',
+      actorName: 'Nguyễn Văn An',
       decision: 'APPROVED',
       at: '2026-02-01T08:00:00.000Z',
       onBehalfOf: 'delegate-fixture',

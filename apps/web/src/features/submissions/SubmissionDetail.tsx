@@ -308,7 +308,7 @@ export function SubmissionDetail({
             <div className="detail-meta-grid">
               <div>
                 <span>{t('detail.approvalActor')}</span>
-                <strong>{submission.approval.actor}</strong>
+                <strong>{submission.approval.actorName ?? submission.approval.actor}</strong>
               </div>
               <div>
                 <span>{t('detail.approvalDecision')}</span>

@@ -327,12 +327,15 @@ async function insertCalendar(client: PoolClient): Promise<void> {
 
 async function insertAppUsers(client: PoolClient): Promise<void> {
   await client.query(
-    `INSERT INTO app_user (user_id, tenant_id, external_subject, entity_id, role_code)
+    // Placeholder people, in the shape a Vietnamese approval line takes. The
+    // fourth is left without a name on purpose: the readers must fall back to
+    // the id, and a seed where everyone has a name cannot prove that they do.
+    `INSERT INTO app_user (user_id, tenant_id, external_subject, entity_id, role_code, display_name)
      VALUES
-       ($1, $2, $3, $4, 'PARENT_APPROVER'),
-       ($5, $2, $6, $7, 'UNIT_APPROVER'),
-       ($8, $2, $9, $10, 'UNIT_APPROVER'),
-       ($11, $2, $12, $13, 'UNIT_APPROVER')`,
+       ($1, $2, $3, $4, 'PARENT_APPROVER', $14),
+       ($5, $2, $6, $7, 'UNIT_APPROVER', $15),
+       ($8, $2, $9, $10, 'UNIT_APPROVER', $16),
+       ($11, $2, $12, $13, 'UNIT_APPROVER', NULL)`,
     [
       SEED_IDS.users.parent.userId,
       SEED_IDS.tenant,
@@ -347,6 +350,9 @@ async function insertAppUsers(client: PoolClient): Promise<void> {
       SEED_IDS.users.unitC.userId,
       SEED_IDS.users.unitC.subject,
       SEED_IDS.unitC,
+      'Nguyễn Văn An',
+      'Trần Thị Bình',
+      'Lê Văn Cường',
     ],
   );
 }

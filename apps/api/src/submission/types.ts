@@ -59,6 +59,8 @@ export interface SubmissionApprovalRecord {
   readonly approvalId: string;
   readonly submissionId: string;
   readonly actor: string;
+  /** app_user.display_name, or null when the tenant has not filled one in. */
+  readonly actorName: string | null;
   readonly decision: 'APPROVED' | 'RETURNED';
   readonly comment: string | null;
   readonly onBehalfOf: string | null;
