@@ -100,7 +100,7 @@ const debtCells = [
   ...valueRow(10),
   ...valueRow(11),
   ...formulaRow(12, (column) => `${column}9+${column}10-${column}11`),
-  ...formulaRow(14, (column) => `${column}10-${column}6`, '[$VND] #,##0'),
+  ...formulaRow(14, (column) => `${column}10-${column}6`, '#,##0'),
   { addr: { sheet: DEBT_SHEET, row: 8, col: 1 }, value: null },
   ...formulaRow(9, (_column, previous) => `${previous}12`).slice(1),
 ];

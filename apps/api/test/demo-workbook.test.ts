@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEMO_WORKBOOK } from '../src/demo/publish';
+import { DEBT_PLAN_WORKBOOK } from '../src/demo/publish-debt-plan';
 
 const demoDef = DEMO_WORKBOOK.def!;
 if (!demoDef) throw new Error('Demo workbook has no definition');
@@ -29,11 +30,6 @@ describe('demo workbook cash-flow row order', () => {
     expect(cellAt('C4')).toMatchObject({ formula: 'B26' });
     expect(cellAt('G4')).toMatchObject({ formula: 'F26' });
 
-    const explicitlyFormattedCells = demoDef.sheets.flatMap((sheet) => sheet.cells)
-      .filter((cell) => cell.numberFormat !== undefined);
-    expect(explicitlyFormattedCells).not.toHaveLength(0);
-    expect(explicitlyFormattedCells.every((cell) => cell.numberFormat === '#,##0')).toBe(true);
-    expect(explicitlyFormattedCells.some((cell) => cell.numberFormat?.includes('[$'))).toBe(false);
     const sheet = demoDef.sheets[0];
     if (!sheet) throw new Error('Demo workbook has no sheets');
     expect(sheet.cells.find((cell) => cell.value === 'Chi trả nhà cung cấp')?.addr.row).toBe(7);
@@ -47,4 +43,27 @@ describe('demo workbook cash-flow row order', () => {
       expect.objectContaining({ direction: 'COLUMN', field: 'periodOffset', values: [0, 1, 2, 3, 4, 5] }),
     ]);
   });
+});
+
+// The currency belongs to the renderer, not to an authored document (D24): the
+// grid shows a bare number and the export composes `[$VND]` onto it. A document
+// that carries its own currency renders one row unlike every other money row on
+// screen — which is what shipped, twice.
+//
+// Enumerated over every seeded document, not over one. The previous version of
+// this guard walked every cell of CASHFLOW_DEMO and passed while DEBT_PLAN row
+// 14 still held `[$VND] #,##0`: a guard that reads one document tests one
+// document.
+describe('seeded workbooks carry no currency of their own', () => {
+  for (const [name, workbook] of [
+    ['CASHFLOW_DEMO', DEMO_WORKBOOK],
+    ['DEBT_PLAN', DEBT_PLAN_WORKBOOK],
+  ] as const) {
+    it(`${name} formats every explicit cell without a currency`, () => {
+      const formatted = workbook.def!.sheets.flatMap((sheet) => sheet.cells)
+        .filter((cell) => cell.numberFormat !== undefined);
+      expect(formatted).not.toHaveLength(0);
+      expect(formatted.filter((cell) => cell.numberFormat!.includes('[$'))).toEqual([]);
+    });
+  }
 });
