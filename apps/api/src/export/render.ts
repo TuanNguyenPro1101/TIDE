@@ -60,6 +60,7 @@ export function numberFormatForCell(
   const binding = bindingByCell.get(key);
   if (!binding) {
     if (typeof value !== 'number' || cell.numberFormat === undefined) return cell.numberFormat;
+    if (cell.numberFormat.includes('[$')) return cell.numberFormat;
     const currencies = [...new Set(materialised.currencyByCell.values())];
     const currencyCode = currencies.length === 1 ? currencies[0] : undefined;
     return currencyCode ? `[$${currencyCode}] ${cell.numberFormat}` : cell.numberFormat;

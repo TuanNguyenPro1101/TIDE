@@ -182,7 +182,7 @@ describe('xlsx export queue boundary', () => {
       && entry.message !== null
       && 'event' in entry.message
       && entry.message.event === 'export_failed'
-      && entry.message.error === 'FORMAT_UNSUPPORTED'
+      && (entry.message as { readonly error?: unknown }).error === 'FORMAT_UNSUPPORTED'
     ))).toBe(true);
   });
 
