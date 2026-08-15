@@ -130,6 +130,12 @@ the agent is. Three ways mine have failed:
   it decides whether the round runs or stops. When an agent stops on this, say
   plainly that the brief was wrong; stopping correctly is the behaviour we most
   need, and it is the first thing lost if the cost lands on them.
+  *And name the file you opened, not its neighbour.* J15 sent a round into
+  `issuance.repository.ts` because `getPeriods` lives there; the projection it
+  had to change was in `progress.repository.ts`, and the first file only
+  delegates. I had read one query in that file and let the other one inherit the
+  address. **Open the lines you are about to have someone edit** — a citation is
+  a claim about a file, not about a module.
 - **Naming one file when the defect has a set.** J12's brief said "take the
   currency out of `publish.ts`" and there are **two** seeded workbooks; the
   round did exactly what I asked and left `DEBT_PLAN` holding the defect the

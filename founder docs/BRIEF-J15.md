@@ -21,6 +21,7 @@ Report language: English or Vietnamese, your choice.
 | **Both** the overview tab and the report tab read that one endpoint | `SubmissionProgressBoard.tsx:46` and `LiquidityReport.tsx:115`, both via `useIssuancePeriods()` |
 | The overview list itself is **correct**: 10 items, all `DRAFT`, matching the database exactly | called `/issuances/progress` and compared against a `SELECT` |
 | The progress item carries **no template** — `issuanceProgressItemSchema` has entity, kind, state, due date, last event, and nothing else | read the schema in `packages/shared` |
+| The progress projection lives in `progress.repository.ts`, **not** in `issuance.repository.ts`, which only delegates to it | corrected after the round stopped on it — see §3 |
 | `approveSubmissionRequestSchema.comment` is **already `.optional()`** | `packages/shared/src/api-contract.ts:456–461` |
 | The admin nav item is a `disabled` button with the `settings` gear and no route | `apps/web/src/App.tsx:421–424` |
 | The icon set has 17 names, `warning` being the newest | `apps/web/src/components/icons.tsx:3–20` |
@@ -88,15 +89,30 @@ which is the cash-flow form and which is the debt plan.
 Fix: carry `templateCode` and `templateName` on the progress item, and show the
 template in the overview table.
 
-This touches `apps/api/src/data/issuance.repository.ts`, which is a **danger
-zone**. You are briefed into it deliberately, and I review the diff line by line.
-Two constraints:
+**Correction, 2026-08-15 — this brief named the wrong file, and the stop was
+right.** `apps/api/src/data/issuance.repository.ts:50–52` only delegates
+`getProgress`. The projection you must change is
+`apps/api/src/data/progress.repository.ts:38–68`. I read the `getPeriods` query,
+which genuinely does live in `issuance.repository.ts`, and assumed the progress
+query sat beside it. It does not. Change `progress.repository.ts`; leave
+`issuance.repository.ts` alone.
+
+That file is still a **danger zone**. You are briefed into it deliberately, and I
+review the diff line by line. Three constraints:
 
 - add columns to the projection only. **Do not touch the entity scoping** — the
-  `roleCode === 'PARENT_APPROVER'` branch and its `entity_id` filter stay exactly
-  as they are.
-- the contract in `packages/shared` changes with it, so update the schema and its
-  fixture together.
+  `roleCode === 'PARENT_APPROVER'` branch and its `s.entity_id` filter at
+  `progress.repository.ts:35–37` stay exactly as they are.
+- reach the template the way the rest of the codebase does:
+  `JOIN template_version tv ON tv.tv_id = s.tv_id` then
+  `JOIN template t ON t.template_id = tv.template_id`, taking `t.code` and
+  `t.name`. Both joins carry `tenant_id` like the `entity` join above them.
+- extend the `ORDER BY` so the two rows of one entity have a stable, meaningful
+  order — today they fall back to `s.submission_id`, which is arbitrary. Order by
+  the template after `entity.code`.
+
+The contract in `packages/shared` changes with it, so update the schema and its
+fixture together.
 
 Fixture: two submissions for the same entity, same kind, same state, different
 templates — and an assertion that the response tells them apart. A fixture with
