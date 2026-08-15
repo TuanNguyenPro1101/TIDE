@@ -8,6 +8,7 @@ import { IssuanceApplicationService } from '../src/issuance/application.service'
 import { IssuanceError } from '../src/issuance/issuance.errors';
 import { RequestContextProvider } from '../src/http/request-context';
 import { publishDemoWorkbook } from '../src/demo/publish';
+import { publishDebtPlanWorkbook } from '../src/demo/publish-debt-plan';
 import type { TestDatabase } from './support/test-database';
 import { createTestDatabase } from './support/test-database';
 
@@ -60,6 +61,7 @@ describe('period issuance against seeded PostgreSQL', () => {
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
     await publishDemoWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
+    await publishDebtPlanWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
     for (const [periodId, code, startDate, endDate] of PERIODS) {
       await testDatabase.database.insertInto('period').values({
         period_id: periodId,
@@ -332,6 +334,33 @@ describe('period issuance against seeded PostgreSQL', () => {
     expect(unitView.items.every((row) => row.entityId === SEED_IDS.unitA)).toBe(true);
   });
 
+  it('distinguishes same-entity progress rows by template', async () => {
+    const issue = service(testDatabase.database);
+    await issue.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+    await issue.issue({
+      tvId: SEED_IDS.debtTemplateVersion,
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    });
+
+    const progress = await issue.getProgress({
+      periodId: PROGRESS_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+    }, new Date('2026-03-10T12:00:00.000Z'));
+    const unitA = progress.items
+      .filter((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT')
+      .sort((left, right) => left.templateCode.localeCompare(right.templateCode));
+
+    expect(unitA.map((row) => row.templateCode)).toEqual(['CASHFLOW_DEMO', 'DEBT_PLAN']);
+    expect(unitA.map((row) => row.templateName)).toEqual(['Dòng tiền Demo', 'Kế hoạch vay – trả nợ']);
+  });
+
   it('lists only periods with an issuance event, newest first', async () => {
     const periods = await service(testDatabase.database).getPeriods();
     const ids = periods.periods.map((period) => period.periodId);
@@ -342,6 +371,8 @@ describe('period issuance against seeded PostgreSQL', () => {
       REPEAT_PERIOD_ID,
       TET_PERIOD_ID,
       PLAIN_PERIOD_ID,
+      SEED_IDS.months[1],
+      SEED_IDS.months[0],
     ]);
     expect(ids).not.toContain(UNCOVERED_PERIOD_ID);
     expect(periods.periods[0]).toMatchObject({

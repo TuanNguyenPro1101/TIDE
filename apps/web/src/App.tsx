@@ -23,6 +23,7 @@ import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { LiquidityReport } from './features/reports/LiquidityReport';
+import { AdministrationUnavailable } from './features/administration/AdministrationUnavailable';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
@@ -30,7 +31,7 @@ import './design/tokens.css';
 import './styles.css';
 import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 
-type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor' | 'report';
+type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor' | 'report' | 'administration';
 
 const navItems = [
   { key: 'overview', icon: 'grid' as const },
@@ -237,6 +238,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
   const showReport = () => setView('report');
 
+  const showAdministration = () => setView('administration');
+
   const openTemplateVersion = (tvId: string) => {
     setSelectedTemplateVersionId(tvId);
     setView('template-editor');
@@ -418,8 +421,14 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
         </nav>
 
         <div className="side-nav__footer">
-          <button className="nav-item is-unavailable" aria-label={t('nav.administration')} disabled type="button">
-            <Icon name="settings" />
+          <button
+            aria-current={view === 'administration' ? 'page' : undefined}
+            aria-label={t('nav.administration')}
+            className={`nav-item ${view === 'administration' ? 'is-active' : ''}`.trim()}
+            onClick={showAdministration}
+            type="button"
+          >
+            <Icon name="administration" />
             <span>{t('nav.administration')}</span>
           </button>
           <button
@@ -445,6 +454,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
                   : view === 'progress' ? t('app.progress')
                   : view === 'detail' ? t('app.detail')
                     : view === 'report' ? t('app.reports')
+                    : view === 'administration' ? t('app.administration')
                     : t('app.templates')
               }</p>
             </div>
@@ -479,6 +489,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
             <SubmissionProgressBoard onOpenSubmission={openDetail} />
           ) : view === 'report' ? (
             <LiquidityReport />
+          ) : view === 'administration' ? (
+            <AdministrationUnavailable />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (

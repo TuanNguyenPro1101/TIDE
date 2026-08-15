@@ -138,7 +138,7 @@ function rowsForSheet(
       row,
       cells: [...cellsByColumn.values()].sort((left, right) => left.col - right.col),
     };
-  });
+  }).filter((row) => !(row.cells.length === 1 && row.cells[0]?.text === sheet.name));
   const displayCells: DisplayCell[] = rendered.map((cell) => ({
     col: cell.cell.addr.col,
     value: cell.value,

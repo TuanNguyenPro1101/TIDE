@@ -314,6 +314,31 @@ describe('deterministic demo seed', () => {
     ]);
   });
 
+  it('gives every seeded submission exactly one issuance event', async () => {
+    const { rows } = await pool.query<{ submission_id: string; issuance_count: string }>(
+      `SELECT s.submission_id::text,
+              count(event.event_id)::text AS issuance_count
+         FROM submission s
+         LEFT JOIN submission_event event
+           ON event.submission_id = s.submission_id
+          AND event.tenant_id = s.tenant_id
+          AND event.from_state IS NULL
+          AND event.to_state = 'DRAFT'
+        WHERE s.tenant_id = $1
+        GROUP BY s.submission_id
+        ORDER BY s.submission_id`,
+      [SEED_IDS.tenant],
+    );
+
+    const { rows: [submissionCount] } = await pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM submission WHERE tenant_id = $1',
+      [SEED_IDS.tenant],
+    );
+
+    expect(rows).toHaveLength(Number(submissionCount!.count));
+    expect(rows).toEqual(rows.map((row) => ({ ...row, issuance_count: '1' })));
+  });
+
   it('seeds Vietnamese demo entity labels and the opening-balance provenance reason', async () => {
     const { rows: entities } = await pool.query<{ code: string; name: string }>(
       `SELECT code, name FROM entity WHERE tenant_id = $1 ORDER BY code`,

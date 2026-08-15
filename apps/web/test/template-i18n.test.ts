@@ -34,6 +34,7 @@ const progressMessageKeys = [
   'progress.summaryLabel',
   'progress.tableCaption',
   'progress.entity',
+  'progress.template',
   'progress.kindLabel',
   'progress.state',
   'progress.dueAt',

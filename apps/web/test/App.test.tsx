@@ -164,6 +164,8 @@ const progressPayload = {
       entityId: IDs.unitA,
       entityCode: 'UNIT_A',
       entityName: 'Đơn vị A',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
       kind: 'UNIT' as const,
       state: 'DRAFT' as const,
       dueAt: '2026-02-05T01:00:00.000Z',
@@ -175,6 +177,8 @@ const progressPayload = {
       entityId: IDs.unitP,
       entityCode: 'PARENT',
       entityName: 'Tổng công ty',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
       kind: 'CONSOLIDATED' as const,
       state: 'APPROVED' as const,
       dueAt: '2026-02-15T01:00:00.000Z',
@@ -186,6 +190,8 @@ const progressPayload = {
       entityId: IDs.unitB,
       entityCode: 'FIXTURE_UNIT_B',
       entityName: 'FIXTURE_UNIT_B',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
       kind: 'UNIT' as const,
       state: 'CANCELLED' as const,
       dueAt: '2026-02-16T01:00:00.000Z',
@@ -197,6 +203,8 @@ const progressPayload = {
       entityId: IDs.unitC,
       entityCode: 'FIXTURE_UNIT_C',
       entityName: 'FIXTURE_UNIT_C',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
       kind: 'UNIT' as const,
       state: 'SUBMITTED' as const,
       dueAt: '2026-02-17T01:00:00.000Z',
@@ -379,6 +387,18 @@ describe('API-backed submission shell', () => {
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();
   });
 
+  it('opens the administration page and explains its planned scope', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quản trị' }));
+
+    expect(await screen.findByRole('heading', { name: 'Quản trị' })).toBeTruthy();
+    expect(screen.getByText('Đơn vị và phân cấp tổ chức')).toBeTruthy();
+    expect(screen.getByText('Người dùng và vai trò')).toBeTruthy();
+    expect(screen.getByText('Kỳ và lịch làm việc')).toBeTruthy();
+  });
+
   it('opens Báo cáo and distinguishes approved figures from a unit that has not reported', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
@@ -493,6 +513,48 @@ describe('API-backed submission shell', () => {
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input, init]) => (
       String(input).endsWith('/transition') && init?.method === 'POST'
     ))).toBe(true));
+  });
+
+  it('sends an approval comment when the approver provides one', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
+    fireEvent.change(screen.getByLabelText('Nhận xét phê duyệt'), {
+      target: { value: 'Đã rà soát và thống nhất số liệu.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => {
+      const approveCall = vi.mocked(fetch).mock.calls.find(([input, init]) => (
+        String(input).endsWith('/approve') && init?.method === 'POST'
+      ));
+      expect(approveCall).toBeDefined();
+      expect(JSON.parse(String(approveCall?.[1]?.body))).toEqual({
+        submissionId: submissionIds[2],
+        comment: 'Đã rà soát và thống nhất số liệu.',
+      });
+    });
+  });
+
+  it('omits an empty approval comment from the request', async () => {
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => {
+      const approveCall = vi.mocked(fetch).mock.calls.find(([input, init]) => (
+        String(input).endsWith('/approve') && init?.method === 'POST'
+      ));
+      expect(approveCall).toBeDefined();
+      expect(JSON.parse(String(approveCall?.[1]?.body))).toEqual({ submissionId: submissionIds[2] });
+    });
   });
 
   it('labels an explicit draft save as saved content', async () => {

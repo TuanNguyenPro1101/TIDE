@@ -124,6 +124,8 @@ export const issuanceProgressItemSchema = z.object({
   entityId: entityIdSchema,
   entityCode: z.string().min(1),
   entityName: z.string().min(1),
+  templateCode: z.string().min(1),
+  templateName: z.string().min(1),
   kind: submissionKindSchema,
   state: submissionStateSchema,
   dueAt: z.string().datetime({ offset: true }).nullable(),

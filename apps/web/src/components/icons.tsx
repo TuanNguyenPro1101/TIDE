@@ -2,6 +2,7 @@ import type { SVGProps } from 'react';
 
 export type IconName =
   | 'activity'
+  | 'administration'
   | 'arrow-left'
   | 'arrow-right'
   | 'check'
@@ -21,6 +22,7 @@ export type IconName =
 
 const paths: Record<IconName, string[]> = {
   activity: ['M3 12h4l2-7 4 14 2-7h6'],
+  administration: ['M4 5h16v14H4z', 'M8 9h8', 'M8 13h5', 'M8 17h3'],
   'arrow-left': ['M19 12H5', 'm12 19-7-7 7-7'],
   'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
   check: ['m5 12 4 4L19 6'],

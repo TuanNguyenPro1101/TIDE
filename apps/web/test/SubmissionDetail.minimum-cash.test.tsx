@@ -70,6 +70,16 @@ function approvedSubmission(): GetSubmissionResponse {
   };
 }
 
+function reviewSubmission(): GetSubmissionResponse {
+  const draft = draftSubmission();
+  return {
+    ...draft,
+    submission: { ...draft.submission, state: 'UNDER_REVIEW' },
+    legalNextStates: ['APPROVED'],
+    canEditCells: false,
+  };
+}
+
 describe('minimum-cash submit comment composer', () => {
   afterEach(() => {
     cleanup();
@@ -144,6 +154,73 @@ describe('minimum-cash submit comment composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
 
     expect(await screen.findByText('Vui lòng nhập nhận xét giải trình trước khi gửi duyệt.')).toBeTruthy();
+  });
+
+  it('sends an optional comment when approving', async () => {
+    const onTransition = vi.fn(async () => undefined);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={reviewSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={onTransition}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
+    expect(await screen.findByRole('dialog', { name: 'Phê duyệt hồ sơ' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nhận xét phê duyệt'), {
+      target: { value: 'Đã rà soát và thống nhất số liệu.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => expect(onTransition).toHaveBeenCalledWith(
+      'APPROVED',
+      'Đã rà soát và thống nhất số liệu.',
+    ));
+  });
+
+  it('allows approval without sending an empty comment', async () => {
+    const onTransition = vi.fn(async () => undefined);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={reviewSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={onTransition}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+
+    await waitFor(() => expect(onTransition).toHaveBeenCalledWith('APPROVED', ''));
   });
 
   it('renders the approval record for an approved submission', () => {

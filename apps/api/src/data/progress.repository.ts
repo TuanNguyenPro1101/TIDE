@@ -15,6 +15,8 @@ interface ProgressRow {
   entity_id: string;
   entity_code: string;
   entity_name: string;
+  template_code: string;
+  template_name: string;
   kind: 'UNIT' | 'CONSOLIDATED';
   state: SubmissionState;
   due_at: Date | null;
@@ -40,6 +42,8 @@ export class PostgresProgressRepository {
              s.entity_id,
              entity.code AS entity_code,
              entity.name AS entity_name,
+             t.code AS template_code,
+             t.name AS template_name,
              s.kind,
              s.state,
              s.due_at,
@@ -49,6 +53,12 @@ export class PostgresProgressRepository {
         JOIN entity
           ON entity.entity_id = s.entity_id
          AND entity.tenant_id = s.tenant_id
+        JOIN template_version tv
+          ON tv.tv_id = s.tv_id
+         AND tv.tenant_id = s.tenant_id
+        JOIN template t
+          ON t.template_id = tv.template_id
+         AND t.tenant_id = tv.tenant_id
         LEFT JOIN LATERAL (
           SELECT submission_event.actor, submission_event.at
             FROM submission_event
@@ -64,6 +74,7 @@ export class PostgresProgressRepository {
          ${entityScope}
        ORDER BY CASE WHEN s.kind = 'CONSOLIDATED' THEN 1 ELSE 0 END,
                 entity.code,
+                t.code,
                 s.submission_id
     `.execute(this.database);
 
@@ -82,6 +93,8 @@ export class PostgresProgressRepository {
         entityId: row.entity_id,
         entityCode: row.entity_code,
         entityName: row.entity_name,
+        templateCode: row.template_code,
+        templateName: row.template_name,
         kind: row.kind,
         state: row.state,
         dueAt: row.due_at?.toISOString() ?? null,
