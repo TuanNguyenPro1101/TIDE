@@ -245,17 +245,13 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     onShortfallChange(offsets);
   }, [cashControlCells, onShortfallChange]);
 
-  const scheduleMinimumCashCheck = useCallback(() => {
-    window.setTimeout(evaluateMinimumCash, 0);
-  }, [evaluateMinimumCash]);
-
   useEffect(() => {
-    scheduleMinimumCashCheck();
+    evaluateMinimumCash();
     return () => {
       setShortfallOffsets([]);
       onShortfallChange([]);
     };
-  }, [onShortfallChange, scheduleMinimumCashCheck, submission.submission.submissionId]);
+  }, [evaluateMinimumCash, onShortfallChange, submission.submission.submissionId]);
 
   useEffect(() => {
     if (selectedCell === null) {
@@ -352,8 +348,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       return next;
     });
     push(cells);
-    scheduleMinimumCashCheck();
-  }, [adjustmentByKey, push, scheduleMinimumCashCheck, submission]);
+  }, [adjustmentByKey, push, submission]);
 
   const handleNumericEditRejected = useCallback(({ addr }: { addr: CellAddr }) => {
     setNumericInputError(t('detail.numericInputInvalid', {
@@ -454,6 +449,7 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
         reasonRows={reasonRows}
         onSelectionChanged={setSelectedCell}
         onCellEditRejected={handleNumericEditRejected}
+        onRecalculated={evaluateMinimumCash}
         readValuesRef={readValuesRef}
         workbook={workbook}
       />

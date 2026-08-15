@@ -43,6 +43,7 @@ export interface GridInstance {
     markedCells?: readonly CellAddr[],
     selectedCell?: CellAddr | null,
     onCellEditRejected?: (rejection: NumericEditRejection) => void,
+    onRecalculated?: () => void,
   ): void | Promise<void>;
   /** Move the engine viewport by a browser wheel delta. */
   scrollBy(deltaX: number, deltaY: number): void;
@@ -80,6 +81,8 @@ export interface GridProps {
   onCellEditRejected?: (rejection: NumericEditRejection) => void;
   /** Pull handle used to re-read native formula results after an edit batch. */
   readValuesRef?: GridValueReaderRef;
+  /** Notify after the native formula engine has applied the latest result. */
+  onRecalculated?: () => void;
   /** Test seam for lifecycle tests; production uses the pinned OSS adapter. */
   instanceFactory?: GridInstanceFactory;
 }

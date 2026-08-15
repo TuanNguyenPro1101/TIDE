@@ -214,6 +214,17 @@ describe('template designer', () => {
     expect(publishBody.bindings).toEqual(document.bindings);
   });
 
+  it('echoes parsed period offsets as a visible list', async () => {
+    setupFetch();
+
+    render(<TemplateEditor onBack={vi.fn()} onOpenSubmissions={vi.fn()} tvId={ids.tv} />);
+    await screen.findByRole('heading', { name: 'Mẫu biểu · phiên bản 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mở phiên bản' }));
+
+    expect(screen.getByTestId('template-axis-parsed-values').textContent)
+      .toContain('0 · 1');
+  });
+
   it('persists a newly authored cell from the grid before binding and publish', async () => {
     const fetchMock = setupFetch();
     fetchMock.mockResolvedValueOnce(response({ tvId: ids.tv, savedAt: '2026-02-01T00:00:00.000Z' }));

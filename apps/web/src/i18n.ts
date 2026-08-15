@@ -115,6 +115,7 @@ export const resources = {
         axisField: 'Thuộc tính thay đổi',
         axisValues: 'Giá trị theo trục',
         axisValuesHint: 'Các giá trị cách nhau bằng dấu phẩy.',
+        axisValuesParsed: 'Đang hiểu thành: {{values}}',
         save: 'Lưu bản nháp',
         saving: 'Đang lưu…',
         publish: 'Phát hành',
