@@ -79,7 +79,6 @@ interface SubmissionDetailRow extends SubmissionRow {
   approval_comment: string | null;
   approval_on_behalf_of: string | null;
   approval_at: Date | null;
-  approval_actor_name: string | null;
 }
 
 interface SubmissionEventRow {
@@ -261,7 +260,7 @@ function approvalFromDetailRow(row: SubmissionDetailRow): SubmissionApprovalReco
     approvalId: row.approval_id,
     submissionId: row.approval_submission_id,
     actor: row.approval_actor,
-    actorName: row.approval_actor_name,
+    actorName: null,
     decision: row.approval_decision,
     comment: row.approval_comment,
     onBehalfOf: row.approval_on_behalf_of,
@@ -460,8 +459,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
              approval.decision AS approval_decision,
              approval.comment AS approval_comment,
              approval.on_behalf_of AS approval_on_behalf_of,
-             approval.at AS approval_at,
-             approver.display_name AS approval_actor_name
+             approval.at AS approval_at
         FROM submission s
         JOIN entity e
           ON e.entity_id = s.entity_id
@@ -490,12 +488,6 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
            ORDER BY a.at DESC, a.approval_id DESC
            LIMIT 1
         ) approval ON TRUE
-        -- The approver's name, resolved from app_user and nowhere else (#11,
-        -- D62). LEFT JOIN: a tenant that has not filled display_name in must
-        -- still read its own approvals, and every caller falls back to the id.
-        LEFT JOIN app_user approver
-          ON approver.user_id::text = approval.actor
-         AND approver.tenant_id = s.tenant_id
        WHERE s.submission_id = ${uuid(submissionId)}
          AND s.tenant_id = ${uuid(this.tenantId)}
        ORDER BY c.updated_at ASC NULLS FIRST, c.sheet_name ASC NULLS FIRST, c.cell_ref ASC NULLS FIRST
@@ -503,6 +495,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
     const first = result.rows[0];
     if (!first) return undefined;
     const latestEvent = await this.getLatestSubmissionEvent(submissionId);
+    const latestApproval = await this.withApproverName(approvalFromDetailRow(first));
     const submission = rowToSubmission(first);
     const consolidation = submission.kind === 'CONSOLIDATED'
       ? await this.getConsolidationState(submissionId)
@@ -528,7 +521,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       fiscalYear: submission.fiscalYear,
       snapshot: submission.snapshot,
       latestEvent,
-      latestApproval: approvalFromDetailRow(first),
+      latestApproval,
       consolidation,
       cells,
       overlay: {
@@ -1054,6 +1047,30 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       currencyCode: first?.total_currency_code ?? null,
       components: [...componentMap.values()],
     };
+  }
+
+  /**
+   * Resolve the approver's name from `app_user` — identity lives there and
+   * nowhere else (#11, D62).
+   *
+   * Its own query on purpose. `getSubmissionDetail` returns one row per cell,
+   * so a join here is evaluated across that whole fan-out, and `actor` is TEXT
+   * against a UUID key: the cast needed to compare them cannot use the index.
+   * Joined into the detail query it doubled the Gate 2.5 period chain, from
+   * 13.7s to 25.7s on one machine, and took CI past its timeout. One extra
+   * round trip, only when an approval exists, costs nothing measurable.
+   */
+  private async withApproverName(
+    approval: SubmissionApprovalRecord | null,
+  ): Promise<SubmissionApprovalRecord | null> {
+    if (approval === null) return approval;
+    const row = await this.db
+      .selectFrom('app_user')
+      .select('display_name')
+      .where('tenant_id', '=', this.tenantId)
+      .where(sql`user_id::text`, '=', approval.actor)
+      .executeTakeFirst();
+    return { ...approval, actorName: row?.display_name ?? null };
   }
 
   private async getLatestSubmissionEvent(submissionId: string): Promise<SubmissionEventRecord | null> {
