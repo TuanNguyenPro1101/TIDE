@@ -25,6 +25,25 @@ const EXPORT_RETENTION_TIMEZONE = 'Asia/Ho_Chi_Minh';
 type RetentionJob = Record<string, never>;
 type BossJob<T> = Job<T>;
 
+function exportErrorDetails(error: unknown): {
+  readonly errorName: string;
+  readonly errorMessage: string;
+  readonly errorStack: string | null;
+} {
+  if (error instanceof Error) {
+    return {
+      errorName: error.name,
+      errorMessage: error.message,
+      errorStack: error.stack ?? null,
+    };
+  }
+  return {
+    errorName: typeof error,
+    errorMessage: String(error),
+    errorStack: null,
+  };
+}
+
 function exportJobKey(data: unknown): string | undefined {
   if (typeof data !== 'object' || data === null) return undefined;
   const value = data as { readonly tenantId?: unknown; readonly exportId?: unknown };
@@ -272,7 +291,12 @@ export class ExportQueueService {
         );
       }
       this.logger.error(
-        { event: 'export_failed', exportId: input.exportId, error: code },
+        {
+          event: 'export_failed',
+          exportId: input.exportId,
+          error: code,
+          ...exportErrorDetails(error),
+        },
         'ExportQueue',
       );
     }
