@@ -63,6 +63,18 @@ chính đang giữ database của người khác.
 
 ## 2. Đường click nhìn thấy được
 
+Mọi con số dưới đây được suy ra từ seed thật của Unit A và đã kiểm lại trên
+stack sạch ngày 2026-08-15. Nếu màn hình cho số khác, đó là finding — không
+làm tròn cho khớp.
+
+Ba số gốc của Unit A, kỳ `2026-03`:
+
+| Nguồn | Giá trị |
+|---|---|
+| Số dư cuối kỳ `2026-02` → B4 | `4.222.000.000` |
+| `Trả nợ gốc vay` offset 0 → B21 | `111.001.010` |
+| `Định mức tồn quỹ tối thiểu` offset 0 → B28 | `5.000.001.013` |
+
 ### 2.1 Đăng nhập và chọn hồ sơ
 
 1. Mở `http://localhost:8080/`. Nhìn thấy tiêu đề **`Đăng nhập TIDE`** và nút
@@ -73,10 +85,12 @@ chính đang giữ database của người khác.
 3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, mẫu biểu
    **`Dòng tiền Demo · CASHFLOW_DEMO`**, **`Kỳ · Tháng 03/2026`**, loại
    **`Hồ sơ đơn vị`**, trạng thái **`Bản nháp`**, hạn **`09/03/2026`**.
-   Submission UUID được sinh runtime; seed IDs là cố định, chỉ ID của các
-   submission được issue ở runtime, nên không dùng đuôi UUID làm tiêu chí.
 4. Bấm **`Xem chi tiết`**. Trang đúng có **`Chi tiết hồ sơ`**, kỳ **`Kỳ · Tháng
    03/2026`**, loại **`Hồ sơ đơn vị`** và badge **`Bản nháp`**.
+
+Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu biểu`**,
+**`Báo cáo`** — và **không có `Đơn vị`**. Mục đó đã bị gỡ vì nó không dẫn đi
+đâu; nếu thấy nó quay lại thì là regression.
 
 ### 2.2 Nhận diện form sáu tháng
 
@@ -99,9 +113,9 @@ chính đang giữ database của người khác.
    | B25 | `DÒNG TIỀN THUẦN TRONG KỲ` | công thức `B12+B17+B23` |
    | B26 | `SỐ DƯ TIỀN CUỐI KỲ` | công thức `B4+B25` |
    | B28 | `Định mức tồn quỹ tối thiểu` | có số seed, bị khóa |
-   | B29 | `Nhu cầu vốn bổ sung` | `IF(B26<B28,B28-B26,0)`; ít nhất một tháng có số khác 0 |
+   | B29 | `Nhu cầu vốn bổ sung` | `IF(B26<B28,B28-B26,0)` |
    | B31 | `Số dư đầu kỳ · đối chiếu số liệu nguồn` | opening statement, chỉ đọc |
-   | B32 | `Số dư đầu kỳ · điều chỉnh` | adjustment, cần reason |
+   | B32 | `Số dư đầu kỳ · điều chỉnh` | adjustment, **được phép để trống** |
    | B33 | `Chênh lệch số dư đầu kỳ` | `IF(B31="","",B31-B4)` |
    | B35:B36 | dòng thu của đơn vị con | CHILDREN, chỉ đọc |
 
@@ -109,102 +123,180 @@ chính đang giữ database của người khác.
    Không biến B4 thành owner và không sửa B35/B36: đó là các điểm chứng minh
    carry-forward và consolidation.
 
-### 2.3 Nhập số và quan sát phép tính
+   **Định dạng tiền phải đồng nhất trên toàn lưới.** Mọi ô tiền hiện dạng
+   `4.222.000.000` — **không ô nào có tiền tố `VND`**. Tiền tệ được gắn khi
+   xuất file, không nằm trong biểu mẫu (D24). Một dòng hiện khác các dòng còn
+   lại là finding.
 
-7. Bấm đúp ô nhập; chọn một lần không phải là nhập. Gõ **chữ số thô**, không
-   gõ dấu chấm phân cách:
+### 2.3 Cảnh báo dưới định mức, ngay khi mở
 
-   - B7 `1000000000` — thu từ khách hàng;
-   - B8 `250000000` — chi trả nhà cung cấp;
-   - B15 `0`, B16 `0` — không có dòng đầu tư trong lượt này;
-   - B20 `111001010` — trung hòa số `Trả nợ gốc vay` seeded của Unit A tại
-     offset 0.
-
-   Để kiểm tra các tháng sau, có thể gõ `0` vào C7:C8, C15:C16 và
-   **C20 `112001013`**, là số principal của offset 1 của Unit A. Các ô B21/G21
-   và B28/G28 phải vẫn bị khóa, không nhận số nhập.
-
-   Grid phải hiển thị theo locale vi: `1.000.000.000`, `250.000.000` và các
-   số tương ứng; đây chỉ là display format. Một giá trị không hiểu được phải
-   bị từ chối với tên ô, không biến thành text hoặc số đoán mò.
-
-8. B32 nhập **`0`** và mở **`Mở cột lý do`**. Ở dòng **`Ô Dòng tiền!B32`**,
-   cột **`Lý do điều chỉnh`**, nhập:
-   **`Điều chỉnh theo số liệu rà soát tháng 03/2026.`**. B32 là owning
-   adjustment nên reason không được bỏ trống; O30 vẫn giữ nguyên, không mô tả
-   blank là zero.
-
-9. Sau khi các số trên được tính, B12 phải là `750.000.000`, B17 là `0`, B23
-   là `0`, B25 là `750.000.000`, và B26 phải là:
+7. **Chưa gõ gì cả**, biểu mẫu đã phải cho:
 
    ```text
-   4.222.000.000 + (1.000.000.000 - 250.000.000) + 0 + 0
-   = 4.972.000.000
+   B23 = -111.001.010     (0 − 111.001.010)
+   B25 = -111.001.010
+   B26 =  4.110.998.990   (4.222.000.000 − 111.001.010)
+   B29 =    889.002.023   (5.000.001.013 − 4.110.998.990)
    ```
 
-   Với buffer B28 `5.000.000.000`, B29 phải là `28.000.000`. Đây là witness
-   phân biệt funding need thật với dòng luôn bằng 0. B33 vẫn là `0` vì B31 và
-   B4 cùng là `4.222.000.000` khi adjustment nhập `0`.
+   Và trên đầu lưới phải có dải cảnh báo:
 
-10. Sau chỉnh sửa, có thể chờ chỉ báo batch **`Đã xếp ... ô vào một lần lưu.`**
-    nếu nó xuất hiện. Bấm **`Lưu bản nháp`** để flush rõ ràng. Toast đúng của
-    nút explicit là **`Đã cập nhật trạng thái hồ sơ.`**. Refresh rồi mở lại đúng
-    hàng; B7, B8, B20, B32 và B26 phải giữ số, B33 vẫn `0`.
+   > **`Dự báo thấp hơn định mức tại Tháng 1 · Tháng 2 · Tháng 3 · Tháng 4 ·
+   > Tháng 5 · Tháng 6. Hãy kiểm tra số liệu trước khi gửi duyệt.`**
 
-11. Sửa B7 trong cột B rồi quan sát C4. C4 phải thay đổi theo B26; sau đó
-    closing C26 phải dùng opening mới. Đây là chain trong chính workbook. Nhập
-    một số khác ở B7 và xác minh closing đổi đúng cùng delta, không phải chỉ
+   Sáu tháng, không phải một. Demo được dựng để thiếu hụt — đó là kịch bản.
+
+### 2.4 Nhập số và quan sát phép tính
+
+8. Bấm đúp ô nhập; chọn một lần không phải là nhập. Gõ **chữ số thô**, không
+   gõ dấu chấm phân cách. Nhập **B7 `1000000000`**.
+
+   Lưới phải hiển thị `1.000.000.000` theo locale vi. Một giá trị không hiểu
+   được phải bị từ chối kèm tên ô, không biến thành text hay số đoán mò.
+
+9. Ngay sau khi nhấn Enter, **không lưu, không tải lại trang**, quan sát:
+
+   ```text
+   B12 =  1.000.000.000
+   B25 =    888.998.990
+   B26 =  5.110.998.990   → đã vượt định mức 5.000.001.013
+   B29 =              0
+   C26 =  4.998.997.977   → vẫn thấp hơn định mức tháng 2 là 5.002.001.016
+   ```
+
+   **Dải cảnh báo phải đổi từ sáu tháng xuống năm**, bắt đầu từ `Tháng 2`. Đây
+   là witness quan trọng nhất của phần này: nó chứng minh cảnh báo tính theo
+   từng tháng chứ không phải một cờ bật/tắt, và nó cập nhật sống theo engine
+   chứ không đợi lưu.
+
+10. Nhập **B7 `2000000000`**. Dải cảnh báo phải **biến mất hoàn toàn** — chuỗi
+    số dư của cả sáu tháng đều vượt định mức. Xoá B7 về rỗng thì dải phải quay
+    lại đủ sáu tháng.
+
+11. Đưa B7 về **`1000000000`** để làm tiếp. Bấm **`Lưu bản nháp`**; toast đúng
+    là **`Đã cập nhật trạng thái hồ sơ.`**. Tải lại trang, mở lại đúng hàng:
+    B7 và B26 phải giữ số.
+
+12. Sửa B7 rồi quan sát **C4**. C4 phải đổi theo B26, và C26 phải dùng opening
+    mới. Đây là chain trong chính workbook — kiểm bằng delta, không phải bằng
     “có thay đổi”.
 
-### 2.4 Submit, receive, approve
+13. **B32 để trống là hợp lệ** — nghĩa là *kỳ này không có điều chỉnh*, và duyệt
+    vẫn chạy. Nếu muốn thử đường có điều chỉnh: nhập B32 một số, mở
+    **`Mở cột lý do`**, và ở dòng **`Ô Dòng tiền!B32`** nhập lý do. Đổi số mà
+    bỏ trống lý do thì phải bị chặn. Lưu ý: ô trống **không** rút lại điều chỉnh
+    đã duyệt kỳ trước — muốn rút phải gõ `0` kèm lý do.
 
-12. Bấm **`Gửi duyệt`**. Badge đúng: **`Bản nháp → Đã nộp`**.
-13. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
-14. Bấm **`Phê duyệt`**. Badge đúng: **`Đã phê duyệt`**; form thành chỉ đọc,
-    các ô locked không nhập được. Server phải tính lại figures trước approval;
-    không coi giá trị browser là nguồn sự thật.
-15. Mở lại B26 sau approval. Cell-history phải chỉ ra fact closing tại kỳ
-    offset 0 và các owner tương lai phải có fact ở các period tương ứng, không
-    dồn tất cả vào `2026-03`. Xuất hiện fact ở C26 là bằng chứng deployed path
-    đã chạy owner future offset.
+### 2.5 Gửi duyệt — và giải trình bắt buộc
 
-### 2.5 Xuất và provenance
+14. Bấm **`Gửi duyệt`** trong khi dải cảnh báo còn hiện. Hệ thống phải **từ
+    chối** và mở ô nhận xét, nêu đúng các tháng dưới định mức. Nộp với ô trống
+    phải tiếp tục bị từ chối.
 
-16. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm **`Xuất hồ sơ ra
-    Excel`**. Toast đúng **`Đã tạo tệp.`** và Downloads có file mở rộng
-    **`.xlsx`**.
-17. Chọn **`PDF (.pdf)`**, bấm **`Xuất hồ sơ ra PDF`**. Toast đúng **`Đã tạo
-    tệp.`** và Downloads có file mở rộng **`.pdf`**. Mở file; layout expected
-    là PDF một trang A4 ngang khi đường export hiện tại được dùng.
-18. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền hiển
-    thị và component `closing-balance`; với số ví dụ trên, raw history có dạng
-    `4972000000.000000000 VND`. Chọn B4 để thấy nhiều component closing sau khi
-    seed split; tổng phải đúng giá trị B4, không được trả về một component ngẫu
-    nhiên. Chọn B32 để kiểm tra component `legacy-coefficient`, reason và actor.
+    Đây là chốt chặn thật, không phải chỉ là một nút bị mờ: luật chạy trên số
+    **server tự tính lại**, không phải số trình duyệt gửi lên.
 
-### 2.6 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
+15. Nhập một câu giải trình, ví dụ:
+    **`Thiếu hụt do tiến độ thu hồi công nợ chậm; đã trình phương án vay ngắn hạn.`**
+    Bấm xác nhận. Badge đúng: **`Bản nháp → Đã nộp`**.
+16. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
+17. Bấm **`Phê duyệt`**. Badge đúng: **`Đã phê duyệt`**; cả **bốn** bước trong
+    thanh trạng thái phải hiện dấu hoàn thành, và biểu mẫu chuyển chỉ đọc.
+18. Mở tab **`Lịch sử xử lý`**. Câu giải trình ở bước 15 phải hiện ở đúng dòng
+    `Đã nộp`.
 
-19. Quay về **`Danh sách hồ sơ`** và tìm mã **`DEBT_PLAN`**. Hàng đúng hiển thị
-    mẫu **`Kế hoạch vay – trả nợ · DEBT_PLAN`**, cùng kỳ **`Tháng 03/2026`**;
-    không nhầm với hàng **`Dòng tiền Demo · CASHFLOW_DEMO`**. Mở **`Xem chi
-    tiết`**, sheet là **`Kế hoạch vay – trả nợ`**, có sáu cột B..G.
-20. Trước khi duyệt hồ sơ dòng tiền, kiểm tra các ô theo nhãn: **B4 `Số dư tiền
-    cuối kỳ · từ biểu mẫu dòng tiền`** và **B6 `Nhu cầu vốn bổ sung`** hiển thị
-    em dash/trống; đây là bằng chứng chưa có fact forecast từ biểu mẫu thứ nhất.
-    **B5 `Định mức tồn quỹ tối thiểu` có thể đã có số** vì J1 seed sẵn source
-    buffer — không xoá fact này chỉ để làm màn hình trống.
-21. Quay lại hàng **`Dòng tiền Demo · CASHFLOW_DEMO`** của Unit A, nhập và duyệt
-    theo các bước 7–14. Sau khi badge là **`Đã phê duyệt`**, mở lại
-    **`Kế hoạch vay – trả nợ · DEBT_PLAN`**. B4 phải bằng B26 của biểu mẫu dòng
-    tiền theo từng cột; B6 phải nhận đúng funding-need đã được server ghi sau
-    approval. Không được seed sẵn closing forecast để làm bước này “đẹp”: nếu
-    liên kết hỏng, B4 phải vẫn trống.
-22. Ở **`DEBT_PLAN`**, B10 **`Rút vốn vay trong kỳ`** là ô nhập mới, B11
-    **`Trả nợ gốc trong kỳ`** là source đã khóa, B12 **`Dư nợ cuối kỳ`** là
-    công thức `B9+B10-B11`, và B14 là công thức chênh lệch. Không có dòng lãi
-    suất trong lượt này; phần trăm/RATIO là follow-up chưa đo.
+### 2.6 Bản ghi phê duyệt
 
-### 2.7 Phạm vi tài khoản
+19. Trên trang chi tiết của hồ sơ vừa duyệt, phải có khối **`Bản ghi phê
+    duyệt`** với:
+
+    | Nhãn | Giá trị đúng |
+    |---|---|
+    | `Người phê duyệt` | **`Trần Thị Bình`** — tên người, không phải UUID |
+    | `Quyết định` | `Đã phê duyệt` |
+    | `Thời điểm phê duyệt` | thời điểm vừa bấm |
+    | `Phiên bản đã phê duyệt` | `1` |
+    | `Ảnh chụp đã ghim` | một mã snapshot |
+
+    Kèm câu **`Dữ liệu đã phê duyệt là bất biến; mọi điều chỉnh phải tạo phiên
+    bản mới.`**
+
+20. Đăng xuất, đăng nhập **`unit-c-demo`**, duyệt hồ sơ dòng tiền của Unit C
+    theo các bước 14–17, rồi mở khối đó. Tài khoản này **cố tình không có tên
+    hiển thị**: dòng người phê duyệt phải lùi về **mã kỹ thuật**, không được để
+    trống. Một dòng trống ở đây là finding.
+
+### 2.7 Xuất và provenance
+
+21. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm xuất. Toast đúng
+    **`Đã tạo tệp.`** và Downloads có file `.xlsx`. **Mở file.**
+22. Chọn **`PDF (.pdf)`**, bấm xuất, **mở file**. Kiểm ba thứ:
+    - dòng đầu **`SỐ DƯ TIỀN ĐẦU KỲ`** có tiền tệ ở **cả sáu cột**, dạng
+      `VND 4.222.000.000` — không cột nào là số trần;
+    - **`người phê duyệt`** trùng tên ở bước 19;
+    - dấu tiếng Việt hiện đúng ở mọi nhãn (`Chi lương và bảo hiểm`, `Nộp thuế`,
+      `Định mức tồn quỹ tối thiểu`).
+23. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
+    component `closing-balance`. Chọn B4 để thấy nhiều component; tổng phải đúng
+    giá trị B4. Chọn B32 để kiểm component `legacy-coefficient`, lý do và actor.
+
+### 2.8 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
+
+24. Quay về **`Danh sách hồ sơ`**, mở **`Kế hoạch vay – trả nợ · DEBT_PLAN`**
+    cùng kỳ **`Tháng 03/2026`**. Sheet là **`Kế hoạch vay – trả nợ`**, sáu cột
+    B..G.
+25. **Trước** khi duyệt hồ sơ dòng tiền của một đơn vị, B4 **`Số dư tiền cuối
+    kỳ · từ biểu mẫu dòng tiền`** và B6 **`Nhu cầu vốn bổ sung`** phải trống.
+    B5 `Định mức tồn quỹ tối thiểu` có thể đã có số vì buffer được seed —
+    không xoá fact này để làm màn hình trống.
+26. **Sau** khi hồ sơ dòng tiền của cùng đơn vị đã `Đã phê duyệt`, mở lại
+    `DEBT_PLAN`: B4 phải bằng B26 của biểu mẫu dòng tiền theo từng cột, B6 phải
+    nhận đúng nhu cầu vốn server ghi lúc duyệt. Không seed sẵn closing để bước
+    này “đẹp”: nếu liên kết hỏng, B4 phải vẫn trống.
+27. **Gửi duyệt `DEBT_PLAN` — nó không được đòi giải trình**, dù đang hiển thị
+    đúng khoản thiếu hụt vừa duyệt. Biểu mẫu này chỉ *đọc lại* con số nó không
+    sở hữu và không sửa được; thu phí giải trình lần thứ hai ở đây là sai.
+28. B10 **`Rút vốn vay trong kỳ`** là ô nhập, B11 là source đã khóa, B12 là
+    `B9+B10-B11`, B14 là chênh lệch. Không có dòng lãi suất trong lượt này.
+
+### 2.9 Báo cáo thanh khoản toàn Tổng công ty
+
+Đăng nhập **`parent-demo`**, mở **`Báo cáo`**.
+
+29. **Trước khi duyệt đơn vị nào**: cả bốn dòng phải đọc **`Chưa báo cáo`**, mọi
+    ô trống, và dòng tổng **không có số**. **Một số `0` ở bất kỳ đâu là lỗi** —
+    *chưa báo cáo* và *không cần gì* là hai câu khác nhau.
+30. Duyệt Unit A rồi làm mới: Unit A hiện số, ba đơn vị còn lại vẫn
+    `Chưa báo cáo`, ô đếm hiện `1 / 4`.
+31. Duyệt cả bốn (A, B, C và hồ sơ **đơn vị** của PARENT). Ô đếm `4 / 4`, và
+    **dòng tổng phải bằng đúng tổng bốn dòng phía trên** — cộng bằng máy tính
+    để đối chiếu.
+32. Đăng xuất, đăng nhập **`unit-a-demo`**, mở **`Báo cáo`**. Phải thấy **đúng
+    một dòng của chính mình**, và dòng tổng **bằng số của chính mình** — không
+    phải tổng nhóm. Đây là ranh giới đã từng rò rỉ; xem tận mắt.
+
+### 2.10 Tạo một biểu mẫu mới, hoàn toàn trên màn hình
+
+Đăng nhập **`parent-demo`**, mở **`Mẫu biểu`**.
+
+33. Bấm **`Tạo mẫu biểu`**. Thử trước một mã đã tồn tại, ví dụ
+    **`CASHFLOW_DEMO`**: lỗi phải hiện **ngay tại ô mã** —
+    **`Mã mẫu biểu này đã tồn tại. Hãy chọn mã khác.`** — không phải một toast
+    biến mất.
+34. Tạo mã mới, ví dụ **`KE_HOACH_DAU_TU`**. Trình soạn phải mở ngay trên bản
+    nháp **rỗng** — không được mang sẵn layout của biểu mẫu dòng tiền.
+35. Gõ vài nhãn ở cột A, gán **hai ô** vào chỉ tiêu có sẵn (nhóm đầu tư và tài
+    chính đang ít dùng: `Thu thanh lý tài sản`, `Chi mua sắm tài sản cố định`),
+    thêm **một dải** theo cột với `Độ lệch kỳ` và một **công thức** ở ô không
+    gán.
+36. Bấm **`Phát hành`**. Trạng thái phải chuyển **`Đã phát hành · chỉ xem`**.
+
+**Đây là câu trả lời cho “hệ thống này có phải hai biểu mẫu đóng cứng không”.**
+Chỉ tiêu thì không tạo được trên màn hình, và đó là chủ ý: chỉ tiêu là hệ thống
+tài khoản của tập đoàn, có quản trị — một *biểu mẫu* mới mất vài phút và không
+cần lập trình viên.
+
+### 2.11 Phạm vi tài khoản
 
 - `unit-a-demo`: thấy hàng **`Đơn vị A · UNIT_A`**, không thấy hàng của B/C.
 - `unit-b-demo`: thấy **`Đơn vị B · UNIT_B`**, không thấy hàng của A/C.
