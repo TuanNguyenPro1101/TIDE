@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SubmissionState, SubmissionSummary } from '@tide/shared';
-import { formatDate } from '../../i18n';
+import { formatDate, formatPeriodCode } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, EmptyState, Select, Table, TextInput, Checkbox } from '../../components/ui';
 import {
@@ -22,6 +22,67 @@ type QueueProps = {
   onRefresh: () => void;
 };
 
+type SortKey = 'entity' | 'template' | 'period' | 'kind' | 'state' | 'version' | 'dueDate';
+type SortDirection = 'asc' | 'desc';
+type SortState = { readonly key: SortKey; readonly direction: SortDirection } | null;
+
+function compareSubmissions(a: SubmissionSummary, b: SubmissionSummary, key: SortKey): number {
+  if (key === 'version') return a.versionNo - b.versionNo;
+  const values: Record<Exclude<SortKey, 'version'>, [string, string]> = {
+    entity: [a.entityName, b.entityName],
+    template: [a.templateName, b.templateName],
+    period: [a.periodCode, b.periodCode],
+    kind: [a.kind, b.kind],
+    state: [a.state, b.state],
+    dueDate: [a.dueAt ?? '', b.dueAt ?? ''],
+  };
+  return values[key][0].localeCompare(values[key][1], 'vi-VN', { numeric: true, sensitivity: 'base' });
+}
+
+function nextSortState(current: SortState, key: SortKey): SortState {
+  if (current?.key !== key) return { key, direction: 'asc' };
+  if (current.direction === 'asc') return { key, direction: 'desc' };
+  return null;
+}
+
+function SortableHeader({
+  label,
+  sortKey,
+  sortState,
+  onSort,
+  t,
+  className,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sortState: SortState;
+  onSort: (key: SortKey) => void;
+  t: (key: string, options?: Record<string, unknown>) => string;
+  className?: string;
+}) {
+  const active = sortState?.key === sortKey;
+  const ariaSort = active ? (sortState.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+  const ariaLabel = active
+    ? sortState.direction === 'asc'
+      ? t('queue.sortDescending', { column: label })
+      : t('queue.sortReset', { column: label })
+    : t('queue.sortAscending', { column: label });
+
+  return (
+    <th aria-sort={ariaSort} className={className} scope="col">
+      <button
+        aria-label={label}
+        className="table-sort-button"
+        onClick={() => onSort(sortKey)}
+        title={ariaLabel}
+        type="button"
+      >
+        {label}
+      </button>
+    </th>
+  );
+}
+
 const stateOptions: Array<SubmissionState | 'ALL'> = [
   'ALL',
   'DRAFT',
@@ -35,9 +96,13 @@ const stateOptions: Array<SubmissionState | 'ALL'> = [
 export function SubmissionQueue({ submissions, selectedId, loading, error, onSelect, onOpen, onRefresh }: QueueProps) {
   const { t } = useTranslation();
   const [stateFilter, setStateFilter] = useState<SubmissionState | 'ALL'>('ALL');
+  const [periodFilter, setPeriodFilter] = useState('ALL');
+  const [entityFilter, setEntityFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [sortState, setSortState] = useState<SortState>(null);
 
-  const filteredSubmissions = useMemo(() => {
+  const periodOptions = useMemo(() => [...new Set(submissions.map((submission) => submission.periodCode))].sort(), [submissions]);
+  const searchableSubmissions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi-VN');
     return submissions.filter((submission) => {
       const matchesState = stateFilter === 'ALL' || submission.state === stateFilter;
@@ -54,6 +119,24 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
       return matchesState && (!query || haystack.includes(query));
     });
   }, [search, stateFilter, submissions, t]);
+  const periodFilteredSubmissions = useMemo(() => searchableSubmissions.filter((submission) => (
+    periodFilter === 'ALL' || submission.periodCode === periodFilter
+  )), [periodFilter, searchableSubmissions]);
+  const entityOptions = useMemo(() => {
+    const entities = new Map(periodFilteredSubmissions.map((submission) => [submission.entityId, submission.entityName]));
+    return [...entities.entries()].sort((left, right) => left[1].localeCompare(right[1], 'vi-VN'));
+  }, [periodFilteredSubmissions]);
+  const effectiveEntityFilter = entityOptions.some(([entityId]) => entityId === entityFilter)
+    ? entityFilter
+    : 'ALL';
+  const filteredSubmissions = useMemo(() => periodFilteredSubmissions.filter((submission) => (
+    effectiveEntityFilter === 'ALL' || submission.entityId === effectiveEntityFilter
+  )), [effectiveEntityFilter, periodFilteredSubmissions]);
+  const visibleSubmissions = useMemo(() => {
+    if (sortState === null) return filteredSubmissions;
+    const direction = sortState.direction === 'asc' ? 1 : -1;
+    return [...filteredSubmissions].sort((left, right) => direction * compareSubmissions(left, right, sortState.key));
+  }, [filteredSubmissions, sortState]);
 
   return (
     <div className="queue-layout">
@@ -80,6 +163,26 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
               </option>
             ))}
           </Select>
+          <Select
+            id="period-filter"
+            label={t('queue.periodFilter')}
+            value={periodFilter}
+            onChange={(event) => setPeriodFilter(event.target.value)}
+          >
+            <option value="ALL">{t('queue.allPeriods')}</option>
+            {periodOptions.map((period) => <option key={period} value={period}>{formatPeriodCode(period)}</option>)}
+          </Select>
+          {entityOptions.length > 1 && (
+            <Select
+              id="entity-filter"
+              label={t('queue.entityFilter')}
+              value={entityFilter}
+              onChange={(event) => setEntityFilter(event.target.value)}
+            >
+              <option value="ALL">{t('queue.allEntities')}</option>
+              {entityOptions.map(([entityId, entityName]) => <option key={entityId} value={entityId}>{entityName}</option>)}
+            </Select>
+          )}
           <TextInput
             id="submission-search"
             label={t('common.search')}
@@ -97,25 +200,25 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
           <EmptyState title={t('queue.loadingTitle')} description={t('queue.loadingDescription')} />
         ) : error ? (
           <EmptyState title={t('queue.errorTitle')} description={error} icon="activity" />
-        ) : filteredSubmissions.length === 0 ? (
+        ) : visibleSubmissions.length === 0 ? (
           <EmptyState title={t('common.noResults')} description={t('common.noResultsDescription')} icon="search" />
         ) : (
           <Table caption={t('queue.tableCaption')}>
             <thead>
               <tr>
                 <th scope="col" className="table__select"><span className="sr-only">{t('common.selected')}</span></th>
-                <th scope="col">{t('queue.unit')}</th>
-                <th scope="col">{t('queue.templateName')}</th>
-                <th scope="col">{t('queue.period')}</th>
-                <th scope="col">{t('queue.kindLabel')}</th>
-                <th scope="col">{t('queue.state')}</th>
-                <th scope="col" className="numeric-cell">{t('queue.version')}</th>
-                <th scope="col" className="numeric-cell">{t('queue.dueDate')}</th>
+                <SortableHeader label={t('queue.unit')} sortKey="entity" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader label={t('queue.templateName')} sortKey="template" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader label={t('queue.period')} sortKey="period" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader label={t('queue.kindLabel')} sortKey="kind" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader label={t('queue.state')} sortKey="state" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader className="numeric-cell" label={t('queue.version')} sortKey="version" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                <SortableHeader className="numeric-cell" label={t('queue.dueDate')} sortKey="dueDate" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                 <th scope="col" className="table__action"><span className="sr-only">{t('common.viewDetail')}</span></th>
               </tr>
             </thead>
             <tbody>
-              {filteredSubmissions.map((submission) => {
+              {visibleSubmissions.map((submission) => {
                 const isSelected = submission.submissionId === selectedId;
                 return (
                   <tr className={isSelected ? 'is-selected' : ''} key={submission.submissionId} onClick={() => onSelect(submission.submissionId)}>

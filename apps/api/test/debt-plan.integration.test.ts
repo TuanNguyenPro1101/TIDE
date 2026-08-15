@@ -210,7 +210,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     // The formula is display-only, so its explicit template format—not a
     // binding—must make it read like the money cells above.
     expect(debtSheet?.B14?.v).toBe(-779002023);
-    expect(debtSheet?.B14?.z).toBe('[$VND] #,##0');
-    expect(debtSheet?.B14?.w).toBe('-VND 779,002,023');
+    expect(debtSheet?.B14?.z).toBe('[$VND] #,##0;[$VND] -#,##0');
+    expect(debtSheet?.B14?.w).toBe('VND -779,002,023');
   }, 120_000);
 });

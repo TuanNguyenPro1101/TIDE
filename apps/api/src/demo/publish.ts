@@ -130,7 +130,6 @@ const demoBands: NonNullable<PublishWorkbookDocument['bands']> = [
 const demoCells = [
   { addr: { sheet: DEMO_SHEET, row: 0, col: 0 }, value: 'Dòng tiền' },
   { addr: { sheet: DEMO_SHEET, row: 1, col: 0 }, value: 'Chỉ tiêu' },
-  ...PERIOD_OFFSETS.map((offset) => ({ addr: { sheet: DEMO_SHEET, row: 1, col: offset + 1 }, value: `Tháng ${offset + 1}` })),
   { addr: { sheet: DEMO_SHEET, row: 3, col: 0 }, value: 'SỐ DƯ TIỀN ĐẦU KỲ' },
   { addr: { sheet: DEMO_SHEET, row: 3, col: 1 }, value: null },
   { addr: { sheet: DEMO_SHEET, row: 5, col: 0 }, value: 'I. HOẠT ĐỘNG KINH DOANH' },

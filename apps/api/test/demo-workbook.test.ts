@@ -7,6 +7,10 @@ const demoDef = DEMO_WORKBOOK.def!;
 if (!demoDef) throw new Error('Demo workbook has no definition');
 const demoBindings = DEMO_WORKBOOK.bindings;
 if (!demoBindings) throw new Error('Demo workbook has no bindings');
+const seededWorkbooks = [
+  ['CASHFLOW_DEMO', DEMO_WORKBOOK],
+  ['DEBT_PLAN', DEBT_PLAN_WORKBOOK],
+] as const;
 
 function cellAt(cellRef: string) {
   const match = /^([A-Z]+)(\d+)$/u.exec(cellRef);
@@ -55,15 +59,24 @@ describe('demo workbook cash-flow row order', () => {
 // 14 still held `[$VND] #,##0`: a guard that reads one document tests one
 // document.
 describe('seeded workbooks carry no currency of their own', () => {
-  for (const [name, workbook] of [
-    ['CASHFLOW_DEMO', DEMO_WORKBOOK],
-    ['DEBT_PLAN', DEBT_PLAN_WORKBOOK],
-  ] as const) {
+  for (const [name, workbook] of seededWorkbooks) {
     it(`${name} formats every explicit cell without a currency`, () => {
       const formatted = workbook.def!.sheets.flatMap((sheet) => sheet.cells)
         .filter((cell) => cell.numberFormat !== undefined);
       expect(formatted).not.toHaveLength(0);
       expect(formatted.filter((cell) => cell.numberFormat!.includes('[$'))).toEqual([]);
+    });
+  }
+});
+
+describe('seeded workbooks do not freeze a relative period label', () => {
+  for (const [name, workbook] of seededWorkbooks) {
+    it(`${name} leaves month headings to the period-aware renderers`, () => {
+      const staticPeriodLabels = workbook.def!.sheets
+        .flatMap((sheet) => sheet.cells)
+        .filter((cell) => typeof cell.value === 'string' && /^Tháng \d+$/u.test(cell.value));
+
+      expect(staticPeriodLabels).toEqual([]);
     });
   }
 });

@@ -4,6 +4,9 @@ import type { CellAddr } from '@tide/calc-engine';
 import {
   adjustmentReasonRequired,
   isSubmissionCellEditable,
+  PERIOD_HEADER_ROW,
+  periodOffsetToYearMonth,
+  periodOffsetsByColumn as selectPeriodOffsetsByColumn,
   shortfallPeriodOffsets,
   type CatalogueResponse,
   type MaterialisedCellBinding,
@@ -21,6 +24,7 @@ import {
 import { getCatalogue } from '../templates/api';
 import { ApiRequestError, getCellHistory, patchDraftCells } from './api';
 import { CellHistoryPanel } from './CellHistoryPanel';
+import { Icon } from '../../components/icons';
 
 type GridWorkspaceProps = {
   submission: GetSubmissionResponse;
@@ -134,20 +138,66 @@ function bindingDescription(
   });
 }
 
-function serverWorkbook(workbook: GetSubmissionResponse['workbook']): GridProps['workbook'] {
+function periodHeaderLabels(
+  sheet: GetSubmissionResponse['workbook']['sheets'][number],
+  periodCode: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): ReadonlyMap<number, string> {
+  const labels = new Map<number, string>();
+  const pairs = sheet.cells.flatMap((cell) => cell.binding === undefined
+    ? []
+    : [[cell.addr.col, cell.binding.periodOffset] as const]);
+  for (const [col, offset] of selectPeriodOffsetsByColumn(pairs)) {
+    const existing = sheet.cells.find((cell) => (
+      cell.addr.row === PERIOD_HEADER_ROW && cell.addr.col === col
+    ));
+    if (existing !== undefined && (
+      existing.binding !== undefined
+      || existing.formula !== undefined
+      || (existing.value !== null && existing.value !== '')
+    )) continue;
+    const { year, month } = periodOffsetToYearMonth(periodCode, offset);
+    labels.set(col, t('common.monthLabel', {
+      month: String(month).padStart(2, '0'),
+      year,
+    }));
+  }
+  return labels;
+}
+
+function serverWorkbook(
+  workbook: GetSubmissionResponse['workbook'],
+  periodCode: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): GridProps['workbook'] {
   // This is a structural hand-off of the validated server materialisation.
   // The browser does not add rows, formulas, values, or bindings here (R-4).
   return {
-    sheets: workbook.sheets.map((sheet) => ({
-      name: sheet.name,
-      cells: sheet.cells.map((cell) => ({
+    sheets: workbook.sheets.map((sheet) => {
+      const headers = periodHeaderLabels(sheet, periodCode, t);
+      const cells = sheet.cells.map((cell) => ({
         addr: cell.addr,
         ...(cell.formula === undefined ? {} : { formula: cell.formula }),
-        value: cell.value,
+        value: cell.addr.row === PERIOD_HEADER_ROW && headers.has(cell.addr.col)
+          ? headers.get(cell.addr.col)!
+          : cell.value,
         locked: cell.locked,
         ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
-      })),
-    })),
+      }));
+      const existing = new Set(cells.map((cell) => `${cell.addr.row}:${cell.addr.col}`));
+      for (const [col, label] of headers) {
+        if (existing.has(`${PERIOD_HEADER_ROW}:${col}`)) continue;
+        cells.push({
+          addr: { sheet: sheet.name, row: PERIOD_HEADER_ROW, col },
+          value: label,
+          locked: true,
+        });
+      }
+      return {
+        name: sheet.name,
+        cells,
+      };
+    }),
   };
 }
 
@@ -171,8 +221,11 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
     ])),
   );
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
-  const readOnly = !isSubmissionCellEditable(submission.submission.state);
-  const workbook = useMemo(() => serverWorkbook(submission.workbook), [submission.workbook]);
+  const readOnly = !submission.canEditCells || !isSubmissionCellEditable(submission.submission.state);
+  const workbook = useMemo(
+    () => serverWorkbook(submission.workbook, submission.submission.periodCode, t),
+    [submission.submission.periodCode, submission.workbook, t],
+  );
 
   const cashControlCells = useMemo(() => {
     if (catalogue === null) return [];
@@ -425,9 +478,16 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
       )}
       {shortfallOffsets.length > 0 && (
         <p className="grid-workspace__warning" data-testid="minimum-cash-alert" role="alert">
+          <Icon name="warning" size={18} />
           {t('detail.minimumCashShortfall', {
             periods: shortfallOffsets
-              .map((offset) => t('detail.minimumCashPeriod', { month: offset + 1 }))
+              .map((offset) => {
+                const { year, month } = periodOffsetToYearMonth(submission.submission.periodCode, offset);
+                return t('common.monthLabel', {
+                  month: String(month).padStart(2, '0'),
+                  year,
+                });
+              })
               .join(t('common.separator')),
           })}
         </p>

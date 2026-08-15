@@ -16,6 +16,8 @@ import {
   submissionSummarySchema,
   transitionRequiresComment,
   materialisedWorkbookSchema,
+  periodOffsetToYearMonth,
+  periodOffsetsByColumn,
   createExportRequestSchema,
   openingBalanceLoadSchema,
   shortfallPeriodOffsets,
@@ -25,6 +27,25 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('resolves relative period offsets across calendar boundaries', () => {
+    expect(periodOffsetToYearMonth('2026-03', 0)).toEqual({ year: 2026, month: 3 });
+    expect(periodOffsetToYearMonth('2026-03', 10)).toEqual({ year: 2027, month: 1 });
+    expect(periodOffsetToYearMonth('2026-01', -1)).toEqual({ year: 2025, month: 12 });
+  });
+
+  it('selects one forecast offset per column from binding pairs', () => {
+    expect(periodOffsetsByColumn([
+      [0, 99],
+      [1, -1],
+      [1, 0],
+      [1, 0],
+      [2, -2],
+    ])).toEqual(new Map([
+      [1, 0],
+      [2, -2],
+    ]));
+  });
+
   it('requires the unit reason only when the adjustment value changed', () => {
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 7, draftReason: null })).toBe(false);
     expect(adjustmentReasonRequired({ originalValue: 7, draftValue: 9, draftReason: 'Unit explanation.' })).toBe(false);

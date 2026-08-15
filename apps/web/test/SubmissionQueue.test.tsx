@@ -102,6 +102,66 @@ describe('submission queue identity labels', () => {
     expect(screen.queryByText('Hồ sơ đơn vị')).toBeNull();
   });
 
+  it('filters by period and shows the unit filter only when several units remain', () => {
+    const unitA = submission({
+      submissionId: '00000000-0000-4000-8000-000000000907',
+      entityId: '00000000-0000-4000-8000-000000000102',
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      kind: 'UNIT',
+    });
+    const unitB = submission({
+      submissionId: '00000000-0000-4000-8000-000000000908',
+      entityId: '00000000-0000-4000-8000-000000000103',
+      entityCode: 'UNIT_B',
+      entityName: 'Đơn vị B',
+      kind: 'UNIT',
+    });
+    const unitC = submission({
+      submissionId: '00000000-0000-4000-8000-000000000909',
+      entityId: '00000000-0000-4000-8000-000000000104',
+      entityCode: 'UNIT_C',
+      entityName: 'Đơn vị C',
+      kind: 'UNIT',
+    });
+    const submissions = [
+      unitA,
+      { ...unitB, periodCode: '2026-02' },
+      unitC,
+    ].map((item) => submission(item));
+
+    render(
+      <SubmissionQueue
+        error={null}
+        loading={false}
+        onOpen={() => undefined}
+        onRefresh={() => undefined}
+        onSelect={() => undefined}
+        selectedId={null}
+        submissions={submissions}
+      />,
+    );
+
+    const rowEntities = () => screen.getAllByRole('row').slice(1).map((row) => (
+      row.querySelector('td:nth-child(2)')?.textContent?.trim()
+    ));
+    const periodFilter = screen.getByRole('combobox', { name: 'Lọc theo kỳ' });
+    expect(screen.getByRole('combobox', { name: 'Lọc theo đơn vị' })).toBeTruthy();
+
+    fireEvent.change(periodFilter, { target: { value: '2026-02' } });
+    expect(rowEntities()).toEqual(['Đơn vị B']);
+    expect(screen.queryByRole('combobox', { name: 'Lọc theo đơn vị' })).toBeNull();
+
+    fireEvent.change(periodFilter, { target: { value: 'ALL' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc theo đơn vị' }), {
+      target: { value: unitC.entityId },
+    });
+    expect(rowEntities()).toEqual(['Đơn vị C']);
+
+    fireEvent.change(periodFilter, { target: { value: '2026-02' } });
+    expect(rowEntities()).toEqual(['Đơn vị B']);
+  });
+
   it('distinguishes submissions from two templates and searches the template code', () => {
     const cash = submission({
       submissionId: '00000000-0000-4000-8000-000000000903',
@@ -144,5 +204,54 @@ describe('submission queue identity labels', () => {
     });
     expect(screen.getAllByText('Kế hoạch vay – trả nợ').length).toBeGreaterThan(0);
     expect(screen.queryByText('Dòng tiền Demo')).toBeNull();
+  });
+
+  it('restores the original row order after the third sort click', () => {
+    const unitB = submission({
+      submissionId: '00000000-0000-4000-8000-000000000905',
+      entityId: '00000000-0000-4000-8000-000000000102',
+      entityCode: 'UNIT_B',
+      entityName: 'Đơn vị B',
+      kind: 'UNIT',
+    });
+    const unitA = submission({
+      submissionId: '00000000-0000-4000-8000-000000000906',
+      entityId: '00000000-0000-4000-8000-000000000103',
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      kind: 'UNIT',
+    });
+    const unitC = submission({
+      submissionId: '00000000-0000-4000-8000-000000000910',
+      entityId: '00000000-0000-4000-8000-000000000104',
+      entityCode: 'UNIT_C',
+      entityName: 'Đơn vị C',
+      kind: 'UNIT',
+    });
+
+    render(
+      <SubmissionQueue
+        error={null}
+        loading={false}
+        onOpen={() => undefined}
+        onRefresh={() => undefined}
+        onSelect={() => undefined}
+        selectedId={null}
+        submissions={[unitB, unitA, unitC]}
+      />,
+    );
+
+    const rowEntities = () => screen.getAllByRole('row').slice(1).map((row) =>
+      row.querySelector('td:nth-child(2)')?.textContent?.trim(),
+    );
+    const sortButton = screen.getByRole('button', { name: 'Đơn vị' });
+
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
+    fireEvent.click(sortButton);
+    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
+    fireEvent.click(sortButton);
+    expect(rowEntities()).toEqual(['Đơn vị C', 'Đơn vị B', 'Đơn vị A']);
+    fireEvent.click(sortButton);
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
   });
 });

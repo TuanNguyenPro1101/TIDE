@@ -10,6 +10,59 @@ import {
   templateVersionIdSchema,
 } from './submission';
 
+export interface PeriodYearMonth {
+  readonly year: number;
+  readonly month: number;
+}
+
+/** Row used as a candidate for injected period captions; occupied cells win. */
+export const PERIOD_HEADER_ROW = 1;
+
+export type PeriodOffsetPair = readonly [col: number, periodOffset: number];
+
+/** Choose one period offset for each visible column from binding metadata. */
+export function periodOffsetsByColumn(pairs: readonly PeriodOffsetPair[]): ReadonlyMap<number, number> {
+  const candidates = new Map<number, number[]>();
+  for (const [col, periodOffset] of pairs) {
+    if (col === 0) continue;
+    const offsets = candidates.get(col) ?? [];
+    offsets.push(periodOffset);
+    candidates.set(col, offsets);
+  }
+
+  const result = new Map<number, number>();
+  for (const [col, offsets] of candidates) {
+    const preferred = offsets.filter((offset) => offset >= 0);
+    const selectedOffsets = preferred.length > 0 ? preferred : offsets;
+    const counts = new Map<number, number>();
+    for (const offset of selectedOffsets) counts.set(offset, (counts.get(offset) ?? 0) + 1);
+    const selected = [...counts.entries()].sort(([leftOffset, leftCount], [rightOffset, rightCount]) => (
+      rightCount - leftCount || leftOffset - rightOffset
+    ))[0]?.[0];
+    if (selected !== undefined) result.set(col, selected);
+  }
+  return result;
+}
+
+/** Resolve a relative forecast offset without creating a display string. */
+export function periodOffsetToYearMonth(periodCode: string, offset: number): PeriodYearMonth {
+  if (!Number.isInteger(offset)) throw new Error('period offset must be an integer.');
+  const match = /^(\d{4})-(\d{2})$/u.exec(periodCode.trim());
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  if (match === null || month < 1 || month > 12) {
+    throw new Error(`Invalid period code: ${periodCode}`);
+  }
+
+  const monthIndex = year * 12 + month - 1 + offset;
+  const resolvedYear = Math.floor(monthIndex / 12);
+  const resolvedMonth = monthIndex - resolvedYear * 12 + 1;
+  if (resolvedYear < 1 || resolvedYear > 9999) {
+    throw new Error(`Period offset is outside the supported calendar: ${periodCode} (${offset}).`);
+  }
+  return { year: resolvedYear, month: resolvedMonth };
+}
+
 export const issueSubmissionsRequestSchema = z.object({
   tvId: templateVersionIdSchema,
   periodId: periodIdSchema,

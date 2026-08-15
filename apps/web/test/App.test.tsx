@@ -382,7 +382,7 @@ describe('API-backed submission shell', () => {
   it('opens Báo cáo and distinguishes approved figures from a unit that has not reported', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    expect(screen.queryByRole('button', { name: 'Đơn vị' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Lọc theo đơn vị' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Báo cáo' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
 
