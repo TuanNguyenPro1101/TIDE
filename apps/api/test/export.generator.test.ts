@@ -68,6 +68,7 @@ const IDS = {
   snapshot: '00000000-0000-0000-0000-000000000010',
   empty: '00000000-0000-0000-0000-000000000013',
   zero: '00000000-0000-0000-0000-000000000014',
+  header: '00000000-0000-0000-0000-000000000015',
 } as const;
 
 const snapshotWatermark = new Date('2026-01-31T08:00:00.000Z');
@@ -158,6 +159,22 @@ const bindings: readonly BindingRecord[] = [
   },
 ];
 
+const occupiedHeaderBindings: readonly BindingRecord[] = [
+  ...bindings,
+  { ...bindings[1]!, bindingId: IDS.header, cellRef: 'B2' },
+];
+
+const occupiedHeaderWorkbook: WorkbookDef = {
+  ...workbook,
+  sheets: [{
+    ...workbook.sheets[0]!,
+    cells: [
+      ...workbook.sheets[0]!.cells,
+      { addr: { sheet: 'S1', row: 1, col: 1 }, value: 777 },
+    ],
+  }],
+};
+
 describe('export number formats', () => {
   it('places a negative sign after the native currency code', () => {
     const numberFormat = numberFormatForCell(
@@ -174,6 +191,8 @@ describe('export number formats', () => {
 class ExportBindingRepository implements BindingRepository {
   openingValue = 1_000;
   correctedValue = 1_000;
+
+  constructor(private readonly bindingRows: readonly BindingRecord[] = bindings) {}
 
   async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
     return callback(this);
@@ -197,7 +216,7 @@ class ExportBindingRepository implements BindingRepository {
 
   async getIndicators(): Promise<readonly []> { return []; }
   async getIndicatorComponents(): Promise<readonly []> { return []; }
-  async getBindings(): Promise<readonly BindingRecord[]> { return bindings; }
+  async getBindings(): Promise<readonly BindingRecord[]> { return this.bindingRows; }
   async getPlatformCalls(): Promise<readonly PlatformCallRecord[]> { return []; }
   async getSubmissionOverlay(): Promise<SubmissionOverlay> { return { state: 'APPROVED', cells: [] }; }
 
@@ -377,10 +396,10 @@ function extractedCells(buffer: Buffer): Record<string, { readonly value: unknow
   return output;
 }
 
-function generator(repository: ExportSubmissionRepository): XlsxExportGenerator {
+function generator(repository: ExportSubmissionRepository, xlsxWorkbook: WorkbookDef = workbook): XlsxExportGenerator {
   return new XlsxExportGenerator(
     new ExportRepositoryFactory(repository),
-    new InMemoryWorkbookFileStore(new Map([['s1', workbook]])),
+    new InMemoryWorkbookFileStore(new Map([['s1', xlsxWorkbook]])),
     () => new ExportCalcEngine(),
   );
 }
@@ -478,6 +497,21 @@ async function embeddedUnicodeCodePoints(buffer: Buffer): Promise<ReadonlySet<nu
 }
 
 describe('xlsx export generation', () => {
+  it('keeps an occupied period header cell in the XLSX and PDF models', async () => {
+    const repository = new ExportSubmissionRepository(new ExportBindingRepository(occupiedHeaderBindings));
+    const xlsx = await generator(repository, occupiedHeaderWorkbook)
+      .generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const sheet = XLSX.read(xlsx, { type: 'buffer', cellNF: true }).Sheets.S1;
+    expect(sheet?.B2?.v).toBe(25);
+    expect(sheet?.B2?.v).not.toBe('Tháng 01/2026');
+
+    const model = await pdfModel(repository, occupiedHeaderWorkbook);
+    const cell = model.pages[0]?.rows
+      .find((row) => row.row === 1)?.cells.find((item) => item.col === 1);
+    expect(cell?.text).toBe('VND 25');
+    expect(cell?.text).not.toBe('Tháng 01/2026');
+  });
+
   it('pins approved values, matches screen addresses, is deterministic, and materialises formulas', async () => {
     const bindingRepository = new ExportBindingRepository();
     const repository = new ExportSubmissionRepository(bindingRepository);

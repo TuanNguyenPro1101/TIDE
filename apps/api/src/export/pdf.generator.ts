@@ -8,8 +8,10 @@ import type {
   CellValue,
   ICalcEngine,
 } from '@tide/calc-engine';
+import { cellKey } from '@tide/calc-engine';
+import { PERIOD_HEADER_ROW } from '@tide/shared';
 
-import type { MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
+import type { BindingRecord, MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
 import type { SubmissionDetailRecord, SubmissionRepositoryFactory } from '../submission/types';
 import { formattedCellText, measureColumnWidths, type DisplayCell } from './layout';
 import { ExportMaterialiser } from './materialiser';
@@ -95,8 +97,16 @@ function rowsForSheet(
   sheet: MaterialisedWorkbook['def']['sheets'][number],
   periodCode: string,
   rendered: readonly RenderCell[],
+  bindingByCell: ReadonlyMap<string, BindingRecord>,
 ): PdfRenderPage {
-  const headers = periodHeadersForSheet(periodCode, materialised.bindings, sheet.name);
+  const occupiedCells = rendered.map(({ cell, value }) => ({
+    row: cell.addr.row,
+    col: cell.addr.col,
+    hasBinding: bindingByCell.has(cellKey(cell.addr)),
+    hasFormula: cell.formula !== undefined,
+    value,
+  }));
+  const headers = periodHeadersForSheet(periodCode, materialised.bindings, sheet.name, occupiedCells);
   const bindingRows = new Set<number>();
   for (const binding of materialised.bindings) {
     const address = bindingCell(binding);
@@ -111,7 +121,7 @@ function rowsForSheet(
       ))
       .map((cell) => cell.cell.addr.row),
   );
-  if (headers.length > 0) rowNumbers.add(1);
+  if (headers.length > 0) rowNumbers.add(PERIOD_HEADER_ROW);
   const headerByColumn = new Map(headers.map((header) => [header.col, header.label]));
   const rows = [...rowNumbers].sort((left, right) => left - right).map((row) => {
     const cellsByColumn = new Map(
@@ -119,7 +129,7 @@ function rowsForSheet(
         .filter((cell) => cell.cell.addr.row === row)
         .map((cell) => [cell.cell.addr.col, textCell(cell)]),
     );
-    if (row === 1) {
+    if (row === PERIOD_HEADER_ROW) {
       for (const [col, label] of headerByColumn) {
         cellsByColumn.set(col, { col, text: label, numeric: false });
       }
@@ -177,6 +187,7 @@ export function buildPdfRenderModel(
     sheet,
     detail.summary.periodCode,
     renderCellsForSheet(materialised, sheet, engine, session, recalculated, bindingByCell),
+    bindingByCell,
   ));
   return { pages, provenance: provenance(detail) };
 }

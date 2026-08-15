@@ -4,7 +4,9 @@ import type { CellAddr } from '@tide/calc-engine';
 import {
   adjustmentReasonRequired,
   isSubmissionCellEditable,
+  PERIOD_HEADER_ROW,
   periodOffsetToYearMonth,
+  periodOffsetsByColumn as selectPeriodOffsetsByColumn,
   shortfallPeriodOffsets,
   type CatalogueResponse,
   type MaterialisedCellBinding,
@@ -136,39 +138,24 @@ function bindingDescription(
   });
 }
 
-function periodOffsetsByColumn(
-  sheet: GetSubmissionResponse['workbook']['sheets'][number],
-): ReadonlyMap<number, number> {
-  const candidates = new Map<number, number[]>();
-  for (const cell of sheet.cells) {
-    if (cell.addr.col === 0 || cell.binding === undefined) continue;
-    const offsets = candidates.get(cell.addr.col) ?? [];
-    offsets.push(cell.binding.periodOffset);
-    candidates.set(cell.addr.col, offsets);
-  }
-
-  const result = new Map<number, number>();
-  for (const [col, offsets] of candidates) {
-    const preferred = offsets.filter((offset) => offset >= 0);
-    const counts = new Map<number, number>();
-    for (const offset of preferred.length > 0 ? preferred : offsets) {
-      counts.set(offset, (counts.get(offset) ?? 0) + 1);
-    }
-    const selected = [...counts.entries()].sort(([leftOffset, leftCount], [rightOffset, rightCount]) => (
-      rightCount - leftCount || leftOffset - rightOffset
-    ))[0]?.[0];
-    if (selected !== undefined) result.set(col, selected);
-  }
-  return result;
-}
-
 function periodHeaderLabels(
   sheet: GetSubmissionResponse['workbook']['sheets'][number],
   periodCode: string,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): ReadonlyMap<number, string> {
   const labels = new Map<number, string>();
-  for (const [col, offset] of periodOffsetsByColumn(sheet)) {
+  const pairs = sheet.cells.flatMap((cell) => cell.binding === undefined
+    ? []
+    : [[cell.addr.col, cell.binding.periodOffset] as const]);
+  for (const [col, offset] of selectPeriodOffsetsByColumn(pairs)) {
+    const existing = sheet.cells.find((cell) => (
+      cell.addr.row === PERIOD_HEADER_ROW && cell.addr.col === col
+    ));
+    if (existing !== undefined && (
+      existing.binding !== undefined
+      || existing.formula !== undefined
+      || (existing.value !== null && existing.value !== '')
+    )) continue;
     const { year, month } = periodOffsetToYearMonth(periodCode, offset);
     labels.set(col, t('common.monthLabel', {
       month: String(month).padStart(2, '0'),
@@ -191,7 +178,7 @@ function serverWorkbook(
       const cells = sheet.cells.map((cell) => ({
         addr: cell.addr,
         ...(cell.formula === undefined ? {} : { formula: cell.formula }),
-        value: cell.addr.row === 1 && headers.has(cell.addr.col)
+        value: cell.addr.row === PERIOD_HEADER_ROW && headers.has(cell.addr.col)
           ? headers.get(cell.addr.col)!
           : cell.value,
         locked: cell.locked,
@@ -199,9 +186,9 @@ function serverWorkbook(
       }));
       const existing = new Set(cells.map((cell) => `${cell.addr.row}:${cell.addr.col}`));
       for (const [col, label] of headers) {
-        if (existing.has(`1:${col}`)) continue;
+        if (existing.has(`${PERIOD_HEADER_ROW}:${col}`)) continue;
         cells.push({
-          addr: { sheet: sheet.name, row: 1, col },
+          addr: { sheet: sheet.name, row: PERIOD_HEADER_ROW, col },
           value: label,
           locked: true,
         });

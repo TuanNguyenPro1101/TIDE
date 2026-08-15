@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { cellKey, type CalcSession, type CellValue, type ICalcEngine } from '@tide/calc-engine';
+import { PERIOD_HEADER_ROW } from '@tide/shared';
 
 import type { BindingRecord, MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
 import type { SubmissionRepositoryFactory } from '../submission/types';
@@ -37,7 +38,8 @@ function makeWorksheet(
   let maxRow = -1;
   let maxCol = -1;
 
-  for (const rendered of renderCellsForSheet(materialised, sheet, engine, session, recalculated, bindingByCell)) {
+  const renderedCells = renderCellsForSheet(materialised, sheet, engine, session, recalculated, bindingByCell);
+  for (const rendered of renderedCells) {
     const cell = rendered.cell;
     minRow = Math.min(minRow, cell.addr.row);
     minCol = Math.min(minCol, cell.addr.col);
@@ -52,12 +54,19 @@ function makeWorksheet(
     worksheet[XLSX.utils.encode_cell({ r: cell.addr.row, c: cell.addr.col })] = output;
   }
 
-  for (const header of periodHeadersForSheet(periodCode, materialised.bindings, sheet.name)) {
-    const address = XLSX.utils.encode_cell({ r: 1, c: header.col });
+  const occupiedCells = renderedCells.map(({ cell, value }) => ({
+    row: cell.addr.row,
+    col: cell.addr.col,
+    hasBinding: bindingByCell.has(cellKey(cell.addr)),
+    hasFormula: cell.formula !== undefined,
+    value,
+  }));
+  for (const header of periodHeadersForSheet(periodCode, materialised.bindings, sheet.name, occupiedCells)) {
+    const address = XLSX.utils.encode_cell({ r: PERIOD_HEADER_ROW, c: header.col });
     worksheet[address] = { v: header.label, t: 's' };
-    minRow = Math.min(minRow, 1);
+    minRow = Math.min(minRow, PERIOD_HEADER_ROW);
     minCol = Math.min(minCol, header.col);
-    maxRow = Math.max(maxRow, 1);
+    maxRow = Math.max(maxRow, PERIOD_HEADER_ROW);
     maxCol = Math.max(maxCol, header.col);
     displayCells.push({ col: header.col, value: header.label });
   }

@@ -221,6 +221,13 @@ describe('submission queue identity labels', () => {
       entityName: 'Đơn vị A',
       kind: 'UNIT',
     });
+    const unitC = submission({
+      submissionId: '00000000-0000-4000-8000-000000000910',
+      entityId: '00000000-0000-4000-8000-000000000104',
+      entityCode: 'UNIT_C',
+      entityName: 'Đơn vị C',
+      kind: 'UNIT',
+    });
 
     render(
       <SubmissionQueue
@@ -230,7 +237,7 @@ describe('submission queue identity labels', () => {
         onRefresh={() => undefined}
         onSelect={() => undefined}
         selectedId={null}
-        submissions={[unitB, unitA]}
+        submissions={[unitB, unitA, unitC]}
       />,
     );
 
@@ -239,12 +246,12 @@ describe('submission queue identity labels', () => {
     );
     const sortButton = screen.getByRole('button', { name: 'Đơn vị' });
 
-    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A']);
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
     fireEvent.click(sortButton);
-    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B']);
+    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
     fireEvent.click(sortButton);
-    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A']);
+    expect(rowEntities()).toEqual(['Đơn vị C', 'Đơn vị B', 'Đơn vị A']);
     fireEvent.click(sortButton);
-    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A']);
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
   });
 });

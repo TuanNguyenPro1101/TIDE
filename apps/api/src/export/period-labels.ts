@@ -1,4 +1,8 @@
-import { periodOffsetToYearMonth } from '@tide/shared';
+import {
+  PERIOD_HEADER_ROW,
+  periodOffsetToYearMonth,
+  periodOffsetsByColumn as selectPeriodOffsetsByColumn,
+} from '@tide/shared';
 import type { BindingRecord } from '../binding/types';
 import { bindingCell } from './render';
 
@@ -12,13 +16,12 @@ export interface ExportPeriodHeader {
   readonly label: string;
 }
 
-function mostCommonOffset(offsets: readonly number[]): number | undefined {
-  if (offsets.length === 0) return undefined;
-  const counts = new Map<number, number>();
-  for (const offset of offsets) counts.set(offset, (counts.get(offset) ?? 0) + 1);
-  return [...counts.entries()].sort(([leftOffset, leftCount], [rightOffset, rightCount]) => (
-    rightCount - leftCount || leftOffset - rightOffset
-  ))[0]?.[0];
+export interface PeriodHeaderCell {
+  readonly row: number;
+  readonly col: number;
+  readonly hasBinding: boolean;
+  readonly hasFormula: boolean;
+  readonly value: unknown;
 }
 
 /** Pick the forecast offset for each visible column from its binding metadata. */
@@ -26,33 +29,32 @@ export function periodOffsetsByColumn(
   bindings: readonly BindingRecord[],
   sheetName: string,
 ): ReadonlyMap<number, number> {
-  const candidates = new Map<number, number[]>();
-  for (const binding of bindings) {
+  return selectPeriodOffsetsByColumn(bindings.flatMap((binding) => {
     const address = bindingCell(binding);
-    if (address?.sheet !== sheetName || address.col === 0) continue;
-    const offsets = candidates.get(address.col) ?? [];
-    offsets.push(binding.periodOffset);
-    candidates.set(address.col, offsets);
-  }
-
-  const result = new Map<number, number>();
-  for (const [col, offsets] of candidates) {
-    const forecastOffsets = offsets.filter((offset) => offset >= 0);
-    const selected = mostCommonOffset(forecastOffsets.length > 0 ? forecastOffsets : offsets);
-    if (selected !== undefined) result.set(col, selected);
-  }
-  return result;
+    return address?.sheet === sheetName ? [[address.col, binding.periodOffset] as const] : [];
+  }));
 }
 
 export function periodHeadersForSheet(
   periodCode: string,
   bindings: readonly BindingRecord[],
   sheetName: string,
+  occupiedCells: readonly PeriodHeaderCell[] = [],
 ): readonly ExportPeriodHeader[] {
+  const occupiedByColumn = new Map(
+    occupiedCells
+      .filter((cell) => cell.row === PERIOD_HEADER_ROW)
+      .map((cell) => [cell.col, cell]),
+  );
   return [...periodOffsetsByColumn(bindings, sheetName).entries()]
     .sort(([left], [right]) => left - right)
     .map(([col, offset]) => {
       const { year, month } = periodOffsetToYearMonth(periodCode, offset);
       return { col, label: EXPORT_LABELS.month(month, year) };
+    })
+    .filter((header) => {
+      const cell = occupiedByColumn.get(header.col);
+      return cell === undefined
+        || (!cell.hasBinding && !cell.hasFormula && (cell.value === null || cell.value === ''));
     });
 }
