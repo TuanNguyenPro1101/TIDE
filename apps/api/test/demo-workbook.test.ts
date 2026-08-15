@@ -28,6 +28,14 @@ describe('demo workbook cash-flow row order', () => {
     expect(cellAt('B33')).toMatchObject({ formula: 'IF(B31="","",B31-B4)' });
     expect(cellAt('C4')).toMatchObject({ formula: 'B26' });
     expect(cellAt('G4')).toMatchObject({ formula: 'F26' });
+
+    // A formula cell that no band covers has no binding, so the export
+    // renderer has no MONEY value type to take a currency format from and
+    // prints a bare number. B33 was the J5 case; C4..G4 are the same defect in
+    // the row a reader looks at first, and it shipped in both formats.
+    for (const cellRef of ['C4', 'D4', 'E4', 'F4', 'G4', 'B33']) {
+      expect(cellAt(cellRef), cellRef).toMatchObject({ numberFormat: '[$VND] #,##0' });
+    }
     const sheet = demoDef.sheets[0];
     if (!sheet) throw new Error('Demo workbook has no sheets');
     expect(sheet.cells.find((cell) => cell.value === 'Chi trả nhà cung cấp')?.addr.row).toBe(7);
