@@ -104,6 +104,12 @@ Claude verifies → Claude merges.
 
 ## Writing the brief
 
+**Write the brief in English.** `AGENTS.md` is English because five different
+models read it, and a brief is the same kind of artefact — it cites rule IDs,
+names types and files, and is read by whichever agent is cheapest that week.
+J13/J14 went out in Vietnamese and contradicted the convention it was quoting.
+Chat with Brian stays Vietnamese; the handoff does not.
+
 The brief is the orchestrator's main artefact, and it is wrong more often than
 the agent is. Three ways mine have failed:
 
