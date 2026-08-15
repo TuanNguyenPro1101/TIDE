@@ -487,11 +487,12 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
   return (
     <section className="template-editor" aria-labelledby="template-editor-heading">
       <div className="template-editor__header">
-        <div>
+        <div className="template-editor__header-main">
           <Button icon="arrow-left" variant="ghost" onClick={onBack}>{t('common.back')}</Button>
-          <p className="section-kicker">{t('templates.editTitle')}</p>
-          <h1 id="template-editor-heading">{t('templates.versionHeading', { title: t('templates.title'), version: version.versionNo })}</h1>
-          <p>{readOnly ? t('templates.readOnlyDescription') : t('templates.draftDescription')}</p>
+          <div>
+            <h1 id="template-editor-heading">{t('templates.versionHeading', { title: t('templates.title'), version: version.versionNo })}</h1>
+            <p>{readOnly ? t('templates.readOnlyDescription') : t('templates.draftDescription')}</p>
+          </div>
         </div>
         <div className="template-editor__actions">
           {readOnly ? (
@@ -722,8 +723,10 @@ function BandBuilder({
             <div className="template-editor__band-row" key={`${band.sheetName}-${band.anchorCellRef}-${index}`}>
               <span>{t('templates.bandAt', { cell: `${band.sheetName}!${band.anchorCellRef}` })}</span>
               <span>{band.axes.map((axis) => t(`templates.axis.${axis.field}`)).join(t('templates.axisSeparator'))}</span>
-              <Button disabled={disabled} variant="ghost" onClick={() => onEdit(index)}>{t('templates.open')}</Button>
-              <Button disabled={disabled} variant="danger" onClick={() => onRemove(index)}>{t('templates.removeBinding')}</Button>
+              <div className="template-editor__band-actions">
+                <Button disabled={disabled} variant="ghost" onClick={() => onEdit(index)}>{t('templates.open')}</Button>
+                <Button disabled={disabled} variant="danger" onClick={() => onRemove(index)}>{t('templates.removeBinding')}</Button>
+              </div>
             </div>
           ))}
         </div>

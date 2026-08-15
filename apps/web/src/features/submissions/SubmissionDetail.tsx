@@ -13,7 +13,7 @@ import {
 import { formatDate, formatDateTime } from '../../i18n';
 import { Icon } from '../../components/icons';
 import { Badge, Button, InlineError, Modal, Select, Table, TextArea } from '../../components/ui';
-import { submissionEntityLabel, submissionKindLabel, submissionPeriodLabel } from './labels';
+import { submissionEntityLabel, submissionKindLabel, submissionPeriodLabel, submissionTemplateLabel } from './labels';
 
 const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
 
@@ -213,6 +213,7 @@ export function SubmissionDetail({
   const unitLabel = submissionEntityLabel(submission.submission, t);
   const periodLabel = submissionPeriodLabel(submission.submission, t);
   const kindLabel = submissionKindLabel(submission.submission, t);
+  const templateLabel = submissionTemplateLabel(submission.submission, t);
 
   return (
     <div className={`detail-layout ${actionRailOpen ? '' : 'is-actions-collapsed'}`}>
@@ -237,9 +238,8 @@ export function SubmissionDetail({
 
         <div className="detail-heading">
           <div>
-            <p className="section-kicker">{t('app.detail')}</p>
+            <p className="detail-heading__template">{templateLabel}</p>
             <h1 id="detail-heading">{unitLabel}</h1>
-            <p>{t('detail.description')}</p>
           </div>
           <div className="detail-heading__id">{kindLabel}</div>
         </div>
@@ -380,7 +380,7 @@ export function SubmissionDetail({
         )}
 
         {activeTab === 'history' ? (
-          <section className="content-card history-card" aria-labelledby="history-heading">
+          <section className="history-card" aria-labelledby="history-heading">
             <h2 id="history-heading">{t('detail.historyTab')}</h2>
             <p>{t('detail.historyDescription')}</p>
             {historyLoading && <p>{t('detail.historyLoading')}</p>}
@@ -436,38 +436,40 @@ export function SubmissionDetail({
       <aside className="action-rail" aria-labelledby="actions-heading" id="actions-panel">
         <section className="action-card">
           <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2><span className="action-card__count numeric">{nextStates.length}</span></div>
-          <p className="action-card__hint">{t('detail.actionHint')}</p>
+          <p className="action-card__hint">{t(nextStates.length === 0 ? 'detail.noActions' : 'detail.actionHint')}</p>
           <div className="detail-action-groups">
-            <div aria-labelledby="workflow-actions-heading" className="action-group" role="group">
-              <h3 className="action-group__heading" id="workflow-actions-heading">{t('detail.nextActions')}</h3>
-              <div className="action-list">
-                {workflowTargets.map((target) => (
+            {(workflowTargets.length > 0 || submission.canEditCells) && (
+              <div aria-labelledby="workflow-actions-heading" className="action-group" role="group">
+                <h3 className="action-group__heading" id="workflow-actions-heading">{t('detail.nextActions')}</h3>
+                <div className="action-list">
+                  {workflowTargets.map((target) => (
+                    <Button
+                      aria-describedby={target === 'SUBMITTED' && submitBlocked
+                        ? 'submit-blocked'
+                        : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
+                      className="button--full"
+                      data-action-role={target === primaryTarget ? 'primary' : 'secondary'}
+                      disabled={isDisabledTarget(target)}
+                      key={target}
+                      onClick={() => beginTransition(target)}
+                      variant={target === primaryTarget ? 'primary' : 'secondary'}
+                    >
+                      {t(`action.${target}`)}
+                    </Button>
+                  ))}
+                </div>
+                {submission.canEditCells && (
                   <Button
-                    aria-describedby={target === 'SUBMITTED' && submitBlocked
-                      ? 'submit-blocked'
-                      : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
-                    className="button--full"
-                    data-action-role={target === primaryTarget ? 'primary' : 'secondary'}
-                    disabled={isDisabledTarget(target)}
-                    key={target}
-                    onClick={() => beginTransition(target)}
-                    variant={target === primaryTarget ? 'primary' : 'secondary'}
+                    className="button--full detail-save-button"
+                    data-action-role="secondary"
+                    onClick={() => { void saveDraft(); }}
+                    variant="ghost"
                   >
-                    {t(`action.${target}`)}
+                    {t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}
                   </Button>
-                ))}
+                )}
               </div>
-              {submission.canEditCells && (
-                <Button
-                  className="button--full detail-save-button"
-                  data-action-role="secondary"
-                  onClick={() => { void saveDraft(); }}
-                  variant="ghost"
-                >
-                  {t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}
-                </Button>
-              )}
-            </div>
+            )}
             {destructiveTargets.length > 0 && (
               <div aria-labelledby="destructive-actions-heading" className="action-group action-group--destructive" role="group">
                 <h3 className="action-group__heading" id="destructive-actions-heading">{t('detail.destructiveActions')}</h3>

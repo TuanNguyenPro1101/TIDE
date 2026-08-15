@@ -142,11 +142,7 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
     <div className="queue-layout">
       <section className="workspace-panel queue-panel" aria-labelledby="queue-heading">
         <div className="panel-heading">
-          <div>
-            <p className="section-kicker">{t('app.workspace')}</p>
-            <h1 id="queue-heading">{t('app.queue')}</h1>
-            <p className="panel-description">{t('queue.description')}</p>
-          </div>
+          <h1 id="queue-heading">{t('app.queue')}</h1>
           <Button icon="refresh" variant="secondary" onClick={onRefresh}>{t('common.refresh')}</Button>
         </div>
 

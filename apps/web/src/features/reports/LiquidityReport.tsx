@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LiquidityReportResponse } from '@tide/shared';
 
@@ -37,7 +37,7 @@ function Metric({
   );
 }
 
-export function LiquidityReportTable({ data }: { data: LiquidityReportResponse }) {
+export function LiquidityReportTable({ data, controls }: { data: LiquidityReportResponse; controls?: ReactNode }) {
   const { t } = useTranslation();
   const reportedCount = data.rows.filter((row) => row.status === 'REPORTED').length;
 
@@ -45,16 +45,18 @@ export function LiquidityReportTable({ data }: { data: LiquidityReportResponse }
     <section className="workspace-panel liquidity-report__panel" aria-labelledby="liquidity-report-heading">
       <div className="panel-heading">
         <div>
-          <p className="section-kicker">{t('app.reports')}</p>
           <h1 id="liquidity-report-heading">{t('reports.title')}</h1>
           <p className="panel-description">{t('reports.description')}</p>
         </div>
-        <div className="liquidity-report__summary" aria-label={t('reports.summaryLabel')}>
-          <span>{t('reports.reportedUnits')}</span>
-          <strong className="numeric">{t('reports.summaryValue', {
-            reported: formatNumber(reportedCount),
-            total: formatNumber(data.rows.length),
-          })}</strong>
+        <div className="liquidity-report__header-tools">
+          {controls}
+          <div className="liquidity-report__summary" aria-label={t('reports.summaryLabel')}>
+            <span>{t('reports.reportedUnits')}</span>
+            <strong className="numeric">{t('reports.summaryValue', {
+              reported: formatNumber(reportedCount),
+              total: formatNumber(data.rows.length),
+            })}</strong>
+          </div>
         </div>
       </div>
 
@@ -79,7 +81,10 @@ export function LiquidityReportTable({ data }: { data: LiquidityReportResponse }
                 {row.values.map((value) => (
                   <td className="liquidity-report__value" key={value.periodId}>
                     {row.status === 'NOT_REPORTED' ? (
-                      <span className="liquidity-report__not-reported">{t('reports.notReported')}</span>
+                      <span className="liquidity-report__not-reported">
+                        <span aria-hidden="true">{t('common.notAvailable')}</span>
+                        <span className="sr-only">{t('reports.notReported')}</span>
+                      </span>
                     ) : (
                       <>
                         <Metric label={t('reports.closingBalance')} t={t} value={value.closingBalance} />
@@ -160,22 +165,26 @@ export function LiquidityReport() {
 
   return (
     <div className="liquidity-report">
-      <div className="liquidity-report__controls" aria-label={t('reports.controlsLabel')} role="group">
-        <Select
-          id="liquidity-report-period"
-          label={t('reports.period')}
-          value={`${selected.periodId}:${selected.scenarioId}`}
-          onChange={(event) => setSelectedKey(event.target.value)}
-        >
-          {options.map((option) => (
-            <option key={`${option.periodId}:${option.scenarioId}`} value={`${option.periodId}:${option.scenarioId}`}>
-              {formatPeriodCode(option.code)}
-            </option>
-          ))}
-        </Select>
-        <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
-      </div>
-      <LiquidityReportTable data={data} />
+      <LiquidityReportTable
+        data={data}
+        controls={(
+          <div className="liquidity-report__controls" aria-label={t('reports.controlsLabel')} role="group">
+            <Select
+              id="liquidity-report-period"
+              label={t('reports.period')}
+              value={`${selected.periodId}:${selected.scenarioId}`}
+              onChange={(event) => setSelectedKey(event.target.value)}
+            >
+              {options.map((option) => (
+                <option key={`${option.periodId}:${option.scenarioId}`} value={`${option.periodId}:${option.scenarioId}`}>
+                  {formatPeriodCode(option.code)}
+                </option>
+              ))}
+            </Select>
+            <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+          </div>
+        )}
+      />
     </div>
   );
 }
