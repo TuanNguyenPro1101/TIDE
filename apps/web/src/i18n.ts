@@ -339,7 +339,7 @@ export const resources = {
         historyDescription: 'Các sự kiện chuyển trạng thái được ghi theo hồ sơ và không sửa trực tiếp tại màn hình này.',
         approvalRecord: 'Bản ghi phê duyệt',
         approvalImmutable: 'Dữ liệu đã phê duyệt là bất biến; mọi điều chỉnh phải tạo phiên bản mới.',
-        approvalActor: 'Người phê duyệt (mã kỹ thuật)',
+        approvalActor: 'Người phê duyệt',
         approvalDecision: 'Quyết định',
         approvalAt: 'Thời điểm phê duyệt',
         approvalVersion: 'Phiên bản đã phê duyệt',
