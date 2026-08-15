@@ -77,7 +77,7 @@ const workbook: WorkbookDef = {
     cells: [
       { addr: { sheet: 'S1', row: 0, col: 0 }, value: null },
       { addr: { sheet: 'S1', row: 0, col: 1 }, value: null },
-      { addr: { sheet: 'S1', row: 0, col: 2 }, formula: 'A1+B1' },
+      { addr: { sheet: 'S1', row: 0, col: 2 }, formula: 'A1+B1', numberFormat: '#,##0' },
       { addr: { sheet: 'S1', row: 0, col: 3 }, value: 'Số dư đầu kỳ ế ữ ợ ằ ẵ ọ đ' },
       { addr: { sheet: 'S1', row: 0, col: 4 }, value: null, numberFormat: '#,##0' },
       { addr: { sheet: 'S1', row: 0, col: 5 }, value: null, numberFormat: '#,##0' },
@@ -475,7 +475,11 @@ describe('xlsx export generation', () => {
       B1: { value: 25, formula: undefined },
       C1: { value: 1_025, formula: undefined },
     });
-    expect(XLSX.read(first, { type: 'buffer', cellNF: true }).Sheets.S1?.A1?.z).toContain('VND');
+    const firstSheet = XLSX.read(first, { type: 'buffer', cellNF: true }).Sheets.S1;
+    const numericFormattedCells = Object.entries(firstSheet ?? {})
+      .filter(([address, cell]) => /^[A-Z]+\d+$/u.test(address) && typeof cell?.v === 'number' && typeof cell?.z === 'string');
+    expect(numericFormattedCells).not.toHaveLength(0);
+    for (const [, cell] of numericFormattedCells) expect(cell.z).toContain('VND');
 
     // A later fact correction is visible to a live query but not to this
     // approved export, whose materialisation is pinned at snapshotWatermark.

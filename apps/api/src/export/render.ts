@@ -58,7 +58,13 @@ export function numberFormatForCell(
 ): string | undefined {
   const key = cellKey(cell.addr);
   const binding = bindingByCell.get(key);
-  if (binding?.valueType !== 'MONEY') return cell.numberFormat;
+  if (!binding) {
+    if (typeof value !== 'number' || cell.numberFormat === undefined) return cell.numberFormat;
+    const currencies = [...new Set(materialised.currencyByCell.values())];
+    const currencyCode = currencies.length === 1 ? currencies[0] : undefined;
+    return currencyCode ? `[$${currencyCode}] ${cell.numberFormat}` : cell.numberFormat;
+  }
+  if (binding.valueType !== 'MONEY') return cell.numberFormat;
 
   const currencyCode = materialised.currencyByCell.get(key)
     ?? binding.currencyCode
