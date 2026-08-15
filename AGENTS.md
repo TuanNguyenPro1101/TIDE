@@ -234,6 +234,24 @@ It takes your compose project down with its volumes and the images compose built
 for it, then drops untagged images. It refuses to run in the primary checkout,
 whose volumes hold the development database.
 
+**`dispose.sh` does not see a process you started outside compose, and neither
+does retiring the worktree.** A `pnpm -F api dev` left running keeps its
+connection to `127.0.0.1:5432` — the same database the demo publishes — and
+becomes a **second `pg-boss` worker**. It claims export jobs, fails them because
+its worktree has been deleted underneath it, writes `FAILED` on the row, and
+logs to a terminal nobody is reading. That ran for three days and cost three
+rounds chasing an "intermittent PDF bug" that was one stray process. Before you
+hand back:
+
+```bash
+ps aux | grep -E "tsx.*src/main.ts|node.*apps/api" | grep -v grep
+docker compose exec -T postgres psql -U tide -d tide \
+  -c "select client_addr, count(*) from pg_stat_activity where application_name='pgboss' group by client_addr;"
+```
+
+One `pgboss` client address is correct. **Two means someone else is eating your
+jobs**, and the second one is usually a dev server from a round that ended.
+
 `deploy/delivery-test.sh` disposes of its own cluster, registry and images.
 **Never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1` in a round you are
 going to hand back**, and if you set one while debugging, say so in the report.

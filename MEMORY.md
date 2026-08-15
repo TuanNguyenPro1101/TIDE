@@ -60,6 +60,19 @@ API fixture built its own March submission and stayed green; only the cluster
 saw it. **A fixture in the wrong place is not a weak fixture, it is no fixture**
 — ask which row the assertion will actually read before writing the value.
 
+**The intermittent PDF failure was never in the product.** A `pnpm dev` API from
+the `numeric-entry` round had been running on this Mac since 12 August, holding
+a connection to the demo database on 5432 as a **second pg-boss worker**. It
+raced the container for export jobs, failed them because its worktree had been
+deleted underneath it, wrote `GENERATION_FAILED` on the row, and logged to a
+terminal nobody was reading — which is why three sessions found a failed export
+with no log line. `pg_stat_activity` showed two `pgboss` client addresses, one
+of them the Docker host gateway; `lsof` named the process. Killed it and six
+exports in a row succeeded, with six `export_completed` lines in the container
+log. **The rule is now in `AGENTS.md`; what stays here is the shape of the
+mistake — I read the product's code three times before I looked at my own
+machine's process list.**
+
 **A green suite is not evidence that a human can use the thing.** Four CI jobs
 green and both export formats proven through the ingress — and the founder could
 not type a number: `Number("1.000")` is `1`, `Number("1.000.000")` is `NaN`.
