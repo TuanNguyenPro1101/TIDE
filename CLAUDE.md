@@ -143,6 +143,14 @@ the agent is. Three ways mine have failed:
   Before naming a file, ask **is there a second one of these** — a second
   template, a second document, a second entry point — and name the set instead.
 - **Asking for a stand-in.** Recorded in `AGENTS.md` as a rule now.
+- **Quoting a measurement without its conditions.** UX1's brief said the queue
+  showed three rows "in a full desktop viewport" and truncated its row action.
+  Both numbers came from an 800px browser pane; at 1440×900 the baseline was
+  nine rows and nothing was truncated. The round had to spend effort refuting
+  me, and a brief that is wrong about what is on screen is the one kind an
+  agent cannot check cheaply. **State the viewport, the account and the data
+  beside any number that goes into a brief** — a measurement without its
+  conditions is an opinion.
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
   number, and say what the probe must vary.
