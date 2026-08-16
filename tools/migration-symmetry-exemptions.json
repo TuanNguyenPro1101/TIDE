@@ -1,0 +1,8 @@
+[
+  {
+    "migration": "0001_init",
+    "rule": "A3",
+    "reason": "schema_migrations is the migration runner's own bookkeeping table; runMigrations creates it before any migration has been applied, so it must be idempotent.",
+    "added": "2026-08-16"
+  }
+]
