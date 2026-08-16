@@ -89,15 +89,24 @@ Ba số gốc của Unit A, kỳ `2026-03`:
    03/2026`**, loại **`Hồ sơ đơn vị`** và badge **`Bản nháp`**.
 
 Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu biểu`**,
-**`Báo cáo`** — và **không có `Đơn vị`**. Mục đó đã bị gỡ vì nó không dẫn đi
-đâu; nếu thấy nó quay lại thì là regression.
+**`Báo cáo`**, và **`Quản trị`** ở chân thanh — và **không có `Đơn vị`**. Mục
+`Đơn vị` đã bị gỡ vì nó không dẫn đi đâu; nếu thấy nó quay lại thì là
+regression. `Quản trị` phải là mục bấm được, không phải nút xám bị vô hiệu.
+
+Mỗi màn chỉ có **một** tiêu đề chính, không có dòng chữ hoa nhỏ phía trên và
+không có câu mô tả lặp lại chính tiêu đề đó. Nếu một màn nào mở đầu bằng khối
+ba dòng kiểu cũ thì đó là regression của vòng UX1.
 
 ### 2.2 Nhận diện form sáu tháng
 
 5. Mở tab **`Nội dung hồ sơ`**, sheet **`Dòng tiền`**. Phải thấy cột A là nhãn
    và sáu cột dữ liệu **B, C, D, E, F, G**. Hàng 2 ghi **`Chỉ tiêu`** và
-   **`Tháng 1`** đến **`Tháng 6`**. Đây là sáu offset từ kỳ issue, chưa phải tên
-   tháng lịch thật; không đổi thành `2026-03` bằng suy đoán.
+   **tháng lịch thật của kỳ hồ sơ**: **`Tháng 03/2026`**, `Tháng 04/2026`,
+   `Tháng 05/2026`, `Tháng 06/2026`, `Tháng 07/2026`, **`Tháng 08/2026`**.
+
+   Nhãn tương đối kiểu `Tháng 1`…`Tháng 6` là **regression**. Mẫu biểu không
+   được giữ nhãn kỳ của riêng nó — nhãn được bộ kết xuất suy ra từ kỳ hồ sơ và
+   độ lệch của binding, cùng lý do đơn vị tiền tệ không nằm trong mẫu biểu.
 6. Kiểm tra các hàng bằng cả nhãn và địa chỉ:
 
    | Ô / hàng | Nhãn | Hành vi đúng |
@@ -141,10 +150,16 @@ Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu bi
 
    Và trên đầu lưới phải có dải cảnh báo:
 
-   > **`Dự báo thấp hơn định mức tại Tháng 1 · Tháng 2 · Tháng 3 · Tháng 4 ·
-   > Tháng 5 · Tháng 6. Hãy kiểm tra số liệu trước khi gửi duyệt.`**
+   > **`Dự báo thấp hơn định mức tại Tháng 03/2026 · Tháng 04/2026 ·
+   > Tháng 05/2026 · Tháng 06/2026 · Tháng 07/2026 · Tháng 08/2026. Hãy kiểm
+   > tra số liệu trước khi gửi duyệt.`**
 
    Sáu tháng, không phải một. Demo được dựng để thiếu hụt — đó là kịch bản.
+
+   Dải này phải **nhìn thấy được ngay**: nền và viền trái màu cảnh báo, kèm một
+   icon tam giác bên trái chữ. Một dòng chữ trần không có nền là regression.
+   Tên tháng ở đây phải trùng tên cột ở bước 5 — nếu dải ghi `Tháng 1` còn cột
+   ghi `Tháng 03/2026` thì màn hình đang tự mâu thuẫn.
 
 ### 2.4 Nhập số và quan sát phép tính
 
@@ -200,8 +215,20 @@ Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu bi
     **`Thiếu hụt do tiến độ thu hồi công nợ chậm; đã trình phương án vay ngắn hạn.`**
     Bấm xác nhận. Badge đúng: **`Bản nháp → Đã nộp`**.
 16. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
-17. Bấm **`Phê duyệt`**. Badge đúng: **`Đã phê duyệt`**; cả **bốn** bước trong
-    thanh trạng thái phải hiện dấu hoàn thành, và biểu mẫu chuyển chỉ đọc.
+17. Bấm **`Phê duyệt`**. Một hộp thoại **`Phê duyệt hồ sơ`** phải mở ra với ô
+    **`Nhận xét phê duyệt`** đánh dấu **`Không bắt buộc`**.
+
+    Kiểm **cả hai chiều**, vì chiều thứ hai mới là yêu cầu:
+    - bấm **`Xác nhận`** khi ô **để trống** → hồ sơ vẫn được duyệt, và bản ghi
+      phê duyệt không có dòng nhận xét;
+    - làm lại trên một hồ sơ khác có gõ nhận xét → câu đó phải xuất hiện trong
+      `Lịch sử xử lý`.
+
+    Nếu ô trống bị chặn thì đó là finding: nhận xét ở đây là tuỳ chọn, khác với
+    giải trình dưới định mức ở bước 14 vốn bắt buộc.
+
+    Badge đúng: **`Đã phê duyệt`**; cả **bốn** bước trong thanh trạng thái phải
+    hiện dấu hoàn thành, và biểu mẫu chuyển chỉ đọc.
 18. Mở tab **`Lịch sử xử lý`**. Câu giải trình ở bước 15 phải hiện ở đúng dòng
     `Đã nộp`.
 
@@ -230,12 +257,24 @@ Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu bi
 
 21. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm xuất. Toast đúng
     **`Đã tạo tệp.`** và Downloads có file `.xlsx`. **Mở file.**
-22. Chọn **`PDF (.pdf)`**, bấm xuất, **mở file**. Kiểm ba thứ:
+22. Chọn **`PDF (.pdf)`**, bấm xuất, **mở file**. Kiểm sáu thứ:
+    - **tiêu đề `Dòng tiền` chỉ xuất hiện một lần** ở đầu trang; nếu nó hiện
+      hai lần thì bộ kết xuất đang in lại chính tiêu đề của nó;
+    - **hàng tiêu đề cột có tháng thật** — `Chỉ tiêu`, rồi `Tháng 03/2026` đến
+      `Tháng 08/2026`. PDF không có tên cột là finding;
+    - **tên các nhóm hoạt động có mặt**: `I. HOẠT ĐỘNG KINH DOANH`,
+      `II. HOẠT ĐỘNG ĐẦU TƯ`, `III. HOẠT ĐỘNG TÀI CHÍNH`;
     - dòng đầu **`SỐ DƯ TIỀN ĐẦU KỲ`** có tiền tệ ở **cả sáu cột**, dạng
       `VND 4.222.000.000` — không cột nào là số trần;
-    - **`người phê duyệt`** trùng tên ở bước 19;
-    - dấu tiếng Việt hiện đúng ở mọi nhãn (`Chi lương và bảo hiểm`, `Nộp thuế`,
-      `Định mức tồn quỹ tối thiểu`).
+    - **số âm đọc là `VND -111.001.010`**, dấu trừ **sau** mã tiền tệ. Dạng
+      `-VND 111.001.010` là finding;
+    - **`người phê duyệt`** trùng tên ở bước 19, và dấu tiếng Việt hiện đúng ở
+      mọi nhãn (`Chi lương và bảo hiểm`, `Nộp thuế`, `Định mức tồn quỹ tối
+      thiểu`).
+
+    Mở luôn file `.xlsx` ở bước 21 và đối chiếu: ô `A2` phải vẫn là `Chỉ tiêu`,
+    `B2` đến `G2` là cùng sáu tháng đó. Nhãn tháng **không được ghi đè** lên một
+    ô đã có nội dung.
 23. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
     component `closing-balance`. Chọn B4 để thấy nhiều component; tổng phải đúng
     giá trị B4. Chọn B32 để kiểm component `legacy-coefficient`, lý do và actor.
@@ -308,6 +347,48 @@ Parent được đọc rộng để dùng progress board, nhưng chỉ được 
 entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` với mã
 `UNAUTHORISED`; thấy được hàng không có nghĩa là được phép đổi trạng thái.
 
+37. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
+    Màn hình **không được mời parent làm việc**: lưới ở chế độ chỉ xem và
+    **không có nút chuyển trạng thái nào**. Trước đây server vẫn chặn đúng
+    nhưng màn hình vẫn bày nút, nên người dùng bấm rồi ăn lỗi — nếu nút quay
+    lại thì đó là regression.
+
+### 2.12 Lọc và sắp xếp hàng đợi
+
+Đăng nhập **`unit-a-demo`**, mở **`Hồ sơ`**.
+
+38. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
+    **`Tìm kiếm`**. Bộ lọc kỳ phải liệt kê **`Tháng 01/2026`** và
+    **`Tháng 03/2026`** — Đơn vị A không có hồ sơ tháng 2, nên thiếu tháng 2 ở
+    đây là **đúng**, không phải lỗi.
+39. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
+    đó chỉ hiện khi danh sách đang thấy nhiều hơn một đơn vị. Đăng nhập
+    `parent-demo` thì nó phải xuất hiện.
+40. Bấm tiêu đề cột **`Kỳ`** ba lần: tăng dần → giảm dần → **về đúng thứ tự ban
+    đầu**. Lần thứ ba là phần dễ hỏng nhất; ghi lại thứ tự hàng trước khi bấm để
+    có cái đối chiếu.
+
+### 2.13 Màn hình Quản trị
+
+Đăng nhập **`parent-demo`**, mở **`Quản trị`**.
+
+41. Trang phải có ba mục: **`Đơn vị và phân cấp tổ chức`**, **`Người dùng và vai
+    trò`**, **`Kỳ và lịch làm việc`**, kèm câu nói rõ đây là màn **chỉ xem**.
+42. Kiểm các witness:
+
+    | Chỗ | Giá trị đúng |
+    |---|---|
+    | Đơn vị | bốn dòng `PARENT`, `UNIT_A`, `UNIT_B`, `UNIT_C` |
+    | Phiên bản phân cấp | `DEMO_2026`, trạng thái `Đang áp dụng` |
+    | Cạnh phân cấp | ba dòng, mỗi đơn vị về `PARENT`, tỷ lệ `100%`, phương pháp `FULL` |
+    | Người dùng | bốn dòng; một dòng **hiện mã kỹ thuật** thay cho tên — tài khoản `unit-c-demo` cố tình không có tên hiển thị |
+    | Năm tài chính | **`2026`**, không phải `2.026`. Năm là định danh, không phải số lượng |
+
+43. **Không được có một ô nhập, ô chọn hay nút lưu nào trên toàn trang.** Màn
+    này chỉ đọc; một control ghi xuất hiện ở đây là finding, không phải tiện ích.
+44. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
+    đơn vị không đọc được dữ liệu quản trị của toàn tenant.
+
 ## 3. Reset giữa các lượt và DB end state
 
 Sau mỗi pass, dừng API/web của chính lượt đó rồi chạy:
@@ -336,9 +417,17 @@ contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook f
 
 ## 4. Đã biết / không được tự ý sửa
 
-- Header **`Tháng 1` … `Tháng 6`** là offset placeholder. Binding hiện không
-  mang nhãn period để render tên tháng lịch thật; đây là limitation cần quyết
-  định riêng.
+- Tiêu đề cột tháng **đã được sửa** (J13): nhãn tương đối `Tháng 1`…`Tháng 6`
+  đã bị gỡ khỏi cả hai workbook seed, và mỗi bộ kết xuất tự suy tên tháng thật
+  từ kỳ hồ sơ cộng độ lệch binding. Nhãn tương đối xuất hiện trở lại ở bất kỳ
+  đâu — lưới, PDF hay Excel — đều là regression.
+- Nhãn tháng **không ghi đè** ô đã có nội dung: nếu một mẫu biểu tự thiết kế đã
+  dùng hàng tiêu đề cho dữ liệu, ô đó giữ nguyên và cột đơn giản là không có
+  nhãn. Mất một tiêu đề thì cứu được; in đè một con số thật thì không.
+- Thứ tự Tab **chưa đúng** và đây là hạn chế đã biết: Univer sinh canvas với
+  `tabindex="1"`, mà số dương được duyệt trước toàn bộ nhóm `0`, nên bảng tính
+  giành focus trước thanh điều hướng và các nút. Sửa việc này là đổi hành vi
+  bên trong ranh giới grid nên nó cần một vòng riêng; đừng sửa trong lượt UAT.
 - Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
   bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
   sang wall-clock.

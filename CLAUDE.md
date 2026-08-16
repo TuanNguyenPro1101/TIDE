@@ -75,6 +75,12 @@ Claude verifies → Claude merges.
 - **Claude verifies by running, never by reading the report.** A session report
   is a claim. For a UI round that means opening the app and clicking through
   it, not only running the tests.
+- **A round that changes what is on screen is not closed until `UAT.md` says
+  so.** That file went five rounds out of date — still promising relative month
+  labels, no period filter, no approval dialog, no administration tab — while
+  Brian was testing from it. A script that describes a product two rounds old
+  sends him hunting for defects that are really my documentation, and it makes
+  the real ones look like noise.
 - **Max 2 round-trips per round.** If the second handback still misses, fix it
   inline rather than spending a third. Most rounds land on the first handback
   with two or three small inline fixes.
