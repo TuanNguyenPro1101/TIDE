@@ -262,18 +262,23 @@ function runContainerCommand(image, command) {
 
 function packageCommand(packageManager) {
   if (packageManager === 'dpkg') return "dpkg-query -W -f='${Package}\\n' | sort -u";
-  if (packageManager === 'apk') return "apk info --installed | sed -E 's/-[0-9][^[:space:]]*-r[0-9]+$//' | sort -u";
+  // Plain `apk info`, not `--installed`. On nginx:1.27-alpine the latter
+  // prints nothing and exits 0 — an empty list that compares as 68 removed
+  // packages, so the check could never pass on the web image.
+  if (packageManager === 'apk') return "apk info | sed -E 's/-[0-9][^[:space:]]*-r[0-9]+$//' | sort -u";
   throw new Error(`Unsupported container package manager: ${packageManager}`);
 }
 
 function assetCommand(roots) {
   const quotedRoots = roots.map(shellQuote).join(' ');
-  return `find ${quotedRoots} -type d -name node_modules -prune -o -type f \\
-    \( -iname '*.bin' -o -iname '*.eot' -o -iname '*.gif' -o -iname '*.ico' \\
-    -o -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.otf' -o -iname '*.pdf' \\
-    -o -iname '*.png' -o -iname '*.ttf' -o -iname '*.wasm' -o -iname '*.webp' \\
-    -o -iname '*.woff' -o -iname '*.woff2' -o -iname '*.xlsx' -o -iname '*.zip' \) \\
-    -print | sort`;
+  // One line, and the parentheses escaped twice: `\(` in a template literal is
+  // just `(`, which reaches `sh` as a subshell and dies with a syntax error.
+  return `find ${quotedRoots} -type d -name node_modules -prune -o -type f `
+    + `\\( -iname '*.bin' -o -iname '*.eot' -o -iname '*.gif' -o -iname '*.ico' `
+    + `-o -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.otf' -o -iname '*.pdf' `
+    + `-o -iname '*.png' -o -iname '*.ttf' -o -iname '*.wasm' -o -iname '*.webp' `
+    + `-o -iname '*.woff' -o -iname '*.woff2' -o -iname '*.xlsx' -o -iname '*.zip' \\) `
+    + `-print | sort`;
 }
 
 function readBaseline(filePath) {
@@ -379,10 +384,15 @@ export function main(args = process.argv.slice(2)) {
       return 0;
     }
 
-    const imageEntries = new Map(inventory.images.map((entry) => [entry.name, entry]));
+    // Keyed by repository, not by the full tag. CI builds `tide-api:ci` while
+    // compose and demo-up.sh build `tide-api:latest`, and a guard that only
+    // accepts one of them cannot be run on a laptop — which is the reason the
+    // comparison lives in this tool rather than in a CI step.
+    const repositoryOf = (reference) => reference.split(':', 1)[0];
+    const imageEntries = new Map(inventory.images.map((entry) => [repositoryOf(entry.name), entry]));
     const findings = [];
     for (const imageName of options.images) {
-      const entry = imageEntries.get(imageName);
+      const entry = imageEntries.get(repositoryOf(imageName));
       if (!entry) {
         findings.push(`${imageName}: image is not declared in deploy/container-licences.json`);
         continue;
