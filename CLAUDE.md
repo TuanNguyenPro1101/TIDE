@@ -157,6 +157,19 @@ the agent is. Three ways mine have failed:
   agent cannot check cheaply. **State the viewport, the account and the data
   beside any number that goes into a brief** — a measurement without its
   conditions is an opinion.
+- **Citing the revision the brief will itself change.** G1's brief said it was
+  measured at `4c4be0d`; by the time an agent read it, `main` was `3c364f7` —
+  the commit adding that brief. The agent stopped and asked which revision was
+  real, correctly, and the answer was "your own brief". A brief citing the tree
+  it was measured against is one commit behind itself the moment it lands.
+  **Say so in the brief**, and list anything that landed after.
+- **Briefing an acceptance the agent's machine cannot reach.** The same round
+  had no Docker socket, so half of Part B was unmeasurable — and the numbers it
+  needed were ones only I could produce. Handing over *data I measured* cost one
+  command and unblocked the round; asking them to try harder would have cost a
+  round-trip. **Before writing an acceptance step, ask what it needs that a
+  worktree does not have** — a socket, a port, a credential, a built image — and
+  either supply it or take that leg yourself in the brief, in writing.
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
   number, and say what the probe must vary.
