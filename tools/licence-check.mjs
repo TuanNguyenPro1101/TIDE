@@ -41,10 +41,10 @@ export const ALLOWED_LICENCES = new Set([
   // an OFL font carries no OFL obligation. Shipping the font in an image does
   // — keep the licence text beside it and never rename a reserved font name.
   //
-  // Scope warning, and it is the whole reason this entry is nearly decorative:
-  // this checker reads `pnpm licenses list`, so it only sees npm packages. The
-  // fonts that actually ship with LibreOffice arrive as OS packages and are
-  // invisible here. See D57 — the container needs its own licence inventory.
+  // Scope warning: this checker reads `pnpm licenses list`, so it only sees
+  // npm packages. The API's committed NotoSans font is a container asset, not
+  // an npm package; `tools/container-licences.mjs` inventories its copies and
+  // the adjacent copyright record in `deploy/container-licences.md`.
   'OFL-1.1',
   // Added 2026-08-07 (D59). The zlib licence: OSI-approved, permissive, three
   // obligations — do not misrepresent the origin, mark altered versions, keep

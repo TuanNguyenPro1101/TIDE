@@ -61,6 +61,12 @@ jobs:
       - name: Check dependency allowlist
         run: pnpm dep-check
 
+      - name: Check migration symmetry
+        run: pnpm migration-check
+
+      - name: Check container licence inventory
+        run: pnpm container-licences
+
   gate1:
     name: Gate 1 fixture and browser parity
     runs-on: ubuntu-24.04
@@ -176,6 +182,14 @@ jobs:
 
           timeout 60 docker run --rm tide-api:ci node -e "const fs=require('node:fs'); const packageJson=require('/app/package.json'); const forbidden=['eslint','vitest','typescript']; if (packageJson.devDependencies && Object.keys(packageJson.devDependencies).length) { console.error('devDependencies remain in runtime package.json'); process.exit(1); } const pending=[ '/app/node_modules' ]; while (pending.length) { const current=pending.pop(); for (const entry of fs.readdirSync(current,{withFileTypes:true})) { const path=current+'/'+entry.name; if (forbidden.includes(entry.name) && (entry.isDirectory() || entry.isSymbolicLink())) { console.error('forbidden runtime dependency: '+path); process.exit(1); } if (entry.isDirectory() && entry.name !== '.bin') pending.push(path); } } if (!fs.existsSync('/app/node_modules/reflect-metadata')) process.exit(1); console.log('api runtime dependencies: production only')"
           timeout 60 docker run --rm tide-web:ci sh -c 'test ! -e /usr/share/nginx/html/node_modules && echo "web runtime dependencies: static image only"'
+
+      - name: Compare container package and asset inventories
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          timeout 60 node tools/container-licences.mjs --image tide-api:ci
+          timeout 60 node tools/container-licences.mjs --image tide-web:ci
 
   delivery:
     name: Kubernetes delivery path

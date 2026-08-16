@@ -47,10 +47,13 @@ the next round (D55). **OFL-1.1** covers the font *files* we redistribute, never
 the documents rendered with them (D57).
 
 **The licence check does not see the container.** It reads `pnpm licenses list`,
-so it covers npm and nothing else. Anything installed with `apt` is unexamined,
-and so is any font or asset copied into an image. D58 removed the one thing that
-was about to put real licence surface there — a converter image — but the gap is
-still open, and the next `apt install` walks straight into it.
+so it covers npm and nothing else. `container-licences` now inventories every
+Dockerfile's base images and package-install commands in `validate`, then
+compares the sorted OS package baseline and declared font/binary assets outside
+`node_modules` in the `images` job. It does not classify Debian or Alpine
+licences automatically: their copyright records remain a human review once,
+recorded in `deploy/container-licences.md`. A new `apt install`, base-image
+bump, package swap or undeclared asset is now a reviewable red diff.
 
 The checker reads SPDX **expressions**, not bare identifiers: a disjunction
 (`(MIT OR CC0-1.0)`) passes if any term is allowed, a conjunction if every term
@@ -306,7 +309,8 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | application-role grant completeness, with explicit exclusions tested against PostgreSQL privileges | Every public table is SELECT-granted to `tide_app`, or its exclusion is named with a reason; missing grants cannot hide behind owner-connected tests |
 | `cell_binding_fact_owner_coordinate` CHECK, asserted by a negative fixture | A fact-owning binding writes at `entity_scope = SELF` and `period_offset >= 0`. Negative offsets stay forbidden — an owner writing into a past period could restate approved data (R6) |
 | `cell_binding_component_registry_fk` and publish-time registration | A `component_key` is registered vocabulary per indicator, not free text. `fact_cell` **sums** live components, so two spellings of one component do not lose a figure — they double it |
-| *(pending)* a linter for `-- up`/`-- down` symmetry | migrations now roll back in CI, but nothing checks the pairing statically |
+| `migration-check` — static `-- up`/`-- down` symmetry with A1/A2/A3 fixtures | Each migration owns the objects it creates and drops, over-drops are rejected, and idempotent `CREATE`/`ADD ... IF NOT EXISTS` needs a named migration/rule exemption |
+| `container-licences` — Dockerfile inventory in `validate`, image package/asset inventory in `images` | Every Dockerfile, base image and install is declared; sorted OS package baselines and non-`node_modules` font/binary assets are compared, with adjacent licence/copyright files required. Human licence classification remains open |
 
 **Every guard ships with a negative fixture that has been watched to fail.** A
 check nobody has seen go red is not a check — break it on purpose, watch it, then

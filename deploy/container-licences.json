@@ -1,0 +1,49 @@
+{
+  "dockerfiles": [
+    {
+      "path": "apps/api/Dockerfile",
+      "baseImages": ["node:22.18.0-bookworm-slim"],
+      "installs": []
+    },
+    {
+      "path": "apps/web/Dockerfile",
+      "baseImages": ["node:22.18.0-bookworm-slim", "nginx:1.27-alpine"],
+      "installs": []
+    }
+  ],
+  "exclusions": [
+    {
+      "path": "docs/pdf-spike/Dockerfile.direct",
+      "reason": "Retired D58 measurement spike; built by no compose file and no CI job."
+    },
+    {
+      "path": "docs/pdf-spike/Dockerfile.libreoffice",
+      "reason": "Retired D58 measurement spike; built by no compose file and no CI job."
+    }
+  ],
+  "images": [
+    {
+      "name": "tide-api:ci",
+      "packageManager": "dpkg",
+      "baseline": "deploy/container-packages/tide-api.txt",
+      "assetRoots": ["/app"],
+      "assets": [
+        {
+          "path": "/app/src/export/fonts/NotoSans-Regular.ttf",
+          "licenseFile": "/app/src/export/fonts/NotoSans-copyright.txt"
+        },
+        {
+          "path": "/app/dist/export/fonts/NotoSans-Regular.ttf",
+          "licenseFile": "/app/dist/export/fonts/NotoSans-copyright.txt"
+        }
+      ]
+    },
+    {
+      "name": "tide-web:ci",
+      "packageManager": "apk",
+      "baseline": "deploy/container-packages/tide-web.txt",
+      "assetRoots": ["/usr/share/nginx/html"],
+      "assets": []
+    }
+  ]
+}
