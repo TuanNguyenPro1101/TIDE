@@ -2612,15 +2612,177 @@ tbody tr:last-child td {
   padding-inline: var(--space-2);
 }
 
-.administration-empty {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
+.administration-page {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.administration-page__heading {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.administration-page__heading h1 {
+  margin: 0;
+}
+
+.administration-page__note,
+.administration-page__status {
+  color: var(--color-text-secondary);
+}
+
+.administration-sections {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.administration-section {
+  min-width: 0;
+  padding-top: var(--space-6);
   border-top: 1px solid var(--color-border-subtle);
 }
 
-.administration-empty p {
-  margin-top: var(--space-2);
+.administration-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.administration-section > h2 {
+  margin-bottom: var(--space-4);
+}
+
+.administration-section table {
+  min-width: 680px;
+  table-layout: fixed;
+}
+
+.administration-section th,
+.administration-section td {
+  font-size: var(--font-size-label);
+}
+
+.administration-section th:nth-child(1) { width: 16%; }
+.administration-section th:nth-child(2) { width: 24%; }
+.administration-section th:nth-child(3) { width: 20%; }
+
+.administration-subsection {
+  min-width: 0;
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.administration-subsection h3 {
+  margin: 0;
+}
+
+.administration-version {
+  min-width: 0;
+  margin-top: var(--space-5);
+}
+
+.administration-version__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.administration-version__heading h4 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body-lg);
+}
+
+.administration-status {
+  color: var(--color-status-success-fg);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+}
+
+.administration-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-top: var(--space-3);
   color: var(--color-text-secondary);
+  font-size: var(--font-size-label);
+}
+
+.administration-meta div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.administration-meta dt {
+  color: var(--color-text-muted);
+}
+
+.administration-meta dd {
+  margin: 0;
+}
+
+.administration-version .table-wrap {
+  margin-top: var(--space-3);
+}
+
+.administration-version table {
+  min-width: 720px;
+}
+
+.administration-version th:nth-child(1),
+.administration-version td:nth-child(1),
+.administration-version th:nth-child(2),
+.administration-version td:nth-child(2) {
+  width: 29%;
+}
+
+.administration-version th:nth-child(3),
+.administration-version td:nth-child(3) {
+  width: 17%;
+}
+
+.administration-version th:nth-child(4),
+.administration-version td:nth-child(4) {
+  width: 25%;
+}
+
+.administration-code {
+  color: var(--color-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--font-size-caption);
+}
+
+.administration-period-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.administration-period-layout .administration-subsection {
+  margin-top: 0;
+}
+
+.administration-subsection--scroll {
+  min-width: 0;
+}
+
+.administration-subsection--scroll .table-wrap {
+  max-height: 560px;
+  overflow: auto;
+  margin-top: var(--space-3);
+}
+
+.administration-subsection--scroll table {
+  min-width: 640px;
+}
+
+.administration-subsection--scroll thead th {
+  position: sticky;
+  top: 0;
 }
 
 .template-editor__axis {
@@ -2819,6 +2981,25 @@ tbody tr:last-child td {
 @media (max-width: 680px) {
   .progress-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 840px) {
+  .administration-period-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .administration-version__heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .administration-section table,
+  .administration-version table,
+  .administration-subsection--scroll table {
+    min-width: 640px;
   }
 }
 

@@ -67,6 +67,25 @@ export interface EntityTable {
   created_at: DefaultedTimestamp;
 }
 
+export interface HierarchyVersionTable {
+  hv_id: Generated<string>;
+  tenant_id: string;
+  code: string;
+  status: string;
+  valid_from: DateColumn;
+  valid_to: DateColumn | null;
+  created_at: DefaultedTimestamp;
+}
+
+export interface EntityEdgeTable {
+  hv_id: string;
+  child_entity_id: string;
+  parent_entity_id: string;
+  tenant_id: string;
+  ownership_pct: Numeric;
+  method: string;
+}
+
 export interface AppUserTable {
   user_id: Generated<string>;
   tenant_id: string;
@@ -87,6 +106,15 @@ export interface PeriodTable {
   fiscal_year: number;
   parent_period_id: string | null;
   is_closed: Generated<boolean>;
+}
+
+export interface WorkingCalendarTable {
+  tenant_id: string;
+  cal_date: DateColumn;
+  is_working_day: boolean;
+  day_type: string;
+  office_open: string | null;
+  office_close: string | null;
 }
 
 export interface IndicatorTable {
@@ -372,8 +400,11 @@ export interface AuditLogTable {
 export interface Database {
   tenant: TenantTable;
   entity: EntityTable;
+  hierarchy_version: HierarchyVersionTable;
+  entity_edge: EntityEdgeTable;
   app_user: AppUserTable;
   period: PeriodTable;
+  working_calendar: WorkingCalendarTable;
   indicator: IndicatorTable;
   indicator_component: IndicatorComponentTable;
   scenario: ScenarioTable;
@@ -398,7 +429,7 @@ export interface Database {
 
 /** Names of everything declared above, for the drift test to iterate. */
 export const DECLARED_RELATIONS = [
-  'tenant', 'entity', 'app_user', 'period', 'indicator', 'indicator_component', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
+  'tenant', 'entity', 'hierarchy_version', 'entity_edge', 'app_user', 'period', 'working_calendar', 'indicator', 'indicator_component', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
   'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
   'approval', 'submission_event', 'audit_log',
