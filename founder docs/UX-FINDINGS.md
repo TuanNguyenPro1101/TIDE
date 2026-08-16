@@ -1,8 +1,24 @@
-# Rà soát UX/UI — J14
+# Rà soát UX/UI
 
-Danh sách này chỉ ghi nhận để CTO chọn vòng xử lý tiếp theo; J14 không sửa các
-điểm dưới đây. Mức độ là theo tác động dự kiến trong luồng demo, chưa phải kết
-luận WCAG đầy đủ.
+Danh sách này chỉ ghi nhận để CTO chọn vòng xử lý tiếp theo. Mức độ là theo tác
+động dự kiến trong luồng demo, chưa phải kết luận WCAG đầy đủ.
+
+## Từ UAT của founder — 2026-08-16, `6c9b2e8`, Chromium 1440×900
+
+Hai điểm founder tìm thấy khi chạy §2.13 và §2.10 của `UAT.md`. **Chưa sửa theo
+quyết định của founder.** Khác các dòng J14 bên dưới ở chỗ mỗi dòng có địa chỉ
+mã nguồn — vì cả hai đều là một dòng CSS, và một nợ có địa chỉ thì vòng sau
+không phải đi tìm lại.
+
+| Màn hình | Mức độ | Phát hiện | Địa chỉ | Đề xuất một câu |
+|---|---|---|---|---|
+| Quản trị · Kỳ và lịch làm việc | khó chịu | Bảng **Các kỳ** có sáu cột và phải cuộn ngang, trong khi bảng **Lịch làm việc** bên cạnh chỉ có bốn cột và còn dư chỗ. Tỷ lệ lưới đang **ngược với nhu cầu**: bảng sáu cột nhận phần hẹp hơn. | `apps/web/src/styles.css:2760` — `grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr)`, cộng `min-width: 640px` áp cho **cả hai** bảng ở dòng 2780 | Đảo tỷ lệ để bảng kỳ rộng hơn, và đặt `min-width` theo từng bảng thay vì một số chung. |
+| Mẫu biểu · Tạo mẫu biểu mới | vụn vặt | Khi mã trùng, thông báo lỗi đẩy cột trái dài ra và **hai ô nhập lệch hàng nhau**; ô `Tên mẫu biểu mới` tụt xuống thấp hơn ô `Mã mẫu biểu mới`. | `apps/web/src/styles.css:2458` — `.template-catalogue__create-fields` là lưới 2 cột, mỗi `TextInput` tự xếp nhãn → ô → lỗi nên chiều cao hai bên khác nhau khi có lỗi | Cho mỗi ô một hàng lưới chung (subgrid hoặc chừa sẵn chỗ cho dòng lỗi) để ô nhập luôn cùng một đường. |
+
+Thông báo lỗi **hiện đúng chỗ** — ngay tại ô mã, không phải toast — nên bước 33
+của `UAT.md` vẫn PASS. Cái hỏng chỉ là hàng lối.
+
+## Rà soát J14
 
 | Màn hình | Mức độ | Phát hiện | Đề xuất một câu |
 |---|---|---|---|
