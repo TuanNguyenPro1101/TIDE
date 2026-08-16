@@ -96,6 +96,20 @@ describe('administration read-only screen', () => {
     expect(within(administrationPage).queryByText('Màn hình quản trị chưa mở trong bản dựng này.')).toBeNull();
   });
 
+  // A fiscal year is an identifier, not a quantity. The Vietnamese formatter
+  // groups thousands, so formatNumber(2026) prints "2.026" — which is what the
+  // round's own evidence screenshot showed.
+  it('prints the fiscal year as a year, not as a grouped number', async () => {
+    harness.getAdministration.mockResolvedValue(administration);
+    renderAdministration();
+
+    const page = await screen.findByRole('heading', { name: 'Quản trị' });
+    const administrationPage = page.closest('section') as HTMLElement;
+
+    expect(await within(administrationPage).findByText('2026')).toBeTruthy();
+    expect(within(administrationPage).queryByText('2.026')).toBeNull();
+  });
+
   it('places a load error directly below the page heading', async () => {
     harness.getAdministration.mockRejectedValue(new Error('fixture failure'));
     renderAdministration();

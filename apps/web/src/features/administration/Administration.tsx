@@ -10,7 +10,7 @@ import type {
 
 import { EmptyState, InlineError, Table } from '../../components/ui';
 import { ApiRequestError } from '../submissions/api';
-import { formatDate, formatNumber, formatPercent, formatTime } from '../../i18n';
+import { formatDate, formatPercent, formatTime } from '../../i18n';
 import { useAdministration } from './hooks';
 
 function errorMessage(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
@@ -198,7 +198,9 @@ function PeriodsSection({
                   <td>{t(`administration.grains.${period.grain}`, { defaultValue: period.grain })}</td>
                   <td className="numeric">{formatDate(period.startDate)}</td>
                   <td className="numeric">{formatDate(period.endDate)}</td>
-                  <td className="numeric-cell">{formatNumber(period.fiscalYear)}</td>
+                  {/* A fiscal year is an identifier, not a quantity: vi-VN groups
+                      thousands, so formatNumber(2026) reads "2.026". */}
+                  <td className="numeric-cell">{period.fiscalYear}</td>
                   <td>{period.isClosed ? t('administration.closedYes') : t('administration.closedNo')}</td>
                 </tr>
               ))}
