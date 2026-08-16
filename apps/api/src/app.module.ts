@@ -4,6 +4,7 @@ import { createDatabase } from '@tide/db';
 import type { ApiEnvironment } from '@tide/shared';
 
 import { AppController } from './app.controller';
+import { AdministrationModule } from './administration/administration.module';
 import { createWorkbookFileStore } from './binding/file-store';
 import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresBindingRepository } from './data/binding.repository';
@@ -101,6 +102,7 @@ export class AppModule implements NestModule {
       controllers: [AppController],
       providers: [{ provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware }],
       imports: [
+        AdministrationModule.forRoot({ database }),
         CatalogueModule.forRoot({ database }),
         SubmissionModule.forRoot({
           repositoryFactory: submissionRepositoryFactory,

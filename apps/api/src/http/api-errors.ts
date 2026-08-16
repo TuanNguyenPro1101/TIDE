@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
+import { AdministrationError } from '../administration/administration.errors';
 import { BindingError } from '../binding/binding.errors';
 import { ExportError } from '../export/export.errors';
 import { IssuanceError } from '../issuance/issuance.errors';
@@ -84,6 +85,13 @@ export function issuanceHttpError(error: IssuanceError): HttpException {
   return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
 }
 
+export function administrationHttpError(error: AdministrationError): HttpException {
+  return new HttpException(
+    body(error.code, 'administration.error.unauthorised', error.params),
+    HttpStatus.FORBIDDEN,
+  );
+}
+
 export function draftPatchHttpError(error: DraftPatchError): HttpException {
   const status = error.code === 'NOT_FOUND'
     ? HttpStatus.NOT_FOUND
@@ -127,6 +135,7 @@ function isZodError(error: unknown): error is {
 
 export function mapApiError(error: unknown): HttpException {
   if (error instanceof HttpException) return error;
+  if (error instanceof AdministrationError) return administrationHttpError(error);
   if (error instanceof SubmissionCommitError) return submissionCommitHttpError(error);
   if (error instanceof DraftPatchError) return draftPatchHttpError(error);
   if (error instanceof BindingError) return bindingHttpError(error);

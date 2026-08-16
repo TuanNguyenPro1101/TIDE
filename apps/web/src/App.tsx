@@ -23,7 +23,7 @@ import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { LiquidityReport } from './features/reports/LiquidityReport';
-import { AdministrationUnavailable } from './features/administration/AdministrationUnavailable';
+import { Administration } from './features/administration/Administration';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
@@ -480,7 +480,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           ) : view === 'report' ? (
             <LiquidityReport />
           ) : view === 'administration' ? (
-            <AdministrationUnavailable />
+            <Administration />
           ) : view === 'templates' ? (
             <TemplateCatalogue onOpenVersion={openTemplateVersion} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (

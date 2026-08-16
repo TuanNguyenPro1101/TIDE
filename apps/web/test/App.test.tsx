@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { liquidityReportResponseSchema, submissionSummarySchema } from '@tide/shared';
+import { administrationResponseSchema, liquidityReportResponseSchema, submissionSummarySchema } from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
 import { LiquidityReportTable } from '../src/features/reports/LiquidityReport';
 
@@ -231,6 +231,51 @@ const issuedPeriodsPayload = {
   }],
 };
 
+const administrationPayload = administrationResponseSchema.parse({
+  entities: [{
+    entityId: IDs.unitP,
+    code: 'PARENT',
+    name: 'Tổng công ty',
+    entityType: 'PARENT',
+    validFrom: '2026-01-01',
+    validTo: null,
+  }],
+  hierarchyVersions: [{
+    hvId: '00000000-0000-4000-8000-000000000201',
+    code: 'DEMO_2026',
+    status: 'ACTIVE',
+    validFrom: '2026-01-01',
+    validTo: null,
+    edges: [],
+  }],
+  users: [{
+    userId: '00000000-0000-4000-8000-000000000951',
+    displayName: 'Nguyễn Văn An',
+    entityId: IDs.unitP,
+    entityCode: 'PARENT',
+    entityName: 'Tổng công ty',
+    roleCode: 'PARENT_APPROVER',
+    isActive: true,
+  }],
+  periods: [{
+    periodId: IDs.period,
+    grain: 'MONTH',
+    code: '2026-01',
+    startDate: '2026-01-01',
+    endDate: '2026-01-31',
+    fiscalYear: 2026,
+    parentPeriodId: null,
+    isClosed: false,
+  }],
+  workingCalendar: [{
+    calDate: '2026-01-01',
+    isWorkingDay: false,
+    dayType: 'PUBLIC_HOLIDAY',
+    officeOpen: null,
+    officeClose: null,
+  }],
+});
+
 const parentSummary = submissionSummarySchema.parse({
   ...summary(3),
   kind: 'CONSOLIDATED',
@@ -320,6 +365,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
+    if (url.endsWith('/administration')) return response(administrationPayload);
     if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
     if (url.includes('/issuances/progress?')) return response(progressPayload);
     if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);

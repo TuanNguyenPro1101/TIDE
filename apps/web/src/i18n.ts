@@ -436,12 +436,76 @@ export const resources = {
       },
       administration: {
         title: 'Quản trị',
-        description: 'Màn hình quản trị chưa mở trong bản dựng này.',
-        areasTitle: 'Phạm vi dự kiến',
+        readOnlyNote: 'Chỉ xem. Tạo, sửa, phân quyền, phát hành kỳ và chỉnh lịch chưa thuộc phạm vi màn hình này.',
+        loading: 'Đang tải cấu hình quản trị…',
+        emptyTitle: 'Chưa có cấu hình quản trị',
+        emptyDescription: 'Chưa có đơn vị, người dùng, kỳ hoặc lịch làm việc để hiển thị.',
+        code: 'Mã',
+        name: 'Tên',
+        entity: 'Đơn vị',
+        entityType: 'Loại đơn vị',
+        validFrom: 'Hiệu lực từ',
+        validTo: 'Hiệu lực đến',
+        hierarchyTitle: 'Phiên bản phân cấp',
+        hierarchyStatuses: {
+          DRAFT: 'Bản nháp',
+          ACTIVE: 'Đang áp dụng',
+          SUPERSEDED: 'Đã thay thế',
+        },
+        entityTypes: {
+          PARENT: 'Cấp công ty mẹ',
+          MEMBER_UNIT: 'Đơn vị thành viên',
+          BRANCH: 'Chi nhánh',
+        },
+        entitiesTableCaption: 'Danh sách đơn vị',
+        edgesTableCaption: 'Các cạnh phân cấp của phiên bản {{code}}',
+        childEntity: 'Đơn vị con',
+        parentEntity: 'Đơn vị cấp trên',
+        ownershipPct: 'Tỷ lệ sở hữu',
+        consolidationMethod: 'Phương pháp hợp nhất',
+        usersTableCaption: 'Danh sách người dùng và vai trò',
+        displayName: 'Tên hiển thị',
+        roleCode: 'Mã vai trò',
+        activeState: 'Trạng thái',
+        active: 'Đang hoạt động',
+        inactive: 'Đã ngừng hoạt động',
+        periodsTitle: 'Các kỳ',
+        periodsTableCaption: 'Danh sách kỳ',
+        period: 'Kỳ',
+        grain: 'Cấp kỳ',
+        startDate: 'Ngày bắt đầu',
+        endDate: 'Ngày kết thúc',
+        fiscalYear: 'Năm tài chính',
+        closed: 'Đã khóa',
+        closedYes: 'Đã khóa',
+        closedNo: 'Đang mở',
+        grains: {
+          DAY: 'Ngày',
+          MONTH: 'Tháng',
+          QUARTER: 'Quý',
+          YEAR: 'Năm',
+        },
+        workingCalendarTitle: 'Lịch làm việc',
+        calendarTableCaption: 'Lịch làm việc',
+        calendarDate: 'Ngày',
+        workingDay: 'Ngày làm việc',
+        working: 'Có',
+        notWorking: 'Không',
+        dayType: 'Loại ngày',
+        dayTypes: {
+          WORKING: 'Ngày làm việc',
+          WEEKEND: 'Cuối tuần',
+          PUBLIC_HOLIDAY: 'Ngày lễ',
+          TET: 'Tết',
+        },
+        officeHours: 'Giờ làm việc',
         areas: {
           entities: 'Đơn vị và phân cấp tổ chức',
           users: 'Người dùng và vai trò',
           periods: 'Kỳ và lịch làm việc',
+        },
+        error: {
+          unauthorised: 'Bạn không có quyền xem cấu hình quản trị.',
         },
       },
       reports: {
@@ -661,6 +725,16 @@ const vietnameseDate = new Intl.DateTimeFormat('vi-VN', {
 
 export function formatNumber(value: number): string {
   return vietnameseNumber.format(value);
+}
+
+const vietnamesePercent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+
+export function formatPercent(value: string): string {
+  return `${vietnamesePercent.format(Number(value))}%`;
+}
+
+export function formatTime(value: string | null): string {
+  return value === null ? i18n.t('common.notAvailable') : value.slice(0, 5);
 }
 
 export function formatDate(value: string | null): string {
