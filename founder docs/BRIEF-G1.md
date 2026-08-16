@@ -23,6 +23,14 @@ compose PostgreSQL 17 on `127.0.0.1:5432`, and the images built from
 `apps/api/Dockerfile` and `apps/web/Dockerfile` (`tide-api:latest` 572 MB,
 `tide-web:latest` 83.5 MB). If any of it is wrong, say so and stop.
 
+**On the revision, because the first reader of this brief stopped on it and was
+right to check:** `main` is now `3c364f7`, one commit ahead of the measured
+`4c4be0d`. That one commit is **this brief** — a single added file under
+`founder docs/`, nothing else (`git diff --stat 4c4be0d 3c364f7`). A brief
+citing the tree it was measured against is always one commit behind itself by
+the time anyone reads it; the measurements stand. Later commits, if any, are
+listed at the bottom of this section.
+
 | Fact | How I know |
 |---|---|
 | All 21 migrations carry both markers, and `splitMigration` throws when either is missing, empty or out of order | `packages/db/src/migrate.ts:39–55`; `grep -c` over all 21 |
@@ -197,9 +205,7 @@ image, assert:
 
 `deploy/container-licences.md` for the human-readable record (base images, what
 licence position each carries, the font and its OFL-1.1 obligations, the two
-exclusions and why), plus committed package baselines the tool compares against
-— `deploy/container-packages/tide-api.txt` and `tide-web.txt`, one package name
-per line, sorted.
+exclusions and why), plus package baselines the tool compares against.
 
 **Decision I am making so you do not have to: commit the full package list, not
 a count.** 88 and 68 names. A count would still accept one package swapped for
@@ -210,10 +216,41 @@ the whole mechanism.
 `AGENTS.md`: *a guard's expected value belongs in a committed file, and the
 comparison in the tool.* Both halves of that apply here.
 
+### The baselines are already committed — do not regenerate them
+
+`deploy/container-packages/tide-api.txt` (88 lines) and `tide-web.txt` (68
+lines) are in the tree. I measured them, because you cannot: they need Docker,
+and the first reader of this brief had no socket. **Your job is the tool that
+reads them, not the data.**
+
+Four controls behind those two files, all run on 2026-08-16:
+
+| Control | Result |
+|---|---|
+| Built API image vs its base `node:22.18.0-bookworm-slim` | package sets **identical** — our layers add no OS package |
+| Built web image vs its base `nginx:1.27-alpine` | **identical** |
+| API base on linux/amd64 vs arm64 | **identical**, 88 both |
+| Web base on linux/amd64 vs arm64 | **identical**, 68 both |
+
+The committed baselines are the **linux/amd64** lists, which is what CI builds.
+The first control is the load-bearing one: it says the OS surface of a shipped
+image is a property of the pinned base image and nothing else. Put that
+sentence in the tool's comment — it is why a baseline this stable is honest
+rather than lucky, and it is the thing that stops being true the day someone
+adds an `apt-get install`.
+
 ## Running it against the images
 
 The `images` job already builds `tide-api:ci` and `tide-web:ci`. Add a step
 after the smoke test.
+
+**If you have no Docker socket, this is the one step you cannot run — say so
+and hand back without it.** It is my debt, not yours: I run it at review and
+CI's `images` job runs it on the founder's push, and I will say in the merge
+that it first ran there. Everything else in Part B is writable and testable
+without Docker, which is why the comparison must be a pure function over a
+package list (see the fixtures below). Do not skip it silently, and do not
+weaken B2 into something that passes without an image.
 
 Two things that have bitten this repository before, both in the job you are
 editing:
@@ -275,20 +312,23 @@ question, not a licence one · product code of any kind.
   that is the round's finding — report it, do not silence it.
 - Every negative fixture **watched red before its fix**, with the red output
   pasted in the report. Six fixtures, six red outputs.
-- Both images built locally and B2 run against them; paste the two package
-  counts you measured, and say whether they match the 88 and 68 I measured on
-  ARM64. **If they differ on your machine, that is information, not a
-  failure** — say so rather than adjusting the baseline to fit.
+- B2 run against the two built images **if you have a Docker socket**; paste
+  the counts and say whether they match the committed 88 and 68. **If they
+  differ, that is information, not a failure** — report it, never adjust the
+  baseline to fit. Without a socket, say so and hand back; that leg is mine.
 - No new dependency. No migration touched. No product code touched.
 - Say what you could not do.
 
 ## Machine
 
-**No port conflict this round** — it builds images and reads files, and needs
+**No port conflict this round** — it reads files and runs a linter, and needs
 none of `8080`, `8081`, `5432` or `9000`. The founder's demo stack is up and
-holding all four; leave it alone. You need Docker for Part B; if the daemon is
-unavailable to you, say so in your first message rather than skipping B2
-silently.
+holding all four; leave it alone.
+
+**Docker is not required.** The first reader of this brief had no socket and
+stopped, which was correct and which is why the baselines are now committed
+data rather than something you must measure. Part A needs no Docker at all. In
+Part B, only the run against the two built images does, and that leg is mine.
 
 Work in your own worktree (`tools/agent/worktree.sh new g1`), commit on your own
 branch, never on `main`, and never merge.
