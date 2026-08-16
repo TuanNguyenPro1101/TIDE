@@ -63,7 +63,7 @@ function runAssetCase() {
     { path: 'missing.ttf', licenseFile: 'missing-copyright.txt' },
   ]);
   if (!findings.some((finding) => finding.includes('missing-copyright.txt'))) {
-    throw new Error(`Asset fixture did not report its missing licence file: ${findings.join('\n')}`);
+    throw new Error(`Asset fixture did not report missing-copyright.txt: ${findings.join('\n')}`);
   }
   console.log('Asset fixture failed with its missing licence-file name.');
 }
