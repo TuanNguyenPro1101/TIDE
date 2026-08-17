@@ -113,7 +113,7 @@ four-account browser scope. Do not let it inherit a PASS from a delivery proof.
 filter, no approval dialog, no administration screen — while the founder was
 still testing from it. The rule is now in `CLAUDE.md`.
 
-**Live debts.** The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. Univer emits its canvas with `tabindex="1"`, and a positive tabindex is traversed before every `0`, so the grid takes focus ahead of reading order; fixing it changes behaviour inside the grid boundary and was deferred to its own round. `GET /administration` returns 56 KB because it carries 365 calendar days unpaginated, and renders 431 rows on one screen. **O26** may the parent force an approved submission onto v2 · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner; that is untested at 18 units and belongs to Gate 3 performance, not to a timeout.
+**Live debts.** The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. Univer emits its canvas with `tabindex="1"`, and a positive tabindex is traversed before every `0`, so the grid takes focus ahead of reading order; fixing it changes behaviour inside the grid boundary and was deferred to its own round. `GET /administration` returns 56 KB because it carries 365 calendar days unpaginated, and renders 431 rows on one screen. **O26** may the parent force an approved submission onto v2 · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live? · **O35** one submit-and-approve of a 101-binding form costs ~6s on a CI runner. **Re-scoped 2026-08-16: 18 units is the wrong axis.** Consolidation is already budgeted asynchronous (`< 30s`, §5b), and units arrive as independent requests. What multiplies *inside one synchronous request* (D28) is **bindings per form**, against a written budget of `< 3s, p95 < 2s` whose breach trigger says revisit D28 in Phase 1. The slope is measurable on a laptop; only the absolute number needs prod-like hardware. **And the prerequisite is worse than the measurement: D28 declared five fallbacks mandatory — `PROCESSING` state, recalc through the background-job path, load-shed, hard timeout, idempotent submit — and none of them exists.** `submissionStateSchema` has no `PROCESSING`; there is no load-shed or idempotency token anywhere in `apps/api/src` or `packages/shared/src`. They were specified as near-free up front and expensive to retrofit, which is exactly the position we are now in.
 
 **A guard in the right place beats the guard that was ordered.** J1's brief asked
 for a fixture counting six distinct `period_id`s. What J2 built instead — the
@@ -213,14 +213,24 @@ and signs**, not that a PDF is signed. Signing moves onto `derivation_snapshot`
 plus the approved facts, so **D20 no longer waits on it**. The hash chain is
 tamper evidence, never legal non-repudiation.
 
-None of the rest block the current phase. Ask when there is a channel:
-**O23** what the `*0.6` consolidation coefficient is · **O24** whether the
-duplicated consolidation row really takes the other project's figure (almost
-certainly a copy-paste defect, and the strongest business evidence we have) ·
-**O25** the daily cash-balance source file · **O26** may the parent force a v2
-on an already-approved unit submission — A1 left it open deliberately · plus the
-escalated infrastructure set O3b/O13/O15/O16/O17. (**O27**, the noun for a
-submission, is settled: **"hồ sơ"**, with the vocabulary in `apps/web/AGENTS.md`.)
+**O23, O24 and O25 were downgraded by the founder on 2026-08-16, and the reason
+matters more than the answers.** If PTSC choose us, the templates get configured
+**with him, together**, rather than reverse-engineered from the workbooks he
+supplied. That removes the premise under all three: the `*0.6` coefficient, the
+suspected copy-paste on the duplicated consolidation row, and the daily
+cash-balance file were all questions about *reconstructing someone else's
+spreadsheet correctly*. They stay recorded — O24 is still the strongest business
+evidence in the survey if anyone ever wants it — but none of them is a question
+to spend a client channel on. **Do not treat corpus fidelity as a requirement
+again without checking this decision first.**
+
+The rest still block nothing this phase. Ask when there is a channel:
+**O26** may the parent force a v2 on an already-approved unit submission — A1
+left it open deliberately, and note the state machine *already* carries
+`APPROVED → DRAFT` as `NEW_VERSION`, so the mechanism exists and what is open is
+the **policy** · plus the escalated infrastructure set O3b/O13/O15/O16/O17.
+(**O27**, the noun for a submission, is settled: **"hồ sơ"**, with the
+vocabulary in `apps/web/AGENTS.md`.)
 
 **O28** what `AVG` divides by when child facts are missing: the facts present
 (10 and 20 → 15), suiting sparse flow indicators, or the calendar range, suiting
