@@ -5,6 +5,7 @@ import { JsonLogger } from '../json.logger';
 import { SubmissionCommitError } from './commit.service';
 import {
   SUBMISSION_SUBMIT_PROCESSOR,
+  SUBMIT_RECALCULATION_LIMITER,
   SUBMIT_QUEUE_DATABASE_URL,
   SUBMIT_QUEUE_LOGGER,
 } from './tokens';
@@ -44,6 +45,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     private readonly databaseUrl: string,
     @Inject(SUBMISSION_SUBMIT_PROCESSOR)
     private readonly processor: SubmissionSubmitProcessor,
+    @Inject(SUBMIT_RECALCULATION_LIMITER)
     private readonly limiter: SubmitRecalculationLimiter,
     @Inject(SUBMIT_QUEUE_LOGGER)
     private readonly logger: JsonLogger,

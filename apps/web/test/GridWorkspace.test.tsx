@@ -147,7 +147,7 @@ function draftSubmission(): GetSubmissionResponse {
   return {
     submission,
     cells: [],
-    legalNextStates: ['SUBMITTED', 'CANCELLED'],
+    legalNextStates: ['PROCESSING', 'CANCELLED'],
     canEditCells: true,
     workbook: {
       sheets: [{

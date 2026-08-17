@@ -39,7 +39,7 @@ function draftSubmission(): GetSubmissionResponse {
   return {
     submission,
     cells: [],
-    legalNextStates: ['SUBMITTED'],
+    legalNextStates: ['PROCESSING'],
     canEditCells: true,
     workbook: { sheets: [], values: [], platformData: [] },
     adjustments: [],

@@ -1,17 +1,18 @@
 {
   "schemaVersion": 1,
-  "measuredAt": "2026-08-17T03:21:13.692Z",
-  "sourceCommit": "a48a2c69847fe25fe0a8fa938403748f6f5dbe82",
-  "sourceTreeDirty": true,
+  "measuredAt": "2026-08-17T04:26:09.719Z",
+  "sourceCommit": "8e6803e",
+  "sourceTreeDirty": false,
   "conditions": {
-    "machine": "MacBook-Air-cua-Brian.local",
-    "platform": "darwin 25.6.0",
+    "machine": "MacBook Air M4 host (Docker LinuxKit)",
+    "platform": "linux 6.12.76-linuxkit",
     "architecture": "arm64",
     "cpu": "Apple M4",
-    "node": "v24.15.0",
+    "node": "v22.18.0",
     "postgresRuntime": "docker",
+    "apiSubmitTimeoutMs": "120000",
     "databaseSetup": "benchmark-owned workflow_route rows only; all template and submit operations use HTTP",
-    "apiUrl": "http://127.0.0.1:3117",
+    "apiUrl": "http://tide-d1-api-image:3000",
     "tenantId": "00000000-0000-4000-8000-000000000001",
     "entityId": "00000000-0000-4000-8000-000000000102",
     "hierarchyId": "00000000-0000-4000-8000-000000000201",
@@ -28,71 +29,83 @@
   "runsPerSize": 3,
   "results": [
     {
-      "size": 101,
+      "bindings": 101,
+      "cells": 101,
+      "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 757.6719579999999,
-      "medianMs": 762.6933329999999,
-      "p95Ms": 768.331042,
-      "maxMs": 768.331042,
-      "meanMs": 762.8987776666667,
-      "standardDeviationMs": 4.353976999101778,
+      "minMs": 760.8087089999999,
+      "medianMs": 766.6640830000001,
+      "p95Ms": 811.751417,
+      "maxMs": 811.751417,
+      "meanMs": 779.741403,
+      "standardDeviationMs": 22.760376364493837,
       "samples": [
-        757.6719579999999,
-        762.6933329999999,
-        768.331042
-      ]
+        811.751417,
+        766.6640830000001,
+        760.8087089999999
+      ],
+      "medianMsPerBinding": 7.5907334950495065,
+      "p95MsPerCell": 8.037142742574257
     },
     {
-      "size": 300,
+      "bindings": 300,
+      "cells": 300,
+      "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 1576.251209,
-      "medianMs": 1576.865417,
-      "p95Ms": 1586.0607500000006,
-      "maxMs": 1586.0607500000006,
-      "meanMs": 1579.7257920000002,
-      "standardDeviationMs": 4.48650439378235,
+      "minMs": 1550.4830420000003,
+      "medianMs": 1561.0722930000002,
+      "p95Ms": 1575.7312920000004,
+      "maxMs": 1575.7312920000004,
+      "meanMs": 1562.4288756666672,
+      "standardDeviationMs": 10.352093811213646,
       "samples": [
-        1576.865417,
-        1576.251209,
-        1586.0607500000006
-      ]
+        1550.4830420000003,
+        1561.0722930000002,
+        1575.7312920000004
+      ],
+      "medianMsPerBinding": 5.2035743100000005,
+      "p95MsPerCell": 5.252437640000001
     },
     {
-      "size": 600,
+      "bindings": 600,
+      "cells": 600,
+      "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 4271.786167000002,
-      "medianMs": 4372.871417000002,
-      "p95Ms": 4460.973292000001,
-      "maxMs": 4460.973292000001,
-      "meanMs": 4368.543625333335,
-      "standardDeviationMs": 77.29592228129427,
+      "minMs": 4195.214001999999,
+      "medianMs": 4232.466627,
+      "p95Ms": 4277.846668,
+      "maxMs": 4277.846668,
+      "meanMs": 4235.175765666666,
+      "standardDeviationMs": 33.78899176559692,
       "samples": [
-        4460.973292000001,
-        4271.786167000002,
-        4372.871417000002
-      ]
+        4277.846668,
+        4195.214001999999,
+        4232.466627
+      ],
+      "medianMsPerBinding": 7.054111045,
+      "p95MsPerCell": 7.129744446666667
     },
     {
-      "size": 1000,
+      "bindings": 1000,
+      "cells": 1000,
+      "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 11575.544083999994,
-      "medianMs": 11588.955125,
-      "p95Ms": 11694.921999999999,
-      "maxMs": 11694.921999999999,
-      "meanMs": 11619.807069666664,
-      "standardDeviationMs": 53.39571502416165,
+      "minMs": 10495.550921000002,
+      "medianMs": 10545.339213,
+      "p95Ms": 10596.927880000003,
+      "maxMs": 10596.927880000003,
+      "meanMs": 10545.939338000002,
+      "standardDeviationMs": 41.3891456506308,
       "samples": [
-        11694.921999999999,
-        11588.955125,
-        11575.544083999994
-      ]
+        10596.927880000003,
+        10495.550921000002,
+        10545.339213
+      ],
+      "medianMsPerBinding": 10.545339213,
+      "p95MsPerCell": 10.596927880000003
     }
   ],
-  "slope": {
-    "coefficientMsPerBinding": 12.21143831888341,
-    "interceptMs": -1533.4256960214252,
-    "rSquared": 0.9411308601562244
-  },
+  "shapeFinding": "Cost per binding varies from 7.59, 5.20, 7.05, 10.55 ms; the 1,000-binding point is 1.39x the 101-binding point. Four points do not establish an exponent; behavior beyond 1,000 bindings is unknown.",
   "threshold": {
     "firstMedianAtOrAbove3s": 600,
     "firstP95Above2s": 600,
