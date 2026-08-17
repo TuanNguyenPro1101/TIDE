@@ -433,6 +433,12 @@ contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook f
   `tabindex="1"`, mà số dương được duyệt trước toàn bộ nhóm `0`, nên bảng tính
   giành focus trước thanh điều hướng và các nút. Sửa việc này là đổi hành vi
   bên trong ranh giới grid nên nó cần một vòng riêng; đừng sửa trong lượt UAT.
+- Một lần nộp **hỏng** sẽ trả hồ sơ về `Bản nháp` kèm lý do trên dòng lịch sử
+  `Đang tính toán → Bản nháp` (D2, 2026-08-17). Trong cấu hình demo **không
+  chạm tới được** đường này: nó chỉ chạy khi request hết hạn chờ hoặc bị dồn
+  hàng đợi, mà biểu mẫu demo xong trong dưới một giây trên ngưỡng 15 s. Nếu
+  vẫn thấy nó, đó là thiết kế chứ không phải khuyết tật — nhưng hãy báo, vì
+  nó có nghĩa là máy chủ đang chậm hơn mọi số đã đo.
 - Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
   bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
   sang wall-clock.
