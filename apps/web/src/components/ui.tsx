@@ -68,6 +68,7 @@ export function Checkbox({ label, ...props }: InputHTMLAttributes<HTMLInputEleme
 
 const badgeClassByState = {
   DRAFT: 'badge--neutral',
+  PROCESSING: 'badge--info',
   SUBMITTED: 'badge--info',
   UNDER_REVIEW: 'badge--info',
   RETURNED: 'badge--danger',

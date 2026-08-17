@@ -585,10 +585,16 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   });
 
   it('pins a fresh snapshot when a DRAFT is submitted', async () => {
+    const submitToken = '00000000-0000-4000-8000-00000000b201';
     const result = await service().submit(SEED_IDS.submissions.unitA, {
       userId: 'unit-a-preparer',
       entityId: SEED_IDS.unitA,
-    }, 'Fixture snapshot submit is below the configured cash buffer.');
+    }, 'Fixture snapshot submit is below the configured cash buffer.', submitToken);
+    const retry = await service().submit(SEED_IDS.submissions.unitA, {
+      userId: 'unit-a-preparer',
+      entityId: SEED_IDS.unitA,
+    }, 'Fixture snapshot submit is below the configured cash buffer.', submitToken);
+    expect(retry.event?.eventId).toBe(submitToken);
     const { rows: [row] } = await sql<{
       state: string;
       snapshot_id: string;
@@ -607,9 +613,9 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     expect(row!.state).toBe('SUBMITTED');
     expect(row!.fact_watermark).toBeInstanceOf(Date);
     expect(row!.today).toMatch(/^20\d\d-\d\d-\d\d$/);
-    // The seeded issuance event is part of the submission's history before
-    // this submit event; both are expected and neither is a duplicate.
-    expect(Number(row!.event_count)).toBe(2);
+    // The seeded issuance event plus the durable PROCESSING claim and final
+    // submit event are expected; the retry above must add none.
+    expect(Number(row!.event_count)).toBe(3);
   });
 
   it('approves with server values, pins the watermark, writes facts, and audits the decision', async () => {

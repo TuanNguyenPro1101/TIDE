@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const submissionStates = [
   'DRAFT',
+  'PROCESSING',
   'SUBMITTED',
   'UNDER_REVIEW',
   'RETURNED',
@@ -32,7 +33,8 @@ const transitionDefinitionSchema = z.object({
  * resubmission moves directly from RETURNED to SUBMITTED without a new row.
  */
 export const submissionTransitionMap = [
-  { from: 'DRAFT', to: 'SUBMITTED', commentRequired: false, versionEffect: 'SAME_VERSION' },
+  { from: 'DRAFT', to: 'PROCESSING', commentRequired: false, versionEffect: 'SAME_VERSION' },
+  { from: 'PROCESSING', to: 'SUBMITTED', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'DRAFT', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'SUBMITTED', to: 'UNDER_REVIEW', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'SUBMITTED', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },

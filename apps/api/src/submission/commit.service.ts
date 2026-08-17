@@ -28,13 +28,19 @@ import type {
   SubmissionEventRecord,
   SubmissionRecord,
   SubmissionRepository,
+  SubmissionTransactionRepository,
 } from './types';
 
 export interface CommitResult {
   readonly submissionId: string;
-  readonly snapshotId: string;
+  readonly snapshotId: string | null;
   readonly factsWritten: number;
   readonly event: SubmissionEventRecord | null;
+}
+
+export interface SubmissionClaimResult {
+  readonly kind: 'CLAIMED' | 'REPLAYED';
+  readonly result: CommitResult;
 }
 
 export interface SubmissionApprovalOptions {
@@ -57,7 +63,8 @@ export class SubmissionCommitError extends Error {
       | 'ADJUSTMENT_REASON_MISSING'
       | 'ADJUSTMENT_REASON_STALE'
       | 'COMMENT_REQUIRED'
-      | 'MIN_CASH_COMMENT_REQUIRED',
+      | 'MIN_CASH_COMMENT_REQUIRED'
+      | 'QUEUE_UNAVAILABLE',
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
@@ -119,6 +126,7 @@ function assertStateOnlyTransition(
   // held back until the version model and snapshot pinning decision is made.
   if (
     transition === undefined
+    || target === 'PROCESSING'
     || target === 'SUBMITTED'
     || target === 'APPROVED'
     || isNewVersionTransition(submission.state, target)
@@ -403,66 +411,217 @@ export class SubmissionCommitService {
     this.cache = cache ?? new PublishedWorkbookCache();
   }
 
-  async submit(
+  private async recalculateSubmission(
+    transaction: SubmissionTransactionRepository,
+    submission: SubmissionRecord,
+    actor: SubmissionActor,
+    submissionComment: string | null,
+  ): Promise<void> {
+    const materialised = await new BindingService(
+      transaction.bindingRepository,
+      this.fileStore,
+      this.cache,
+    ).materialise({
+      tvId: submission.tvId,
+      entityId: submission.entityId,
+      periodId: submission.periodId,
+      scenarioId: submission.scenarioId,
+      watermark: new Date(),
+      evalContext: { today: new Date().toISOString().slice(0, 10) },
+      ...(submission.kind === 'CONSOLIDATED'
+        ? { consolidatedSubmissionId: submission.submissionId }
+        : {}),
+    });
+    assertMaterialisationSucceeded(materialised);
+    assertAdjustmentReasons(materialised);
+
+    // D52/R5 — submit validates the server's recalculation, not browser
+    // values. This is intentionally separate from approve's calculation;
+    // the session is always disposed even when the comment rule refuses.
+    const engine = this.engineFactory();
+    let session: Parameters<ICalcEngine['getValue']>[0] | undefined;
+    try {
+      session = await engine.loadWorkbook(
+        materialised.def,
+        materialised.inputs,
+        { platformData: materialised.platformData },
+      );
+      const recalculated = await engine.recalcAll(session);
+      assertMinimumCashComment(
+        materialised,
+        materialised.indicatorCodeById,
+        engine,
+        session,
+        recalculated,
+        submissionComment,
+      );
+    } finally {
+      if (session) engine.dispose(session);
+    }
+  }
+
+  async claimProcessing(
     submissionId: string,
     actorInput: SubmissionActor,
-    comment?: string,
-  ): Promise<CommitResult> {
+    comment: string | undefined,
+    idempotencyKey: string,
+  ): Promise<SubmissionClaimResult> {
     const actor = actorValue(actorInput);
     const submissionComment = comment?.trim() || null;
     return this.repository.withTransaction(async (transaction) => {
+      const existing = await transaction.getSubmissionEventById(idempotencyKey);
+      if (existing) {
+        if (
+          existing.tenantId !== (await transaction.getSubmission(submissionId))?.tenantId
+          || existing.event.submissionId !== submissionId
+          || existing.event.fromState !== 'DRAFT'
+          || existing.event.toState !== 'PROCESSING'
+          || existing.event.actor !== actor.userId
+          || existing.event.comment !== submissionComment
+        ) {
+          throw new SubmissionCommitError(
+            'CONFLICT',
+            'The submit token is already used for a different submission or actor.',
+            { idempotencyKey, submissionId },
+          );
+        }
+        return {
+          kind: 'REPLAYED',
+          result: {
+            submissionId,
+            snapshotId: null,
+            factsWritten: 0,
+            event: existing.event,
+          },
+        };
+      }
+
       const submission = await transaction.getSubmission(submissionId);
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
       assertActorOwnsSubmission(submission, actor);
-      assertTransition(submission, 'SUBMITTED');
-
-      const materialised = await new BindingService(
-        transaction.bindingRepository,
-        this.fileStore,
-        this.cache,
-      ).materialise({
-        tvId: submission.tvId,
-        entityId: submission.entityId,
-        periodId: submission.periodId,
-        scenarioId: submission.scenarioId,
-        watermark: new Date(),
-        evalContext: { today: new Date().toISOString().slice(0, 10) },
-        ...(submission.kind === 'CONSOLIDATED'
-          ? { consolidatedSubmissionId: submission.submissionId }
-          : {}),
-      });
-      assertMaterialisationSucceeded(materialised);
-      assertAdjustmentReasons(materialised);
-
-      // D52/R5 — submit validates the server's recalculation, not browser
-      // values. This is intentionally separate from approve's calculation;
-      // the session is always disposed even when the comment rule refuses.
-      const engine = this.engineFactory();
-      let session: Parameters<ICalcEngine['getValue']>[0] | undefined;
-      try {
-        session = await engine.loadWorkbook(
-          materialised.def,
-          materialised.inputs,
-          { platformData: materialised.platformData },
-        );
-        const recalculated = await engine.recalcAll(session);
-        assertMinimumCashComment(
-          materialised,
-          materialised.indicatorCodeById,
-          engine,
-          session,
-          recalculated,
-          submissionComment,
-        );
-      } finally {
-        if (session) engine.dispose(session);
-      }
+      assertTransition(submission, 'PROCESSING');
 
       if (!await transaction.compareAndSetState({
         submissionId,
-        from: submission.state,
+        from: 'DRAFT',
+        to: 'PROCESSING',
+      })) {
+        throw new SubmissionCommitError('CONFLICT', 'The submission changed before processing could start.');
+      }
+
+      const event = await transaction.insertIdempotentSubmissionEvent({
+        eventId: idempotencyKey,
+        submissionId,
+        from: 'DRAFT',
+        to: 'PROCESSING',
+        actor: actor.userId,
+        comment: submissionComment,
+      });
+      if (event) {
+        return {
+          kind: 'CLAIMED',
+          result: { submissionId, snapshotId: null, factsWritten: 0, event },
+        };
+      }
+
+      // The primary-key conflict may be a token owned by another tenant. The
+      // lookup is tenant-scoped and therefore returns no row for that case;
+      // either way, replay is allowed only after both identities match.
+      const conflicted = await transaction.getSubmissionEventById(idempotencyKey);
+      if (
+        conflicted?.tenantId !== submission.tenantId
+        || conflicted.event.submissionId !== submissionId
+        || conflicted.event.fromState !== 'DRAFT'
+        || conflicted.event.toState !== 'PROCESSING'
+        || conflicted.event.actor !== actor.userId
+        || conflicted.event.comment !== submissionComment
+      ) {
+        throw new SubmissionCommitError(
+          'CONFLICT',
+          'The submit token is already used for a different tenant or submission.',
+          { idempotencyKey, submissionId },
+        );
+      }
+      return {
+        kind: 'REPLAYED',
+        result: {
+          submissionId,
+          snapshotId: null,
+          factsWritten: 0,
+          event: conflicted.event,
+        },
+      };
+    });
+  }
+
+  /**
+   * D28 fallback 2 — this is the one recalculation function used by HTTP and
+   * pg-boss. `RETURNED` uses the same calculation body for compatibility with
+   * the already-approved state machine, but it does not acquire PROCESSING:
+   * adding that transition is a separate state-machine decision.
+   */
+  private async processSubmittedTransition(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment: string | undefined,
+    fromState: 'PROCESSING' | 'RETURNED',
+    idempotencyKey?: string,
+  ): Promise<CommitResult> {
+    const actor = actorValue(actorInput);
+    const submissionComment = comment?.trim() || null;
+    return this.repository.withTransaction(async (transaction) => {
+      const existing = idempotencyKey
+        ? await transaction.getSubmissionEventById(idempotencyKey)
+        : undefined;
+      const submission = await transaction.getSubmission(submissionId);
+      if (!submission) {
+        throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
+      }
+      assertActorOwnsSubmission(submission, actor);
+      if (existing) {
+        if (
+          existing.tenantId !== submission.tenantId
+          || existing.event.submissionId !== submissionId
+          || existing.event.fromState !== fromState
+          || existing.event.toState !== 'SUBMITTED'
+          || existing.event.actor !== actor.userId
+          || existing.event.comment !== submissionComment
+        ) {
+          throw new SubmissionCommitError(
+            'CONFLICT',
+            'The submit token is already used for a different tenant or submission.',
+            { idempotencyKey, submissionId },
+          );
+        }
+        return {
+          submissionId,
+          snapshotId: submission.snapshot?.snapshotId ?? null,
+          factsWritten: 0,
+          event: existing.event,
+        };
+      }
+      if (submission.state === 'SUBMITTED') {
+        return {
+          submissionId,
+          snapshotId: submission.snapshot?.snapshotId ?? null,
+          factsWritten: 0,
+          event: null,
+        };
+      }
+      if (submission.state !== fromState) {
+        throw new SubmissionCommitError(
+          'ILLEGAL_TRANSITION',
+          `Cannot process submission from ${submission.state}.`,
+        );
+      }
+
+      await this.recalculateSubmission(transaction, submission, actor, submissionComment);
+
+      if (!await transaction.compareAndSetState({
+        submissionId,
+        from: fromState,
         to: 'SUBMITTED',
       })) {
         throw new SubmissionCommitError('CONFLICT', 'The submission changed before it was submitted.');
@@ -473,16 +632,229 @@ export class SubmissionCommitService {
         tvId: submission.tvId,
       });
       await transaction.pointSubmissionAtSnapshot(submissionId, snapshot.snapshotId);
+      const event = idempotencyKey
+        ? await transaction.insertIdempotentSubmissionEvent({
+          eventId: idempotencyKey,
+          submissionId,
+          from: fromState,
+          to: 'SUBMITTED',
+          actor: actor.userId,
+          comment: submissionComment,
+        })
+        : await transaction.insertSubmissionEvent({
+          submissionId,
+          from: fromState,
+          to: 'SUBMITTED',
+          actor: actor.userId,
+          comment: submissionComment,
+        });
+      if (!event) {
+        // A token collision is never a replay until the tenant, submission,
+        // transition and actor all match. The lookup is tenant-scoped by the
+        // repository, so a collision in another tenant cannot be disclosed.
+        const conflicted = await transaction.getSubmissionEventById(idempotencyKey!);
+        if (
+          conflicted?.tenantId !== submission.tenantId
+          || conflicted.event.submissionId !== submissionId
+          || conflicted.event.fromState !== fromState
+          || conflicted.event.toState !== 'SUBMITTED'
+          || conflicted.event.actor !== actor.userId
+          || conflicted.event.comment !== submissionComment
+        ) {
+          throw new SubmissionCommitError(
+            'CONFLICT',
+            'The submit token is already used for a different tenant or submission.',
+            { idempotencyKey, submissionId },
+          );
+        }
+        return {
+          submissionId,
+          snapshotId: snapshot.snapshotId,
+          factsWritten: 0,
+          event: conflicted.event,
+        };
+      }
+
+      return { submissionId, snapshotId: snapshot.snapshotId, factsWritten: 0, event };
+    });
+  }
+
+  /**
+   * The direct HTTP attempt starts from DRAFT in one transaction. The
+   * PROCESSING claim is committed together with the successful submit, so a
+   * validation error rolls the transient state back to DRAFT. A timeout or a
+   * shed request claims in its own transaction before entering this method;
+   * that is why the same method also accepts PROCESSING below.
+   */
+  private async processDraft(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment: string | undefined,
+    idempotencyKey: string,
+  ): Promise<CommitResult> {
+    const actor = actorValue(actorInput);
+    const submissionComment = comment?.trim() || null;
+    return this.repository.withTransaction(async (transaction) => {
+      const existing = await transaction.getSubmissionEventById(idempotencyKey);
+      const submission = await transaction.getSubmission(submissionId);
+      if (!submission) {
+        throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
+      }
+      assertActorOwnsSubmission(submission, actor);
+      if (existing) {
+        if (
+          existing.tenantId !== submission.tenantId
+          || existing.event.submissionId !== submissionId
+          || existing.event.fromState !== 'DRAFT'
+          || existing.event.toState !== 'PROCESSING'
+          || existing.event.actor !== actor.userId
+          || existing.event.comment !== submissionComment
+        ) {
+          throw new SubmissionCommitError(
+            'CONFLICT',
+            'The submit token is already used for a different tenant or submission.',
+            { idempotencyKey, submissionId },
+          );
+        }
+        return {
+          submissionId,
+          snapshotId: submission.snapshot?.snapshotId ?? null,
+          factsWritten: 0,
+          event: existing.event,
+        };
+      }
+      if (submission.state !== 'DRAFT') {
+        throw new SubmissionCommitError(
+          'CONFLICT',
+          `Cannot start submit processing from ${submission.state}.`,
+        );
+      }
+
+      // No state is committed until the server validation succeeds. This is
+      // the synchronous failure path; shed/timeout requests already have a
+      // durable PROCESSING claim and are retried by pg-boss instead.
+      await this.recalculateSubmission(transaction, submission, actor, submissionComment);
+
+      if (!await transaction.compareAndSetState({
+        submissionId,
+        from: 'DRAFT',
+        to: 'PROCESSING',
+      })) {
+        throw new SubmissionCommitError('CONFLICT', 'The submission changed before it was submitted.');
+      }
+      const claimEvent = await transaction.insertIdempotentSubmissionEvent({
+        eventId: idempotencyKey,
+        submissionId,
+        from: 'DRAFT',
+        to: 'PROCESSING',
+        actor: actor.userId,
+        comment: submissionComment,
+      });
+      if (!claimEvent) {
+        const conflicted = await transaction.getSubmissionEventById(idempotencyKey);
+        if (
+          conflicted?.tenantId !== submission.tenantId
+          || conflicted.event.submissionId !== submissionId
+          || conflicted.event.fromState !== 'DRAFT'
+          || conflicted.event.toState !== 'PROCESSING'
+          || conflicted.event.actor !== actor.userId
+          || conflicted.event.comment !== submissionComment
+        ) {
+          throw new SubmissionCommitError(
+            'CONFLICT',
+            'The submit token is already used for a different tenant or submission.',
+            { idempotencyKey, submissionId },
+          );
+        }
+        return {
+          submissionId,
+          snapshotId: null,
+          factsWritten: 0,
+          event: conflicted.event,
+        };
+      }
+      if (!await transaction.compareAndSetState({
+        submissionId,
+        from: 'PROCESSING',
+        to: 'SUBMITTED',
+      })) {
+        throw new SubmissionCommitError('CONFLICT', 'The submission changed before it was submitted.');
+      }
+      const snapshot = await transaction.createSnapshot({
+        submissionId,
+        tvId: submission.tvId,
+      });
+      await transaction.pointSubmissionAtSnapshot(submissionId, snapshot.snapshotId);
       const event = await transaction.insertSubmissionEvent({
         submissionId,
-        from: submission.state,
+        from: 'PROCESSING',
         to: 'SUBMITTED',
         actor: actor.userId,
         comment: submissionComment,
       });
-
       return { submissionId, snapshotId: snapshot.snapshotId, factsWritten: 0, event };
     });
+  }
+
+  async processProcessing(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment?: string,
+  ): Promise<CommitResult> {
+    return this.processSubmittedTransition(submissionId, actorInput, comment, 'PROCESSING');
+  }
+
+  private async processReturned(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment: string | undefined,
+    idempotencyKey: string,
+  ): Promise<CommitResult> {
+    return this.processSubmittedTransition(
+      submissionId,
+      actorInput,
+      comment,
+      'RETURNED',
+      idempotencyKey,
+    );
+  }
+
+  async processSubmit(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment: string | undefined,
+    idempotencyKey: string,
+  ): Promise<CommitResult> {
+    const current = await this.repository.withTransaction((transaction) => (
+      transaction.getSubmission(submissionId)
+    ));
+    if (current?.state === 'DRAFT') {
+      return this.processDraft(submissionId, actorInput, comment, idempotencyKey);
+    }
+    if (current?.state === 'RETURNED') {
+      return this.processReturned(submissionId, actorInput, comment, idempotencyKey);
+    }
+    return this.processProcessing(submissionId, actorInput, comment);
+  }
+
+  async submit(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    comment?: string,
+    idempotencyKey: string = randomUUID(),
+  ): Promise<CommitResult> {
+    const current = await this.repository.withTransaction((transaction) => (
+      transaction.getSubmission(submissionId)
+    ));
+    if (current?.state === 'DRAFT') {
+      return this.processDraft(submissionId, actorInput, comment, idempotencyKey);
+    }
+    if (current?.state === 'RETURNED') {
+      return this.processReturned(submissionId, actorInput, comment, idempotencyKey);
+    }
+    const claim = await this.claimProcessing(submissionId, actorInput, comment, idempotencyKey);
+    if (claim.kind === 'REPLAYED') return claim.result;
+    return this.processProcessing(submissionId, actorInput, comment);
   }
 
   async approve(

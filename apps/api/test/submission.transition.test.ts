@@ -43,6 +43,7 @@ function repository(initialState: SubmissionRecord['state']): {
     async getSubmission() {
       return { ...submission, state: currentState };
     },
+    async getSubmissionEventById() { throw new Error('not used by state-only transition tests'); },
     async getWorkflowRoute() { throw new Error('not used by state-only transition tests'); },
     async compareAndSetState(input) {
       if (currentState !== input.from) return false;
@@ -61,6 +62,7 @@ function repository(initialState: SubmissionRecord['state']): {
         at: new Date('2026-01-01T00:00:00.000Z'),
       };
     },
+    async insertIdempotentSubmissionEvent() { throw new Error('not used by state-only transition tests'); },
     async createSnapshot() { throw new Error('not used by state-only transition tests'); },
     async pointSubmissionAtSnapshot() { throw new Error('not used by state-only transition tests'); },
     async insertFacts() { throw new Error('not used by state-only transition tests'); },

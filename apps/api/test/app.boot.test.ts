@@ -28,6 +28,8 @@ const environment = {
   EXPORT_RETENTION_DAYS: 30,
   EXPORT_DIRECTORY: './var/exports',
   EXPORT_STORAGE_DRIVER: 'filesystem',
+  SUBMIT_MAX_CONCURRENT_RECALCULATIONS: 4,
+  SUBMIT_TIMEOUT_MS: 3_000,
 } as const;
 
 let app: INestApplication | undefined;

@@ -26,6 +26,7 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
   ADJUSTMENT_REASON_STALE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.adjustmentReasonStale' },
   COMMENT_REQUIRED: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.commentRequired' },
   MIN_CASH_COMMENT_REQUIRED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.minCashCommentRequired' },
+  QUEUE_UNAVAILABLE: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'submission.error.queueUnavailable' },
 };
 
 const BINDING_ERROR_DEFINITIONS: Readonly<Record<BindingError['code'], ErrorDefinition>> = {

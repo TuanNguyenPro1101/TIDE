@@ -3,12 +3,13 @@
 /**
  * D1 measurement only. This drives the public HTTP publish, issuance, draft
  * patch and submit paths; it does not call an application service or seed a
- * submission by hand. The result is a slope measurement, not an optimisation
- * target. Run it against a production-shaped database/API and keep the
- * conditions beside the numbers.
+ * submission by hand. The result is a size/cost measurement, not an
+ * optimisation target. Run it against a production-shaped database/API and
+ * keep the conditions beside the numbers.
  */
 
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { hostname, arch, cpus, platform, release } from 'node:os';
 import { writeFile } from 'node:fs/promises';
@@ -43,6 +44,14 @@ function options() {
       'postgres-runtime': {
         type: 'string',
         default: process.env.D1_BENCHMARK_POSTGRES_RUNTIME ?? 'docker',
+      },
+      'source-commit': {
+        type: 'string',
+        default: process.env.D1_BENCHMARK_SOURCE_COMMIT,
+      },
+      'source-tree-dirty': {
+        type: 'string',
+        default: process.env.D1_BENCHMARK_SOURCE_TREE_DIRTY,
       },
       help: { type: 'boolean', default: false },
     },
@@ -137,23 +146,6 @@ function statistics(samples) {
   };
 }
 
-function linearFit(points) {
-  const xMean = points.reduce((sum, point) => sum + point.x, 0) / points.length;
-  const yMean = points.reduce((sum, point) => sum + point.y, 0) / points.length;
-  const numerator = points.reduce((sum, point) => sum + ((point.x - xMean) * (point.y - yMean)), 0);
-  const denominator = points.reduce((sum, point) => sum + ((point.x - xMean) ** 2), 0);
-  const coefficientMsPerBinding = numerator / denominator;
-  const interceptMs = yMean - coefficientMsPerBinding * xMean;
-  const residuals = points.map((point) => point.y - (interceptMs + coefficientMsPerBinding * point.x));
-  const totalSquares = points.reduce((sum, point) => sum + ((point.y - yMean) ** 2), 0);
-  const residualSquares = residuals.reduce((sum, value) => sum + (value ** 2), 0);
-  return {
-    coefficientMsPerBinding,
-    interceptMs,
-    rSquared: totalSquares === 0 ? 1 : 1 - (residualSquares / totalSquares),
-  };
-}
-
 function requestHeaders(tenantId, entityId) {
   return {
     accept: 'application/json',
@@ -183,7 +175,8 @@ async function main() {
   const hierarchyId = uuid(String(parsed['hierarchy-id']), 'hierarchy id');
   const output = String(parsed.output);
   const headers = requestHeaders(tenantId, entityId);
-  const { Pool } = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
+  const pgBase = process.env.D1_BENCHMARK_PG_BASE ?? '../packages/db/package.json';
+  const { Pool } = createRequire(new URL(pgBase, import.meta.url))('pg');
   const database = new Pool({ connectionString: String(parsed['database-url']) });
 
   async function ensureWorkflowRoute(tvId) {
@@ -283,13 +276,16 @@ async function main() {
     const started = performance.now();
     const result = await request(`/submissions/${submission.submissionId}/submit`, {
       method: 'POST',
-      body: JSON.stringify({ submissionId: submission.submissionId }),
+      body: JSON.stringify({
+        submissionId: submission.submissionId,
+        idempotencyKey: randomUUID(),
+      }),
     });
     const durationMs = performance.now() - started;
     if (result.submission?.state !== 'SUBMITTED') {
       throw new Error(`Submit did not return SUBMITTED: ${JSON.stringify(result)}`);
     }
-    return { size, run, durationMs };
+    return { bindings: size, cells: size, run, durationMs };
   }
 
   const samples = [];
@@ -298,23 +294,38 @@ async function main() {
       for (let run = 1; run <= runs; run += 1) {
         const sample = await benchmarkOne(size, run);
         samples.push(sample);
-        process.stdout.write(`size=${size} run=${run}/${runs} submit=${sample.durationMs.toFixed(1)}ms\n`);
+        process.stdout.write(`bindings=${size} cells=${size} run=${run}/${runs} submit=${sample.durationMs.toFixed(1)}ms\n`);
       }
     }
   } finally {
     await database.end();
   }
 
-  const bySize = SIZES.map((size) => {
-    const sizeSamples = samples.filter((sample) => sample.size === size);
-    return { size, ...statistics(sizeSamples) };
+  const bySize = SIZES.map((bindings) => {
+    const sizeSamples = samples.filter((sample) => sample.bindings === bindings);
+    const row = statistics(sizeSamples);
+    return {
+      bindings,
+      cells: bindings,
+      cellsPerBinding: 1,
+      ...row,
+      medianMsPerBinding: row.medianMs / bindings,
+      p95MsPerCell: row.p95Ms / bindings,
+    };
   });
-  const fit = linearFit(bySize.map((row) => ({ x: row.size, y: row.medianMs })));
+  const costPerBinding = bySize.map((row) => row.medianMsPerBinding);
+  const firstCost = costPerBinding[0];
+  const lastCost = costPerBinding.at(-1);
+  const shapeFinding = `Cost per binding varies from ${costPerBinding.map((value) => value.toFixed(2)).join(', ')} ms; `
+    + `the 1,000-binding point is ${(lastCost / firstCost).toFixed(2)}x the 101-binding point. `
+    + 'Four points do not establish an exponent; behavior beyond 1,000 bindings is unknown.';
   const result = {
     schemaVersion: 1,
     measuredAt: new Date().toISOString(),
-    sourceCommit: gitValue(['rev-parse', 'HEAD']),
-    sourceTreeDirty: gitValue(['status', '--short']) !== '',
+    sourceCommit: parsed['source-commit'] ?? gitValue(['rev-parse', 'HEAD']),
+    sourceTreeDirty: parsed['source-tree-dirty'] === undefined
+      ? gitValue(['status', '--short']) !== ''
+      : parsed['source-tree-dirty'] !== 'false',
     conditions: {
       machine: hostname(),
       platform: `${platform()} ${release()}`,
@@ -339,20 +350,17 @@ async function main() {
     },
     runsPerSize: runs,
     results: bySize,
-    slope: fit,
+    shapeFinding,
     threshold: {
-      firstMedianAtOrAbove3s: bySize.find((row) => row.medianMs >= 3_000)?.size ?? null,
-      firstP95Above2s: bySize.find((row) => row.p95Ms > 2_000)?.size ?? null,
+      firstMedianAtOrAbove3s: bySize.find((row) => row.medianMs >= 3_000)?.bindings ?? null,
+      firstP95Above2s: bySize.find((row) => row.p95Ms > 2_000)?.bindings ?? null,
       anySampleAtOrAbove3s: samples.some((sample) => sample.durationMs >= 3_000),
     },
   };
 
   await writeFile(output, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
   process.stdout.write(`Wrote ${output}\n`);
-  process.stdout.write(
-    `Median slope ${fit.coefficientMsPerBinding.toFixed(4)} ms/binding; `
-      + `R² ${fit.rSquared.toFixed(3)}.\n`,
-  );
+  process.stdout.write(`${shapeFinding}\n`);
 }
 
 main().catch((error) => {

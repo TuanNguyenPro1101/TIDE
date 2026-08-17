@@ -262,6 +262,7 @@ export const resources = {
         openFor: 'Mở {{kind}} · {{entity}}',
         nextSteps: {
           DRAFT: 'Chờ hoàn tất và nộp',
+          PROCESSING: 'Đang xử lý hồ sơ',
           SUBMITTED: 'Chờ tiếp nhận',
           UNDER_REVIEW: 'Chờ quyết định',
           RETURNED: 'Chờ chỉnh sửa và nộp lại',
@@ -281,6 +282,7 @@ export const resources = {
         unlocked: 'Chưa khóa',
         dueDate: 'Hạn xử lý',
         currentStage: 'Giai đoạn hiện tại',
+        processingNotice: 'Hồ sơ đang được máy chủ xử lý. Bạn có thể tải lại để xem trạng thái mới nhất.',
         nextStep: 'Bước tiếp theo',
         createdAt: 'Ngày tạo',
         submittedAt: 'Ngày nộp',
@@ -542,6 +544,7 @@ export const resources = {
       },
       states: {
         DRAFT: 'Bản nháp',
+        PROCESSING: 'Đang xử lý',
         SUBMITTED: 'Đã nộp',
         UNDER_REVIEW: 'Đang xử lý',
         RETURNED: 'Đã trả lại',
@@ -550,6 +553,7 @@ export const resources = {
       },
       stages: {
         draft: 'Đang lập',
+        processing: 'Đang xử lý',
         submitted: 'Chờ tiếp nhận',
         underReview: 'Đang thẩm định',
         returned: 'Chờ bổ sung',
@@ -610,6 +614,7 @@ export const resources = {
           draftCellInvalid: 'Không thể lưu ô số liệu này.',
           commentRequired: 'Bước trả lại hồ sơ bắt buộc phải có nhận xét.',
           minCashCommentRequired: 'Cần nhập nhận xét giải trình cho các tháng dưới định mức: {{periods}}.',
+          queueUnavailable: 'Hàng đợi xử lý hồ sơ tạm thời không khả dụng. Vui lòng thử lại sau.',
           calendarUnavailable: 'Lịch làm việc chưa đủ dữ liệu để tính hạn xử lý.',
         },
       },

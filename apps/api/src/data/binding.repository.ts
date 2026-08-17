@@ -28,6 +28,7 @@ type QueryExecutor = Kysely<Database> | Transaction<Database>;
 
 const SUBMISSION_STATES = new Set<SubmissionState>([
   'DRAFT',
+  'PROCESSING',
   'SUBMITTED',
   'UNDER_REVIEW',
   'RETURNED',

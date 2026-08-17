@@ -211,6 +211,7 @@ async function approveJanuary(
     source_type: 'DERIVED',
     component_key: 'closing-balance',
   });
+  if (approved.snapshotId === null) throw new Error('Approved submission must have a snapshot.');
   return { snapshotId: approved.snapshotId, closingValue: Number(fact!.value_num) };
 }
 
@@ -285,6 +286,7 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
   });
+  if (approved.snapshotId === null) throw new Error('Approved submission must have a snapshot.');
   return approved.snapshotId;
 }
 

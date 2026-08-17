@@ -75,6 +75,10 @@ export const apiEnvironmentSchema = z.object({
   EXPORT_S3_REGION: z.string().min(1).optional(),
   EXPORT_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   EXPORT_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** D28 fallback 3 — sized from the D1 spike; queue work above this ceiling. */
+  SUBMIT_MAX_CONCURRENT_RECALCULATIONS: z.coerce.number().int().positive().default(4),
+  /** D28 fallback 4 — the pre-committed submit hard limit, in milliseconds. */
+  SUBMIT_TIMEOUT_MS: z.coerce.number().int().positive().default(3_000),
 }).superRefine((environment, context) => {
   if (environment.EXPORT_STORAGE_DRIVER === 'filesystem') {
     if (environment.EXPORT_DIRECTORY === undefined) {
