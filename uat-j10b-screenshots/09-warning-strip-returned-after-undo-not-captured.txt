@@ -1,0 +1,1 @@
+Không chụp được trạng thái hoàn tác bằng Ctrl/Cmd+Z trong Univer qua browser tích hợp: phím không đổi giá trị hoặc cảnh báo. Đã xác nhận cùng kết quả bằng cách nhập lại giá trị âm qua UI, lưu ở capture 09-warning-strip-returned-after-reedit.png.

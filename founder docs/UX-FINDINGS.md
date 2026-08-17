@@ -3,11 +3,12 @@
 Danh sách này chỉ ghi nhận để CTO chọn vòng xử lý tiếp theo. Mức độ là theo tác
 động dự kiến trong luồng demo, chưa phải kết luận WCAG đầy đủ.
 
-## Từ UAT của founder — 2026-08-16, `6c9b2e8`, Chromium 1440×900
+## ~~Từ UAT của founder — 2026-08-16~~ · **đã sửa trong UX2 (`81d92ef`)**
 
-Hai điểm founder tìm thấy khi chạy §2.13 và §2.10 của `UAT.md`. **Chưa sửa theo
-quyết định của founder.** Khác các dòng J14 bên dưới ở chỗ mỗi dòng có địa chỉ
-mã nguồn — vì cả hai đều là một dòng CSS, và một nợ có địa chỉ thì vòng sau
+Hai điểm founder tìm thấy khi chạy §2.13 và §2.10 của `UAT.md`, **đã sửa trong
+UX2**: tỷ lệ lưới đảo lại `1.05fr 0.95fr`, `min-width` tách theo từng bảng, và
+ô nhập được chừa sẵn chỗ cho dòng lỗi. Giữ lại vì cách chẩn đoán còn dùng được —
+mỗi dòng có địa chỉ mã nguồn — vì cả hai đều là một dòng CSS, và một nợ có địa chỉ thì vòng sau
 không phải đi tìm lại.
 
 | Màn hình | Mức độ | Phát hiện | Địa chỉ | Đề xuất một câu |
@@ -18,7 +19,7 @@ không phải đi tìm lại.
 Thông báo lỗi **hiện đúng chỗ** — ngay tại ô mã, không phải toast — nên bước 33
 của `UAT.md` vẫn PASS. Cái hỏng chỉ là hàng lối.
 
-## Từ UAT bước 14–18 sau vòng D1 — 2026-08-17, `079fc15`, Chromium 1440×900
+## ~~Từ UAT bước 14–18 sau vòng D1 — 2026-08-17~~ · **đã sửa trong UX2 (`81d92ef`)**
 
 Bước 14–17 **đạt**: từ chối khi thiếu giải trình, hộp thoại phê duyệt tuỳ chọn
 duyệt được khi để trống, chuỗi badge đúng `Bản nháp → Đã nộp → Đang xử lý → Đã
@@ -37,9 +38,11 @@ Nhưng tab **`Lịch sử xử lý`** thì có, và nó phá bước 18.
 Cái sai nằm ở chỗ trình bày: máy móc nội bộ được bày ra như quy trình nghiệp vụ,
 trong màn hình vốn là câu chuyện kiểm toán của một lần phê duyệt tài chính.
 
-Đề xuất một câu: **lọc các chuyển tiếp `PROCESSING` khỏi bảng lịch sử** — không
-phải phát minh chính sách mà là thực thi đúng điều D28 đã quyết — và cho phép
-sắp xếp ổn định khi `at` trùng.
+**Đã sửa trong UX2, và bằng cách gộp chứ không lọc**: lọc một dòng sẽ để lại
+`Đang tính toán → Đã nộp`, vẫn còn trạng thái ma. `collapseProcessingHistory`
+gộp cặp kề nhau thành đúng hành động người dùng đã làm, khớp theo trạng thái chứ
+không theo nhãn, và xử lý được cả hai chiều thứ tự — nên lỗi `at` trùng
+micro-giây không còn nhìn thấy được.
 
 *(Không phải lỗi của D1, ghi để khỏi nhầm lần sau: cột `Người thực hiện` in
 `Danh tính kỹ thuật <UUID>` trong khi khối `Bản ghi phê duyệt` in `Trần Thị

@@ -1,0 +1,1 @@
+Không chụp được trạng thái strip biến mất: sau khi nhập cùng giá trị 1.000.000.000.000 và nhấn Enter, ô hiển thị đúng giá trị mới nhưng cảnh báo vẫn còn sau hơn 2,5 giây, không save/reload. Đây là kết quả thực tế của browser run, không phải ảnh thiếu do đặt tên.
