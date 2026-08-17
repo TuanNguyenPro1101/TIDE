@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "measuredAt": "2026-08-17T04:26:09.719Z",
-  "sourceCommit": "8e6803e",
+  "measuredAt": "2026-08-17T04:46:11.076Z",
+  "sourceCommit": "9f4fd07",
   "sourceTreeDirty": false,
   "conditions": {
     "machine": "MacBook Air M4 host (Docker LinuxKit)",
@@ -33,79 +33,79 @@
       "cells": 101,
       "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 760.8087089999999,
-      "medianMs": 766.6640830000001,
-      "p95Ms": 811.751417,
-      "maxMs": 811.751417,
-      "meanMs": 779.741403,
-      "standardDeviationMs": 22.760376364493837,
+      "minMs": 757.305709,
+      "medianMs": 760.7690419999999,
+      "p95Ms": 806.164458,
+      "maxMs": 806.164458,
+      "meanMs": 774.746403,
+      "standardDeviationMs": 22.260867066888054,
       "samples": [
-        811.751417,
-        766.6640830000001,
-        760.8087089999999
+        806.164458,
+        760.7690419999999,
+        757.305709
       ],
-      "medianMsPerBinding": 7.5907334950495065,
-      "p95MsPerCell": 8.037142742574257
+      "medianMsPerBinding": 7.532366752475246,
+      "p95MsPerCell": 7.9818263168316825
     },
     {
       "bindings": 300,
       "cells": 300,
       "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 1550.4830420000003,
-      "medianMs": 1561.0722930000002,
-      "p95Ms": 1575.7312920000004,
-      "maxMs": 1575.7312920000004,
-      "meanMs": 1562.4288756666672,
-      "standardDeviationMs": 10.352093811213646,
+      "minMs": 1569.8596260000004,
+      "medianMs": 1575.3685420000002,
+      "p95Ms": 1586.962834,
+      "maxMs": 1586.962834,
+      "meanMs": 1577.3970006666668,
+      "standardDeviationMs": 7.128156114760366,
       "samples": [
-        1550.4830420000003,
-        1561.0722930000002,
-        1575.7312920000004
+        1569.8596260000004,
+        1586.962834,
+        1575.3685420000002
       ],
-      "medianMsPerBinding": 5.2035743100000005,
-      "p95MsPerCell": 5.252437640000001
+      "medianMsPerBinding": 5.251228473333334,
+      "p95MsPerCell": 5.289876113333333
     },
     {
       "bindings": 600,
       "cells": 600,
       "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 4195.214001999999,
-      "medianMs": 4232.466627,
-      "p95Ms": 4277.846668,
-      "maxMs": 4277.846668,
-      "meanMs": 4235.175765666666,
-      "standardDeviationMs": 33.78899176559692,
+      "minMs": 4298.206794,
+      "medianMs": 4336.211836,
+      "p95Ms": 4371.592794,
+      "maxMs": 4371.592794,
+      "meanMs": 4335.337141333333,
+      "standardDeviationMs": 29.966092694576616,
       "samples": [
-        4277.846668,
-        4195.214001999999,
-        4232.466627
+        4336.211836,
+        4298.206794,
+        4371.592794
       ],
-      "medianMsPerBinding": 7.054111045,
-      "p95MsPerCell": 7.129744446666667
+      "medianMsPerBinding": 7.227019726666668,
+      "p95MsPerCell": 7.285987990000001
     },
     {
       "bindings": 1000,
       "cells": 1000,
       "cellsPerBinding": 1,
       "runs": 3,
-      "minMs": 10495.550921000002,
-      "medianMs": 10545.339213,
-      "p95Ms": 10596.927880000003,
-      "maxMs": 10596.927880000003,
-      "meanMs": 10545.939338000002,
-      "standardDeviationMs": 41.3891456506308,
+      "minMs": 10785.375586999999,
+      "medianMs": 10845.648256,
+      "p95Ms": 11376.563422,
+      "maxMs": 11376.563422,
+      "meanMs": 11002.529088333331,
+      "standardDeviationMs": 265.62437228562237,
       "samples": [
-        10596.927880000003,
-        10495.550921000002,
-        10545.339213
+        10845.648256,
+        10785.375586999999,
+        11376.563422
       ],
-      "medianMsPerBinding": 10.545339213,
-      "p95MsPerCell": 10.596927880000003
+      "medianMsPerBinding": 10.845648256,
+      "p95MsPerCell": 11.376563421999998
     }
   ],
-  "shapeFinding": "Cost per binding varies from 7.59, 5.20, 7.05, 10.55 ms; the 1,000-binding point is 1.39x the 101-binding point. Four points do not establish an exponent; behavior beyond 1,000 bindings is unknown.",
+  "shapeFinding": "Cost per binding varies from 7.53, 5.25, 7.23, 10.85 ms; the 1,000-binding point is 1.44x the 101-binding point. Four points do not establish an exponent; behavior beyond 1,000 bindings is unknown.",
   "threshold": {
     "firstMedianAtOrAbove3s": 600,
     "firstP95Above2s": 600,
