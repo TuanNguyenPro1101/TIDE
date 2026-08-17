@@ -20,6 +20,45 @@ implements, and it is short.
 Precedence is `AGENTS.md` > `ENGINEERING-DECISIONS.md` > this brief. If this
 brief contradicts them, stop and say so — that stop is the protocol working.
 
+## Addendum — 2026-08-17, after the round stopped
+
+The round stopped at an Ask-first boundary this brief failed to name:
+`apps/api/AGENTS.md:70` puts **any new queue job type** behind approval, and B3
+cannot shed load without one. Correct stop, and my omission.
+
+**The queue job type is authorised**, on three grounds that are already written
+down rather than newly invented: pg-boss is an existing dependency, not a new
+one; `apps/api/AGENTS.md:17` *already* requires the synchronous request to call
+the same function a queue job calls, so the job is the other half of a rule that
+exists; and D28 fallback 2 specifies exactly this path. The authorisation covers
+**one job type, for submit recalculation, and nothing else**.
+
+Two corrections to Part A, both mine:
+
+- **The pre-committed axis is cells, not bindings.** §5b line 150 fixes the
+  spike at *"5.000 và 20.000 ô"*, and D28's revisit trigger says *"workbook cỡ
+  thật"*. This brief said "bindings per form" without checking. Record **cell
+  count beside binding count** for every size, or the numbers cannot be compared
+  against the threshold that was pre-committed — and a measurement that cannot
+  be compared to its own budget is not evidence.
+- **M4 is known to be faster than the target VM**, and §6's risk table already
+  says *"Không lấy số đo trên M4 làm chuẩn."* This does not weaken the result;
+  it means the real numbers are **worse**. Say that in the report rather than
+  filing it as a caveat.
+
+Part A is otherwise accepted. Its linearity claim is not — see the response to
+the handback; report the rising cost-per-binding instead of an R² over four
+points.
+
+**B5's proposal is accepted with one required change** — see the handback
+response. Reusing the client token as `submission_event.event_id` needs no
+migration and is a good fit. On primary-key conflict the handler must verify the
+existing row's `submission_id` **and** `tenant_id` match this request before
+replaying it; otherwise a colliding token returns another submission's event to
+the caller. That check needs a fixture where the two rows belong to **different
+tenants holding different figures**, per the authorisation-fixture rule in
+`AGENTS.md`.
+
 ## The founder's approval, in writing
 
 The `submission` state machine is **Ask first** under `AGENTS.md`. Brian asked
