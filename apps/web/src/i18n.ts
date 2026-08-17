@@ -544,7 +544,12 @@ export const resources = {
       },
       states: {
         DRAFT: 'Bản nháp',
-        PROCESSING: 'Đang xử lý',
+        // Not 'Đang xử lý' — that is UNDER_REVIEW's badge, and a person
+        // handling a submission is not the same event as the server still
+        // computing one. Two states sharing a badge makes the workflow
+        // unreadable on screen and breaks UAT step 16, which distinguishes
+        // them by exactly this word.
+        PROCESSING: 'Đang tính toán',
         SUBMITTED: 'Đã nộp',
         UNDER_REVIEW: 'Đang xử lý',
         RETURNED: 'Đã trả lại',
