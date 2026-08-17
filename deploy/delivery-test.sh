@@ -75,6 +75,50 @@ new_idempotency_key() {
   node -e 'process.stdout.write(require("node:crypto").randomUUID())'
 }
 
+# D28 fallback 4: a submit that outruns the hard timeout answers 201 and leaves
+# the submission in PROCESSING while the queue finishes it. That is not an edge
+# case here — the demo form is 101 bindings and takes 761 ms on an M4, and it
+# still tripped `submit_timeout` in this cluster on the first run, which is what
+# §6's "M4 nhanh hơn VM server" warned about.
+#
+# So a client cannot assume submit completed, and neither can this script: the
+# next transition out of PROCESSING is illegal and answers 409. Wait for the
+# state the API promised rather than racing it.
+wait_until_submitted() {
+  local token="$1"
+  local submission_id="$2"
+  local body; body="$(mktemp)"
+  local state=''
+
+  for _ in $(seq 1 30); do
+    if curl --silent --show-error --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --header "Authorization: Bearer ${token}" \
+      --output "$body" \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" >/dev/null 2>&1; then
+      state="$(node -e "
+        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+        process.stdout.write(response.submission?.state ?? response.state ?? '');
+      " 2>/dev/null || true)"
+      if [ "$state" = "SUBMITTED" ]; then
+        rm -f "$body"
+        return 0
+      fi
+      if [ -n "$state" ] && [ "$state" != "PROCESSING" ]; then
+        echo "[delivery-test] submit left the submission in $state, not SUBMITTED" >&2
+        rm -f "$body"
+        return 1
+      fi
+    fi
+    sleep 2
+  done
+
+  echo "[delivery-test] submission stayed in PROCESSING for 60s after submit" >&2
+  cat "$body" >&2 || true
+  rm -f "$body"
+  return 1
+}
+
 registry_exists() {
   k3d registry list 2>/dev/null | awk -v expected="$REGISTRY_NAME" \
     '$1 == expected || $1 == "k3d-" expected { found = 1 } END { exit(found ? 0 : 1) }'
@@ -1261,6 +1305,9 @@ prove_demo_approval() {
       cat "$action_response" >&2
       return 1
     fi
+    if [ "$transition" = "submit" ]; then
+      wait_until_submitted "$unit_token" "$submission_id" || return 1
+    fi
   done
 
   if ! action_status="$(curl --silent --show-error \
@@ -1682,6 +1729,9 @@ prove_period_cycle() {
       cat "$action_response" >&2
       return 1
     fi
+    if [ "$transition" = "submit" ]; then
+      wait_until_submitted "$unit_a_token" "$unit_a_submission_id" || return 1
+    fi
     echo "[delivery-test] ${transition} through ingress: HTTP ${action_status}"
   done
 
@@ -1805,11 +1855,13 @@ prove_minimum_cash_comment() {
     cat "$response_file" >&2
     return 1
   fi
+  # The response may still say PROCESSING on hardware slower than a laptop, so
+  # assert the comment here and let the state settle before reading it.
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    if (response.submission?.state !== 'SUBMITTED'
-      || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
+    if (response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
   "
+  wait_until_submitted "$unit_token" "$submission_id" || return 1
   echo "[delivery-test] minimum-cash submit with comment through ingress: HTTP 201 state=SUBMITTED event.comment=present"
 
   # The same key again. Measured against a real API before this assertion was
@@ -1845,7 +1897,6 @@ prove_minimum_cash_comment() {
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$replay_file', 'utf8'));
     if (response.event?.eventId !== '${MIN_CASH_SUBMIT_KEY}') process.exit(1);
-    if (response.submission?.state !== 'SUBMITTED') process.exit(1);
   "
   echo "[delivery-test] idempotent submit replay through ingress: HTTP 201 claim event replayed, eventId=${MIN_CASH_SUBMIT_KEY}"
 }
@@ -2081,6 +2132,9 @@ prove_noncomputing_approval() {
       echo "[delivery-test] non-computing ${transition} returned HTTP $action_status" >&2
       cat "$action_response" >&2
       return 1
+    fi
+    if [ "$transition" = "submit" ]; then
+      wait_until_submitted "$token" "$invalid_submission_id" || return 1
     fi
   done
 
