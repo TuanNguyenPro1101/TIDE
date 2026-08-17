@@ -285,9 +285,44 @@ Two rules about evidence, both learned the expensive way:
   whole point, and finding that took a hashing script. If a step cannot be
   captured, name the file `-not-captured` and say why — that is a good outcome,
   and the round that did it found a real defect the round that faked it missed.
+- **Is the decoy distinguishable?** A tenant-isolation fixture seeded the foreign
+  tenant a currency row byte-identical to the demo tenant's, so dropping the
+  tenant predicate left it green. A fixture keyed by formula string matched the
+  wrong case. Key on id or order, and ask of every decoy whether the system
+  could legitimately hold it.
+- **When a deliberate break produces no red, suspect the break first.**
+  Controlling the Tết deadline fixture, dropping `is_working_day = TRUE` left it
+  green — and the fixture was fine: the seed nulls office hours on non-working
+  days, so the next predicate still filtered them. Giving every calendar day
+  nine hours reddened it instantly. An inert break reads exactly like a blind
+  fixture, and only one of the two is a finding.
+- **A UI fixture must assert what the user sees, not a proxy for it.** A wheel
+  fixture asserted a parent `onWheel` was never called — which stopping
+  propagation satisfies while the browser scrolls the ancestor anyway. **A spy
+  that was not called is not a panel that did not move.**
 - **A green suite is not evidence for the delivery path.** Open the app, and
   push and read CI. Eight rounds were merged on a laptop while the API could not
   start in a container at all.
+- **A green suite is not evidence a human can use the thing, either.** Four CI
+  jobs green and both export formats proven through the ingress, while the
+  founder could not type a number: `Number("1.000")` is `1` and
+  `Number("1.000.000")` is `NaN`. **A guard that never presses a key cannot see
+  the product's core interaction.**
+- **A script does not exist until its success path has been walked.**
+  `demo-up.sh` shipped with a tested failure path and a success path nobody had
+  run; seven defects sat on it, including every probe hitting `127.0.0.1:8080`
+  while the script printed `localhost:8080` — a different address on macOS, so a
+  stale server answered the printed URL while every check passed. **A status
+  code cannot tell two servers apart; the body can.**
+- **When a binding's scope changes, the label is part of the change.** A demo
+  binding moved from `CHILDREN`/-1 to `SELF`/0 and kept a row label reading "đơn
+  vị con", so the form presented a unit's own figure as consolidated from
+  subsidiaries. No test can fail on that and a finance reader cannot catch it.
+- **Boot the real thing once.** A round shipped 27 green tests and an
+  application that answered only `/healthz`: every test built its subject by
+  hand, so nothing ran the DI container and nothing noticed the routes were
+  never mounted. **A test that verifies the pieces is not a test of the
+  assembly.**
 
 ## Machine-enforced
 
