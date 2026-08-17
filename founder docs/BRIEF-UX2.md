@@ -154,11 +154,17 @@ entities/users/periods · a new dependency · anything in `packages/db/`,
 
 ## Machine
 
-**The founder's demo stack is running right now** and holds `8080`, `8081`,
-`5432` and `9000`. This round's acceptance needs a browser at `8080`, so that
-stack is in your way and it is mine to move: **say so in your first message and I
-will take it down**. Do not stop it yourself, and do not skip the visual check
-silently — the whole point of Part A is a defect only the browser showed.
+**`8080`, `8081`, `5432` and `9000` are free.** Verified at hand-off, not
+assumed: the founder's demo stack was taken down with `./tools/demo-down.sh`, no
+containers are running, all four ports answer nothing, and no stray API process
+is holding a `pg-boss` connection. This round's acceptance needs a browser at
+`8080`, so the machine was cleared before the brief went out rather than after
+you hit the wall.
+
+If a port is busy when you start, **say so in your first message** — something
+of the founder's came back up, and moving it is his or mine, not yours. Do not
+stop anything you did not start, and do not skip the visual check silently: the
+whole point of Part A is a defect only the browser showed.
 
 `deploy/delivery-test.sh` can move to another ingress port (`18080` has been
 used); `demo-up.sh` cannot.
