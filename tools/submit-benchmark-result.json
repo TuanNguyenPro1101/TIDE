@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-08-17T03:21:13.692Z",
+  "sourceCommit": "a48a2c69847fe25fe0a8fa938403748f6f5dbe82",
+  "sourceTreeDirty": true,
+  "conditions": {
+    "machine": "MacBook-Air-cua-Brian.local",
+    "platform": "darwin 25.6.0",
+    "architecture": "arm64",
+    "cpu": "Apple M4",
+    "node": "v24.15.0",
+    "postgresRuntime": "docker",
+    "databaseSetup": "benchmark-owned workflow_route rows only; all template and submit operations use HTTP",
+    "apiUrl": "http://127.0.0.1:3117",
+    "tenantId": "00000000-0000-4000-8000-000000000001",
+    "entityId": "00000000-0000-4000-8000-000000000102",
+    "hierarchyId": "00000000-0000-4000-8000-000000000201",
+    "periodCode": "2026-02",
+    "periodId": "00000000-0000-4000-8000-000000000322",
+    "scenarioId": "00000000-0000-4000-8000-000000000601",
+    "indicatorCode": "CASH_RECEIPTS",
+    "bindingComponent": "receipts"
+  },
+  "budget": {
+    "hardLimitMs": 3000,
+    "p95TargetMs": 2000
+  },
+  "runsPerSize": 3,
+  "results": [
+    {
+      "size": 101,
+      "runs": 3,
+      "minMs": 757.6719579999999,
+      "medianMs": 762.6933329999999,
+      "p95Ms": 768.331042,
+      "maxMs": 768.331042,
+      "meanMs": 762.8987776666667,
+      "standardDeviationMs": 4.353976999101778,
+      "samples": [
+        757.6719579999999,
+        762.6933329999999,
+        768.331042
+      ]
+    },
+    {
+      "size": 300,
+      "runs": 3,
+      "minMs": 1576.251209,
+      "medianMs": 1576.865417,
+      "p95Ms": 1586.0607500000006,
+      "maxMs": 1586.0607500000006,
+      "meanMs": 1579.7257920000002,
+      "standardDeviationMs": 4.48650439378235,
+      "samples": [
+        1576.865417,
+        1576.251209,
+        1586.0607500000006
+      ]
+    },
+    {
+      "size": 600,
+      "runs": 3,
+      "minMs": 4271.786167000002,
+      "medianMs": 4372.871417000002,
+      "p95Ms": 4460.973292000001,
+      "maxMs": 4460.973292000001,
+      "meanMs": 4368.543625333335,
+      "standardDeviationMs": 77.29592228129427,
+      "samples": [
+        4460.973292000001,
+        4271.786167000002,
+        4372.871417000002
+      ]
+    },
+    {
+      "size": 1000,
+      "runs": 3,
+      "minMs": 11575.544083999994,
+      "medianMs": 11588.955125,
+      "p95Ms": 11694.921999999999,
+      "maxMs": 11694.921999999999,
+      "meanMs": 11619.807069666664,
+      "standardDeviationMs": 53.39571502416165,
+      "samples": [
+        11694.921999999999,
+        11588.955125,
+        11575.544083999994
+      ]
+    }
+  ],
+  "slope": {
+    "coefficientMsPerBinding": 12.21143831888341,
+    "interceptMs": -1533.4256960214252,
+    "rSquared": 0.9411308601562244
+  },
+  "threshold": {
+    "firstMedianAtOrAbove3s": 600,
+    "firstP95Above2s": 600,
+    "anySampleAtOrAbove3s": true
+  }
+}
