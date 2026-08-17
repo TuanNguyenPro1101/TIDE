@@ -2461,6 +2461,11 @@ tbody tr:last-child td {
   gap: var(--space-4);
 }
 
+.template-catalogue__create-fields > .field {
+  grid-template-rows: minmax(1.25rem, auto) var(--control-height) minmax(1.25rem, auto);
+  align-content: start;
+}
+
 .template-catalogue__create-actions {
   display: flex;
   justify-content: flex-end;
@@ -2757,9 +2762,20 @@ tbody tr:last-child td {
 
 .administration-period-layout {
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: var(--space-6);
   min-width: 0;
+}
+
+.administration-subsection__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.administration-subsection__heading .field {
+  min-width: 10rem;
 }
 
 .administration-period-layout .administration-subsection {
@@ -2776,8 +2792,12 @@ tbody tr:last-child td {
   margin-top: var(--space-3);
 }
 
-.administration-subsection--scroll table {
+.administration-subsection--periods table {
   min-width: 640px;
+}
+
+.administration-subsection--calendar table {
+  min-width: 520px;
 }
 
 .administration-subsection--scroll thead th {
@@ -3000,6 +3020,14 @@ tbody tr:last-child td {
   .administration-version table,
   .administration-subsection--scroll table {
     min-width: 640px;
+  }
+
+  .administration-subsection--periods table {
+    min-width: 640px;
+  }
+
+  .administration-subsection--calendar table {
+    min-width: 520px;
   }
 }
 

@@ -3,6 +3,12 @@ import { z } from 'zod';
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const timeSchema = z.string().regex(/^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/);
 const decimalSchema = z.string().regex(/^\d+(?:\.\d+)?$/);
+const administrationMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+export const administrationRequestSchema = z.object({
+  month: administrationMonthSchema.optional(),
+});
+export type AdministrationRequest = z.infer<typeof administrationRequestSchema>;
 
 export const administrationEntitySchema = z.object({
   entityId: z.string().uuid(),

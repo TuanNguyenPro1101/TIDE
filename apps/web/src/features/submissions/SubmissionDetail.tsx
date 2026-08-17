@@ -47,6 +47,47 @@ export function workflowTrack(current: SubmissionState) {
   }));
 }
 
+/**
+ * PROCESSING is an internal seam for the submit fallback, not a business
+ * action. The API keeps both audit events, while the detail screen presents
+ * the adjacent pair as the one user action it represents.
+ */
+export function collapseProcessingHistory(events: readonly SubmissionEvent[]): SubmissionEvent[] {
+  const rows: SubmissionEvent[] = [];
+  for (let index = 0; index < events.length; index += 1) {
+    const current = events[index];
+    const next = events[index + 1];
+    if (!current || !next) {
+      if (current) rows.push(current);
+      continue;
+    }
+
+    const forwardPair = current.toState === 'PROCESSING'
+      && current.fromState !== 'PROCESSING'
+      && next.fromState === 'PROCESSING'
+      && next.toState !== 'PROCESSING';
+    const reversePair = current.fromState === 'PROCESSING'
+      && current.toState !== 'PROCESSING'
+      && next.toState === 'PROCESSING'
+      && next.fromState !== 'PROCESSING';
+
+    if (!forwardPair && !reversePair) {
+      rows.push(current);
+      continue;
+    }
+
+    const entry = forwardPair ? current : next;
+    const exit = forwardPair ? next : current;
+    rows.push({
+      ...exit,
+      fromState: entry.fromState,
+      comment: exit.comment ?? entry.comment,
+    });
+    index += 1;
+  }
+  return rows;
+}
+
 function stageKey(state: SubmissionState): string {
   return state === 'DRAFT'
     ? 'draft'
@@ -110,6 +151,7 @@ export function SubmissionDetail({
   const [shortfallOffsets, setShortfallOffsets] = useState<readonly number[]>([]);
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const currentState = submission.submission.state;
+  const historyRows = collapseProcessingHistory(historyEvents);
   // The API already scopes legal transitions to the caller. `canEditCells`
   // only describes grid editing in the current state; reviewers may still
   // have a legal return/approve action while the grid is read-only.
@@ -399,10 +441,10 @@ export function SubmissionDetail({
             <p>{t('detail.historyDescription')}</p>
             {historyLoading && <p>{t('detail.historyLoading')}</p>}
             {historyError && <InlineError>{historyError}</InlineError>}
-            {!historyLoading && !historyError && historyEvents.length === 0 && (
+            {!historyLoading && !historyError && historyRows.length === 0 && (
               <p>{t('detail.historyEmpty')}</p>
             )}
-            {!historyLoading && !historyError && historyEvents.length > 0 && (
+            {!historyLoading && !historyError && historyRows.length > 0 && (
               <Table caption={t('detail.historyEvents')}>
                 <thead>
                   <tr>
@@ -413,7 +455,7 @@ export function SubmissionDetail({
                   </tr>
                 </thead>
                 <tbody>
-                  {historyEvents.map((event) => {
+                  {historyRows.map((event) => {
                     const from = event.fromState === null
                       ? t('detail.initialEvent')
                       : t(`states.${event.fromState}`);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { administrationResponseSchema } from '@tide/shared';
 
@@ -94,6 +94,19 @@ describe('administration read-only screen', () => {
     expect(within(administrationPage).getByText('Đang áp dụng')).toBeTruthy();
     expect(within(administrationPage).queryAllByRole('button')).toHaveLength(0);
     expect(within(administrationPage).queryByText('Màn hình quản trị chưa mở trong bản dựng này.')).toBeNull();
+  });
+
+  it('offers a month selector for the working calendar', async () => {
+    harness.getAdministration.mockResolvedValue(administration);
+    renderAdministration();
+
+    const page = await screen.findByRole('heading', { name: 'Quản trị' });
+    const administrationPage = page.closest('section') as HTMLElement;
+
+    const monthSelector = within(administrationPage).getByRole('combobox', { name: 'Tháng của lịch' });
+    expect(monthSelector).toBeTruthy();
+    fireEvent.change(monthSelector, { target: { value: '2026-01' } });
+    await waitFor(() => expect(harness.getAdministration).toHaveBeenLastCalledWith('2026-01'));
   });
 
   // A fiscal year is an identifier, not a quantity. The Vietnamese formatter
