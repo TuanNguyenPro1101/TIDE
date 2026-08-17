@@ -66,6 +66,15 @@ require_command() {
   fi
 }
 
+# D28 fallback 5 made `idempotencyKey` a required field on submit, and this
+# script is the only caller that exercises submit through a real ingress. When
+# the field arrived, every submit here started answering 400 VALIDATION_FAILED
+# — including the minimum-cash proof, whose 422 assertion would otherwise have
+# quietly changed meaning.
+new_idempotency_key() {
+  node -e 'process.stdout.write(require("node:crypto").randomUUID())'
+}
+
 registry_exists() {
   k3d registry list 2>/dev/null | awk -v expected="$REGISTRY_NAME" \
     '$1 == expected || $1 == "k3d-" expected { found = 1 } END { exit(found ? 0 : 1) }'
@@ -1228,7 +1237,7 @@ prove_demo_approval() {
   for transition in submit under-review; do
     local transition_target="SUBMITTED"
     local transition_path="submit"
-    local transition_body="{\"submissionId\":\"${submission_id}\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
+    local transition_body="{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
     if [ "$transition" = "under-review" ]; then
       transition_target="UNDER_REVIEW"
       transition_path="transition"
@@ -1649,7 +1658,7 @@ prove_period_cycle() {
     local transition_target="SUBMITTED"
     local transition_path="submit"
     local expected_status="201"
-    local transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
+    local transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
     if [ "$transition" = "under-review" ]; then
       transition_target="UNDER_REVIEW"
       transition_path="transition"
@@ -1749,7 +1758,7 @@ prove_minimum_cash_comment() {
     --request POST \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\"}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\"}" \
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
     echo "[delivery-test] minimum-cash refusal request could not reach the API" >&2
@@ -1772,13 +1781,19 @@ prove_minimum_cash_comment() {
   # browser button alone.
   echo "[delivery-test] minimum-cash submit without comment through ingress: HTTP 422 code=MIN_CASH_COMMENT_REQUIRED"
 
+  # Reused deliberately by the replay below: D28 fallback 5 says a retried
+  # submit must not produce a second event, and a rule that has only ever run
+  # against a laptop database is not proven for the delivery path.
+  local MIN_CASH_SUBMIT_KEY
+  MIN_CASH_SUBMIT_KEY="$(new_idempotency_key)"
+
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${MIN_CASH_SUBMIT_KEY}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
     echo "[delivery-test] minimum-cash submit with comment could not reach the API" >&2
@@ -1796,6 +1811,45 @@ prove_minimum_cash_comment() {
       || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
   "
   echo "[delivery-test] minimum-cash submit with comment through ingress: HTTP 201 state=SUBMITTED event.comment=present"
+
+  local first_event_id
+  first_event_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    process.stdout.write(response.event?.eventId ?? '');
+  ")"
+  if [ -z "$first_event_id" ]; then
+    echo "[delivery-test] submit response carried no event id; cannot prove replay" >&2
+    return 1
+  fi
+
+  # The same key again. A retry must replay the first event, not write a second
+  # one and not refuse — the submission is already SUBMITTED, so a non-idempotent
+  # retry would answer with a transition error instead.
+  local replay_file="${response_file}.replay"
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${MIN_CASH_SUBMIT_KEY}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --output "$replay_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] idempotent replay could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] idempotent replay returned HTTP $status" >&2
+    cat "$replay_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$replay_file', 'utf8'));
+    if (response.event?.eventId !== '$first_event_id') process.exit(1);
+    if (response.submission?.state !== 'SUBMITTED') process.exit(1);
+  "
+  echo "[delivery-test] idempotent submit replay through ingress: HTTP 201 same eventId=${first_event_id}"
 }
 
 prove_cell_history() {
@@ -2007,7 +2061,7 @@ prove_noncomputing_approval() {
 
   for transition in submit under-review; do
     local transition_path="submit"
-    local transition_body="{\"submissionId\":\"${invalid_submission_id}\"}"
+    local transition_body="{\"submissionId\":\"${invalid_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\"}"
     if [ "$transition" = "under-review" ]; then
       transition_path="transition"
       transition_body="{\"submissionId\":\"${invalid_submission_id}\",\"target\":\"UNDER_REVIEW\"}"
