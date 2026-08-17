@@ -206,7 +206,7 @@ recalculates before writing facts (R5).
 |---|---|---|
 | `submission` | `submission_id` PK, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `state`, `locked_by`, `lock_expires_at`, `due_at`, `submitted_at`, `snapshot_id` | Pessimistic lock (D14). **`state` machine is a separate Ask-first item** |
 | `submission_cell_value` | (`submission_id`, `sheet_name`, `cell_ref`) PK, `raw_value`, `value_type`, `updated_by`, `updated_at` | Batched autosave, 3–5 s debounce (D17) |
-| `submission_event` | `event_id` PK, `submission_id`, `from_state`, `to_state`, `actor`, `comment`, `at` | |
+| `submission_event` | `event_id` PK, `submission_id`, `from_state`, `to_state`, `actor`, `comment`, `at`, `failure_code` | `failure_code` is null on every event a human caused. It is set only on `PROCESSING → DRAFT`, and it is a code, not a sentence — the screen turns it into words (#10) |
 | `workflow_route` | `route_id` PK, `tv_id`, `step_no`, `role_code`, `sla_hours`, `is_final` | SLA counted against `working_calendar` |
 | `approval` | `approval_id` PK, `submission_id`, `step_no`, `actor`, `decision`, `at`, `signature_ref` | |
 | `export_request` | `export_id` PK, `submission_id`, `format`, `state`, `file_id`, `requested_by` | Async through pg-boss (D18) |
@@ -229,15 +229,19 @@ operations, and a separate sheet pulls 355 cross-sheet references to
 consolidate.
 
 ```
-DRAFT ──submit──▶ SUBMITTED ──pick up──▶ UNDER_REVIEW ──approve──▶ APPROVED
-                       ▲                       │                       │
-                       │ resubmit       return │ (comment required)    │
-                       └───── RETURNED ◀───────┘                       │
-                                                                       │
-   DRAFT (new row, version_no + 1, supersedes the old) ◀───revise──────┘
+DRAFT ──submit──▶ PROCESSING ──▶ SUBMITTED ──pick up──▶ UNDER_REVIEW ──approve──▶ APPROVED
+  ▲                    │              ▲                       │                       │
+  └── failed ──────────┘              │ resubmit       return │ (comment required)    │
+      (failure_code)                  └───── RETURNED ◀───────┘                       │
+                                                                                      │
+   DRAFT (new row, version_no + 1, supersedes the old) ◀───────────────revise─────────┘
 
 CANCELLED  ← from DRAFT, SUBMITTED, UNDER_REVIEW or RETURNED.
 ```
+
+`PROCESSING` is the server holding the submit while it recalculates (D28). It
+is normally over in under a second; it lasts only when the request timed out or
+was shed to the queue, and it is the one state no user can ask for.
 
 **`RETURNED` is a state you rest in, not an action that lands in `DRAFT`.**
 The row is the same one, the draft survives, and the preparer edits in place —
@@ -246,6 +250,19 @@ but the submission does not become `DRAFT` again, because the moment it did,
 worklist needs that difference, and so does any measure of how long a
 correction took. `RETURNED` goes straight back to `SUBMITTED` on resubmit; it
 never passes through `DRAFT`.
+
+**A failed submit does land in `DRAFT`, and that is not a contradiction.**
+`RETURNED` exists because a reviewer's decision is a workflow fact: someone read
+the numbers, sent them back, and a clock runs on the correction. A submit that
+fails validation is not that — nobody reviewed anything, and the preparer never
+left the drafting seat. Giving it a resting state of its own would put a second
+state in the machine to describe the absence of an event.
+
+But the argument that created `RETURNED` still applies to the record: "my submit
+was refused" must not be indistinguishable from "never started". That is what
+`failure_code` is for. The state says where the work is; the event says what
+happened to it. Without the code the transition would be silent, and silence is
+exactly the failure this transition was added to fix.
 
 **Cells are editable in `DRAFT` and in `RETURNED`, and in no other state.**
 

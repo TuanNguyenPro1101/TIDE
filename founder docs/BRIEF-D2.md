@@ -1,5 +1,27 @@
 # BRIEF-D2 — a failed submit must give the form back
 
+> **Addendum, 2026-08-17 — the schema gate, which this brief failed to name.**
+>
+> An agent correctly stopped on A2: `packages/db/AGENTS.md:127` makes **any new
+> table or column** Ask first, and adds that *the ERD is approved before it is
+> implemented*. The founder decision on `PROCESSING → DRAFT` did not override
+> that gate, and the Ask-first section below was wrong to imply it did. The stop
+> was the protocol working; the brief was the thing at fault. This is the second
+> brief running to miss an Ask-first item — D1's was the queue job type.
+>
+> **The founder authorised `submission_event.failure_code` on 2026-08-17.**
+> Migration `0023` may be written.
+>
+> **The ERD is already updated and approved** — `packages/db/ERD.md` now carries
+> the column, the state diagram including `PROCESSING`, and the reason a failed
+> submit lands in `DRAFT` rather than resting in a state of its own. Implement
+> against it; if the migration needs anything the ERD does not show, stop again.
+>
+> Two consequences for the parts below. **Part C's ERD item is done** — do not
+> touch `packages/db/ERD.md`. And A2's column is now specified there rather than
+> here: `failure_code TEXT`, null on every event a human caused, set only on
+> `PROCESSING → DRAFT`, holding a **code** the SPA turns into words (#10).
+
 **Revision.** Measured at `3e5e416`. The commit adding this brief sits on top of
 it, so by the time you read this the tree is one commit ahead of the revision
 quoted here; nothing else has landed. `origin/main` is at `e5bc75b`; `3e5e416`
@@ -150,8 +172,8 @@ turned CI red. These four remain, all verified:
   non-editable. Same gap, other side of the boundary.
 - `apps/web/test/api.test.ts:64` supplies a six-state progress summary; the test
   only checks the URL, so an incomplete response passes.
-- `packages/db/ERD.md:231` still draws `DRAFT ──submit──▶ SUBMITTED`. That is no
-  longer the implemented machine.
+- ~~`packages/db/ERD.md:231` still draws `DRAFT ──submit──▶ SUBMITTED`.~~ Done
+  by the orchestrator as part of the schema approval — leave that file alone.
 
 Prefer enumerating from `submissionStates` over rewriting the lists by hand —
 the point of this part is that hand-written lists are what failed.
@@ -209,6 +231,9 @@ seen fail is not a guard.
   (`commit.service.ts:575-604`). Closing it means binding replay to a workflow
   occurrence, which is its own decision. Leave it.
 - Any state beyond `PROCESSING → DRAFT`, including `FAILED`.
+- **Any table or column beyond `submission_event.failure_code`.** That one is
+  authorised by name and by the ERD; a second one is another Ask first, and the
+  right move is to stop again (`packages/db/AGENTS.md:127`).
 - A new queue job type, a new dependency, a new deployed service.
 - The `PROCESSING` counter on the progress board versus its absence from the
   queue filter — recorded in `founder docs/UX-FINDINGS.md`, decided separately.
