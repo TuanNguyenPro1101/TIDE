@@ -384,8 +384,13 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
     | Người dùng | bốn dòng; một dòng **hiện mã kỹ thuật** thay cho tên — tài khoản `unit-c-demo` cố tình không có tên hiển thị |
     | Năm tài chính | **`2026`**, không phải `2.026`. Năm là định danh, không phải số lượng |
 
-43. **Không được có một ô nhập, ô chọn hay nút lưu nào trên toàn trang.** Màn
-    này chỉ đọc; một control ghi xuất hiện ở đây là finding, không phải tiện ích.
+    Lịch làm việc hiển thị **một tháng**, mặc định là tháng của kỳ đã phát hành
+    mới nhất. Dùng ô chọn **`Tháng của lịch`** ngay cạnh tiêu đề lịch để đổi
+    tháng; bảng phải tải lại và chỉ còn các ngày của tháng được chọn. Không tự
+    điền ngày lễ năm 2027 nếu lịch chưa có dữ liệu năm đó.
+43. **Không được có ô nhập hoặc nút lưu nào trên toàn trang.** Ô chọn
+    **`Tháng của lịch`** là bộ lọc chỉ đọc, không phải control ghi; ngoài bộ lọc
+    đó, mọi control ghi xuất hiện đều là finding.
 44. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
     đơn vị không đọc được dữ liệu quản trị của toàn tenant.
 

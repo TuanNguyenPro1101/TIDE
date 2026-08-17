@@ -5,6 +5,7 @@ import {
 
 import { apiRequest } from '../submissions/api';
 
-export function getAdministration(): Promise<AdministrationResponse> {
-  return apiRequest('/administration', administrationResponseSchema);
+export function getAdministration(month?: string): Promise<AdministrationResponse> {
+  const query = month ? `?${new URLSearchParams({ month }).toString()}` : '';
+  return apiRequest(`/administration${query}`, administrationResponseSchema);
 }

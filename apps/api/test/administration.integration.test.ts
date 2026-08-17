@@ -4,6 +4,7 @@ import { administrationResponseSchema } from '@tide/shared';
 
 import { AdministrationService } from '../src/administration/administration.service';
 import { PostgresAdministrationRepository } from '../src/data/administration.repository';
+import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
 import { RequestContextProvider } from '../src/http/request-context';
 import type { TestDatabase } from './support/test-database';
 import { createTestDatabase } from './support/test-database';
@@ -28,7 +29,11 @@ function administrationFor(
       roleCode,
     },
   });
-  return new AdministrationService(context, new PostgresAdministrationRepository(database));
+  return new AdministrationService(
+    context,
+    new PostgresAdministrationRepository(database),
+    new PostgresIssuanceRepository(database),
+  );
 }
 
 describe('GET /administration against seeded PostgreSQL', () => {
@@ -112,7 +117,7 @@ describe('GET /administration against seeded PostgreSQL', () => {
     await testDatabase?.cleanup();
   });
 
-  it('returns all three administration areas for a parent approver', async () => {
+  it('returns all three administration areas and scopes the default calendar to the newest issued month', async () => {
     const response = await administrationFor(
       testDatabase.database,
       'PARENT_APPROVER',
@@ -135,14 +140,21 @@ describe('GET /administration against seeded PostgreSQL', () => {
     expect(response.users.map((user) => user.entityCode)).toEqual(['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C']);
     expect(response.users.find((user) => user.entityCode === 'UNIT_C')?.displayName).toBeNull();
     expect(response.periods.length).toBeGreaterThan(0);
-    expect(response.workingCalendar).toHaveLength(365);
+    expect(response.workingCalendar).toHaveLength(28);
     expect(response.workingCalendar[0]).toMatchObject({
-      calDate: '2026-01-01',
+      calDate: '2026-02-01',
       isWorkingDay: false,
-      dayType: 'PUBLIC_HOLIDAY',
-      officeOpen: null,
-      officeClose: null,
+      dayType: 'WEEKEND',
     });
+
+    const selectedJanuary = await administrationFor(
+      testDatabase.database,
+      'PARENT_APPROVER',
+      SEED_IDS.parent,
+      SEED_IDS.users.parent.userId,
+    ).getAdministration('2026-01');
+    expect(selectedJanuary.workingCalendar).toHaveLength(31);
+    expect(selectedJanuary.workingCalendar[0]?.calDate).toBe('2026-01-01');
   });
 
   it('refuses a unit approver while the tenant contains all four users and entities', async () => {
@@ -155,7 +167,7 @@ describe('GET /administration against seeded PostgreSQL', () => {
     expect(parentData.entities).toHaveLength(4);
     expect(parentData.hierarchyVersions[0]?.edges).toHaveLength(3);
     expect(parentData.users).toHaveLength(4);
-    expect(parentData.workingCalendar).toHaveLength(365);
+    expect(parentData.workingCalendar).toHaveLength(28);
 
     await expect(administrationFor(
       testDatabase.database,

@@ -14,6 +14,7 @@ import {
   resetApiClient,
   transitionSubmission,
 } from '../src/features/submissions/api';
+import { getAdministration } from '../src/features/administration/api';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
@@ -100,6 +101,25 @@ describe('submission API client', () => {
     await getIssuancePeriods();
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/issuances/periods');
+  });
+
+  it('passes the selected calendar month to administration', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        entities: [],
+        hierarchyVersions: [],
+        users: [],
+        periods: [],
+        workingCalendar: [],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getAdministration('2026-03');
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/administration?month=2026-03');
   });
 
   it('clears the session on 401 without retrying the expired request', async () => {

@@ -8,9 +8,9 @@ import type {
   AdministrationUser,
 } from '@tide/shared';
 
-import { EmptyState, InlineError, Table } from '../../components/ui';
+import { EmptyState, InlineError, Select, Table } from '../../components/ui';
 import { ApiRequestError } from '../submissions/api';
-import { formatDate, formatPercent, formatTime } from '../../i18n';
+import { formatDate, formatPercent, formatPeriodCode, formatTime } from '../../i18n';
 import { useAdministration } from './hooks';
 
 function errorMessage(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
@@ -19,7 +19,7 @@ function errorMessage(error: unknown, t: (key: string, options?: Record<string, 
 
 export function Administration() {
   const { t } = useTranslation();
-  const { data, error, loading } = useAdministration();
+  const { data, error, loading, displayedMonth, selectMonth } = useAdministration();
 
   return (
     <section aria-labelledby="administration-heading" className="administration-page">
@@ -31,12 +31,26 @@ export function Administration() {
       {!loading && error !== null && error !== undefined && (
         <InlineError>{errorMessage(error, t)}</InlineError>
       )}
-      {!loading && !error && data && <AdministrationData data={data} />}
+      {!loading && !error && data && (
+        <AdministrationData
+          data={data}
+          displayedMonth={displayedMonth}
+          onMonthChange={selectMonth}
+        />
+      )}
     </section>
   );
 }
 
-function AdministrationData({ data }: { data: AdministrationResponse }) {
+function AdministrationData({
+  data,
+  displayedMonth,
+  onMonthChange,
+}: {
+  data: AdministrationResponse;
+  displayedMonth: string | null;
+  onMonthChange: (month: string) => void;
+}) {
   const { t } = useTranslation();
   const isEmpty = data.entities.length === 0
     && data.hierarchyVersions.length === 0
@@ -52,7 +66,12 @@ function AdministrationData({ data }: { data: AdministrationResponse }) {
     <div className="administration-sections">
       <OrganizationSection entities={data.entities} hierarchyVersions={data.hierarchyVersions} />
       <UsersSection users={data.users} />
-      <PeriodsSection periods={data.periods} workingCalendar={data.workingCalendar} />
+      <PeriodsSection
+        periods={data.periods}
+        workingCalendar={data.workingCalendar}
+        displayedMonth={displayedMonth}
+        onMonthChange={onMonthChange}
+      />
     </div>
   );
 }
@@ -169,16 +188,25 @@ function UsersSection({ users }: { users: readonly AdministrationUser[] }) {
 function PeriodsSection({
   periods,
   workingCalendar,
+  displayedMonth,
+  onMonthChange,
 }: {
   periods: readonly AdministrationPeriod[];
   workingCalendar: readonly AdministrationCalendarDay[];
+  displayedMonth: string | null;
+  onMonthChange: (month: string) => void;
 }) {
   const { t } = useTranslation();
+  const monthOptions = Array.from(new Set(
+    periods
+      .filter((period) => period.grain === 'MONTH')
+      .map((period) => period.code),
+  ));
   return (
     <section className="administration-section" id="administration-calendar">
       <h2>{t('administration.areas.periods')}</h2>
       <div className="administration-period-layout">
-        <div className="administration-subsection administration-subsection--scroll">
+        <div className="administration-subsection administration-subsection--scroll administration-subsection--periods">
           <h3>{t('administration.periodsTitle')}</h3>
           <Table caption={t('administration.periodsTableCaption')}>
             <thead>
@@ -207,8 +235,20 @@ function PeriodsSection({
             </tbody>
           </Table>
         </div>
-        <div className="administration-subsection administration-subsection--scroll">
-          <h3>{t('administration.workingCalendarTitle')}</h3>
+        <div className="administration-subsection administration-subsection--scroll administration-subsection--calendar">
+          <div className="administration-subsection__heading">
+            <h3>{t('administration.workingCalendarTitle')}</h3>
+            <Select
+              id="administration-calendar-month"
+              label={t('administration.calendarMonth')}
+              value={displayedMonth ?? ''}
+              onChange={(event) => onMonthChange(event.currentTarget.value)}
+            >
+              {monthOptions.map((month) => (
+                <option key={month} value={month}>{formatPeriodCode(month)}</option>
+              ))}
+            </Select>
+          </div>
           <Table caption={t('administration.calendarTableCaption')}>
             <thead>
               <tr>

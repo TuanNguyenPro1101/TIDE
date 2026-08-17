@@ -488,6 +488,7 @@ export const resources = {
           YEAR: 'Năm',
         },
         workingCalendarTitle: 'Lịch làm việc',
+        calendarMonth: 'Tháng của lịch',
         calendarTableCaption: 'Lịch làm việc',
         calendarDate: 'Ngày',
         workingDay: 'Ngày làm việc',
