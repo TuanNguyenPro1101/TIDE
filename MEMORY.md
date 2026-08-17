@@ -73,45 +73,13 @@ log. **The rule is now in `AGENTS.md`; what stays here is the shape of the
 mistake — I read the product's code three times before I looked at my own
 machine's process list.**
 
-**A green suite is not evidence that a human can use the thing.** Four CI jobs
-green and both export formats proven through the ingress — and the founder could
-not type a number: `Number("1.000")` is `1`, `Number("1.000.000")` is `NaN`.
-Nothing in CI presses a key; browser parity only compares formula results.
-**A guard that never presses a key cannot see the product's core interaction**,
-and the Playwright toolchain is already here for calc-engine.
-
-**The aggregate is the leak.** J6's report scoped its rows to the actor and left
-the totals row summing the whole tenant, so a unit read the group's funding need
-and could subtract its own to get its neighbour's — 889,002,023 out of
-1,477,006,068. Both authorisation proofs missed it because each picked a unit
-with **no** approved data: the total was null for the wrong reason. The rule is
-now in `AGENTS.md`; what stays here is how it was found — by approving a *second*
-unit on the running demo and asking again. **Two subjects with different figures
-is the smallest fixture that can see a leak; one subject can only see a crash.**
-
-**A UI fixture must assert what the user sees, not a proxy for it.** Round G's
-wheel fixture asserted a parent `onWheel` was never called — which stopping
-propagation satisfies while the browser scrolls the ancestor anyway. The
-replacement asserts the panel's `scrollTop` is unchanged **and** the canvas
-pixels changed. **A spy that was not called is not a panel that did not move.**
-
-**A start-up script does not exist until its success path has been walked.**
-`demo-up.sh` shipped with a tested failure path and a success path nobody had
-run — a held port meant the smoke test never went. **Seven** defects sat on it,
-including a URL identity gap: every probe hit `127.0.0.1:8080` while the script
-printed `localhost:8080`, a different address on macOS, so a stale server
-answered the printed URL while every check passed. **A status code cannot tell
-two servers apart; the body can.**
-
 **The UAT execution record in `founder docs/UAT.md` is filled.** The PDF has now
 been opened by eye several times and reads correctly — real month headers, the
 activity headings, the approver name, the currency in all six columns and the
 negative sign after the currency code. What is still not walked is the
 four-account browser scope. Do not let it inherit a PASS from a delivery proof.
 
-**`UAT.md` went stale behind five rounds** — relative month labels, no period
-filter, no approval dialog, no administration screen — while the founder was
-still testing from it. The rule is now in `CLAUDE.md`.
+**`UAT.md` went stale behind five rounds** while the founder tested from it. The rule is in `CLAUDE.md`.
 
 **Live debts.** The six-month form needs **horizontal scrolling** — the grid host is 737px at 1440×900 while column A plus six months want ~1307px; the founder accepted scrolling rather than a layout round. `DEBT_CLOSING`'s own six-period write is guarded, but `debt-drawdown` is not. The Node 26 storage shim in `auth.test.tsx` is proven live by cases that round-trip the PKCE verifier; its `Object.entries` enumerability was checked by reading, never by a probe — two attempts to inject a token-leak control were refused as credential changes. Univer emits its canvas with `tabindex="1"`, and a positive tabindex is traversed before every `0`, so the grid takes focus ahead of reading order; fixing it changes behaviour inside the grid boundary and was deferred to its own round. **O26** may the parent force an approved submission onto v2 — note the state machine already carries `APPROVED → DRAFT` as `NEW_VERSION`, so the mechanism exists and only the policy is open · **O33** are Univer's negative-width console warnings acceptable in a demonstration · **O34** does approval happen in TIDE or in an external e-office system — if the latter, what does `APPROVED` mean here and where does R6 immutability live?
 
@@ -142,26 +110,9 @@ doing without a measurement is how a wrong diagnosis gets written down.
 
 ## Lessons — each of these cost real time
 
-**A test that verifies the pieces is not a test of the assembly.** Round 11
-shipped 27 green tests and an application that answered only `/healthz` — every
-test built its subject by hand, so nothing ever ran the DI container and
-nothing noticed the routes were never mounted. `apps/api/test/app.boot.test.ts`
-boots the real module graph and asks the router what it mapped. (Why the API's
-constructors name their tokens is in `apps/api/AGENTS.md`, which owns it.)
+**A fixture that "points at nothing" wants the missing data seeded.** Retargeting it at data that already exists deletes the coverage that made it worth having.
 
-**Code can be right while the sentence beside it lies.** Round 13 retargeted a
-demo binding from `CHILDREN`/-1 to `SELF`/0 and left the row label reading "đơn
-vị con", so the form presented a unit's own figure as one consolidated from
-subsidiaries — no test could fail, and a finance reader cannot catch it. **When
-a binding's scope changes, the label is part of the change.** And when a fixture
-"points at nothing", seed the missing data: retargeting it at data that already
-exists deletes the coverage that made it worth having.
-
-**A comparison run on a broken input measures the input.** A spike saw
-LibreOffice produce `###` and truncated labels; the cause was our own xlsx
-carrying `!cols: undefined`. **When a comparison makes one side look terrible,
-check the input first** — and note that a spike scoped to one thing finds live
-defects in another: fixtures reading cell *values* had missed this for rounds.
+**When a comparison makes one side look terrible, check the input first.** A spike blamed a converter for `###` and truncated labels; the cause was our own xlsx carrying `!cols: undefined`.
 
 **A guard names one shape; the content moves to another.** Eight times now — a
 diacritics check against a name with none, a licence blocklist against a package
@@ -174,14 +125,6 @@ sharpest: three i18n keys used in six places and defined nowhere, rendering as
 go through `t()`. Only opening the app found it. **When adding a guard, ask what
 shape the same mistake takes next.**
 
-**A break that changes nothing may be an inert break, not a strong fixture.**
-Controlling the Tết deadline fixture, dropping `is_working_day = TRUE` left it
-green — and the naive reading is "the fixture cannot see this". It was the
-*break* that was inert: the seed nulls office hours on non-working days, so the
-next predicate still filtered them. Giving every calendar day nine hours reddened
-it instantly. **When a deliberate break produces no red, suspect the break
-first**, and only then the fixture.
-
 **Measure before you conclude — and when the measurement contradicts the code,
 measure the instrument.** Twenty-odd near-miss findings so far, every one the
 reviewer's environment rather than the code: `$?` after a pipeline reads the last
@@ -193,21 +136,6 @@ still held the port · a suite reported as failing when the database was simply
 not running. **A control costs one tool call and is the difference between a
 finding and a libel**: reproduce clean, run one, and confirm the thing you are
 measuring is the thing you just started.
-
-**Test data that cannot be told apart proves nothing.** A tenant-isolation
-fixture seeded the foreign tenant `USD / "United States dollar"`, byte-identical
-to the demo tenant's row, so dropping the tenant predicate from the currency
-query left it **green**. A fixture keyed by formula string matched the wrong
-case — key on id or order. **Ask of every decoy: is it distinguishable from what
-the system legitimately holds?**
-
-**A rule that cannot be followed is worse than a missing one.**
-`packages/db/AGENTS.md` said every grant lives in migration `0008`, which
-stopped being possible the moment `0008` was applied — and two migrations had
-already granted beside their own table. An agent read the rule, hit the
-contradiction and **stopped**, which is the protocol working. The defect was the
-rule. Prose that describes a practice nobody follows teaches agents to distrust
-the written rules, and those are the only thing keeping five models aligned.
 
 ## Open questions with the client
 
