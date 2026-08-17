@@ -18,6 +18,34 @@ không phải đi tìm lại.
 Thông báo lỗi **hiện đúng chỗ** — ngay tại ô mã, không phải toast — nên bước 33
 của `UAT.md` vẫn PASS. Cái hỏng chỉ là hàng lối.
 
+## Từ UAT bước 14–18 sau vòng D1 — 2026-08-17, `079fc15`, Chromium 1440×900
+
+Bước 14–17 **đạt**: từ chối khi thiếu giải trình, hộp thoại phê duyệt tuỳ chọn
+duyệt được khi để trống, chuỗi badge đúng `Bản nháp → Đã nộp → Đang xử lý → Đã
+phê duyệt`, và `Đang tính toán` **không xuất hiện trên badge** — đo bằng
+`MutationObserver` trong suốt hai request, 0 lần.
+
+Nhưng tab **`Lịch sử xử lý`** thì có, và nó phá bước 18.
+
+| Mức độ | Phát hiện | Bằng chứng |
+|---|---|---|
+| **nghiêm trọng** | `Đang tính toán` **hiện ra với người dùng** như một bước quy trình. D28 phòng hờ 1 nói trạng thái này *"trôi qua tức thì và người dùng không thấy"* — bảng lịch sử làm nó thành một dòng ngang hàng với các bước thật | hai dòng `Bản nháp → Đang tính toán` và `Đang tính toán → Đã nộp` |
+| **nghiêm trọng** | **Câu giải trình bị nhân đôi** — hiện trên cả hai dòng. `UAT.md` bước 18 nói nó phải hiện ở **đúng dòng `Đã nộp`** | cùng một câu, hai dòng, cùng 13:25 |
+| khó chịu | **Thứ tự đảo**: `Đang tính toán → Đã nộp` in **trước** `Bản nháp → Đang tính toán`. Hai sự kiện được ghi trong cùng một transaction nên `at` **trùng nhau tới micro-giây**, sắp theo `at` là không xác định | đo trực tiếp trên database: cả hai `06:15:36.089332+00` |
+
+Đây là hệ quả của D1 và không phải lỗi dữ liệu — `submission_event` ghi đúng.
+Cái sai nằm ở chỗ trình bày: máy móc nội bộ được bày ra như quy trình nghiệp vụ,
+trong màn hình vốn là câu chuyện kiểm toán của một lần phê duyệt tài chính.
+
+Đề xuất một câu: **lọc các chuyển tiếp `PROCESSING` khỏi bảng lịch sử** — không
+phải phát minh chính sách mà là thực thi đúng điều D28 đã quyết — và cho phép
+sắp xếp ổn định khi `at` trùng.
+
+*(Không phải lỗi của D1, ghi để khỏi nhầm lần sau: cột `Người thực hiện` in
+`Danh tính kỹ thuật <UUID>` trong khi khối `Bản ghi phê duyệt` in `Trần Thị
+Bình`. Dòng `Đã nộp → Đang xử lý` — có từ trước D1 — cũng in mã kỹ thuật, nên
+đây là chuyện sẵn có.)*
+
 ## Rà soát J14
 
 | Màn hình | Mức độ | Phát hiện | Đề xuất một câu |
