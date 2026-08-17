@@ -1812,19 +1812,17 @@ prove_minimum_cash_comment() {
   "
   echo "[delivery-test] minimum-cash submit with comment through ingress: HTTP 201 state=SUBMITTED event.comment=present"
 
-  local first_event_id
-  first_event_id="$(node -e "
-    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    process.stdout.write(response.event?.eventId ?? '');
-  ")"
-  if [ -z "$first_event_id" ]; then
-    echo "[delivery-test] submit response carried no event id; cannot prove replay" >&2
-    return 1
-  fi
-
-  # The same key again. A retry must replay the first event, not write a second
-  # one and not refuse — the submission is already SUBMITTED, so a non-idempotent
-  # retry would answer with a transition error instead.
+  # The same key again. Measured against a real API before this assertion was
+  # written, because the obvious assertion is wrong: a first submit answers with
+  # its FINAL event (PROCESSING -> SUBMITTED, its own id), while a replay answers
+  # with the CLAIM event, whose primary key IS the idempotency key. So equality
+  # with the first response's event id would fail; equality with the key is the
+  # real proof, and it is only obtainable by having read the existing claim row —
+  # a second claim under the same key cannot be inserted.
+  #
+  # A non-idempotent retry does not merely duplicate: the submission is already
+  # SUBMITTED, so an unrecognised key answers 409 ILLEGAL_TRANSITION. Both
+  # failure modes are therefore excluded by one request.
   local replay_file="${response_file}.replay"
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -1846,10 +1844,10 @@ prove_minimum_cash_comment() {
   fi
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$replay_file', 'utf8'));
-    if (response.event?.eventId !== '$first_event_id') process.exit(1);
+    if (response.event?.eventId !== '${MIN_CASH_SUBMIT_KEY}') process.exit(1);
     if (response.submission?.state !== 'SUBMITTED') process.exit(1);
   "
-  echo "[delivery-test] idempotent submit replay through ingress: HTTP 201 same eventId=${first_event_id}"
+  echo "[delivery-test] idempotent submit replay through ingress: HTTP 201 claim event replayed, eventId=${MIN_CASH_SUBMIT_KEY}"
 }
 
 prove_cell_history() {
