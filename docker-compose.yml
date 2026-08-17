@@ -117,6 +117,12 @@ services:
       WORKBOOK_STORAGE_DRIVER: minio
       WORKBOOK_S3_BUCKET: tide-workbooks
       EXPORT_RETENTION_DAYS: ${EXPORT_RETENTION_DAYS:-30}
+      # D28 fallbacks 3 and 4. The Helm chart exposes both; without them here a
+      # demo stack cannot reach the queue path at all, so the one behaviour that
+      # needs seeing — a failed submit handing the form back — is unreachable
+      # on the machine we demonstrate from. Defaults match the schema.
+      SUBMIT_TIMEOUT_MS: ${SUBMIT_TIMEOUT_MS:-15000}
+      SUBMIT_MAX_CONCURRENT_RECALCULATIONS: ${SUBMIT_MAX_CONCURRENT_RECALCULATIONS:-2}
       EXPORT_STORAGE_DRIVER: minio
       EXPORT_S3_ENDPOINT: http://minio:9000
       EXPORT_S3_BUCKET: tide-exports

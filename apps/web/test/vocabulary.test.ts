@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { submissionStateSchema } from '@tide/shared';
+import { submissionFailureCodeSchema, submissionStateSchema } from '@tide/shared';
 import { describe, expect, it } from 'vitest';
 import i18n from '../src/i18n';
 
@@ -33,5 +33,20 @@ describe('Vietnamese domain vocabulary', () => {
 
     const collisions = [...byLabel.entries()].filter(([, states]) => states.length > 1);
     expect(collisions).toEqual([]);
+  });
+
+  // D2 writes a failure code onto the event that hands a failed submit back.
+  // The screen falls back to a generic sentence for a code it does not know, so
+  // a missing label is silent: the unit is told the submit failed and never
+  // told why. Enumerated from the shared enum for the same reason as above.
+  it('explains every submit failure code in its own words', () => {
+    const generic = i18n.t('detail.submitFailure.UNKNOWN');
+    const unexplained = submissionFailureCodeSchema.options.filter((code) => {
+      const key = `detail.submitFailure.${code}`;
+      const label = i18n.t(key, { defaultValue: generic });
+      return label === generic || label === key;
+    });
+
+    expect(unexplained).toEqual([]);
   });
 });

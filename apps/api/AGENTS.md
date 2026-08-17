@@ -17,6 +17,12 @@ everything else is reviewed at the interface level.
   request must call the *same function the queue job calls* — writing the logic
   straight into the controller is the shortest path and the wrong one, because
   it makes switching to asynchronous a rewrite instead of a routing change.
+- **A submit that leaves `PROCESSING` behind must be able to come back.** The
+  queued worker returns a *deterministic* failure — anything raised as a
+  `SubmissionCommitError` — to `DRAFT` with its code on the event, and rethrows
+  anything else so pg-boss keeps its retries. Never let a queued submit end by
+  logging alone: business validation runs *after* the response on that path, so
+  the only thing that can tell the unit their submit was refused is that event.
 - **Autosave is batched** (D17). One write per `submission_id` per flush. Never
   a write per cell, per keystroke.
 - **Export goes through the queue** (D18). Never synchronously inside a request
