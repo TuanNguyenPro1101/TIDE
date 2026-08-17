@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ICalcEngine } from '@tide/calc-engine';
+import type { SubmissionFailureCode } from '@tide/shared';
 
 import { PublishedWorkbookCache } from '../binding/file-store';
 import type { WorkbookFileStore } from '../binding/types';
@@ -14,6 +15,7 @@ import type { SubmissionRepositoryFactory, SubmissionSubmitJob } from './types';
 
 export interface SubmissionSubmitProcessor {
   process(job: SubmissionSubmitJob): Promise<CommitResult>;
+  recover(job: SubmissionSubmitJob, failureCode: SubmissionFailureCode): Promise<CommitResult>;
 }
 
 /**
@@ -46,6 +48,16 @@ export class SubmissionSubmitProcessorService implements SubmissionSubmitProcess
       job.comment ?? undefined,
       job.idempotencyKey,
     );
+  }
+
+  async recover(job: SubmissionSubmitJob, failureCode: SubmissionFailureCode): Promise<CommitResult> {
+    const repository = this.repositoryFactory.forTenant(job.tenantId);
+    return new SubmissionCommitService(
+      repository,
+      this.fileStore,
+      this.engineFactory,
+      this.cache,
+    ).recoverProcessingFailure(job.submissionId, job.actor, failureCode);
   }
 }
 

@@ -13,6 +13,25 @@ export const submissionStates = [
 export const submissionStateSchema = z.enum(submissionStates);
 export type SubmissionState = z.infer<typeof submissionStateSchema>;
 
+export const submissionFailureCodes = [
+  'NOT_FOUND',
+  'UNAUTHORISED',
+  'ILLEGAL_TRANSITION',
+  'CONFLICT',
+  'SNAPSHOT_MISSING',
+  'MATERIALISE_FAILED',
+  'VALUE_INVALID',
+  'CURRENCY_UNRESOLVED',
+  'ADJUSTMENT_REASON_MISSING',
+  'ADJUSTMENT_REASON_STALE',
+  'COMMENT_REQUIRED',
+  'MIN_CASH_COMMENT_REQUIRED',
+  'QUEUE_UNAVAILABLE',
+] as const;
+
+export const submissionFailureCodeSchema = z.enum(submissionFailureCodes);
+export type SubmissionFailureCode = z.infer<typeof submissionFailureCodeSchema>;
+
 export const submissionKinds = ['UNIT', 'CONSOLIDATED'] as const;
 export const submissionKindSchema = z.enum(submissionKinds);
 export type SubmissionKind = z.infer<typeof submissionKindSchema>;
@@ -35,6 +54,7 @@ const transitionDefinitionSchema = z.object({
 export const submissionTransitionMap = [
   { from: 'DRAFT', to: 'PROCESSING', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'PROCESSING', to: 'SUBMITTED', commentRequired: false, versionEffect: 'SAME_VERSION' },
+  { from: 'PROCESSING', to: 'DRAFT', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'DRAFT', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'SUBMITTED', to: 'UNDER_REVIEW', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'SUBMITTED', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },

@@ -4,6 +4,7 @@ import type {
   CellHistoryResponse,
   ListSubmissionsRequest,
   SubmissionCellValueType,
+  SubmissionFailureCode,
   SubmissionKind,
   SubmissionState,
 } from '@tide/shared';
@@ -52,6 +53,7 @@ export interface SubmissionEventRecord {
   readonly toState: SubmissionState;
   readonly actor: string;
   readonly comment: string | null;
+  readonly failureCode: SubmissionFailureCode | null;
   readonly at: Date;
 }
 
@@ -205,6 +207,7 @@ export interface SubmissionTransactionRepository {
     readonly submissionId: string;
     readonly from: SubmissionState;
     readonly to: SubmissionState;
+    readonly lockTimeoutMs?: number;
   }): Promise<boolean>;
   createSnapshot(input: {
     readonly submissionId: string;
@@ -217,6 +220,7 @@ export interface SubmissionTransactionRepository {
     readonly to: SubmissionState;
     readonly actor: string;
     readonly comment: string | null;
+    readonly failureCode?: SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord>;
   insertIdempotentSubmissionEvent(input: {
     readonly eventId: string;
@@ -225,6 +229,7 @@ export interface SubmissionTransactionRepository {
     readonly to: SubmissionState;
     readonly actor: string;
     readonly comment: string | null;
+    readonly failureCode?: SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord | undefined>;
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
   insertApproval(input: {

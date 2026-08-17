@@ -98,6 +98,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         toState: 'SUBMITTED' as const,
         actor: 'actor',
         comment: null,
+        failureCode: null,
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
@@ -110,6 +111,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         toState: 'APPROVED' as const,
         actor: 'actor',
         comment: null,
+        failureCode: null,
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
@@ -122,6 +124,7 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         toState: 'UNDER_REVIEW' as const,
         actor: 'actor',
         comment: null,
+        failureCode: null,
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
@@ -225,6 +228,23 @@ describe('SubmissionController contract boundary', () => {
       target: 'UNDER_REVIEW',
     })).resolves.toMatchObject({
       event: { toState: 'UNDER_REVIEW' },
+    });
+  });
+
+  it('serialises a successful submitted replay with no new event', async () => {
+    const service = application();
+    const submit = service.submit as ReturnType<typeof vi.fn>;
+    submit.mockResolvedValue({
+      submission: { ...summary, state: 'SUBMITTED' as const },
+      event: null,
+    });
+
+    await expect(controller(service).submit(submissionId, {
+      submissionId,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b911',
+    })).resolves.toMatchObject({
+      submission: { state: 'SUBMITTED' },
+      event: null,
     });
   });
 

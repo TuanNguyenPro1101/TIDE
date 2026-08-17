@@ -80,6 +80,16 @@ function reviewSubmission(): GetSubmissionResponse {
   };
 }
 
+function processingSubmission(): GetSubmissionResponse {
+  const draft = draftSubmission();
+  return {
+    ...draft,
+    submission: { ...draft.submission, state: 'PROCESSING' },
+    legalNextStates: ['SUBMITTED', 'DRAFT'],
+    canEditCells: false,
+  };
+}
+
 describe('minimum-cash submit comment composer', () => {
   afterEach(() => {
     cleanup();
@@ -311,5 +321,57 @@ describe('minimum-cash submit comment composer', () => {
     );
 
     expect(screen.queryByRole('heading', { name: 'Bản ghi phê duyệt' })).toBeNull();
+  });
+
+  it('shows a failed submit reason and keeps the server recovery out of the action rail', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={processingSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[
+            {
+              eventId: '00000000-0000-4000-8000-000000001191',
+              submissionId: '00000000-0000-4000-8000-000000001101',
+              fromState: 'DRAFT',
+              toState: 'PROCESSING',
+              actor: 'submitter-fixture',
+              comment: null,
+              failureCode: null,
+              at: '2026-03-01T01:00:00.000Z',
+            },
+            {
+              eventId: '00000000-0000-4000-8000-000000001192',
+              submissionId: '00000000-0000-4000-8000-000000001101',
+              fromState: 'PROCESSING',
+              toState: 'DRAFT',
+              actor: 'submitter-fixture',
+              comment: null,
+              failureCode: 'MIN_CASH_COMMENT_REQUIRED',
+              at: '2026-03-01T01:00:00.001Z',
+            },
+          ]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
+    expect(screen.getByText('Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.')).toBeTruthy();
+    expect(screen.getByText('Bản nháp → Đang tính toán')).toBeTruthy();
+    expect(screen.getByText('Đang tính toán → Bản nháp')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tạo bản sửa mới' })).toBeNull();
   });
 });

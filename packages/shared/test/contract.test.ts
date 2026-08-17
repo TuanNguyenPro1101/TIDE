@@ -14,7 +14,9 @@ import {
   returnSubmissionRequestSchema,
   transitionSubmissionRequestSchema,
   submissionTransitionMap,
+  submissionEventSchema,
   submissionSummarySchema,
+  submissionStates,
   transitionRequiresComment,
   materialisedWorkbookSchema,
   periodOffsetToYearMonth,
@@ -28,6 +30,23 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('keeps failure reasons nullable for ordinary events and closed for queued failures', () => {
+    const ordinary = submissionEventSchema.parse({
+      eventId: submissionId,
+      submissionId,
+      fromState: 'DRAFT',
+      toState: 'PROCESSING',
+      actor: 'actor',
+      comment: null,
+      failureCode: null,
+      at: '2026-08-17T00:00:00.000Z',
+    });
+    expect(ordinary.failureCode).toBeNull();
+    expect(submissionEventSchema.parse({ ...ordinary, failureCode: 'MIN_CASH_COMMENT_REQUIRED' }).failureCode)
+      .toBe('MIN_CASH_COMMENT_REQUIRED');
+    expect(submissionEventSchema.safeParse({ ...ordinary, failureCode: 'RAW_ERROR' }).success).toBe(false);
+  });
+
   it('resolves relative period offsets across calendar boundaries', () => {
     expect(periodOffsetToYearMonth('2026-03', 0)).toEqual({ year: 2026, month: 3 });
     expect(periodOffsetToYearMonth('2026-03', 10)).toEqual({ year: 2027, month: 1 });
@@ -94,9 +113,10 @@ describe('shared submission contract', () => {
   });
 
   it('exposes the processing state and the approved transition rules', () => {
-    expect(submissionTransitionMap).toHaveLength(11);
+    expect(submissionTransitionMap).toHaveLength(12);
     expect(canTransition('DRAFT', 'PROCESSING')).toBe(true);
     expect(canTransition('PROCESSING', 'SUBMITTED')).toBe(true);
+    expect(canTransition('PROCESSING', 'DRAFT')).toBe(true);
     expect(canTransition('UNDER_REVIEW', 'RETURNED')).toBe(true);
     expect(canTransition('RETURNED', 'SUBMITTED')).toBe(true);
     expect(canTransition('RETURNED', 'DRAFT')).toBe(false);
@@ -114,9 +134,9 @@ describe('shared submission contract', () => {
     expect(nextVersionNo(1, 'APPROVED', 'DRAFT')).toBe(2);
     expect(isSubmissionCellEditable('DRAFT')).toBe(true);
     expect(isSubmissionCellEditable('RETURNED')).toBe(true);
-    expect(isSubmissionCellEditable('SUBMITTED')).toBe(false);
-    expect(isSubmissionCellEditable('UNDER_REVIEW')).toBe(false);
-    expect(isSubmissionCellEditable('APPROVED')).toBe(false);
+    for (const state of submissionStates) {
+      expect(isSubmissionCellEditable(state), state).toBe(['DRAFT', 'RETURNED'].includes(state));
+    }
   });
 
   it('requires a batch for draft-cell patching and a reason for return', () => {

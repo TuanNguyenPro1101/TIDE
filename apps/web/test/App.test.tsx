@@ -139,6 +139,7 @@ function detail(index: number) {
         toState: 'RETURNED',
         actor: 'seed-approver',
         comment: 'Unverified coefficient needs confirmation before resubmission.',
+        failureCode: null,
         at: '2026-01-21T08:00:00.000Z',
       }
       : null,
@@ -371,7 +372,7 @@ beforeEach(() => {
     if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
     if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
-    if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, at: '2026-01-22T01:00:00.000Z' } });
+    if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, failureCode: null, at: '2026-01-22T01:00:00.000Z' } });
     return response(detail(Math.max(0, submissionIds.indexOf(id ?? submissionIds[0]!))));
   }));
 });
@@ -763,6 +764,7 @@ describe('API-backed submission shell', () => {
             toState: 'RETURNED',
             actor: 'reviewer',
             comment: reviewerComment,
+            failureCode: null,
             at: '2026-01-22T01:00:00.000Z',
           },
         });
@@ -802,6 +804,7 @@ describe('API-backed submission shell', () => {
             toState: 'RETURNED',
             actor: technicalActorId,
             comment: historyComment,
+            failureCode: null,
             at: '2026-01-21T08:00:00.000Z',
           }],
         });

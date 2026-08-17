@@ -18,6 +18,7 @@ function event(
     toState,
     actor: '00000000-0000-4000-8000-000000009902',
     comment,
+    failureCode: null,
     at: '2026-03-05T06:15:36.089332Z',
   };
 }
@@ -59,5 +60,22 @@ describe('submission history display rows', () => {
     ];
 
     expect(collapseProcessingHistory(rows)).toEqual(rows);
+  });
+
+  it('keeps a failed processing pair visible so the returned draft and reason are readable', () => {
+    const rows = collapseProcessingHistory([
+      event('00000000-0000-4000-8000-000000009908', 'DRAFT', 'PROCESSING', null),
+      {
+        ...event('00000000-0000-4000-8000-000000009909', 'PROCESSING', 'DRAFT', null),
+        failureCode: 'MIN_CASH_COMMENT_REQUIRED',
+      },
+    ]);
+
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => [row.fromState, row.toState])).toEqual([
+      ['DRAFT', 'PROCESSING'],
+      ['PROCESSING', 'DRAFT'],
+    ]);
+    expect(rows[1]?.failureCode).toBe('MIN_CASH_COMMENT_REQUIRED');
   });
 });

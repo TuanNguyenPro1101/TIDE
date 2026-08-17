@@ -149,6 +149,19 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
           },
           'SubmitQueue',
         );
+        if (error instanceof SubmissionCommitError) {
+          const recovered = await this.processor.recover(job.data, error.code);
+          this.logger.warn(
+            {
+              event: 'submit_recovered_to_draft',
+              submissionId: job.data.submissionId,
+              failureCode: error.code,
+              recoveryEventId: recovered.event?.eventId ?? null,
+            },
+            'SubmitQueue',
+          );
+          continue;
+        }
         throw error;
       } finally {
         release();

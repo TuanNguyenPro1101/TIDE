@@ -12,6 +12,7 @@ import {
   getTransition,
   isNewVersionTransition,
   shortfallPeriodOffsets,
+  type SubmissionFailureCode,
   type SubmissionState,
 } from '@tide/shared';
 
@@ -51,20 +52,7 @@ export interface SubmissionApprovalOptions {
 
 export class SubmissionCommitError extends Error {
   constructor(
-    readonly code:
-      | 'NOT_FOUND'
-      | 'UNAUTHORISED'
-      | 'ILLEGAL_TRANSITION'
-      | 'CONFLICT'
-      | 'SNAPSHOT_MISSING'
-      | 'MATERIALISE_FAILED'
-      | 'VALUE_INVALID'
-      | 'CURRENCY_UNRESOLVED'
-      | 'ADJUSTMENT_REASON_MISSING'
-      | 'ADJUSTMENT_REASON_STALE'
-      | 'COMMENT_REQUIRED'
-      | 'MIN_CASH_COMMENT_REQUIRED'
-      | 'QUEUE_UNAVAILABLE',
+    readonly code: SubmissionFailureCode,
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
@@ -127,6 +115,7 @@ function assertStateOnlyTransition(
   if (
     transition === undefined
     || target === 'PROCESSING'
+    || (submission.state === 'PROCESSING' && target === 'DRAFT')
     || target === 'SUBMITTED'
     || target === 'APPROVED'
     || isNewVersionTransition(submission.state, target)
@@ -507,8 +496,21 @@ export class SubmissionCommitService {
         submissionId,
         from: 'DRAFT',
         to: 'PROCESSING',
+        lockTimeoutMs: 250,
       })) {
-        throw new SubmissionCommitError('CONFLICT', 'The submission changed before processing could start.');
+        const current = await transaction.getSubmission(submissionId);
+        if (current?.state === 'SUBMITTED') {
+          return {
+            kind: 'REPLAYED',
+            result: {
+              submissionId,
+              snapshotId: current.snapshot?.snapshotId ?? null,
+              factsWritten: 0,
+              event: null,
+            },
+          };
+        }
+        return this.replayProcessingClaim(transaction, submission, actor, submissionComment, idempotencyKey);
       }
 
       const event = await transaction.insertIdempotentSubmissionEvent({
@@ -553,6 +555,81 @@ export class SubmissionCommitService {
           event: conflicted.event,
         },
       };
+    });
+  }
+
+  private async replayProcessingClaim(
+    transaction: SubmissionTransactionRepository,
+    submission: SubmissionRecord,
+    actor: SubmissionActor,
+    submissionComment: string | null,
+    idempotencyKey: string,
+  ): Promise<SubmissionClaimResult> {
+    const conflicted = await transaction.getSubmissionEventById(idempotencyKey);
+    if (
+      conflicted?.tenantId !== submission.tenantId
+      || conflicted.event.submissionId !== submission.submissionId
+      || conflicted.event.fromState !== 'DRAFT'
+      || conflicted.event.toState !== 'PROCESSING'
+      || conflicted.event.actor !== actor.userId
+      || conflicted.event.comment !== submissionComment
+    ) {
+      throw new SubmissionCommitError(
+        'CONFLICT',
+        'The submit token is already used for a different tenant or submission.',
+        { idempotencyKey, submissionId: submission.submissionId },
+      );
+    }
+    return {
+      kind: 'REPLAYED',
+      result: {
+        submissionId: submission.submissionId,
+        snapshotId: null,
+        factsWritten: 0,
+        event: conflicted.event,
+      },
+    };
+  }
+
+  async recoverProcessingFailure(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    failureCode: SubmissionFailureCode,
+  ): Promise<CommitResult> {
+    const actor = actorValue(actorInput);
+    return this.repository.withTransaction(async (transaction) => {
+      const submission = await transaction.getSubmission(submissionId);
+      if (!submission) {
+        throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
+      }
+      assertActorOwnsSubmission(submission, actor);
+      if (submission.state !== 'PROCESSING') {
+        throw new SubmissionCommitError(
+          'CONFLICT',
+          `Cannot return submission from ${submission.state} to DRAFT after a failed submit.`,
+          { submissionId, state: submission.state },
+        );
+      }
+      if (!await transaction.compareAndSetState({
+        submissionId,
+        from: 'PROCESSING',
+        to: 'DRAFT',
+      })) {
+        throw new SubmissionCommitError(
+          'CONFLICT',
+          'The submission changed before the failed submit could be recorded.',
+          { submissionId },
+        );
+      }
+      const event = await transaction.insertSubmissionEvent({
+        submissionId,
+        from: 'PROCESSING',
+        to: 'DRAFT',
+        actor: actor.userId,
+        comment: null,
+        failureCode,
+      });
+      return { submissionId, snapshotId: null, factsWritten: 0, event };
     });
   }
 
@@ -740,7 +817,13 @@ export class SubmissionCommitService {
         from: 'DRAFT',
         to: 'PROCESSING',
       })) {
-        throw new SubmissionCommitError('CONFLICT', 'The submission changed before it was submitted.');
+        return (await this.replayProcessingClaim(
+          transaction,
+          submission,
+          actor,
+          submissionComment,
+          idempotencyKey,
+        )).result;
       }
       const claimEvent = await transaction.insertIdempotentSubmissionEvent({
         eventId: idempotencyKey,
@@ -751,27 +834,13 @@ export class SubmissionCommitService {
         comment: submissionComment,
       });
       if (!claimEvent) {
-        const conflicted = await transaction.getSubmissionEventById(idempotencyKey);
-        if (
-          conflicted?.tenantId !== submission.tenantId
-          || conflicted.event.submissionId !== submissionId
-          || conflicted.event.fromState !== 'DRAFT'
-          || conflicted.event.toState !== 'PROCESSING'
-          || conflicted.event.actor !== actor.userId
-          || conflicted.event.comment !== submissionComment
-        ) {
-          throw new SubmissionCommitError(
-            'CONFLICT',
-            'The submit token is already used for a different tenant or submission.',
-            { idempotencyKey, submissionId },
-          );
-        }
-        return {
-          submissionId,
-          snapshotId: null,
-          factsWritten: 0,
-          event: conflicted.event,
-        };
+        return (await this.replayProcessingClaim(
+          transaction,
+          submission,
+          actor,
+          submissionComment,
+          idempotencyKey,
+        )).result;
       }
       if (!await transaction.compareAndSetState({
         submissionId,

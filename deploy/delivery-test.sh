@@ -119,6 +119,65 @@ wait_until_submitted() {
   return 1
 }
 
+wait_until_failed_submit() {
+  local token="$1"
+  local submission_id="$2"
+  local expected_code="$3"
+  local body; body="$(mktemp)"
+  local state=''
+  local failure_code=''
+
+  for _ in $(seq 1 30); do
+    if curl --silent --show-error --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --header "Authorization: Bearer ${token}" \
+      --output "$body" \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" >/dev/null 2>&1; then
+      state="$(node -e "
+        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+        process.stdout.write(response.submission?.state ?? '');
+      " 2>/dev/null || true)"
+      failure_code="$(node -e "
+        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+        process.stdout.write(response.latestEvent?.failureCode ?? '');
+      " 2>/dev/null || true)"
+      if [ "$state" = "DRAFT" ] && [ "$failure_code" = "$expected_code" ]; then
+        rm -f "$body"
+        return 0
+      fi
+      if [ -n "$state" ] && [ "$state" != "PROCESSING" ] && [ "$state" != "DRAFT" ]; then
+        echo "[delivery-test] failed submit left the submission in $state, not DRAFT" >&2
+        cat "$body" >&2
+        rm -f "$body"
+        return 1
+      fi
+    fi
+    sleep 2
+  done
+
+  echo "[delivery-test] queued failed submit did not return to DRAFT with $expected_code" >&2
+  cat "$body" >&2 || true
+  rm -f "$body"
+  return 1
+}
+
+upgrade_submit_timeout() {
+  local timeout_ms="$1"
+  echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2)"
+  helm upgrade "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
+    --namespace "$NAMESPACE" \
+    --reuse-values \
+    --set-string "api.submitTimeoutMs=${timeout_ms}" \
+    --set-string api.submitMaxConcurrentRecalculations=2 \
+    --wait \
+    --timeout 180s
+  # ConfigMap changes do not restart envFrom consumers by themselves. Restart
+  # explicitly so this delivery proof exercises the value just applied.
+  kubectl rollout restart deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE"
+  kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
+  wait_for_ingress api /api/healthz
+}
+
 registry_exists() {
   k3d registry list 2>/dev/null | awk -v expected="$REGISTRY_NAME" \
     '$1 == expected || $1 == "k3d-" expected { found = 1 } END { exit(found ? 0 : 1) }'
@@ -1843,74 +1902,121 @@ prove_minimum_cash_comment() {
   # browser button alone.
   echo "[delivery-test] minimum-cash submit without comment through ingress: HTTP 422 code=MIN_CASH_COMMENT_REQUIRED"
 
-  # Reused deliberately by the replay below: D28 fallback 5 says a retried
-  # submit must not produce a second event, and a rule that has only ever run
-  # against a laptop database is not proven for the delivery path.
-  local MIN_CASH_SUBMIT_KEY
-  MIN_CASH_SUBMIT_KEY="$(new_idempotency_key)"
+  prove_forced_queue_paths "$unit_token" "$submission_id"
+}
 
+prove_forced_queue_paths() {
+  local unit_token="$1"
+  local submission_id="$2"
+  local response_file="$TMP_DIR/forced-submit.body"
+  local error_file="$TMP_DIR/forced-submit.error"
+  local status=""
+  local forced_ok=1
+
+  # D2 delivery leg: the normal release ran the inline 422 above. A 1 ms
+  # timeout now forces the same endpoint through the durable queue path while
+  # keeping the configured process-local ceiling at its production value.
+  if ! upgrade_submit_timeout 1; then
+    echo "[delivery-test] could not apply the forced-queue Helm values" >&2
+    return 1
+  fi
+
+  local failure_key
+  failure_key="$(new_idempotency_key)"
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${MIN_CASH_SUBMIT_KEY}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${failure_key}\"}" \
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
-    echo "[delivery-test] minimum-cash submit with comment could not reach the API" >&2
+    echo "[delivery-test] forced queued failure request could not reach the API" >&2
     sed -n '1,4p' "$error_file" >&2 || true
-    return 1
-  fi
-  if [ "$status" != "201" ]; then
-    echo "[delivery-test] minimum-cash submit with comment returned HTTP $status" >&2
+    forced_ok=0
+  elif [ "$status" != "201" ]; then
+    echo "[delivery-test] forced queued failure returned HTTP $status" >&2
     cat "$response_file" >&2
-    return 1
+    forced_ok=0
+  else
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+      if (response.submission?.state !== 'PROCESSING' || response.event?.toState !== 'PROCESSING') process.exit(1);
+    " || forced_ok=0
+    if [ "$forced_ok" -eq 1 ] && ! wait_until_failed_submit "$unit_token" "$submission_id" MIN_CASH_COMMENT_REQUIRED; then
+      forced_ok=0
+    fi
   fi
-  # The response may still say PROCESSING on hardware slower than a laptop, so
-  # assert the comment here and let the state settle before reading it.
-  node -e "
-    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    if (response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
-  "
-  wait_until_submitted "$unit_token" "$submission_id" || return 1
-  echo "[delivery-test] minimum-cash submit with comment through ingress: HTTP 201 state=SUBMITTED event.comment=present"
+  if [ "$forced_ok" -eq 1 ]; then
+    echo "[delivery-test] queued minimum-cash failure through ingress: HTTP 201 then DRAFT failureCode=MIN_CASH_COMMENT_REQUIRED"
+  fi
 
-  # The same key again. Measured against a real API before this assertion was
-  # written, because the obvious assertion is wrong: a first submit answers with
-  # its FINAL event (PROCESSING -> SUBMITTED, its own id), while a replay answers
-  # with the CLAIM event, whose primary key IS the idempotency key. So equality
-  # with the first response's event id would fail; equality with the key is the
-  # real proof, and it is only obtainable by having read the existing claim row —
-  # a second claim under the same key cannot be inserted.
-  #
-  # A non-idempotent retry does not merely duplicate: the submission is already
-  # SUBMITTED, so an unrecognised key answers 409 ILLEGAL_TRANSITION. Both
-  # failure modes are therefore excluded by one request.
-  local replay_file="${response_file}.replay"
-  if ! status="$(curl --silent --show-error \
+  local submit_key
+  submit_key="$(new_idempotency_key)"
+  if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST \
     --header 'content-type: application/json' \
     --header "Authorization: Bearer ${unit_token}" \
-    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${MIN_CASH_SUBMIT_KEY}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
-    --output "$replay_file" --write-out '%{http_code}' \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${submit_key}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
-    echo "[delivery-test] idempotent replay could not reach the API" >&2
+    echo "[delivery-test] forced queued valid submit could not reach the API" >&2
     sed -n '1,4p' "$error_file" >&2 || true
-    return 1
+    forced_ok=0
+  elif [ "$forced_ok" -eq 1 ] && [ "$status" != "201" ]; then
+    echo "[delivery-test] forced queued valid submit returned HTTP $status" >&2
+    cat "$response_file" >&2
+    forced_ok=0
+  elif [ "$forced_ok" -eq 1 ]; then
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+      if (response.submission?.state !== 'PROCESSING' || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
+    " || forced_ok=0
+    if [ "$forced_ok" -eq 1 ] && ! wait_until_submitted "$unit_token" "$submission_id"; then
+      forced_ok=0
+    fi
   fi
-  if [ "$status" != "201" ]; then
-    echo "[delivery-test] idempotent replay returned HTTP $status" >&2
-    cat "$replay_file" >&2
-    return 1
+  if [ "$forced_ok" -eq 1 ]; then
+    echo "[delivery-test] queued valid submit through ingress: HTTP 201 then SUBMITTED"
   fi
-  node -e "
-    const response = JSON.parse(require('node:fs').readFileSync('$replay_file', 'utf8'));
-    if (response.event?.eventId !== '${MIN_CASH_SUBMIT_KEY}') process.exit(1);
-  "
-  echo "[delivery-test] idempotent submit replay through ingress: HTTP 201 claim event replayed, eventId=${MIN_CASH_SUBMIT_KEY}"
+
+  if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${submit_key}\",\"comment\":\"Đã rà soát các tháng dưới định mức.\"}" \
+    --output "${response_file}.replay" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] forced queued idempotent replay could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    forced_ok=0
+  elif [ "$forced_ok" -eq 1 ] && [ "$status" != "201" ]; then
+    echo "[delivery-test] forced queued idempotent replay returned HTTP $status" >&2
+    cat "${response_file}.replay" >&2
+    forced_ok=0
+  elif [ "$forced_ok" -eq 1 ]; then
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('${response_file}.replay', 'utf8'));
+      if (response.event?.eventId !== '${submit_key}') process.exit(1);
+    " || forced_ok=0
+  fi
+  if [ "$forced_ok" -eq 1 ]; then
+    echo "[delivery-test] forced queued idempotent replay through ingress: HTTP 201 claim event replayed"
+  fi
+
+  # Always return the release to the production-like 15,000 ms setting before
+  # the remaining delivery proofs run. A failed assertion still attempts the
+  # restore so the disposable release has the documented final shape.
+  if ! upgrade_submit_timeout 15000; then
+    echo "[delivery-test] could not restore production-like submit settings" >&2
+    forced_ok=0
+  fi
+  if [ "$forced_ok" -ne 1 ]; then return 1; fi
 }
 
 prove_cell_history() {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdministrationResponse } from '@tide/shared';
 
 import { getAdministration } from './api';
@@ -8,16 +8,20 @@ export function useAdministration() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
 
   const reload = useCallback(async (month?: string) => {
+    const generation = requestGeneration.current + 1;
+    requestGeneration.current = generation;
     setLoading(true);
     setError(null);
     try {
-      setData(await getAdministration(month));
+      const nextData = await getAdministration(month);
+      if (generation === requestGeneration.current) setData(nextData);
     } catch (nextError) {
-      setError(nextError);
+      if (generation === requestGeneration.current) setError(nextError);
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) setLoading(false);
     }
   }, []);
 

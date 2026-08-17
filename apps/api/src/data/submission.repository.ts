@@ -4,6 +4,7 @@ import { sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
 import {
   cellHistorySourceTypeSchema,
+  submissionFailureCodeSchema,
   submissionKindSchema,
   isSubmissionCellEditable,
   submissionStateSchema,
@@ -89,6 +90,7 @@ interface SubmissionEventRow {
   to_state: string;
   actor: string;
   comment: string | null;
+  failure_code: string | null;
   at: Date;
 }
 
@@ -242,6 +244,7 @@ function eventFromRow(row: SubmissionEventRow): SubmissionEventRecord {
     toState: submissionStateSchema.parse(row.to_state),
     actor: row.actor,
     comment: row.comment,
+    failureCode: submissionFailureCodeSchema.nullable().parse(row.failure_code),
     at: row.at,
   };
 }
@@ -703,7 +706,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
 
   async getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]> {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, from_state, to_state, actor, comment, at
+      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
         FROM submission_event
        WHERE submission_id = ${uuid(submissionId)}
          AND tenant_id = ${uuid(this.tenantId)}
@@ -1076,7 +1079,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
 
   private async getLatestSubmissionEvent(submissionId: string): Promise<SubmissionEventRecord | null> {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, from_state, to_state, actor, comment, at
+      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
         FROM submission_event
        WHERE submission_id = ${uuid(submissionId)}
          AND tenant_id = ${uuid(this.tenantId)}
@@ -1152,7 +1155,7 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
 
   async getSubmissionEventById(eventId: string) {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
         FROM submission_event
        WHERE event_id = ${uuid(eventId)}
          AND tenant_id = ${uuid(this.tenantId)}
@@ -1263,7 +1266,11 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     readonly submissionId: string;
     readonly from: SubmissionState;
     readonly to: SubmissionState;
+    readonly lockTimeoutMs?: number;
   }): Promise<boolean> {
+    if (input.lockTimeoutMs !== undefined) {
+      await sql`SELECT set_config('lock_timeout', ${`${input.lockTimeoutMs}ms`}, true)`.execute(this.db);
+    }
     const submittedAt = input.to === 'SUBMITTED' ? sql`now()` : sql`submitted_at`;
     const result = await sql<{ count: string }>`
       UPDATE submission
@@ -1317,15 +1324,16 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     readonly to: SubmissionState;
     readonly actor: string;
     readonly comment: string | null;
+    readonly failureCode?: import('@tide/shared').SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord> {
     const result = await sql<SubmissionEventRow>`
       INSERT INTO submission_event (
-        event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code
       ) VALUES (
         ${uuid(randomUUID())}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
-        ${input.from}, ${input.to}, ${input.actor}, ${input.comment}
+        ${input.from}, ${input.to}, ${input.actor}, ${input.comment}, ${input.failureCode ?? null}
       )
-      RETURNING event_id, submission_id, from_state, to_state, actor, comment, at
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
     `.execute(this.db);
     const row = result.rows[0];
     if (!row) throw new Error('The submission event was not created.');
@@ -1339,16 +1347,17 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     readonly to: SubmissionState;
     readonly actor: string;
     readonly comment: string | null;
+    readonly failureCode?: import('@tide/shared').SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord | undefined> {
     const result = await sql<SubmissionEventRow>`
       INSERT INTO submission_event (
-        event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code
       ) VALUES (
         ${uuid(input.eventId)}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
-        ${input.from}, ${input.to}, ${input.actor}, ${input.comment}
+        ${input.from}, ${input.to}, ${input.actor}, ${input.comment}, ${input.failureCode ?? null}
       )
       ON CONFLICT (event_id) DO NOTHING
-      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
     `.execute(this.db);
     const row = result.rows[0];
     return row ? eventFromRow(row) : undefined;
