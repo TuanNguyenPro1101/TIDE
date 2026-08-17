@@ -492,14 +492,29 @@ export class SubmissionCommitService {
       assertActorOwnsSubmission(submission, actor);
       assertTransition(submission, 'PROCESSING');
 
-      if (!await transaction.compareAndSetState({
+      let claimed = await transaction.compareAndSetState({
         submissionId,
         from: 'DRAFT',
         to: 'PROCESSING',
         lockTimeoutMs: 250,
-      })) {
-        const current = await transaction.getSubmission(submissionId);
-        if (current?.state === 'SUBMITTED') {
+      });
+      if (!claimed) {
+        // A lock timeout is reported as a false CAS after the repository rolls
+        // back to its savepoint. If the old snapshot is still DRAFT, give the
+        // competing inline transaction one more bounded chance to commit; a
+        // successful submit must not become a 409 merely because its final
+        // UPDATE crossed the 250 ms lock boundary.
+        let current = await transaction.getSubmission(submissionId);
+        if (current?.state === 'DRAFT') {
+          claimed = await transaction.compareAndSetState({
+            submissionId,
+            from: 'DRAFT',
+            to: 'PROCESSING',
+            lockTimeoutMs: 250,
+          });
+          if (!claimed) current = await transaction.getSubmission(submissionId);
+        }
+        if (!claimed && current?.state === 'SUBMITTED') {
           return {
             kind: 'REPLAYED',
             result: {
@@ -510,7 +525,15 @@ export class SubmissionCommitService {
             },
           };
         }
-        return this.replayProcessingClaim(transaction, submission, actor, submissionComment, idempotencyKey);
+        if (!claimed) {
+          return this.replayProcessingClaim(
+            transaction,
+            current ?? submission,
+            actor,
+            submissionComment,
+            idempotencyKey,
+          );
+        }
       }
 
       const event = await transaction.insertIdempotentSubmissionEvent({

@@ -163,6 +163,10 @@ wait_until_failed_submit() {
 
 upgrade_submit_timeout() {
   local timeout_ms="$1"
+  local old_api_pods=""
+  local old_pods_remaining=1
+  local old_pod=""
+
   echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2)"
   helm upgrade "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
     --namespace "$NAMESPACE" \
@@ -173,9 +177,40 @@ upgrade_submit_timeout() {
     --timeout 180s
   # ConfigMap changes do not restart envFrom consumers by themselves. Restart
   # explicitly so this delivery proof exercises the value just applied.
+  old_api_pods="$(kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api" \
+    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
+  if [ -z "$old_api_pods" ]; then
+    echo "[delivery-test] could not identify the API pods before the settings restart" >&2
+    return 1
+  fi
   kubectl rollout restart deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE"
   kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
-  wait_for_ingress api /api/healthz
+
+  # Rollout status can succeed while an old endpoint is still terminating.
+  # NGINX may continue routing to that pod and return 502, so wait for every
+  # pod that existed before this restart to disappear before probing ingress.
+  for _ in $(seq 1 180); do
+    old_pods_remaining=0
+    while IFS= read -r old_pod; do
+      [ -z "$old_pod" ] && continue
+      if kubectl get pod "$old_pod" --namespace "$NAMESPACE" >/dev/null 2>&1; then
+        old_pods_remaining=1
+        break
+      fi
+    done <<< "$old_api_pods"
+    if [ "$old_pods_remaining" -eq 0 ]; then
+      break
+    fi
+    sleep 1
+  done
+  if [ "$old_pods_remaining" -ne 0 ]; then
+    echo "[delivery-test] old API pods did not terminate after the settings restart:" >&2
+    printf '%s\n' "$old_api_pods" >&2
+    return 1
+  fi
+  wait_for_ingress_consecutive api /api/healthz 5
 }
 
 registry_exists() {
@@ -565,6 +600,29 @@ wait_for_ingress() {
   done
 
   echo "[delivery-test] timed out waiting for ${label} through ingress" >&2
+  return 1
+}
+
+wait_for_ingress_consecutive() {
+  local label="$1"
+  local path="$2"
+  local required_successes="${3:-5}"
+  local consecutive_successes=0
+
+  for _ in $(seq 1 60); do
+    if probe_ingress "$label" "$path"; then
+      consecutive_successes=$((consecutive_successes + 1))
+      if [ "$consecutive_successes" -ge "$required_successes" ]; then
+        echo "[delivery-test] ${label} through ingress stayed healthy for ${required_successes} consecutive probes"
+        return 0
+      fi
+    else
+      consecutive_successes=0
+    fi
+    sleep 1
+  done
+
+  echo "[delivery-test] timed out waiting for ${label} through ingress to stay healthy" >&2
   return 1
 }
 

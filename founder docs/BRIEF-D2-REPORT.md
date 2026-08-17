@@ -43,10 +43,14 @@ Rules: D28 fallbacks 2–5, R5, `#2`, `#10`, and the approved one-job queue
 authorization.
 
 The timeout fallback now uses a short PostgreSQL `lock_timeout` and a bounded
-claim loop. If the inline transaction has already committed `SUBMITTED`, the
-claim is a successful replay with no second queue job; a row-lock wait cannot
-extend indefinitely. The bounded unit test covers both the successful commit
-race and the upper bound.
+claim loop. The CAS wraps its lock-timeout statement in a savepoint because
+PostgreSQL raises SQLSTATE `55P03` and aborts the statement's transaction
+otherwise. After a timed-out CAS, the claim gets one more bounded attempt: if
+the inline transaction has already committed `SUBMITTED`, the claim is a
+successful replay with no second queue job; a row-lock wait cannot extend
+indefinitely. The permanent PostgreSQL fixture holds the row lock for 400 ms,
+past the 250 ms CAS timeout, and still proves one winning event plus one
+replay.
 
 The same processor boundary is used by HTTP and pg-boss. A real PostgreSQL
 fixture holds the submission row lock, starts two requests with the same token,
@@ -102,11 +106,20 @@ This exercised the timeout branch, not the load-shed branch. The brief permits
 that cheaper deterministic proof; the load-shed branch would require a ceiling
 of 1 and two concurrent submits.
 
-The full delivery script also passed the existing ingress, approval, export
-(XLSX and PDF), bearer-token, and SPA-asset proofs. The host was ARM64, so the
-script built the required `linux/amd64` images and used its ARM64 compatibility
-images for the local ARM64 k3d node. This is not an execution of the amd64
-image on an amd64 node.
+The settings helper now records the API pod names before each restart, waits
+for every old pod to disappear after rollout status, then requires five
+consecutive `/api/healthz` successes through the ingress. This closes the
+observed NGINX-to-terminating-pod 502 window before the forced-queue leg or the
+remaining delivery assertions continue.
+
+The full delivery script passed again after this correction. Both settings
+changes visibly reported an old API replica pending termination; the new
+barrier waited for it to disappear and then logged five consecutive successful
+ingress health probes before continuing. The run also passed the existing
+ingress, approval, export (XLSX and PDF), bearer-token, and SPA-asset proofs.
+The host was ARM64, so the script built the required `linux/amd64` images and
+used its ARM64 compatibility images for the local ARM64 k3d node. This is not
+an execution of the amd64 image on an amd64 node.
 
 Could not do: the host's k3d node is ARM64, so the amd64 image was built but
 not run on a physical or virtual amd64 node. The normal CI amd64 job remains
@@ -197,6 +210,18 @@ Each deliberate break was restored immediately. The relevant red output was:
    [delivery-test] cleanup completed after failure (exit 1)
    ```
 
+13. Real PostgreSQL lock timeout (the newly permanent 400 ms fixture):
+
+   ```text
+   error: canceling statement due to lock timeout
+   code: '55P03'
+   where: 'while updating tuple (0,1) in relation "submission"'
+   ```
+
+   This was watched before the savepoint and bounded-retry fix with the lock
+   hold raised from 50 ms to 400 ms; after the fix the same fixture passed with
+   two successful claim results and one event row.
+
 The original A4 and queue-worker red runs were also reproduced before their
 fixes; no guard was accepted solely because its happy path was green.
 
@@ -206,7 +231,10 @@ The migration rollback/reapply suite passed with 0023. Static migration
 symmetry reported 23 migrations and the single existing `0001_init/A3`
 exemption. Licence, dependency, and container-inventory guards passed with
 their committed negative fixtures. The complete API suite passed 44 files and
-239 tests; the complete web suite passed 17 files and 99 tests.
+239 tests; the complete web suite passed 17 files and 99 tests. The focused
+real-lock fixture and submit fallback suite passed 10 tests after this
+correction, and `bash -n deploy/delivery-test.sh` plus `git diff --check`
+passed.
 
 Not done in this round: a separate manual browser/UAT session, a real transient
 database fault, and a load-shed concurrency run. No asynchronous product flip,

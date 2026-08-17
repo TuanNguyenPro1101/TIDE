@@ -94,6 +94,13 @@ interface SubmissionEventRow {
   at: Date;
 }
 
+function isPostgresLockTimeout(error: unknown): boolean {
+  return typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && (error as { code?: unknown }).code === '55P03';
+}
+
 interface CellHistoryQueryRow {
   binding_id: string;
   fact_id: string;
@@ -1268,20 +1275,37 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     readonly to: SubmissionState;
     readonly lockTimeoutMs?: number;
   }): Promise<boolean> {
+    // PostgreSQL aborts the current transaction when lock_timeout cancels an
+    // UPDATE. Keep the CAS inside a savepoint so the caller can still inspect
+    // the row and decide whether a competing submit has already completed.
+    const savepoint = 'submission_state_cas';
     if (input.lockTimeoutMs !== undefined) {
+      await sql`SAVEPOINT ${sql.raw(savepoint)}`.execute(this.db);
       await sql`SELECT set_config('lock_timeout', ${`${input.lockTimeoutMs}ms`}, true)`.execute(this.db);
     }
     const submittedAt = input.to === 'SUBMITTED' ? sql`now()` : sql`submitted_at`;
-    const result = await sql<{ count: string }>`
-      UPDATE submission
-         SET state = ${input.to},
-             submitted_at = ${submittedAt}
-       WHERE submission_id = ${uuid(input.submissionId)}
-         AND tenant_id = ${uuid(this.tenantId)}
-         AND state = ${input.from}
-      RETURNING submission_id
-    `.execute(this.db);
-    return result.rows.length === 1;
+    try {
+      const result = await sql<{ count: string }>`
+        UPDATE submission
+           SET state = ${input.to},
+               submitted_at = ${submittedAt}
+         WHERE submission_id = ${uuid(input.submissionId)}
+           AND tenant_id = ${uuid(this.tenantId)}
+           AND state = ${input.from}
+        RETURNING submission_id
+      `.execute(this.db);
+      if (input.lockTimeoutMs !== undefined) {
+        await sql`RELEASE SAVEPOINT ${sql.raw(savepoint)}`.execute(this.db);
+      }
+      return result.rows.length === 1;
+    } catch (error) {
+      if (input.lockTimeoutMs === undefined || !isPostgresLockTimeout(error)) {
+        throw error;
+      }
+      await sql`ROLLBACK TO SAVEPOINT ${sql.raw(savepoint)}`.execute(this.db);
+      await sql`RELEASE SAVEPOINT ${sql.raw(savepoint)}`.execute(this.db);
+      return false;
+    }
   }
 
   async createSnapshot(input: {

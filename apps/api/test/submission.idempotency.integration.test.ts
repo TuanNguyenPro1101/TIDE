@@ -149,7 +149,7 @@ describe('submission idempotency tenant boundary', () => {
     expect(events).toEqual([{ tenant_id: tenantB, submission_id: submissionB }]);
   });
 
-  it('replays the winning claim when two same-token requests race', async () => {
+  it('replays the winning claim after a 400 ms PostgreSQL lock timeout', async () => {
     const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
     const service = new SubmissionCommitService(
       repository,
@@ -186,7 +186,10 @@ describe('submission idempotency tenant boundary', () => {
       undefined,
       concurrentToken,
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // This is deliberately longer than claimProcessing's 250 ms lock timeout.
+    // A real PostgreSQL 55P03 here must recover through the savepoint rather
+    // than aborting either claim transaction or leaking a raw database error.
+    await new Promise((resolve) => setTimeout(resolve, 400));
     releaseLock();
 
     const results = await Promise.all([first, second]);
