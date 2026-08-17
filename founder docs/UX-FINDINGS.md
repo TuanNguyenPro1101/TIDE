@@ -49,6 +49,31 @@ micro-giây không còn nhìn thấy được.
 Bình`. Dòng `Đã nộp → Đang xử lý` — có từ trước D1 — cũng in mã kỹ thuật, nên
 đây là chuyện sẵn có.)*
 
+## Bảng tiến độ có ô đếm `Đang tính toán` — 2026-08-17 · **báo, chưa sửa**
+
+D1 thêm `PROCESSING` vào danh sách trạng thái mà `SubmissionProgressBoard` liệt
+kê, nên màn hình theo dõi kỳ của công ty mẹ có thêm một ô **`Đang tính toán`**,
+gần như luôn bằng 0 (`apps/web/src/features/submissions/SubmissionProgressBoard.tsx:10`
+và `:123`).
+
+Đây **không hiển nhiên là lỗi**, và đó là lý do ghi lại thay vì sửa luôn:
+
+- Đọc theo D28 phòng hờ 1, trạng thái này *"trôi qua tức thì và người dùng
+  không thấy"* — cùng loại rò rỉ mà UX2 đã gộp mất ở tab lịch sử.
+- Đọc theo D28 phòng hờ 2, một hồ sơ **có thể** nằm lại `PROCESSING` khi bị đẩy
+  sang hàng đợi; lúc đó ô đếm này chính là chỗ duy nhất người điều phối nhìn
+  thấy nó đang kẹt, và bỏ ô đi là bịt mắt.
+
+Cái thật sự đáng ghi là **hai màn hình đang trả lời khác nhau**: bộ lọc ở hàng
+đợi hồ sơ **không** liệt kê `PROCESSING`
+(`apps/web/src/features/submissions/SubmissionQueue.tsx:86`) trong khi bảng tiến
+độ thì có. Một trong hai là cố ý và cái còn lại là sót, và không đọc được từ mã
+nguồn cái nào là cái nào.
+
+Chọn hướng nào là quyết định thiết kế, không phải sửa một dòng. Đề xuất: giữ ô
+nhưng **ẩn khi bằng 0**, để nó chỉ xuất hiện đúng lúc có cái để xem — rồi cho
+hai màn hình theo cùng một quy tắc.
+
 ## Rà soát J14
 
 | Màn hình | Mức độ | Phát hiện | Đề xuất một câu |

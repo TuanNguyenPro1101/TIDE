@@ -1668,12 +1668,24 @@ prove_period_cycle() {
     cat "$progress_response" >&2
     return 1
   fi
+  # The summary must cover every submission state, including the ones at zero —
+  # a state missing from it disappears from the parent's board without any row
+  # changing. Enumerate the states from the source the image was built from
+  # rather than counting them here: this assertion was written as `!== 6` and
+  # D1's PROCESSING made it red for the one reason that is not a defect.
   node -e "
+    const source = require('node:fs').readFileSync('$REPOSITORY_ROOT/packages/shared/src/submission.ts', 'utf8');
+    const literal = /export const submissionStates = \[([^\]]*)\] as const;/.exec(source);
+    if (!literal) process.exit(1);
+    const states = [...literal[1].matchAll(/'([A-Z_]+)'/g)].map((match) => match[1]);
+    if (states.length < 2) process.exit(1);
     const response = JSON.parse(require('node:fs').readFileSync('$progress_response', 'utf8'));
     const unit = response.items?.find((row) => row.entityCode === 'UNIT_A' && row.kind === 'UNIT');
-    if (!unit || typeof unit.dueAt !== 'string' || response.summary?.length !== 6) process.exit(1);
+    if (!unit || typeof unit.dueAt !== 'string') process.exit(1);
+    const summarised = (response.summary ?? []).map((row) => row.state).sort();
+    if (summarised.join(',') !== [...states].sort().join(',')) process.exit(1);
   "
-  echo "[delivery-test] period progress through ingress: HTTP 200 unit=UNIT_A dueAt present"
+  echo "[delivery-test] period progress through ingress: HTTP 200 unit=UNIT_A dueAt present, summary covers every state"
 
   unit_a_token="$(fetch_token_for_user unit-a-demo)"
   unit_b_token="$(fetch_token_for_user unit-b-demo)"
