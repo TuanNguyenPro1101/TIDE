@@ -327,12 +327,13 @@ async function main() {
       ? gitValue(['status', '--short']) !== ''
       : parsed['source-tree-dirty'] !== 'false',
     conditions: {
-      machine: hostname(),
+      machine: process.env.D1_BENCHMARK_MACHINE ?? hostname(),
       platform: `${platform()} ${release()}`,
       architecture: arch(),
-      cpu: cpus()[0]?.model ?? 'unknown',
+      cpu: process.env.D1_BENCHMARK_CPU ?? cpus()[0]?.model ?? 'unknown',
       node: process.version,
       postgresRuntime: String(parsed['postgres-runtime']),
+      apiSubmitTimeoutMs: process.env.D1_BENCHMARK_API_SUBMIT_TIMEOUT_MS ?? 'unknown',
       databaseSetup: 'benchmark-owned workflow_route rows only; all template and submit operations use HTTP',
       apiUrl,
       tenantId,
