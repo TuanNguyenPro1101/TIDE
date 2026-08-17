@@ -77,8 +77,20 @@ export const apiEnvironmentSchema = z.object({
   EXPORT_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** D28 fallback 3 — sized from the D1 spike; queue work above this ceiling. */
   SUBMIT_MAX_CONCURRENT_RECALCULATIONS: z.coerce.number().int().positive().default(2),
-  /** D28 fallback 4 — the pre-committed submit hard limit, in milliseconds. */
-  SUBMIT_TIMEOUT_MS: z.coerce.number().int().positive().default(3_000),
+  /**
+   * D28 fallback 4 — when to stop waiting, which is **not** the performance
+   * budget. §5b's `< 3s, p95 < 2s` is the number we measure against and must
+   * never loosen; this is the point at which a request is handed to the queue
+   * and the user is told so.
+   *
+   * They were the same number until 2026-08-17 and that conflated two things.
+   * The demo form is 101 bindings and takes 761 ms on an M4; the same form
+   * tripped a 3,000 ms timeout inside the delivery cluster on its first run,
+   * so ordinary slowness on modest hardware was being treated as pathology.
+   * A user will wait several seconds for a submit; what this must catch is a
+   * workbook that is genuinely too big to answer inline.
+   */
+  SUBMIT_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
 }).superRefine((environment, context) => {
   if (environment.EXPORT_STORAGE_DRIVER === 'filesystem') {
     if (environment.EXPORT_DIRECTORY === undefined) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  apiEnvironmentSchema,
   apiErrorSchema,
   adjustmentReasonRequired,
   canTransition,
@@ -246,5 +247,30 @@ describe('shared submission contract', () => {
       platformData: [{ callKey: 'TODAY()', value: '2026-01-31' }],
     });
     expect(workbook.platformData[0]).toEqual({ callKey: 'TODAY()', value: '2026-01-31' });
+  });
+});
+
+describe('D28 fallback defaults', () => {
+  // The hard timeout is not the performance budget. §5b's `< 3s, p95 < 2s` is
+  // the number we measure against and never loosen; this is when a request is
+  // handed to the queue instead. They were the same value until 2026-08-17,
+  // which turned ordinary slowness on modest hardware into the asynchronous
+  // path — the demo form is 101 bindings, 761 ms on an M4, and it tripped the
+  // 3,000 ms limit inside the delivery cluster on the first run.
+  //
+  // Guarded because nothing else reads this default: without a fixture it can
+  // go back to 3,000 in one edit and no gate would notice.
+  it('waits longer than the performance budget before handing submit to the queue', () => {
+    const environment = apiEnvironmentSchema.parse({
+      NODE_ENV: 'test',
+      PORT: 3000,
+      DATABASE_URL: 'postgres://tide:tide@127.0.0.1:5432/tide',
+      KEYCLOAK_ISSUER_URL: 'http://localhost:8081/realms/tide',
+      KEYCLOAK_AUDIENCE: 'tide-api',
+      EXPORT_STORAGE_DRIVER: 'filesystem',
+      EXPORT_DIRECTORY: './var/exports',
+    });
+
+    expect(environment.SUBMIT_TIMEOUT_MS).toBeGreaterThan(3_000);
   });
 });
