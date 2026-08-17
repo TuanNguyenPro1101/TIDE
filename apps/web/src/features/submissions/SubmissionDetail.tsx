@@ -70,8 +70,10 @@ export function collapseProcessingHistory(events: readonly SubmissionEvent[]): S
       && current.toState !== 'PROCESSING'
       && next.toState === 'PROCESSING'
       && next.fromState !== 'PROCESSING';
+    const failedPair = (current.fromState === 'PROCESSING' && current.toState === 'DRAFT' && current.failureCode !== null)
+      || (next.fromState === 'PROCESSING' && next.toState === 'DRAFT' && next.failureCode !== null);
 
-    if (!forwardPair && !reversePair) {
+    if ((!forwardPair && !reversePair) || failedPair) {
       rows.push(current);
       continue;
     }
@@ -195,6 +197,12 @@ export function SubmissionDetail({
     (target === 'SUBMITTED' && submitBlocked)
     || isNewVersionTransition(currentState, target)
   );
+
+  const eventComment = (event: SubmissionEvent): string => event.failureCode === null
+    ? event.comment ?? t('common.notAvailable')
+    : t(`detail.submitFailure.${event.failureCode}`, {
+      defaultValue: t('detail.submitFailure.UNKNOWN'),
+    });
 
   useEffect(() => {
     setActionRailOpen(true);
@@ -469,7 +477,7 @@ export function SubmissionDetail({
                           </div>
                         </td>
                         <td><time className="numeric" dateTime={event.at}>{formatDateTime(event.at)}</time></td>
-                        <td className="history-table__comment">{event.comment ?? t('common.notAvailable')}</td>
+                        <td className="history-table__comment">{eventComment(event)}</td>
                       </tr>
                     );
                   })}

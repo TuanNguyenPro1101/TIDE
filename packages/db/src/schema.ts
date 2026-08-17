@@ -373,6 +373,7 @@ export interface SubmissionEventTable {
   to_state: string;
   actor: string;
   comment: string | null;
+  failure_code: string | null;
   at: DefaultedTimestamp;
 }
 

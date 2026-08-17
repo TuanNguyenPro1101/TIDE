@@ -14,6 +14,8 @@ data:
   WORKBOOK_DIRECTORY: {{ .Values.api.workbookDirectory | quote }}
   EXPORT_STORAGE_DRIVER: {{ .Values.api.exportStorageDriver | quote }}
   EXPORT_RETENTION_DAYS: {{ .Values.api.exportRetentionDays | quote }}
+  SUBMIT_MAX_CONCURRENT_RECALCULATIONS: {{ .Values.api.submitMaxConcurrentRecalculations | quote }}
+  SUBMIT_TIMEOUT_MS: {{ .Values.api.submitTimeoutMs | quote }}
   EXPORT_S3_ENDPOINT: {{ .Values.api.exportS3Endpoint | quote }}
   EXPORT_S3_BUCKET: {{ .Values.api.exportS3Bucket | quote }}
   EXPORT_S3_REGION: {{ .Values.api.exportS3Region | quote }}

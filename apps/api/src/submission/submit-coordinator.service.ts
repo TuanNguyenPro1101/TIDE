@@ -5,6 +5,7 @@ import type { SubmitSubmissionRequest } from '@tide/shared';
 import type { WorkbookFileStore } from '../binding/types';
 import { JsonLogger } from '../json.logger';
 import {
+  SubmissionCommitError,
   SubmissionCommitService,
   type CommitResult,
   type SubmissionClaimResult,
@@ -34,6 +35,17 @@ class SubmitTimeoutError extends Error {
     super(`Submit recalculation exceeded ${timeoutMs}ms.`);
     this.name = 'SubmitTimeoutError';
   }
+}
+
+function isLockTimeoutError(error: unknown): boolean {
+  return typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && (error as { code?: unknown }).code === '55P03';
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
@@ -73,6 +85,50 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
     @Inject(SUBMIT_QUEUE_LOGGER)
     private readonly logger: JsonLogger,
   ) {}
+
+  private claimWaitMs(): number {
+    // The application timeout remains the user-facing hard limit. The claim
+    // gets a short, bounded grace window so a final COMMIT can win without
+    // turning a row-lock wait into an unbounded second request.
+    return Math.min(Math.max(this.timeoutMs, 100), 1_000);
+  }
+
+  private async claimAfterTimeout(
+    commit: SubmissionCommitService,
+    job: SubmissionSubmitJob,
+    processing: Promise<CommitResult>,
+  ): Promise<CommitResult> {
+    const waitMs = this.claimWaitMs();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const claim = await withTimeout(
+          commit.claimProcessing(job.submissionId, job.actor, job.comment ?? undefined, job.idempotencyKey),
+          waitMs,
+        );
+        if (claim.kind === 'REPLAYED') return claim.result;
+        await this.queue.enqueue(job);
+        return claim.result;
+      } catch (error) {
+        if (!(error instanceof SubmitTimeoutError) && !isLockTimeoutError(error)) throw error;
+        const outcome = await Promise.race([
+          processing.then(
+            (result) => ({ kind: 'RESOLVED' as const, result }),
+            (processingError: unknown) => ({ kind: 'REJECTED' as const, error: processingError }),
+          ),
+          delay(waitMs).then(() => ({ kind: 'PENDING' as const })),
+        ]);
+        if (outcome.kind === 'RESOLVED') return outcome.result;
+        // When the inline transaction failed, its row lock is gone. The next
+        // bounded claim hands the same idempotent job to pg-boss, where the
+        // worker applies the deterministic-failure recovery rule.
+      }
+    }
+    throw new SubmissionCommitError(
+      'CONFLICT',
+      'The submit could not hand work to the queue within the claim deadline.',
+      { submissionId: job.submissionId },
+    );
+  }
 
   async submit(input: SubmitSubmissionRequest, context: RequestContext): Promise<CommitResult> {
     const repository = this.repositoryFactory.forTenant(context.tenantId);
@@ -155,16 +211,7 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
           { event: 'submit_timeout', submissionId: input.submissionId, timeoutMs: this.timeoutMs },
           'SubmitCoordinator',
         );
-        const claim = await commit.claimProcessing(
-          input.submissionId,
-          context.actor,
-          input.comment,
-          input.idempotencyKey,
-        );
-        if (claim.kind === 'CLAIMED') {
-          await this.queue.enqueue(job);
-        }
-        return claim.result;
+        return this.claimAfterTimeout(commit, job, processing);
       }
       throw error;
     }

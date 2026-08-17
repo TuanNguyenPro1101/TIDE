@@ -306,6 +306,7 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
         toState: 'APPROVED',
         actor: 'approver-fixture',
         comment: null,
+        failureCode: null,
         at: new Date('2026-02-01T08:00:00.000Z'),
       },
       latestApproval: {

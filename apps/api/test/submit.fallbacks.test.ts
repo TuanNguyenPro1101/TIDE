@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ICalcEngine } from '@tide/calc-engine';
 
 import { JsonLogger } from '../src/json.logger';
-import { SubmissionCommitService, type CommitResult } from '../src/submission/commit.service';
+import { SubmissionCommitError, SubmissionCommitService, type CommitResult } from '../src/submission/commit.service';
 import { SubmissionSubmitCoordinatorService } from '../src/submission/submit-coordinator.service';
 import { SubmitRecalculationLimiter } from '../src/submission/submit-processing.service';
 import { SubmissionSubmitQueueService } from '../src/submission/submit-queue.service';
@@ -41,16 +41,18 @@ function finalResult(): CommitResult {
       toState: 'SUBMITTED',
       actor: actor.userId,
       comment: null,
+      failureCode: null,
       at: new Date('2026-08-17T00:00:00.000Z'),
     },
   };
 }
 
-function fixtureRepository(): {
+function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } = {}): {
   readonly repository: SubmissionRepository & {
     getSubmissionSummary(): Promise<{ readonly state: SubmissionRecord['state'] }>;
   };
   readonly state: () => SubmissionRecord['state'];
+  readonly setState: (state: SubmissionRecord['state']) => void;
 } {
   let currentState: SubmissionRecord['state'] = 'DRAFT';
   const events = new Map<string, SubmissionEventIdentity>();
@@ -78,12 +80,14 @@ function fixtureRepository(): {
     async getSubmissionEventById(eventId) { return events.get(eventId); },
     async getWorkflowRoute() { throw new Error('not used by submit fallback fixture'); },
     async compareAndSetState(input) {
+      if (input.from === 'DRAFT' && options.draftClaimGate) await options.draftClaimGate;
       if (currentState !== input.from) return false;
       currentState = input.to;
       return true;
     },
     async insertIdempotentSubmissionEvent(input) {
       if (events.has(input.eventId)) return undefined;
+      currentState = input.to;
       const event = {
         eventId: input.eventId,
         submissionId: input.submissionId,
@@ -91,12 +95,14 @@ function fixtureRepository(): {
         toState: input.to,
         actor: input.actor,
         comment: input.comment,
+        failureCode: input.failureCode ?? null,
         at: new Date('2026-08-17T00:00:00.000Z'),
       } as const;
       events.set(input.eventId, { tenantId: IDS.tenant, event });
       return event;
     },
     async insertSubmissionEvent(input) {
+      currentState = input.to;
       return {
         eventId: IDS.finalEvent,
         submissionId: input.submissionId,
@@ -104,6 +110,7 @@ function fixtureRepository(): {
         toState: input.to,
         actor: input.actor,
         comment: input.comment,
+        failureCode: input.failureCode ?? null,
         at: new Date('2026-08-17T00:00:00.000Z'),
       };
     },
@@ -125,16 +132,21 @@ function fixtureRepository(): {
       },
     },
     state: () => currentState,
+    setState: (state) => { currentState = state; },
   };
 }
 
 function coordinatorFixture(input: {
-  readonly processor: { process: (job: SubmissionSubmitJob) => Promise<CommitResult> };
+  readonly processor: {
+    process: (job: SubmissionSubmitJob) => Promise<CommitResult>;
+    recover: (job: SubmissionSubmitJob, failureCode: never) => Promise<CommitResult>;
+  };
   readonly queue?: { enqueue: (job: SubmissionSubmitJob) => Promise<void> };
   readonly limiter?: SubmitRecalculationLimiter;
   readonly timeoutMs?: number;
+  readonly draftClaimGate?: Promise<void>;
 }) {
-  const fixture = fixtureRepository();
+  const fixture = fixtureRepository({ draftClaimGate: input.draftClaimGate });
   const coordinator = new SubmissionSubmitCoordinatorService(
     { forTenant: () => fixture.repository } as never,
     {} as WorkbookFileStore,
@@ -160,7 +172,10 @@ const context = {
 
 describe('D28 submit fallbacks', () => {
   it('routes synchronous HTTP recalculation through the shared processor boundary', async () => {
-    const processor = { process: vi.fn().mockResolvedValue(finalResult()) };
+    const processor = {
+      process: vi.fn().mockResolvedValue(finalResult()),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
     const { coordinator } = coordinatorFixture({ processor });
 
     const result = await coordinator.submit(request, context);
@@ -174,7 +189,10 @@ describe('D28 submit fallbacks', () => {
   });
 
   it('load-sheds above the configured ceiling with a successful PROCESSING result', async () => {
-    const processor = { process: vi.fn().mockResolvedValue(finalResult()) };
+    const processor = {
+      process: vi.fn().mockResolvedValue(finalResult()),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
     const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
     const limiter = new SubmitRecalculationLimiter(1);
     const held = limiter.tryAcquire();
@@ -193,6 +211,7 @@ describe('D28 submit fallbacks', () => {
     let resolve!: (result: CommitResult) => void;
     const processor = {
       process: vi.fn().mockReturnValue(new Promise<CommitResult>((complete) => { resolve = complete; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
     };
     const { coordinator, fixture } = coordinatorFixture({ processor, timeoutMs: 10 });
 
@@ -204,8 +223,57 @@ describe('D28 submit fallbacks', () => {
     await new Promise((complete) => setImmediate(complete));
   });
 
+  it('returns success when the timed-out inline transaction has already submitted', async () => {
+    let releaseClaim!: () => void;
+    const claimGate = new Promise<void>((resolve) => { releaseClaim = resolve; });
+    let resolveProcessing!: (result: CommitResult) => void;
+    const processor = {
+      process: vi.fn().mockReturnValue(new Promise<CommitResult>((resolve) => { resolveProcessing = resolve; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
+    const { coordinator, fixture } = coordinatorFixture({
+      processor,
+      queue,
+      timeoutMs: 10,
+      draftClaimGate: claimGate,
+    });
+
+    setTimeout(() => {
+      fixture.setState('SUBMITTED');
+      releaseClaim();
+      resolveProcessing(finalResult());
+    }, 20);
+
+    const result = await coordinator.submit(request, context);
+
+    expect(result).toMatchObject({ submissionId: IDS.submission, event: null });
+    expect(fixture.state()).toBe('SUBMITTED');
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('bounds the post-timeout claim wait instead of waiting on a row lock forever', async () => {
+    let releaseClaim!: () => void;
+    const claimGate = new Promise<void>((resolve) => { releaseClaim = resolve; });
+    let resolveProcessing!: (result: CommitResult) => void;
+    const processor = {
+      process: vi.fn().mockReturnValue(new Promise<CommitResult>((resolve) => { resolveProcessing = resolve; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const { coordinator } = coordinatorFixture({ processor, timeoutMs: 10, draftClaimGate: claimGate });
+    const started = Date.now();
+
+    await expect(coordinator.submit(request, context)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(Date.now() - started).toBeLessThan(2_500);
+    releaseClaim();
+    resolveProcessing(finalResult());
+  });
+
   it('has the pg-boss handler call the same processor boundary', async () => {
-    const processor = { process: vi.fn().mockResolvedValue(finalResult()) };
+    const processor = {
+      process: vi.fn().mockResolvedValue(finalResult()),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
     const queue = new SubmissionSubmitQueueService(
       'postgres://unused',
       processor,
@@ -224,5 +292,66 @@ describe('D28 submit fallbacks', () => {
     } }]);
 
     expect(processor.process).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a deterministic queued failure to DRAFT and records its code', async () => {
+    const fixture = fixtureRepository();
+    const commit = new SubmissionCommitService(
+      fixture.repository,
+      {} as WorkbookFileStore,
+      () => { throw new Error('recovery does not recalculate'); },
+    );
+
+    await expect(commit.claimProcessing(
+      IDS.submission,
+      actor,
+      undefined,
+      IDS.token,
+    )).resolves.toMatchObject({ kind: 'CLAIMED' });
+    expect(fixture.state()).toBe('PROCESSING');
+
+    const recovered = await commit.recoverProcessingFailure(
+      IDS.submission,
+      actor,
+      'MIN_CASH_COMMENT_REQUIRED',
+    );
+
+    expect(fixture.state()).toBe('DRAFT');
+    expect(recovered.event).toMatchObject({
+      fromState: 'PROCESSING',
+      toState: 'DRAFT',
+      actor: actor.userId,
+      failureCode: 'MIN_CASH_COMMENT_REQUIRED',
+    });
+  });
+
+  it('returns deterministic processor failures to draft instead of retrying them', async () => {
+    const failure = new SubmissionCommitError(
+      'MIN_CASH_COMMENT_REQUIRED',
+      'missing comment',
+    );
+    const processor = {
+      process: vi.fn().mockRejectedValue(failure),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = new SubmissionSubmitQueueService(
+      'postgres://unused',
+      processor,
+      new SubmitRecalculationLimiter(1),
+      new JsonLogger(),
+    );
+    const job = {
+      tenantId: IDS.tenant,
+      submissionId: IDS.submission,
+      actor,
+      comment: null,
+      idempotencyKey: IDS.token,
+    };
+
+    await (queue as unknown as {
+      process(jobs: Array<{ readonly data: SubmissionSubmitJob }>): Promise<void>;
+    }).process([{ data: job }]);
+
+    expect(processor.recover).toHaveBeenCalledWith(job, 'MIN_CASH_COMMENT_REQUIRED');
   });
 });

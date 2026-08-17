@@ -148,4 +148,63 @@ describe('submission idempotency tenant boundary', () => {
     `.execute(testDatabase.database);
     expect(events).toEqual([{ tenant_id: tenantB, submission_id: submissionB }]);
   });
+
+  it('replays the winning claim after a 400 ms PostgreSQL lock timeout', async () => {
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    const service = new SubmissionCommitService(
+      repository,
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The claim race must not load the workbook.'); },
+    );
+    const concurrentToken = randomUUID();
+    let releaseLock!: () => void;
+    let lockReady!: () => void;
+    const lockHeld = new Promise<void>((resolve) => { releaseLock = resolve; });
+    const rowLocked = new Promise<void>((resolve) => { lockReady = resolve; });
+
+    const holdingTransaction = testDatabase.database.transaction().execute(async (transaction) => {
+      await sql`
+        SELECT submission_id
+          FROM submission
+         WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+         FOR UPDATE
+      `.execute(transaction);
+      lockReady();
+      await lockHeld;
+    });
+    await rowLocked;
+
+    const first = service.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      concurrentToken,
+    );
+    const second = service.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      concurrentToken,
+    );
+    // This is deliberately longer than claimProcessing's 250 ms lock timeout.
+    // A real PostgreSQL 55P03 here must recover through the savepoint rather
+    // than aborting either claim transaction or leaking a raw database error.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    releaseLock();
+
+    const results = await Promise.all([first, second]);
+    await holdingTransaction;
+
+    expect(results.map((result) => result.kind).sort()).toEqual(['CLAIMED', 'REPLAYED']);
+    expect(results.map((result) => result.result.event?.eventId)).toEqual([concurrentToken, concurrentToken]);
+    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitA)).resolves.toMatchObject({ state: 'PROCESSING' });
+
+    const { rows: events } = await sql<{ event_id: string }>`
+      SELECT event_id
+        FROM submission_event
+       WHERE event_id = ${concurrentToken}::uuid
+         AND tenant_id = ${SEED_IDS.tenant}::uuid
+    `.execute(testDatabase.database);
+    expect(events).toEqual([{ event_id: concurrentToken }]);
+  });
 });

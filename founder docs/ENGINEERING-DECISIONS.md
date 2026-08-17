@@ -673,7 +673,7 @@ Quyết định này được đưa ra **trước khi có số đo spike**, nên
 |---|---|---|
 | 1 | **Giữ trạng thái `PROCESSING`** trong mô hình trạng thái hồ sơ | Thực tế trôi qua tức thì và người dùng không thấy. Nhưng nếu phải chuyển sang bất đồng bộ, chỉ đổi cách hiển thị — không đổi mô hình dữ liệu |
 | 2 | **Recalc chạy qua đúng code path của job nền** | Request đồng bộ gọi vào cùng hàm mà queue sẽ gọi. Chuyển sang bất đồng bộ khi đó là **đổi routing, không phải viết lại** |
-| 3 | **Load-shed thay vì fail** | Nếu số recalc đang chạy đồng thời vượt ngưỡng cấu hình, đẩy vào queue và trả về "hồ sơ đang được xử lý". Suy giảm có kiểm soát dưới tải, không sập |
+| 3 | **Load-shed thay vì fail** | Nếu số recalc đang chạy đồng thời vượt ngưỡng cấu hình, đẩy vào queue và trả về "hồ sơ đang được xử lý". Suy giảm có kiểm soát dưới tải, không sập. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` là process-local, nên trần thực tế là **2 × số replica**; Helm mặc định một API replica, vì vậy ý nghĩa hiện tại là 2 và phải được xem lại ngay khi scale out |
 | 4 | **Timeout cứng + thông báo tử tế** | Request không được treo trình duyệt vô hạn. Quá ngưỡng thì chuyển sang trạng thái `PROCESSING` và báo người dùng. **Ngưỡng này KHÔNG phải ngân sách hiệu năng** (sửa 17/08/2026): `SUBMIT_TIMEOUT_MS` mặc định **15.000 ms**, còn `< 3s / p95 < 2s` ở Mục 5b vẫn là số để đo và không được nới. D1 đặt hai thứ bằng nhau, và biểu mẫu demo 101 binding — 761 ms trên M4 — đã chạm ngưỡng 3.000 ms ngay lần chạy đầu trong cluster delivery, tức sự chậm bình thường trên phần cứng khiêm tốn bị xử lý như bệnh lý |
 | 5 | **Nộp idempotent** | Mỗi lần nộp mang một token; nộp lại do mạng chập không tạo thêm phiên bản hồ sơ trùng |
 

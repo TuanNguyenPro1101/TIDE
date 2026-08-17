@@ -59,6 +59,7 @@ function repository(initialState: SubmissionRecord['state']): {
         toState: input.to,
         actor: input.actor,
         comment: input.comment,
+        failureCode: null,
         at: new Date('2026-01-01T00:00:00.000Z'),
       };
     },
@@ -144,6 +145,13 @@ describe('state-only submission transitions', () => {
 
     const approved = repository('APPROVED');
     await expect(service(approved.repository).transition(
+      '00000000-0000-4000-8000-00000000c901',
+      actor,
+      'DRAFT',
+    )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+
+    const processing = repository('PROCESSING');
+    await expect(service(processing.repository).transition(
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'DRAFT',

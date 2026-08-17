@@ -7,6 +7,7 @@ import {
   periodIdSchema,
   scenarioIdSchema,
   submissionIdSchema,
+  submissionFailureCodeSchema,
   submissionKindSchema,
   submissionStateSchema,
   submissionSummarySchema,
@@ -313,6 +314,7 @@ export const submissionEventSchema = z.object({
   toState: submissionStateSchema,
   actor: actorSchema,
   comment: commentSchema.nullable(),
+  failureCode: submissionFailureCodeSchema.nullable(),
   at: z.string().datetime({ offset: true }),
 });
 export type SubmissionEvent = z.infer<typeof submissionEventSchema>;
@@ -487,7 +489,13 @@ export const submissionActionResponseSchema = z.object({
   event: submissionEventSchema,
 });
 
-export const submitSubmissionResponseSchema = submissionActionResponseSchema;
+// A retry can discover that the original inline transaction already committed
+// SUBMITTED before its idempotency claim finished. The state is still a
+// successful response even when there is no new event to return.
+export const submitSubmissionResponseSchema = z.object({
+  submission: submissionSummarySchema,
+  event: submissionEventSchema.nullable(),
+});
 // A non-final workflow route records an approval without changing the
 // submission state. There is therefore no state-change event to return.
 export const approveSubmissionResponseSchema = z.object({

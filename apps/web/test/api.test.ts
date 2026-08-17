@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { submissionStates } from '@tide/shared';
 
 import {
   configureApiClient,
@@ -61,22 +62,17 @@ describe('submission API client', () => {
         periodId: '00000000-0000-4000-8000-000000000321',
         scenarioId: '00000000-0000-4000-8000-000000000601',
         items: [],
-        summary: [
-          { state: 'DRAFT', count: 0 },
-          { state: 'SUBMITTED', count: 0 },
-          { state: 'UNDER_REVIEW', count: 0 },
-          { state: 'RETURNED', count: 0 },
-          { state: 'APPROVED', count: 0 },
-          { state: 'CANCELLED', count: 0 },
-        ],
+        summary: submissionStates.map((state) => ({ state, count: 0 })),
       }),
     }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await getIssuanceProgress(
+    const result = await getIssuanceProgress(
       '00000000-0000-4000-8000-000000000321',
       '00000000-0000-4000-8000-000000000601',
     );
+
+    expect(result.summary.map((entry) => entry.state).sort()).toEqual([...submissionStates].sort());
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       '/api/issuances/progress?periodId=00000000-0000-4000-8000-000000000321&scenarioId=00000000-0000-4000-8000-000000000601',
@@ -260,6 +256,7 @@ describe('submission API client', () => {
           toState: 'RETURNED',
           actor: 'reviewer',
           comment: 'Please explain the changed coefficient.',
+          failureCode: null,
           at: '2026-01-31T08:00:00.000Z',
         },
       }),
@@ -295,6 +292,7 @@ describe('submission API client', () => {
           toState: 'RETURNED',
           actor: 'seed-approver',
           comment: 'Unverified coefficient needs confirmation before resubmission.',
+          failureCode: null,
           at: '2026-01-21T08:00:00.000Z',
         }],
       }),

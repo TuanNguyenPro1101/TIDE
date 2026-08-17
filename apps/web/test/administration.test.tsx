@@ -15,6 +15,7 @@ vi.mock('../src/features/administration/api', () => ({
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../src/i18n';
 import { Administration } from '../src/features/administration/Administration';
+import { useAdministration } from '../src/features/administration/hooks';
 
 const fallbackUserId = '00000000-0000-4000-8000-000000009954';
 const administration = administrationResponseSchema.parse({
@@ -52,6 +53,15 @@ const administration = administrationResponseSchema.parse({
     fiscalYear: 2026,
     parentPeriodId: null,
     isClosed: false,
+  }, {
+    periodId: '00000000-0000-0000-0000-000000009302',
+    grain: 'MONTH',
+    code: '2026-02',
+    startDate: '2026-02-01',
+    endDate: '2026-02-28',
+    fiscalYear: 2026,
+    parentPeriodId: null,
+    isClosed: false,
   }],
   workingCalendar: [{
     calDate: '2026-01-01',
@@ -67,6 +77,18 @@ function renderAdministration() {
     <I18nextProvider i18n={i18n}>
       <Administration />
     </I18nextProvider>,
+  );
+}
+
+function AdministrationHookProbe() {
+  const { data, displayedMonth, selectMonth } = useAdministration();
+  return (
+    <div>
+      <output data-testid="selected-month">{displayedMonth}</output>
+      <output data-testid="calendar-date">{data?.workingCalendar[0]?.calDate}</output>
+      <button data-testid="january" type="button" onClick={() => selectMonth('2026-01')} />
+      <button data-testid="february" type="button" onClick={() => selectMonth('2026-02')} />
+    </div>
   );
 }
 
@@ -109,6 +131,35 @@ describe('administration read-only screen', () => {
     await waitFor(() => expect(harness.getAdministration).toHaveBeenLastCalledWith('2026-01'));
   });
 
+  it('ignores an older calendar response when a newer selection already won', async () => {
+    let resolveJanuary!: (value: typeof administration) => void;
+    let resolveFebruary!: (value: typeof administration) => void;
+    const january = administration;
+    const february = {
+      ...administration,
+      periods: administration.periods.map((period) => ({ ...period, code: '2026-02' })),
+      workingCalendar: [{ ...administration.workingCalendar[0]!, calDate: '2026-02-01' }],
+    };
+    harness.getAdministration.mockImplementation((month?: string) => {
+      if (month === '2026-01') return new Promise((resolve) => { resolveJanuary = resolve; });
+      if (month === '2026-02') return new Promise((resolve) => { resolveFebruary = resolve; });
+      return Promise.resolve(january);
+    });
+    render(<AdministrationHookProbe />);
+    await waitFor(() => expect(harness.getAdministration).toHaveBeenCalledWith(undefined));
+    fireEvent.click(screen.getByTestId('january'));
+    fireEvent.click(screen.getByTestId('february'));
+    await waitFor(() => expect(harness.getAdministration).toHaveBeenCalledWith('2026-01'));
+    await waitFor(() => expect(harness.getAdministration).toHaveBeenCalledWith('2026-02'));
+    resolveFebruary(february);
+    await waitFor(() => expect(screen.getByTestId('calendar-date').textContent).toBe('2026-02-01'));
+    resolveJanuary(january);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getByTestId('selected-month').textContent).toBe('2026-02');
+    expect(screen.getByTestId('calendar-date').textContent).toBe('2026-02-01');
+  });
+
   // A fiscal year is an identifier, not a quantity. The Vietnamese formatter
   // groups thousands, so formatNumber(2026) prints "2.026" — which is what the
   // round's own evidence screenshot showed.
@@ -119,7 +170,7 @@ describe('administration read-only screen', () => {
     const page = await screen.findByRole('heading', { name: 'Quản trị' });
     const administrationPage = page.closest('section') as HTMLElement;
 
-    expect(await within(administrationPage).findByText('2026')).toBeTruthy();
+    expect(await within(administrationPage).findAllByText('2026')).not.toHaveLength(0);
     expect(within(administrationPage).queryByText('2.026')).toBeNull();
   });
 
