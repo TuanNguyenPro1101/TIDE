@@ -22,21 +22,33 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-15
+## Where we are — 2026-08-17
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
 packages. What exists:
 
 | Layer | State |
 |---|---|
-| `packages/db` | 46 tables, migrations `0001`–`0022`, 76 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids, and every submission it writes carries its own issuance event — without that, a period exists but was never issued, and the pickers correctly refuse to list it |
+| `packages/db` | 46 tables, migrations `0001`–`0023`, 76 tests against real PostgreSQL. Seed rebuilds a demo from a clean database with fixed ids, and every submission it writes carries its own issuance event — without that, a period exists but was never issued, and the pickers correctly refuse to list it |
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature. A **pull reader** and an **`onRecalculated` signal** driven by Univer's own completion event, so the SPA never inspects values the engine has not finished producing. Its Playwright browser suite runs in CI as *Gate 1 fixture and browser parity* — the only place a guard touches the real engine |
-| `apps/api` | 233 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62), and the detail response now scopes **`canEditCells` and `legalNextStates` to the caller** so the screen stops offering work the server will refuse. **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value. **`GET /administration`** returns entities, the versioned hierarchy with ownership and consolidation method, users and roles, periods and the working calendar — read-only, `PARENT_APPROVER` only |
-| `apps/web` | 96 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 239 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62), and the detail response now scopes **`canEditCells` and `legalNextStates` to the caller** so the screen stops offering work the server will refuse. **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value. **`GET /administration`** returns entities, the versioned hierarchy with ownership and consolidation method, users and roles, periods and the working calendar — read-only, `PARENT_APPROVER` only |
+| `apps/web` | 99 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
 | demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
+
+**D28's five fallbacks are real and, for the first time, proven outside a mock
+(D1 + D2, 2026-08-17).** Submit claims a `PROCESSING` state, sheds above a
+process-local ceiling of 2, stops waiting at 15,000 ms — which is **not** the
+§5b budget and must never be confused with it again — and replays an
+idempotency key instead of submitting twice. A deterministic failure inside the
+queue returns the submission to `DRAFT` with its code on the event; a transient
+one keeps pg-boss's retries. The delivery test forces the queue path with a
+1 ms timeout and proves the one thing that matters: *the same minimum-cash
+submit that answers 422 inline ends in `DRAFT` with `MIN_CASH_COMMENT_REQUIRED`
+when it goes through the queue.* Before D2 it ended in `PROCESSING` for ever
+and the unit was never told.
 
 **Three structural properties, not luck.** No token claim is consulted for
 tenant, entity or role — they come from `app_user`. A consolidated figure is
@@ -109,6 +121,16 @@ loosening a number someone committed to is not; and asserting which one you are
 doing without a measurement is how a wrong diagnosis gets written down.
 
 ## Lessons — each of these cost real time
+
+**A fixture may model a database behaviour the database does not have.** D2's
+unit test modelled a PostgreSQL `lock_timeout` as a conditional update matching
+zero rows and asserted a clean 409. PostgreSQL raises **`55P03` and aborts the
+transaction** — so the real answer was an unmapped 500, and the follow-up read
+inside that transaction could not even run. Found by taking the round's own
+real-PostgreSQL fixture and holding the row lock 400 ms instead of 50; the fix
+needed a `SAVEPOINT`, not a `catch`. **When a guard asserts what the database
+does under contention, make it hold a real lock past the real threshold** — the
+mock will happily agree with whatever you imagined.
 
 **A fixture that "points at nothing" wants the missing data seeded.** Retargeting it at data that already exists deletes the coverage that made it worth having.
 
