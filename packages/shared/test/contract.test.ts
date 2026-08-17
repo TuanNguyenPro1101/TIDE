@@ -92,8 +92,10 @@ describe('shared submission contract', () => {
     expect(submitCommentRequired(owningForm)).toBe(true);
   });
 
-  it('exposes the six-state machine and the approved transition rules', () => {
-    expect(submissionTransitionMap).toHaveLength(10);
+  it('exposes the processing state and the approved transition rules', () => {
+    expect(submissionTransitionMap).toHaveLength(11);
+    expect(canTransition('DRAFT', 'PROCESSING')).toBe(true);
+    expect(canTransition('PROCESSING', 'SUBMITTED')).toBe(true);
     expect(canTransition('UNDER_REVIEW', 'RETURNED')).toBe(true);
     expect(canTransition('RETURNED', 'SUBMITTED')).toBe(true);
     expect(canTransition('RETURNED', 'DRAFT')).toBe(false);
@@ -101,6 +103,7 @@ describe('shared submission contract', () => {
     expect(canTransition('APPROVED', 'CANCELLED')).toBe(false);
     expect(transitionRequiresComment('UNDER_REVIEW', 'RETURNED')).toBe(true);
     expect(transitionRequiresComment('RETURNED', 'SUBMITTED')).toBe(false);
+    expect(legalNextStates('DRAFT')).toEqual(['PROCESSING', 'CANCELLED']);
     expect(legalNextStates('RETURNED')).toEqual(['SUBMITTED', 'CANCELLED']);
   });
 

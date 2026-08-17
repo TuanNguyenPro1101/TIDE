@@ -55,6 +55,19 @@ export interface SubmissionEventRecord {
   readonly at: Date;
 }
 
+export interface SubmissionEventIdentity {
+  readonly tenantId: string;
+  readonly event: SubmissionEventRecord;
+}
+
+export interface SubmissionSubmitJob {
+  readonly tenantId: string;
+  readonly submissionId: string;
+  readonly actor: SubmissionActor;
+  readonly comment: string | null;
+  readonly idempotencyKey: string;
+}
+
 export interface SubmissionApprovalRecord {
   readonly approvalId: string;
   readonly submissionId: string;
@@ -186,6 +199,7 @@ export interface SubmissionTransactionRepository {
   readonly bindingRepository: BindingRepository;
 
   getSubmission(submissionId: string): Promise<SubmissionRecord | undefined>;
+  getSubmissionEventById(eventId: string): Promise<SubmissionEventIdentity | undefined>;
   getWorkflowRoute(tvId: string, stepNo: number): Promise<WorkflowRouteRecord | undefined>;
   compareAndSetState(input: {
     readonly submissionId: string;
@@ -204,6 +218,14 @@ export interface SubmissionTransactionRepository {
     readonly actor: string;
     readonly comment: string | null;
   }): Promise<SubmissionEventRecord>;
+  insertIdempotentSubmissionEvent(input: {
+    readonly eventId: string;
+    readonly submissionId: string;
+    readonly from: SubmissionState;
+    readonly to: SubmissionState;
+    readonly actor: string;
+    readonly comment: string | null;
+  }): Promise<SubmissionEventRecord | undefined>;
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
   insertApproval(input: {
     readonly submissionId: string;

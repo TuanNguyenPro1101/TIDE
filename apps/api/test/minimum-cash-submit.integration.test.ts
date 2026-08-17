@@ -175,7 +175,7 @@ describe('minimum-cash submit control against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitA,
     }, 'Cần giải trình tháng đầu vì dòng tiền thấp hơn định mức.');
     expect(result.event).toMatchObject({
-      fromState: 'DRAFT',
+      fromState: 'PROCESSING',
       toState: 'SUBMITTED',
       comment: 'Cần giải trình tháng đầu vì dòng tiền thấp hơn định mức.',
     });

@@ -449,6 +449,8 @@ export type PatchDraftCellsResponse = z.infer<typeof patchDraftCellsResponseSche
 
 export const submitSubmissionRequestSchema = z.object({
   submissionId: submissionIdSchema,
+  /** D28 fallback 5 — the retry identity is persisted as the submit event id. */
+  idempotencyKey: z.string().uuid(),
   comment: commentSchema.optional(),
 });
 export type SubmitSubmissionRequest = z.infer<typeof submitSubmissionRequestSchema>;

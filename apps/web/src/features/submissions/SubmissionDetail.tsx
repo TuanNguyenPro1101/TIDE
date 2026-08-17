@@ -18,6 +18,7 @@ import { submissionEntityLabel, submissionKindLabel, submissionPeriodLabel, subm
 const LazyGridWorkspace = lazy(() => import('./GridWorkspace'));
 
 const SPINE = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] as const;
+const PROCESSING_SPINE = ['DRAFT', 'PROCESSING', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED'] as const;
 
 /** Keep the visible workflow and the server state machine on the same path. */
 export function workflowTrack(current: SubmissionState) {
@@ -30,7 +31,9 @@ export function workflowTrack(current: SubmissionState) {
     }));
   }
 
-  const states: SubmissionState[] = current === 'RETURNED'
+  const states: SubmissionState[] = current === 'PROCESSING'
+    ? [...PROCESSING_SPINE]
+    : current === 'RETURNED'
     ? ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED']
     : [...SPINE];
 
@@ -47,6 +50,8 @@ export function workflowTrack(current: SubmissionState) {
 function stageKey(state: SubmissionState): string {
   return state === 'DRAFT'
     ? 'draft'
+    : state === 'PROCESSING'
+      ? 'processing'
     : state === 'SUBMITTED'
       ? 'submitted'
       : state === 'UNDER_REVIEW'
@@ -108,7 +113,12 @@ export function SubmissionDetail({
   // The API already scopes legal transitions to the caller. `canEditCells`
   // only describes grid editing in the current state; reviewers may still
   // have a legal return/approve action while the grid is read-only.
-  const nextStates = submission.legalNextStates;
+  // PROCESSING is an internal submit seam. It is exposed in the contract so
+  // a shed/timeout response can be rendered, but it is never a button the
+  // user can invoke through the generic transition endpoint.
+  const nextStates: SubmissionState[] = currentState === 'PROCESSING'
+    ? []
+    : submission.legalNextStates.flatMap((state) => state === 'PROCESSING' ? ['SUBMITTED'] : [state]);
   const shortfallPeriods = shortfallOffsets
     .map((offset) => {
       const { year, month } = periodOffsetToYearMonth(submission.submission.periodCode, offset);
@@ -126,7 +136,7 @@ export function SubmissionDetail({
   const exportPending = exportState === 'QUEUED' || exportState === 'RUNNING';
   // A draft has no derivation snapshot, so an export of one can only fail with
   // SNAPSHOT_MISSING. A button that can only fail is worse than no button.
-  const exportUnpinned = currentState === 'DRAFT';
+  const exportUnpinned = currentState === 'DRAFT' || currentState === 'PROCESSING';
   const persistedReturnComment = currentState === 'RETURNED' && submission.latestEvent?.toState === 'RETURNED'
     ? submission.latestEvent.comment
     : null;
@@ -248,8 +258,12 @@ export function SubmissionDetail({
           <div><span>{t('queue.period')}</span><strong>{periodLabel}</strong></div>
           <div><span>{t('detail.dueDate')}</span><strong className="numeric">{formatDate(submission.submission.dueAt)}</strong></div>
           <div><span>{t('detail.currentStage')}</span><strong>{t(`stages.${stageKey(currentState)}`)}</strong></div>
-          <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
+          <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' || currentState === 'PROCESSING' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
         </div>
+
+        {currentState === 'PROCESSING' && (
+          <p className="detail-processing-note" role="status">{t('detail.processingNotice')}</p>
+        )}
 
         {submission.consolidation && (
           <section className="content-card consolidation-card" aria-labelledby="consolidation-heading">

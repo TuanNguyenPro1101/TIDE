@@ -33,8 +33,16 @@ describe('workflow track', () => {
     expect(workflowTrack('UNDER_REVIEW').find((step) => step.state === 'APPROVED')!.isDone).toBe(false);
   });
 
+  it('shows PROCESSING as a transient step without changing the normal submit spine', () => {
+    const track = workflowTrack('PROCESSING');
+    const processing = track.find((step) => step.state === 'PROCESSING');
+    expect(processing!.isCurrent).toBe(true);
+    expect(track.find((step) => step.state === 'APPROVED')!.isPast).toBe(false);
+    expect(track.slice(0, track.indexOf(processing!)).every((step) => step.isPast)).toBe(true);
+  });
+
   it('never marks a state ahead of the current one as past', () => {
-    for (const state of ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED', 'CANCELLED'] as const) {
+    for (const state of ['DRAFT', 'PROCESSING', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED', 'CANCELLED'] as const) {
       const track = workflowTrack(state);
       const currentIndex = track.findIndex((step) => step.isCurrent);
       expect(currentIndex, `${state} must appear in its own track`).toBeGreaterThanOrEqual(0);

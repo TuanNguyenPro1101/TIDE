@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { periodOffsetToYearMonth, type ExportFormat, type ExportState, type GetSubmissionResponse, type SubmissionEvent, type SubmissionState, type SubmissionSummary } from '@tide/shared';
 import { AuthProvider, type AuthContextValue, useAuth } from './auth';
@@ -158,6 +158,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const submitIdempotencyKey = useRef<string | null>(null);
 
   useEffect(() => {
     configureApiClient({
@@ -193,6 +194,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     setConsolidationError(null);
     setExportState(null);
     setExportError(null);
+    submitIdempotencyKey.current = null;
   }, [selectedId]);
 
   useEffect(() => {
@@ -297,7 +299,13 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     try {
       let action;
       if (target === 'SUBMITTED') {
-        action = await submitSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
+        submitIdempotencyKey.current ??= globalThis.crypto.randomUUID();
+        action = await submitSubmission({
+          submissionId: selectedId,
+          idempotencyKey: submitIdempotencyKey.current,
+          ...(comment ? { comment } : {}),
+        });
+        if (action.submission.state === 'SUBMITTED') submitIdempotencyKey.current = null;
       } else if (target === 'APPROVED') {
         action = await approveSubmission({ submissionId: selectedId, ...(comment ? { comment } : {}) });
       } else {

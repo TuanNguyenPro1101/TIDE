@@ -176,6 +176,7 @@ describe('period-cycle actor ownership and workflow route', () => {
     `.execute(testDatabase.database);
     await unitA.submit({
       submissionId: SEED_IDS.submissions.unitA,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b101',
       comment: 'Authorization fixture is below the configured cash buffer.',
     });
     await unitA.transition({
@@ -192,6 +193,7 @@ describe('period-cycle actor ownership and workflow route', () => {
 
     await parent.submit({
       submissionId: SEED_IDS.submissions.consolidated,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b102',
       comment: 'Consolidation authorization fixture is below the configured cash buffer.',
     });
     await parent.transition({
@@ -213,6 +215,7 @@ describe('period-cycle actor ownership and workflow route', () => {
     const unitB = application(testDatabase.database, fileStore, SEED_IDS.unitB, 'UNIT_APPROVER');
     await unitB.submit({
       submissionId: SEED_IDS.submissions.unitB,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b103',
       comment: 'Route fixture is below the configured cash buffer.',
     });
     await unitB.transition({

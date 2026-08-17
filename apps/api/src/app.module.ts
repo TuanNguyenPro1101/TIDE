@@ -28,6 +28,7 @@ import { JsonLogger } from './json.logger';
 import { IssuanceModule } from './issuance/issuance.module';
 import { LiquidityReportModule } from './reports/liquidity-report.module';
 import { SubmissionModule } from './submission/submission.module';
+import { SubmissionSubmitQueueService } from './submission/submit-queue.service';
 import { TemplatePublishModule } from './template-publish/template-publish.module';
 
 export const REQUEST_CONTEXT_MIDDLEWARE = Symbol('REQUEST_CONTEXT_MIDDLEWARE');
@@ -109,6 +110,10 @@ export class AppModule implements NestModule {
           fileStore: workbookFileStore,
           // One engine per use, disposed by the service (D16). Never a singleton.
           engineFactory: createCalcEngine,
+          databaseUrl: environment.DATABASE_URL,
+          submitMaxConcurrentRecalculations: environment.SUBMIT_MAX_CONCURRENT_RECALCULATIONS,
+          submitTimeoutMs: environment.SUBMIT_TIMEOUT_MS,
+          logger: new JsonLogger(),
         }),
         IssuanceModule.forRoot({ database }),
         LiquidityReportModule.forRoot({ database }),

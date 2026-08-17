@@ -84,6 +84,7 @@ interface SubmissionDetailRow extends SubmissionRow {
 interface SubmissionEventRow {
   event_id: string;
   submission_id: string;
+  tenant_id: string;
   from_state: string | null;
   to_state: string;
   actor: string;
@@ -1149,6 +1150,19 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     return row ? rowToSubmission(row) : undefined;
   }
 
+  async getSubmissionEventById(eventId: string) {
+    const result = await sql<SubmissionEventRow>`
+      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+        FROM submission_event
+       WHERE event_id = ${uuid(eventId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined
+      ? undefined
+      : { tenantId: row.tenant_id, event: eventFromRow(row) };
+  }
+
   async getWorkflowRoute(tvId: string, stepNo: number): Promise<WorkflowRouteRecord | undefined> {
     const result = await sql<WorkflowRouteRow>`
       SELECT step_no, role_code, sla_hours, is_final
@@ -1316,6 +1330,28 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     const row = result.rows[0];
     if (!row) throw new Error('The submission event was not created.');
     return eventFromRow(row);
+  }
+
+  async insertIdempotentSubmissionEvent(input: {
+    readonly eventId: string;
+    readonly submissionId: string;
+    readonly from: SubmissionState;
+    readonly to: SubmissionState;
+    readonly actor: string;
+    readonly comment: string | null;
+  }): Promise<SubmissionEventRecord | undefined> {
+    const result = await sql<SubmissionEventRow>`
+      INSERT INTO submission_event (
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+      ) VALUES (
+        ${uuid(input.eventId)}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
+        ${input.from}, ${input.to}, ${input.actor}, ${input.comment}
+      )
+      ON CONFLICT (event_id) DO NOTHING
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, at
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row ? eventFromRow(row) : undefined;
   }
 
   async insertFacts(facts: readonly FactWrite[]): Promise<void> {

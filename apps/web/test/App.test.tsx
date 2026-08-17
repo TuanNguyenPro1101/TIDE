@@ -91,7 +91,7 @@ function detail(index: number) {
     submission: current,
     cells: [],
     legalNextStates: current.state === 'DRAFT'
-      ? ['SUBMITTED', 'CANCELLED']
+      ? ['PROCESSING', 'CANCELLED']
       : current.state === 'RETURNED'
         ? ['SUBMITTED', 'CANCELLED']
         : current.state === 'UNDER_REVIEW'
@@ -402,9 +402,9 @@ describe('API-backed submission shell', () => {
     const summarySection = screen.getByRole('heading', { name: 'Tình hình xử lý' }).closest('section');
     expect(summarySection).not.toBeNull();
     if (!summarySection) return;
-    expect(within(summarySection).getAllByRole('term')).toHaveLength(7);
+    expect(within(summarySection).getAllByRole('term')).toHaveLength(8);
     expect(within(summarySection).getAllByRole('definition').map((cell) => cell.textContent)).toEqual([
-      '1', '1', '0', '0', '1', '1', '1',
+      '1', '0', '1', '0', '0', '1', '1', '1',
     ]);
 
     const detailSection = screen.getByRole('heading', { name: 'Chi tiết hồ sơ' }).closest('section');
@@ -836,7 +836,7 @@ describe('API-backed submission shell', () => {
     let current = {
       ...detail(3),
       submission: parentSummary,
-      legalNextStates: ['SUBMITTED', 'CANCELLED'] as const,
+      legalNextStates: ['PROCESSING', 'CANCELLED'] as const,
       canEditCells: true,
       consolidation: parentConsolidation(),
     };

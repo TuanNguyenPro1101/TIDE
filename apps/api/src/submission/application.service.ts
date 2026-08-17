@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   type ApproveSubmissionRequest,
   type ListSubmissionsRequest,
@@ -24,10 +24,19 @@ import type {
   SubmissionSummaryRecord,
 } from './types';
 import { RequestContextProvider } from '../http/request-context';
+import {
+  CALC_ENGINE_FACTORY,
+  SUBMISSION_REPOSITORY_FACTORY,
+  SUBMISSION_SUBMIT_COORDINATOR,
+  WORKBOOK_FILE_STORE,
+} from './tokens';
+import type { SubmissionSubmitCoordinator } from './submit-coordinator.service';
 
-export const SUBMISSION_REPOSITORY_FACTORY = Symbol('SUBMISSION_REPOSITORY_FACTORY');
-export const WORKBOOK_FILE_STORE = Symbol('WORKBOOK_FILE_STORE');
-export const CALC_ENGINE_FACTORY = Symbol('CALC_ENGINE_FACTORY');
+export {
+  CALC_ENGINE_FACTORY,
+  SUBMISSION_REPOSITORY_FACTORY,
+  WORKBOOK_FILE_STORE,
+} from './tokens';
 
 export interface SubmissionDetailResult {
   readonly detail: SubmissionDetailRecord;
@@ -62,6 +71,9 @@ export class SubmissionApplicationService {
     private readonly fileStore: WorkbookFileStore,
     @Inject(CALC_ENGINE_FACTORY)
     private readonly engineFactory: () => ICalcEngine,
+    @Optional()
+    @Inject(SUBMISSION_SUBMIT_COORDINATOR)
+    private readonly submitCoordinator?: SubmissionSubmitCoordinator,
   ) {}
 
   private context() {
@@ -176,12 +188,14 @@ export class SubmissionApplicationService {
   async submit(input: SubmitSubmissionRequest): Promise<SubmissionActionRecord> {
     const context = this.context();
     const repository = this.repository();
-    const result = await new SubmissionCommitService(
-      repository,
-      this.fileStore,
-      this.engineFactory,
-      this.cache,
-    ).submit(input.submissionId, context.actor, input.comment);
+    const result = this.submitCoordinator
+      ? await this.submitCoordinator.submit(input, context)
+      : await new SubmissionCommitService(
+        repository,
+        this.fileStore,
+        this.engineFactory,
+        this.cache,
+      ).submit(input.submissionId, context.actor, input.comment, input.idempotencyKey);
     return this.action(repository, input.submissionId, result.event);
   }
 

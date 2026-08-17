@@ -1,0 +1,158 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Job, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
+
+import { JsonLogger } from '../json.logger';
+import { SubmissionCommitError } from './commit.service';
+import {
+  SUBMISSION_SUBMIT_PROCESSOR,
+  SUBMIT_RECALCULATION_LIMITER,
+  SUBMIT_QUEUE_DATABASE_URL,
+  SUBMIT_QUEUE_LOGGER,
+} from './tokens';
+import { SubmitRecalculationLimiter } from './submit-processing.service';
+import type { SubmissionSubmitJob } from './types';
+import type { SubmissionSubmitProcessor } from './submit-processing.service';
+
+export const SUBMIT_QUEUE_NAME = 'tide-submit-recalc';
+type BossJob<T> = Job<T>;
+
+export interface SubmissionSubmitQueue {
+  enqueue(job: SubmissionSubmitJob): Promise<void>;
+}
+
+interface BossClient {
+  on(event: string, listener: (value: unknown) => void): void;
+  start(): Promise<BossClient>;
+  stop(options?: StopOptions): Promise<void>;
+  createQueue(name: string): Promise<void>;
+  work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  send(name: string, data: SubmissionSubmitJob, options: { readonly retryLimit: number }): Promise<string | null>;
+}
+
+interface BossModule {
+  readonly default?: new (connectionString: string) => BossClient;
+  readonly PgBoss?: new (connectionString: string) => BossClient;
+}
+
+/** The one approved new job type: server-side submit recalculation. */
+@Injectable()
+export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
+  private boss: BossClient | undefined;
+  private startPromise: Promise<void> | undefined;
+
+  constructor(
+    @Inject(SUBMIT_QUEUE_DATABASE_URL)
+    private readonly databaseUrl: string,
+    @Inject(SUBMISSION_SUBMIT_PROCESSOR)
+    private readonly processor: SubmissionSubmitProcessor,
+    @Inject(SUBMIT_RECALCULATION_LIMITER)
+    private readonly limiter: SubmitRecalculationLimiter,
+    @Inject(SUBMIT_QUEUE_LOGGER)
+    private readonly logger: JsonLogger,
+  ) {}
+
+  async start(): Promise<void> {
+    if (this.startPromise) return this.startPromise;
+    this.startPromise = this.startInternal().catch((error: unknown) => {
+      this.logger.error(
+        { event: 'submit_queue_unavailable', error: error instanceof Error ? error.message : String(error) },
+        'SubmitQueue',
+      );
+    });
+    return this.startPromise;
+  }
+
+  async enqueue(job: SubmissionSubmitJob): Promise<void> {
+    await this.start();
+    const boss = this.boss;
+    if (!boss) {
+      throw new SubmissionCommitError(
+        'QUEUE_UNAVAILABLE',
+        'The submit queue is not available.',
+        { submissionId: job.submissionId },
+      );
+    }
+    try {
+      const id = await boss.send(SUBMIT_QUEUE_NAME, job, { retryLimit: 2 });
+      if (!id) throw new Error('pg-boss did not return a submit job id.');
+    } catch (error) {
+      this.logger.error(
+        {
+          event: 'submit_enqueue_failed',
+          submissionId: job.submissionId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'SubmitQueue',
+      );
+      if (error instanceof SubmissionCommitError) throw error;
+      throw new SubmissionCommitError(
+        'QUEUE_UNAVAILABLE',
+        'The submit queue could not accept the request.',
+        { submissionId: job.submissionId },
+      );
+    }
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    if (this.startPromise) await this.startPromise;
+    const boss = this.boss;
+    this.boss = undefined;
+    if (!boss) return;
+    await boss.stop({ graceful: true, timeout: 30_000 });
+  }
+
+  private async startInternal(): Promise<void> {
+    const imported = await import('pg-boss') as unknown as BossModule;
+    const PgBoss = imported.default ?? imported.PgBoss;
+    if (!PgBoss) throw new Error('pg-boss module did not expose a constructor.');
+    const boss = new PgBoss(this.databaseUrl);
+    boss.on('error', (error) => {
+      this.logger.error(
+        { event: 'submit_queue_error', error: error instanceof Error ? error.message : String(error) },
+        'SubmitQueue',
+      );
+    });
+    boss.on('warning', (warning) => {
+      this.logger.warn({ event: 'submit_queue_warning', warning }, 'SubmitQueue');
+    });
+    try {
+      await this.startWithClient(boss);
+      this.logger.log({ event: 'submit_queue_started', queue: SUBMIT_QUEUE_NAME }, 'SubmitQueue');
+    } catch (error) {
+      await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async startWithClient(boss: BossClient): Promise<void> {
+    await boss.start();
+    await boss.createQueue(SUBMIT_QUEUE_NAME);
+    await boss.work<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME, async (jobs) => this.process(jobs));
+    this.boss = boss;
+  }
+
+  private async process(jobs: BossJob<SubmissionSubmitJob>[]): Promise<void> {
+    for (const job of jobs) {
+      const release = await this.limiter.acquire();
+      try {
+        await this.processor.process(job.data);
+        this.logger.log(
+          { event: 'submit_completed', submissionId: job.data.submissionId },
+          'SubmitQueue',
+        );
+      } catch (error) {
+        this.logger.error(
+          {
+            event: 'submit_failed',
+            submissionId: job.data.submissionId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'SubmitQueue',
+        );
+        throw error;
+      } finally {
+        release();
+      }
+    }
+  }
+}

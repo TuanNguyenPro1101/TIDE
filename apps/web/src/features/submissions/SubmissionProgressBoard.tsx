@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatNumber, formatPeriodCode } from '../.
 
 const states: readonly SubmissionState[] = [
   'DRAFT',
+  'PROCESSING',
   'SUBMITTED',
   'UNDER_REVIEW',
   'RETURNED',

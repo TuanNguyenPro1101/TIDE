@@ -165,7 +165,7 @@ describe('SubmissionController contract boundary', () => {
 
     expect(own).toMatchObject({
       canEditCells: true,
-      legalNextStates: ['SUBMITTED', 'CANCELLED'],
+      legalNextStates: ['PROCESSING', 'CANCELLED'],
     });
     expect(foreign).toMatchObject({
       canEditCells: false,
@@ -183,7 +183,7 @@ describe('SubmissionController contract boundary', () => {
     const detailResponse = await current.detail(submissionId);
     expect(detailResponse).toMatchObject({
       submission: { submissionId },
-      legalNextStates: ['SUBMITTED', 'CANCELLED'],
+      legalNextStates: ['PROCESSING', 'CANCELLED'],
       workbook: {
         sheets: [{
           cells: [{
@@ -211,7 +211,10 @@ describe('SubmissionController contract boundary', () => {
       submissionId,
       cells: [{ sheetName: 'S1', cellRef: 'A1', rawValue: '10', valueType: 'NUMBER' }],
     })).resolves.toMatchObject({ submissionId });
-    await expect(current.submit(submissionId, { submissionId })).resolves.toMatchObject({
+    await expect(current.submit(submissionId, {
+      submissionId,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b911',
+    })).resolves.toMatchObject({
       event: { toState: 'SUBMITTED' },
     });
     await expect(current.approve(submissionId, { submissionId })).resolves.toMatchObject({
