@@ -179,6 +179,18 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001018',
     '00000000-0000-4000-8000-000000001019',
   ],
+  // The December demo reuses the same opening-balance witnesses as March.
+  // These are the November closing components that its B4 carry-forward reads.
+  novemberClosingFacts: [
+    '00000000-0000-4000-8000-000000001072',
+    '00000000-0000-4000-8000-000000001073',
+    '00000000-0000-4000-8000-000000001074',
+    '00000000-0000-4000-8000-000000001075',
+    '00000000-0000-4000-8000-000000001076',
+    '00000000-0000-4000-8000-000000001077',
+    '00000000-0000-4000-8000-000000001078',
+    '00000000-0000-4000-8000-000000001079',
+  ],
   forecastFacts: Array.from({ length: 48 }, (_, index) =>
     `00000000-0000-4000-8000-${String(1020 + index).padStart(12, '0')}`),
   debtFacts: [
@@ -334,15 +346,13 @@ async function insertCalendar(client: PoolClient): Promise<void> {
 
 async function insertAppUsers(client: PoolClient): Promise<void> {
   await client.query(
-    // Placeholder people, in the shape a Vietnamese approval line takes. The
-    // fourth is left without a name on purpose: the readers must fall back to
-    // the id, and a seed where everyone has a name cannot prove that they do.
+    // Placeholder people, in the shape a Vietnamese approval line takes.
     `INSERT INTO app_user (user_id, tenant_id, external_subject, entity_id, role_code, display_name)
      VALUES
        ($1, $2, $3, $4, 'PARENT_APPROVER', $14),
        ($5, $2, $6, $7, 'UNIT_APPROVER', $15),
        ($8, $2, $9, $10, 'UNIT_APPROVER', $16),
-       ($11, $2, $12, $13, 'UNIT_APPROVER', NULL)`,
+       ($11, $2, $12, $13, 'UNIT_APPROVER', $17)`,
     [
       SEED_IDS.users.parent.userId,
       SEED_IDS.tenant,
@@ -360,6 +370,7 @@ async function insertAppUsers(client: PoolClient): Promise<void> {
       'Nguyễn Văn An',
       'Trần Thị Bình',
       'Lê Văn Cường',
+      'Phạm Thị Dung',
     ],
   );
 }
@@ -596,6 +607,42 @@ async function insertFacts(client: PoolClient): Promise<void> {
         SEED_IDS.tenant,
         entityId,
         SEED_IDS.months[1],
+        SEED_IDS.indicators.cashClosing,
+        SEED_IDS.scenarioPlan,
+        SEED_IDS.emptyTuple,
+        derivedValue,
+        adjustmentFactId,
+        adjustmentValue,
+      ],
+    );
+  }
+
+  // UX3 — December's B4 reads November's closing balance. Keep the same
+  // component shape as February so the controlled December opening load can
+  // reconcile to zero without fabricating a current-period fact in the seed.
+  const novemberClosingBalances = [
+    [SEED_IDS.novemberClosingFacts[0], SEED_IDS.novemberClosingFacts[1], SEED_IDS.parent, '4100000000', '11000000'],
+    [SEED_IDS.novemberClosingFacts[2], SEED_IDS.novemberClosingFacts[3], SEED_IDS.unitA, '4200000000', '22000000'],
+    [SEED_IDS.novemberClosingFacts[4], SEED_IDS.novemberClosingFacts[5], SEED_IDS.unitB, '4300000000', '33000000'],
+    [SEED_IDS.novemberClosingFacts[6], SEED_IDS.novemberClosingFacts[7], SEED_IDS.unitC, '4400000000', '44000000'],
+  ] as const;
+  for (const [derivedFactId, adjustmentFactId, entityId, derivedValue, adjustmentValue] of novemberClosingBalances) {
+    await client.query(
+      `INSERT INTO fact_value (
+         fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
+         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
+         created_by, submission_id, snapshot_id, reason
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
+                 'VND', TIMESTAMPTZ '2026-11-30 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'Số dư cuối kỳ tháng 11 dùng làm số dư đầu kỳ tháng 12 cho bản demo.'),
+              ($9, $2, $3, $4, $5, $6, $7, 2026, 'ADJUSTMENT', 'late-closing-adjustment', $10,
+                 'VND', TIMESTAMPTZ '2026-11-30 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'Điều chỉnh số dư cuối kỳ tháng 11 trong bản demo.')`,
+      [
+        derivedFactId,
+        SEED_IDS.tenant,
+        entityId,
+        SEED_IDS.months[10],
         SEED_IDS.indicators.cashClosing,
         SEED_IDS.scenarioPlan,
         SEED_IDS.emptyTuple,

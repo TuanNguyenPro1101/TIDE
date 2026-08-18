@@ -212,9 +212,23 @@ const progressPayload = {
       workingDaysRemaining: 1,
       lastEvent: { actor: 'fixture-unit-c', at: '2026-01-29T01:00:00.000Z' },
     },
+    {
+      submissionId: '00000000-0000-4000-8000-000000000916',
+      entityId: IDs.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      templateCode: 'CASHFLOW_DEMO',
+      templateName: 'Dòng tiền Demo',
+      kind: 'UNIT' as const,
+      state: 'PROCESSING' as const,
+      dueAt: '2026-02-18T01:00:00.000Z',
+      workingDaysRemaining: 2,
+      lastEvent: { actor: 'submitter-fixture', at: '2026-01-29T01:00:00.000Z' },
+    },
   ],
   summary: [
     { state: 'DRAFT' as const, count: 1 },
+    { state: 'PROCESSING' as const, count: 1 },
     { state: 'SUBMITTED' as const, count: 1 },
     { state: 'UNDER_REVIEW' as const, count: 0 },
     { state: 'RETURNED' as const, count: 0 },
@@ -405,8 +419,9 @@ describe('API-backed submission shell', () => {
     if (!summarySection) return;
     expect(within(summarySection).getAllByRole('term')).toHaveLength(8);
     expect(within(summarySection).getAllByRole('definition').map((cell) => cell.textContent)).toEqual([
-      '1', '0', '1', '0', '0', '1', '1', '1',
+      '1', '1', '1', '0', '0', '1', '1', '1',
     ]);
+    expect(within(summarySection).getByText('Đang tính toán')).toBeTruthy();
 
     const detailSection = screen.getByRole('heading', { name: 'Chi tiết hồ sơ' }).closest('section');
     expect(detailSection).not.toBeNull();
@@ -440,8 +455,9 @@ describe('API-backed submission shell', () => {
       resources.vi.translation.progress.nextSteps.APPROVED,
       resources.vi.translation.progress.nextSteps.CANCELLED,
       resources.vi.translation.progress.nextSteps.SUBMITTED,
+      resources.vi.translation.progress.nextSteps.PROCESSING,
     ]);
-    expect(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })).toHaveLength(5);
     expect(screen.getAllByText('Đã phê duyệt')).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: /^Mở Hồ sơ/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();

@@ -290,12 +290,15 @@ if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
         JOIN demo_tenant t ON t.tenant_id = e.tenant_id
         WHERE e.code IN ('UNIT_A', 'UNIT_B', 'UNIT_C', 'PARENT')
       ), '[]'::json),
-      'period', (
-        SELECT json_build_object('period_id', p.period_id, 'code', p.code)
+      'periods', COALESCE((
+        SELECT json_agg(
+          json_build_object('period_id', p.period_id, 'code', p.code)
+          ORDER BY p.start_date, p.period_id
+        )
         FROM period p
         JOIN demo_tenant t ON t.tenant_id = p.tenant_id
-        WHERE p.code = '2026-03'
-      ),
+        WHERE p.code IN ('2026-03', '2026-12')
+      ), '[]'::json),
       'templateVersions', json_build_object(
         'CASHFLOW_DEMO', (
           SELECT json_build_object('tv_id', tv.tv_id)
@@ -342,14 +345,15 @@ if issue_output=$(DEMO_RESET_SEED_JSON="$seed_contract" \
 const issuer = process.env.KEYCLOAK_ISSUER_URL;
 const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
 const entities = seed.entities;
-const period = seed.period;
+const periods = seed.periods;
 const templateVersions = seed.templateVersions;
 const scenario = seed.scenario;
 const hierarchy = seed.hierarchy;
 if (
   !seed.tenantId
   || entities.length !== 4
-  || !period
+  || periods.length !== 2
+  || JSON.stringify(periods.map(({ code }) => code)) !== JSON.stringify(['2026-03', '2026-12'])
   || !templateVersions?.CASHFLOW_DEMO
   || !templateVersions?.DEBT_PLAN
   || !scenario
@@ -378,7 +382,7 @@ void (async () => {
     ...expectedEntityIds.map((entityId) => `UNIT:${entityId}`),
     `CONSOLIDATED:${parentEntityId}`,
   ].sort();
-  async function issue(templateCode) {
+  async function issue(templateCode, period) {
     const response = await fetch('http://api:3000/issuances', {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -407,16 +411,24 @@ void (async () => {
     ) {
       throw new Error(`unexpected ${templateCode} issuance shape: ${JSON.stringify(payload)}`);
     }
-    return issued.map(({ entityId, kind, state }) => ({ entityId, kind, state, templateCode }));
+    return issued.map(({ entityId, kind, state }) => ({
+      entityId,
+      kind,
+      state,
+      templateCode,
+      periodId: period.period_id,
+      periodCode: period.code,
+    }));
   }
 
-  const issuedRows = [
-    ...(await issue('CASHFLOW_DEMO')),
-    ...(await issue('DEBT_PLAN')),
-  ];
+  const issuedRows = [];
+  for (const period of periods) {
+    issuedRows.push(...(await issue('CASHFLOW_DEMO', period)));
+    issuedRows.push(...(await issue('DEBT_PLAN', period)));
+  }
   process.stdout.write(JSON.stringify({
     event: 'demo_reset_complete',
-    period: { periodId: period.period_id, code: period.code },
+    periods: periods.map(({ period_id: periodId, code }) => ({ periodId, code })),
     expectedEntities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
     issuedRows,
     issued: issuedRows.length,
@@ -471,5 +483,5 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
-Period: 2026-03
+Periods: 2026-03, 2026-12
 SUMMARY

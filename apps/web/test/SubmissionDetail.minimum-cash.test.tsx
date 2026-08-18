@@ -367,6 +367,10 @@ describe('minimum-cash submit comment composer', () => {
       </I18nextProvider>,
     );
 
+    expect(screen.getByText('Hồ sơ đang được máy chủ tính toán. Bạn có thể tải lại để xem trạng thái mới nhất.')).toBeTruthy();
+    expect(screen.getByText('Hồ sơ chưa có số liệu được chốt nên chưa xuất được tệp.')).toBeTruthy();
+    expect(screen.queryByText(/trạng thái bản nháp/)).toBeNull();
+
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
     expect(screen.getByText('Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.')).toBeTruthy();
     expect(screen.getByText('Bản nháp → Đang tính toán')).toBeTruthy();

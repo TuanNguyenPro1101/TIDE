@@ -24,7 +24,7 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
-Period: 2026-03
+Periods: 2026-03, 2026-12
 ```
 
 Script phải tự chờ PostgreSQL, Keycloak, MinIO, API và web readiness; chạy
@@ -45,11 +45,15 @@ Vite mặc định `5173`.
 pnpm demo:reset
 ```
 
-Kết quả đúng: exit code `0`, marker `demo_reset_complete`, period `2026-03`,
-`issued: 10`: mỗi mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN` có bốn `UNIT` và một
-`CONSOLIDATED`, mọi state là `DRAFT`. Contract phải được tạo từ hai response
-issuance thật; không thay bằng một phép đếm thủ công. Lệnh này chỉ dùng với
-database demo local và tự dừng API tạm thời trước khi thoát.
+Kết quả đúng: exit code `0`, marker `demo_reset_complete`, hai period
+`2026-03` và `2026-12`, `issued: 20`: mỗi mẫu biểu `CASHFLOW_DEMO` và
+`DEBT_PLAN` có bốn `UNIT` và một `CONSOLIDATED` trong mỗi kỳ, mọi state là
+`DRAFT`. Contract phải được tạo từ bốn response issuance thật; không thay bằng
+một phép đếm thủ công. Kỳ `2026-12` nhận hạn xử lý thực tế là
+`08/12/2026 11:00 UTC` từ 48 giờ làm việc; nó chỉ là kỳ chưa quá hạn trước
+thời điểm đó và phải được đọc như kỳ quá hạn sau thời điểm đó trong tháng 12.
+Lệnh này chỉ dùng với database demo local và tự dừng API tạm thời trước khi
+thoát.
 
 Sau khi hoàn tất một lượt, dừng stack của chính checkout bằng:
 
@@ -381,7 +385,7 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
     | Đơn vị | bốn dòng `PARENT`, `UNIT_A`, `UNIT_B`, `UNIT_C` |
     | Phiên bản phân cấp | `DEMO_2026`, trạng thái `Đang áp dụng` |
     | Cạnh phân cấp | ba dòng, mỗi đơn vị về `PARENT`, tỷ lệ `100%`, phương pháp `FULL` |
-    | Người dùng | bốn dòng; một dòng **hiện mã kỹ thuật** thay cho tên — tài khoản `unit-c-demo` cố tình không có tên hiển thị |
+    | Người dùng | bốn dòng; tên hiển thị lần lượt có `Nguyễn Văn An`, `Trần Thị Bình`, `Lê Văn Cường`, `Phạm Thị Dung` |
     | Năm tài chính | **`2026`**, không phải `2.026`. Năm là định danh, không phải số lượng |
 
     Lịch làm việc hiển thị **một tháng**, mặc định là tháng của kỳ đã phát hành
@@ -404,21 +408,24 @@ pnpm demo:reset
 
 End state chính xác:
 
-- kỳ issue là **`2026-03`**;
-- có đúng **10 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
+- có hai kỳ issue là **`2026-03`** và **`2026-12`**;
+- có đúng **20 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
   mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`) và đúng
-  **1 CONSOLIDATED** của `PARENT`;
-- cả mười state là **`DRAFT`**;
-- mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
-  **`4.222.000.000 VND`**;
-- B31 opening source bằng B4 nên B33 reconciliation là **`0`** khi reset;
+  **1 CONSOLIDATED** của `PARENT` trong mỗi kỳ;
+- cả hai mươi state là **`DRAFT`**;
+- ở `2026-03`, mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
+  **`4.222.000.000 VND`**. Ở `2026-12`, B4 đọc closing tháng 11 và cũng khớp
+  B31;
+- B31 opening source bằng B4 nên B33 reconciliation là **`0`** ở cả hai kỳ khi
+  reset;
 - B21 và B28 có facts seeded, thay đổi theo entity/tháng, và ít nhất một B29
   khác 0;
 - không có fact nào bị update/delete. Re-load là INSERT-only.
 
-Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng mười submission,
-không tăng số fact hoặc tạo duplicate. `./tools/demo-up.sh` cũng phải cho cùng
-contract hai mẫu biểu khi chạy lại mà không cần sửa tay workbook files.
+Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng hai mươi
+submission, không tăng số fact hoặc tạo duplicate. `./tools/demo-up.sh` cũng
+phải cho cùng contract hai kỳ, hai mẫu biểu khi chạy lại mà không cần sửa tay
+workbook files.
 
 ## 4. Đã biết / không được tự ý sửa
 

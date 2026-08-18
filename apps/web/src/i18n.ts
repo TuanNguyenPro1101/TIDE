@@ -262,7 +262,7 @@ export const resources = {
         openFor: 'Mở {{kind}} · {{entity}}',
         nextSteps: {
           DRAFT: 'Chờ hoàn tất và nộp',
-          PROCESSING: 'Đang xử lý hồ sơ',
+          PROCESSING: 'Đang tính toán',
           SUBMITTED: 'Chờ tiếp nhận',
           UNDER_REVIEW: 'Chờ quyết định',
           RETURNED: 'Chờ chỉnh sửa và nộp lại',
@@ -282,7 +282,7 @@ export const resources = {
         unlocked: 'Chưa khóa',
         dueDate: 'Hạn xử lý',
         currentStage: 'Giai đoạn hiện tại',
-        processingNotice: 'Hồ sơ đang được máy chủ xử lý. Bạn có thể tải lại để xem trạng thái mới nhất.',
+        processingNotice: 'Hồ sơ đang được máy chủ tính toán. Bạn có thể tải lại để xem trạng thái mới nhất.',
         nextStep: 'Bước tiếp theo',
         createdAt: 'Ngày tạo',
         submittedAt: 'Ngày nộp',
@@ -575,7 +575,7 @@ export const resources = {
       },
       stages: {
         draft: 'Đang lập',
-        processing: 'Đang xử lý',
+        processing: 'Đang tính toán',
         submitted: 'Chờ tiếp nhận',
         underReview: 'Đang thẩm định',
         returned: 'Chờ bổ sung',
@@ -650,7 +650,7 @@ export const resources = {
         requesting: 'Đang xếp hồ sơ vào hàng đợi…',
         running: 'Đang tạo tệp…',
         done: 'Đã tạo tệp.',
-        draftUnavailable: 'Hồ sơ ở trạng thái bản nháp chưa có số liệu được chốt, nên chưa xuất được tệp. Hãy nộp hồ sơ trước.',
+        unpinnedUnavailable: 'Hồ sơ chưa có số liệu được chốt nên chưa xuất được tệp.',
         failed: 'Không thể tạo tệp. Vui lòng thử lại.',
         timeout: 'Tạo tệp mất quá nhiều thời gian. Vui lòng kiểm tra lại sau.',
         error: {

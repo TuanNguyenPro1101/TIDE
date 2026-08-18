@@ -10,7 +10,10 @@ import { loadDemoOpeningBalances } from '../src/demo/opening-balances';
 import { publishDemoWorkbook } from '../src/demo/publish';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
-const DEMO_PERIOD_ID = SEED_IDS.months[2];
+const DEMO_PERIODS = [
+  { periodId: SEED_IDS.months[2], watermark: '2026-03-02T08:00:00.000Z', today: '2026-03-02' },
+  { periodId: SEED_IDS.months[11], watermark: '2026-12-02T08:00:00.000Z', today: '2026-12-02' },
+] as const;
 const DEMO_ENTITIES = [
   { entityId: SEED_IDS.parent, value: SEED_IDS.demoOpeningBalances.parent },
   { entityId: SEED_IDS.unitA, value: SEED_IDS.demoOpeningBalances.unitA },
@@ -42,9 +45,9 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
     await testDatabase?.cleanup();
   });
 
-  it('loads March B31 through the controlled path and matches each February B4 by value', async () => {
+  it('loads both demo periods through the controlled path and reconciles each B31 to its prior B4', async () => {
     const result = await loadDemoOpeningBalances(database);
-    expect(result.factIds).toHaveLength(DEMO_ENTITIES.length);
+    expect(result.factIds).toHaveLength(DEMO_ENTITIES.length * DEMO_PERIODS.length);
 
     const { rows: loadedFacts } = await sql<{
       entity_id: string;
@@ -56,12 +59,11 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
       SELECT entity_id, value_num::text, source_type, submission_id, snapshot_id
         FROM fact_value
        WHERE tenant_id = ${SEED_IDS.tenant}::uuid
-         AND period_id = ${DEMO_PERIOD_ID}::uuid
          AND indicator_id = ${SEED_IDS.indicators.cashOpening}::uuid
          AND created_by = 'seed-demo-opening-loader'
        ORDER BY entity_id
     `.execute(database);
-    expect(loadedFacts).toHaveLength(DEMO_ENTITIES.length);
+    expect(loadedFacts).toHaveLength(DEMO_ENTITIES.length * DEMO_PERIODS.length);
     expect(loadedFacts.every((fact) => (
       fact.source_type === 'INPUT'
       && fact.submission_id === null
@@ -70,20 +72,22 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
 
     const repository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
     const materialiser = new BindingService(repository.bindingRepository, fileStore);
-    for (const { entityId, value } of DEMO_ENTITIES) {
-      const materialised = await materialiser.materialise({
-        tvId: SEED_IDS.templateVersion,
-        entityId,
-        periodId: DEMO_PERIOD_ID,
-        scenarioId: SEED_IDS.scenarioPlan,
-        watermark: new Date('2026-03-02T08:00:00.000Z'),
-        evalContext: { today: '2026-03-02' },
-      });
-      const openingBalance = valueAt(materialised.inputs, 30);
-      const priorClosingBalance = valueAt(materialised.inputs, 3);
-      expect(openingBalance).toBe(Number(value));
-      expect(priorClosingBalance).toBe(Number(value));
-      expect(openingBalance - priorClosingBalance).toBe(0);
+    for (const { periodId, watermark, today } of DEMO_PERIODS) {
+      for (const { entityId, value } of DEMO_ENTITIES) {
+        const materialised = await materialiser.materialise({
+          tvId: SEED_IDS.templateVersion,
+          entityId,
+          periodId,
+          scenarioId: SEED_IDS.scenarioPlan,
+          watermark: new Date(watermark),
+          evalContext: { today },
+        });
+        const openingBalance = valueAt(materialised.inputs, 30);
+        const priorClosingBalance = valueAt(materialised.inputs, 3);
+        expect(openingBalance).toBe(Number(value));
+        expect(priorClosingBalance).toBe(Number(value));
+        expect(openingBalance - priorClosingBalance).toBe(0);
+      }
     }
   }, 60_000);
 });

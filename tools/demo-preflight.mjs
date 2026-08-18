@@ -42,18 +42,22 @@ export function isClockSkewAcceptable(databaseEpoch, hostEpoch, limit = CLOCK_SK
 }
 
 export function isExpectedResetResult(value) {
+  const periods = value?.periods;
   const entities = value?.expectedEntities;
   const rows = value?.issuedRows;
+  const expectedPeriodCodes = ['2026-03', '2026-12'];
   if (
     value?.event !== 'demo_reset_complete'
-    || value.period?.code !== '2026-03'
-    || typeof value.period.periodId !== 'string'
-    || value.issued !== 10
+    || !Array.isArray(periods)
+    || periods.length !== expectedPeriodCodes.length
+    || JSON.stringify(periods.map((period) => period?.code)) !== JSON.stringify(expectedPeriodCodes)
+    || periods.some((period) => typeof period?.periodId !== 'string')
+    || value.issued !== 20
     || value.skipped !== 0
     || !Array.isArray(entities)
     || !Array.isArray(rows)
     || entities.length !== 4
-    || rows.length !== 10
+    || rows.length !== 20
   ) return false;
 
   const expectedCodes = ['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C'];
@@ -62,8 +66,12 @@ export function isExpectedResetResult(value) {
   if (JSON.stringify(actualCodes) !== JSON.stringify(expectedCodes)) return false;
   const expectedEntityIds = entities.map((entity) => entity.entityId).sort();
   const parentId = entities.find((entity) => entity.code === 'PARENT')?.entityId;
-  return expectedTemplates.every((templateCode) => {
-    const templateRows = rows.filter((row) => row.templateCode === templateCode);
+  return periods.every((period) => expectedTemplates.every((templateCode) => {
+    const templateRows = rows.filter((row) => (
+      row.templateCode === templateCode
+      && row.periodId === period.periodId
+      && row.periodCode === period.code
+    ));
     const unitRows = templateRows.filter((row) => row.kind === 'UNIT');
     const consolidatedRows = templateRows.filter((row) => row.kind === 'CONSOLIDATED');
     const actualUnitIds = unitRows.map((row) => row.entityId).sort();
@@ -72,7 +80,7 @@ export function isExpectedResetResult(value) {
       && consolidatedRows.length === 1
       && consolidatedRows[0]?.entityId === parentId
       && templateRows.every((row) => row.state === 'DRAFT');
-  });
+  }));
 }
 
 function isJsonObject(value) {
@@ -292,9 +300,9 @@ async function runStackPreflight() {
     fail('stack preflight không đọc được contract demo:reset thật');
   }
   if (!isExpectedResetResult(resetResult)) {
-    fail('stack preflight contract không đúng 2026-03 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+    fail('stack preflight contract không đúng 2026-03 + 2026-12 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03, 10 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
+  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03 + 2026-12, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
 
   let oidc;
   try {
@@ -420,9 +428,9 @@ async function runDemoReset() {
 
   const result = parseResetResult(output.join(''));
   if (!isExpectedResetResult(result)) {
-    fail('demo:reset không trả đúng end state 2026-03 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+    fail('demo:reset không trả đúng end state 2026-03 + 2026-12 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03, 10 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
+  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03 + 2026-12, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
 }
 
 async function main() {

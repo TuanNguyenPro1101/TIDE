@@ -351,6 +351,22 @@ describe('deterministic demo seed', () => {
       { code: 'UNIT_C', name: 'Đơn vị C' },
     ]);
 
+    const { rows: users } = await pool.query<{ code: string; display_name: string | null }>(
+      `SELECT entity.code, app_user.display_name
+         FROM app_user
+         JOIN entity ON entity.entity_id = app_user.entity_id
+                    AND entity.tenant_id = app_user.tenant_id
+        WHERE app_user.tenant_id = $1
+        ORDER BY entity.code`,
+      [SEED_IDS.tenant],
+    );
+    expect(users).toEqual([
+      { code: 'PARENT', display_name: 'Nguyễn Văn An' },
+      { code: 'UNIT_A', display_name: 'Trần Thị Bình' },
+      { code: 'UNIT_B', display_name: 'Lê Văn Cường' },
+      { code: 'UNIT_C', display_name: 'Phạm Thị Dung' },
+    ]);
+
     const { rows: [closing] } = await pool.query<{ reason: string }>(
       `SELECT reason
          FROM fact_value
