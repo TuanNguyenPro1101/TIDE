@@ -27,6 +27,7 @@ import type { RequestContext } from './http/request-context';
 import { JsonLogger } from './json.logger';
 import { IssuanceModule } from './issuance/issuance.module';
 import { LiquidityReportModule } from './reports/liquidity-report.module';
+import { MeModule } from './me/me.module';
 import { SubmissionModule } from './submission/submission.module';
 import { SubmissionSubmitQueueService } from './submission/submit-queue.service';
 import { TemplatePublishModule } from './template-publish/template-publish.module';
@@ -117,6 +118,7 @@ export class AppModule implements NestModule {
         }),
         IssuanceModule.forRoot({ database }),
         LiquidityReportModule.forRoot({ database }),
+        MeModule.forRoot({ database }),
         ExportModule.forRoot({
           repositoryFactory: new PostgresExportRepositoryFactory(database),
           submissionRepositoryFactory,

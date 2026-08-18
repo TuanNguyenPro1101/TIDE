@@ -423,6 +423,40 @@ lời câu "kỳ này đang đi tới đâu". Vòng UX3 thêm kỳ `2026-12` ch�
     đang nằm trong nó không bao giờ bị giấu — bảng chi tiết bên dưới và bộ lọc
     `Tất cả` ở hàng đợi vẫn phải hiện hàng đó.
 
+### 2.15 Ai đang đăng nhập — thẻ thông tin tài khoản
+
+Trước vòng UX4 không màn hình nào trả lời câu này, và trong lượt e2e ngày
+2026-08-18 cách duy nhất để biết mình đang là ai là đọc xem hàng đợi trả về
+những dòng nào. Bốn tab trong cùng một hồ sơ trình duyệt **không** giữ được bốn
+tài khoản — xem §4 — nên bước này là chốt chặn cuối cùng trước khi một buổi
+demo đi sai người.
+
+48. Đăng nhập **`unit-a-demo`**. **Chưa rê chuột, chưa bấm gì**, nhìn nút tròn
+    góc trên bên phải. Trợ năng của nó phải đọc là
+    **`Mở thông tin tài khoản của Trần Thị Bình`**.
+
+    Tên này lấy từ `app_user.display_name` qua `GET /api/me`, không phải từ
+    token. **Chữ cái trên nút không đủ để kiểm**: Đơn vị A là Trần Thị Bình nên
+    chữ là `T`, mà `T` cũng đúng là chữ dự phòng khi không có tên. Kiểm bằng cái
+    tên, không bằng chữ cái.
+
+49. **Rê chuột** vào nút đó. Thẻ mở ra với đủ bốn dòng: `Tên hiển thị`,
+    `Đơn vị`, `Mã đơn vị`, `Vai trò`. Vai trò phải đọc là
+    **`Người duyệt đơn vị`**, không phải `UNIT_APPROVER`.
+
+    **`Đăng xuất` nằm bên trong thẻ.** Bấm vào nút tròn không còn là đăng xuất
+    một phát ăn ngay — đó là chủ đích, vì một thẻ hiện ra khi rê chuột lên một
+    nút đăng xuất là cách kết thúc buổi demo bằng một cú lỡ tay.
+
+50. Bấm **`Tab`** cho tới khi nút tròn nhận focus: thẻ cũng phải mở. Bấm
+    **`Esc`**: thẻ đóng, focus quay lại nút, và **phiên đăng nhập còn nguyên**.
+    Chỉ rê chuột thì bàn phím và màn cảm ứng không tới được thẻ.
+
+51. Đăng xuất, đăng nhập **`unit-c-demo`**, lặp lại bước 48. Tên và đơn vị phải
+    **khác** lượt trước (`Phạm Thị Dung`, `Đơn vị C`). Hai chủ thể khác nhau là
+    cả điểm của bước này: một màn hình luôn trả về cùng một người sẽ qua được
+    bước 48 nếu chỉ chạy một tài khoản.
+
 ## 3. Reset giữa các lượt và DB end state
 
 Sau mỗi pass, dừng API/web của chính lượt đó rồi chạy:

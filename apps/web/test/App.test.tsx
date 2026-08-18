@@ -381,6 +381,12 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
     if (url.endsWith('/administration')) return response(administrationPayload);
+    if (url.endsWith('/me')) return response({
+      displayName: 'Lê Văn Cường',
+      entityName: 'Đơn vị B',
+      entityCode: 'UNIT_B',
+      roleCode: 'UNIT_APPROVER',
+    });
     if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
     if (url.includes('/issuances/progress?')) return response(progressPayload);
     if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
@@ -397,6 +403,18 @@ afterEach(() => {
 });
 
 describe('API-backed submission shell', () => {
+  // The finding this round exists for: four signed-in windows looked identical,
+  // and the only way to tell them apart was to read which rows the queue
+  // returned. The avatar letter has to be the user's before anyone hovers, so
+  // this asserts it with no interaction at all. The fallback letter is 'T';
+  // this fixture's is 'L', or the assertion could not tell them apart.
+  it('shows the signed-in user in the avatar without any interaction', async () => {
+    render(<App authOverride={testAuth} />);
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: 'Mở thông tin tài khoản của Lê Văn Cường' }).textContent,
+    ).toBe('L'));
+  });
+
   it('renders the failed cell in the VALUE_INVALID translation', () => {
     expect(i18n.t('submission.error.valueInvalid', { cell: 'Dòng tiền!B17' }))
       .toContain('Dòng tiền!B17');

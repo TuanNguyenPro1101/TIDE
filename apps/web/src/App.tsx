@@ -24,6 +24,8 @@ import { SubmissionProgressBoard } from './features/submissions/SubmissionProgre
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { LiquidityReport } from './features/reports/LiquidityReport';
 import { Administration } from './features/administration/Administration';
+import { ProfileMenu } from './features/profile/ProfileMenu';
+import { useCurrentUser } from './features/profile/hooks';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
@@ -159,7 +161,6 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const submitIdempotencyKey = useRef<string | null>(null);
-
   useEffect(() => {
     configureApiClient({
       baseUrl: auth.apiBaseUrl,
@@ -168,6 +169,16 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       onAuthUnavailable: auth.markAuthUnavailable,
     });
   }, [auth.apiBaseUrl, auth.expireSession, auth.getAccessToken, auth.markAuthUnavailable]);
+
+  // Fetched at mount, not on first hover: the avatar letter is what tells four
+  // signed-in windows apart at a glance, and it cannot do that while it is
+  // still the same constant for everybody. It must be declared *after* the
+  // configureApiClient effect — effects run in declaration order, and this one
+  // fires a request the moment it mounts. Above that line the client still has
+  // no token source, `useCurrentUser` records the rejection, and it never
+  // retries.
+  const [profileRequested, setProfileRequested] = useState(true);
+  const currentUser = useCurrentUser(profileRequested);
 
   const loadQueue = useCallback(async () => {
     setQueueLoading(true);
@@ -459,7 +470,13 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           </div>
           <div className="topbar__actions">
             <span className="environment-chip"><span className="environment-chip__dot" aria-hidden="true" />{t('app.workspace')}</span>
-            <button className="avatar-button" aria-label={t('auth.logout')} onClick={auth.logout} type="button">{t('auth.avatar')}</button>
+            <ProfileMenu
+              error={currentUser.error}
+              loading={currentUser.loading}
+              onLogout={auth.logout}
+              onRequestProfile={() => setProfileRequested(true)}
+              profile={currentUser.profile}
+            />
           </div>
         </header>
 
