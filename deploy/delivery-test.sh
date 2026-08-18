@@ -161,6 +161,77 @@ wait_until_failed_submit() {
   return 1
 }
 
+# Capture the submit path before the forced-queue leg restores the API pods.
+# This is deliberately best-effort: a diagnostic failure must not replace the
+# original delivery-test failure with a second, less useful error.
+dump_submit_diagnostics() {
+  local token="$1"
+  local submission_id="$2"
+  local label="$3"
+  local api_selector="app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api"
+  local api_pods=""
+  local submission_body="$TMP_DIR/submit-diagnostics-${label}.body"
+
+  echo "[delivery-test] submit diagnostics: ${label}" >&2
+
+  echo "--- API pods and current logs (${api_selector}) ---" >&2
+  api_pods="$(kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "$api_selector" \
+    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' \
+    --request-timeout=15s 2>&1 || true)"
+  if [ -z "$api_pods" ]; then
+    echo "[delivery-test] no API pods returned by selector" >&2
+  else
+    printf '%s\n' "$api_pods" >&2
+    while IFS= read -r api_pod; do
+      [ -z "$api_pod" ] && continue
+      echo "--- API pod ${api_pod} current logs ---" >&2
+      kubectl logs --namespace "$NAMESPACE" "pod/$api_pod" \
+        --tail=200 --timestamps --request-timeout=15s >&2 || true
+      echo "--- API pod ${api_pod} previous logs ---" >&2
+      kubectl logs --namespace "$NAMESPACE" "pod/$api_pod" \
+        --previous --tail=200 --timestamps --request-timeout=15s >&2 || true
+    done <<< "$api_pods"
+  fi
+
+  echo "--- submission from ingress (state and latestEvent) ---" >&2
+  if curl --silent --show-error \
+    --connect-timeout 2 --max-time 10 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$submission_body" \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}"; then
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$submission_body', 'utf8'));
+      process.stdout.write(JSON.stringify({
+        state: response.submission?.state ?? response.state ?? null,
+        latestEvent: response.latestEvent ?? null,
+      }, null, 2));
+      process.stdout.write('\\n');
+    " >&2 || cat "$submission_body" >&2 || true
+  else
+    echo "[delivery-test] submission ingress read failed" >&2
+    cat "$submission_body" >&2 || true
+  fi
+
+  echo "--- submission_event rows (${submission_id}) ---" >&2
+  echo "event_id|submission_id|tenant_id|from_state|to_state|actor|comment|failure_code|at" >&2
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --tuples-only --no-align --field-separator='|' \
+      --command="SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at FROM submission_event WHERE submission_id = '${submission_id}'::uuid ORDER BY at ASC, event_id ASC;" \
+    >&2 || true
+
+  echo "--- pg-boss submit rows (${submission_id}) ---" >&2
+  echo "id|name|state|retry_count|created_on|started_on|completed_on|output" >&2
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --tuples-only --no-align --field-separator='|' \
+      --command="SELECT id, name, state, retry_count, created_on, started_on, completed_on, output FROM pgboss.job WHERE name = 'tide-submit-recalc' AND data::text LIKE '%${submission_id}%' ORDER BY created_on DESC;" \
+    >&2 || true
+}
+
 upgrade_submit_timeout() {
   local timeout_ms="$1"
   local old_api_pods=""
@@ -233,11 +304,18 @@ diagnostics() {
   kubectl get events --all-namespaces --sort-by=.lastTimestamp >&2 || true
   kubectl describe deployment --namespace "$NAMESPACE" \
     "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" keycloak >&2 || true
-  kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" >&2 || true
-  kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" >&2 || true
-  kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" >&2 || true
-  kubectl logs --namespace "$NAMESPACE" deployment/keycloak >&2 || true
-  kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" \
+    --tail=200 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" \
+    --previous --tail=200 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
+    --tail=200 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" \
+    --tail=200 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/keycloak \
+    --tail=200 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" \
+    --tail=200 --timestamps --request-timeout=15s >&2 || true
 }
 
 on_error() {
@@ -1970,17 +2048,22 @@ prove_forced_queue_paths() {
   local error_file="$TMP_DIR/forced-submit.error"
   local status=""
   local forced_ok=1
+  local failure_leg_attempted=0
+  local valid_leg_attempted=0
+  local replay_leg_attempted=0
 
   # D2 delivery leg: the normal release ran the inline 422 above. A 1 ms
   # timeout now forces the same endpoint through the durable queue path while
   # keeping the configured process-local ceiling at its production value.
   if ! upgrade_submit_timeout 1; then
     echo "[delivery-test] could not apply the forced-queue Helm values" >&2
+    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-setup
     return 1
   fi
 
   local failure_key
   failure_key="$(new_idempotency_key)"
+  failure_leg_attempted=1
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
@@ -2006,12 +2089,18 @@ prove_forced_queue_paths() {
       forced_ok=0
     fi
   fi
+  if [ "$failure_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
+    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-failure
+  fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] queued minimum-cash failure through ingress: HTTP 201 then DRAFT failureCode=MIN_CASH_COMMENT_REQUIRED"
   fi
 
   local submit_key
   submit_key="$(new_idempotency_key)"
+  if [ "$forced_ok" -eq 1 ]; then
+    valid_leg_attempted=1
+  fi
   if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
@@ -2037,10 +2126,16 @@ prove_forced_queue_paths() {
       forced_ok=0
     fi
   fi
+  if [ "$valid_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
+    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-valid-submit
+  fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] queued valid submit through ingress: HTTP 201 then SUBMITTED"
   fi
 
+  if [ "$forced_ok" -eq 1 ]; then
+    replay_leg_attempted=1
+  fi
   if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
@@ -2062,6 +2157,9 @@ prove_forced_queue_paths() {
       const response = JSON.parse(require('node:fs').readFileSync('${response_file}.replay', 'utf8'));
       if (response.event?.eventId !== '${submit_key}') process.exit(1);
     " || forced_ok=0
+  fi
+  if [ "$replay_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
+    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-replay
   fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] forced queued idempotent replay through ingress: HTTP 201 claim event replayed"
