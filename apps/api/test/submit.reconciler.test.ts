@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { JsonLogger } from '../src/json.logger';
+import { SubmissionCommitService, type CommitResult } from '../src/submission/commit.service';
+import { SubmissionSubmitQueueService } from '../src/submission/submit-queue.service';
+import { SubmitRecalculationLimiter } from '../src/submission/submit-processing.service';
+import type {
+  SubmissionRecord,
+  SubmissionEventIdentity,
+  SubmissionSubmitRecovery,
+  SubmissionSubmitJob,
+  SubmissionTransactionRepository,
+} from '../src/submission/types';
+import type { TenantSubmissionRepository } from '../src/submission/types';
+import type { WorkbookFileStore } from '../src/binding/types';
+
+const IDS = {
+  tenant: '00000000-0000-4000-8000-00000000e101',
+  stranded: '00000000-0000-4000-8000-00000000e102',
+  inFlight: '00000000-0000-4000-8000-00000000e103',
+  strandedEntity: '00000000-0000-4000-8000-00000000e104',
+  inFlightEntity: '00000000-0000-4000-8000-00000000e105',
+  templateVersion: '00000000-0000-4000-8000-00000000e106',
+  period: '00000000-0000-4000-8000-00000000e107',
+  scenario: '00000000-0000-4000-8000-00000000e108',
+  retryToken: '00000000-0000-4000-8000-00000000e109',
+} as const;
+
+const strandedActor = { userId: 'stranded-submit-user', entityId: IDS.strandedEntity } as const;
+const inFlightActor = { userId: 'in-flight-submit-user', entityId: IDS.inFlightEntity } as const;
+
+function processingSubmission(
+  submissionId: string,
+  entityId: string,
+): SubmissionRecord {
+  return {
+    submissionId,
+    tenantId: IDS.tenant,
+    tvId: IDS.templateVersion,
+    entityId,
+    periodId: IDS.period,
+    scenarioId: IDS.scenario,
+    fiscalYear: 2026,
+    state: 'PROCESSING',
+    kind: 'UNIT',
+    versionNo: 1,
+    supersedesId: null,
+    isCurrent: true,
+    dueAt: null,
+    submittedAt: null,
+    createdAt: new Date('2026-08-18T00:00:00.000Z'),
+    snapshot: null,
+  };
+}
+
+function reconcilerFixture() {
+  const state = new Map<string, SubmissionRecord['state']>([
+    [IDS.stranded, 'PROCESSING'],
+    [IDS.inFlight, 'PROCESSING'],
+  ]);
+  const events = new Map<string, SubmissionEventIdentity>();
+  const records = new Map<string, SubmissionRecord>([
+    [IDS.stranded, processingSubmission(IDS.stranded, IDS.strandedEntity)],
+    [IDS.inFlight, processingSubmission(IDS.inFlight, IDS.inFlightEntity)],
+  ]);
+  const processingActors = new Map<string, { readonly userId: string; readonly entityId: string }>([
+    [IDS.stranded, strandedActor],
+    [IDS.inFlight, inFlightActor],
+  ]);
+
+  const transaction: SubmissionTransactionRepository = {
+    bindingRepository: {} as SubmissionTransactionRepository['bindingRepository'],
+    async getSubmission(submissionId) {
+      const record = records.get(submissionId);
+      return record ? { ...record, state: state.get(submissionId)! } : undefined;
+    },
+    async getSubmissionEventById(eventId) { return events.get(eventId); },
+    async getWorkflowRoute() { throw new Error('not used by the reconciler fixture'); },
+    async compareAndSetState(input) {
+      if (state.get(input.submissionId) !== input.from) return false;
+      state.set(input.submissionId, input.to);
+      return true;
+    },
+    async insertSubmissionEvent(input) {
+      state.set(input.submissionId, input.to);
+      return {
+        eventId: `${input.submissionId}-recovery`,
+        submissionId: input.submissionId,
+        fromState: input.from,
+        toState: input.to,
+        actor: input.actor,
+        actorName: null,
+        comment: input.comment,
+        failureCode: input.failureCode ?? null,
+        at: new Date('2026-08-18T00:01:00.000Z'),
+      };
+    },
+    async insertIdempotentSubmissionEvent(input) {
+      if (events.has(input.eventId)) return undefined;
+      state.set(input.submissionId, input.to);
+      const event = {
+        eventId: input.eventId,
+        submissionId: input.submissionId,
+        fromState: input.from,
+        toState: input.to,
+        actor: input.actor,
+        actorName: null,
+        comment: input.comment,
+        failureCode: input.failureCode ?? null,
+        at: new Date('2026-08-18T00:02:00.000Z'),
+      } as const;
+      events.set(input.eventId, { tenantId: IDS.tenant, event });
+      return event;
+    },
+    async createSnapshot() { throw new Error('not used by the reconciler fixture'); },
+    async pointSubmissionAtSnapshot() { throw new Error('not used by the reconciler fixture'); },
+    async insertFacts() { throw new Error('not used by the reconciler fixture'); },
+    async insertApproval() { throw new Error('not used by the reconciler fixture'); },
+    async insertApprovalAudit() { throw new Error('not used by the reconciler fixture'); },
+    async patchDraftCells() { throw new Error('not used by the reconciler fixture'); },
+    async refreshConsolidationInputs() { throw new Error('not used by the reconciler fixture'); },
+  };
+
+  const repository = {
+    withTransaction<T>(callback: (value: SubmissionTransactionRepository) => Promise<T>) {
+      return callback(transaction);
+    },
+    async findPendingProcessing() {
+      return [...records.keys()].map((submissionId) => ({
+        submissionId,
+        actor: processingActors.get(submissionId) ?? null,
+      }));
+    },
+  } as unknown as TenantSubmissionRepository;
+  const commit = new SubmissionCommitService(
+    repository,
+    {} as WorkbookFileStore,
+    () => { throw new Error('the reconciler must not recalculate'); },
+  );
+  const processor = {
+    process: vi.fn(async (_job: SubmissionSubmitJob): Promise<CommitResult> => {
+      throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+    }),
+    recover: vi.fn((job: SubmissionSubmitRecovery, code: 'WORKER_LOST') => (
+      commit.recoverProcessingFailure(job.submissionId, job.actor, code)
+    )),
+  };
+  const repositoryFactory = {
+    listTenantIds: vi.fn(async () => [IDS.tenant]),
+    forTenant: vi.fn(() => repository),
+  };
+  const queue = new SubmissionSubmitQueueService(
+    'postgres://unused',
+    processor,
+    repositoryFactory,
+    new SubmitRecalculationLimiter(1),
+    new JsonLogger(),
+  );
+  const boss = {
+    findJobs: vi.fn(async () => [{
+      state: 'active',
+      data: {
+        tenantId: IDS.tenant,
+        submissionId: IDS.inFlight,
+        actor: inFlightActor,
+        comment: null,
+        idempotencyKey: IDS.retryToken,
+      },
+    }]),
+  };
+
+  return {
+    queue,
+    boss,
+    processor,
+    state,
+    commit,
+  };
+}
+
+describe('submit worker-loss reconciliation', () => {
+  it('recovers an abandoned 57014 submit, leaves an in-flight job alone, and permits resubmit', async () => {
+    const fixture = reconcilerFixture();
+    const abandonedJob: SubmissionSubmitJob = {
+      tenantId: IDS.tenant,
+      submissionId: IDS.stranded,
+      actor: strandedActor,
+      comment: null,
+      idempotencyKey: IDS.retryToken,
+    };
+
+    await expect((fixture.queue as unknown as {
+      process(jobs: Array<{ readonly data: SubmissionSubmitJob }>): Promise<void>;
+    }).process([{ data: abandonedJob }])).rejects.toMatchObject({ code: '57014' });
+    expect(fixture.processor.recover).not.toHaveBeenCalled();
+
+    await (fixture.queue as unknown as {
+      reconcilePendingSubmissions(boss: unknown): Promise<void>;
+    }).reconcilePendingSubmissions(fixture.boss);
+
+    expect(fixture.processor.recover).toHaveBeenCalledTimes(1);
+    expect(fixture.processor.recover).toHaveBeenCalledWith(
+      { tenantId: IDS.tenant, submissionId: IDS.stranded, actor: strandedActor },
+      'WORKER_LOST',
+    );
+    expect(fixture.state.get(IDS.stranded)).toBe('DRAFT');
+    expect(fixture.state.get(IDS.inFlight)).toBe('PROCESSING');
+
+    const resubmit = await fixture.commit.claimProcessing(
+      IDS.stranded,
+      strandedActor,
+      undefined,
+      IDS.retryToken,
+    );
+    expect(resubmit.kind).toBe('CLAIMED');
+    expect(fixture.state.get(IDS.stranded)).toBe('PROCESSING');
+  });
+});

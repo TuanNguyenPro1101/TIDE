@@ -52,6 +52,7 @@ export interface SubmissionEventRecord {
   readonly fromState: SubmissionState | null;
   readonly toState: SubmissionState;
   readonly actor: string;
+  readonly actorName: string | null;
   readonly comment: string | null;
   readonly failureCode: SubmissionFailureCode | null;
   readonly at: Date;
@@ -68,6 +69,17 @@ export interface SubmissionSubmitJob {
   readonly actor: SubmissionActor;
   readonly comment: string | null;
   readonly idempotencyKey: string;
+}
+
+export interface SubmissionSubmitRecovery {
+  readonly tenantId: string;
+  readonly submissionId: string;
+  readonly actor: SubmissionActor;
+}
+
+export interface SubmissionProcessingRecord {
+  readonly submissionId: string;
+  readonly actor: SubmissionActor | null;
 }
 
 export interface SubmissionApprovalRecord {
@@ -148,6 +160,7 @@ export interface SubmissionReadRepository {
   getSubmissionSummary(submissionId: string): Promise<SubmissionSummaryRecord | undefined>;
   getSubmissionDetail(submissionId: string): Promise<SubmissionDetailRecord | undefined>;
   getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]>;
+  findPendingProcessing(): Promise<readonly SubmissionProcessingRecord[]>;
   getCellHistory(input: CellHistoryRequest & {
     readonly submission: SubmissionSummaryRecord;
   }): Promise<CellHistoryResponse>;
@@ -270,4 +283,5 @@ export interface TenantSubmissionRepository extends SubmissionRepository, Submis
 
 export interface SubmissionRepositoryFactory {
   forTenant(tenantId: string): TenantSubmissionRepository;
+  listTenantIds(): Promise<readonly string[]>;
 }

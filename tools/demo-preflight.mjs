@@ -41,15 +41,17 @@ export function isClockSkewAcceptable(databaseEpoch, hostEpoch, limit = CLOCK_SK
   return clockSkewSeconds(databaseEpoch, hostEpoch) <= limit;
 }
 
-export function isExpectedResetResult(value) {
+export function isExpectedResetResult(value, demonstrationPeriodCode = value?.periods?.[1]?.code) {
   const periods = value?.periods;
   const entities = value?.expectedEntities;
   const rows = value?.issuedRows;
-  const expectedPeriodCodes = ['2026-03', '2026-12'];
+  const expectedPeriodCodes = ['2026-03', demonstrationPeriodCode];
   if (
     value?.event !== 'demo_reset_complete'
     || !Array.isArray(periods)
     || periods.length !== expectedPeriodCodes.length
+    || typeof demonstrationPeriodCode !== 'string'
+    || demonstrationPeriodCode === '2026-03'
     || JSON.stringify(periods.map((period) => period?.code)) !== JSON.stringify(expectedPeriodCodes)
     || periods.some((period) => typeof period?.periodId !== 'string')
     || value.issued !== 20
@@ -299,10 +301,11 @@ async function runStackPreflight() {
   } catch {
     fail('stack preflight không đọc được contract demo:reset thật');
   }
-  if (!isExpectedResetResult(resetResult)) {
-    fail('stack preflight contract không đúng 2026-03 + 2026-12 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+  const demonstrationPeriodCode = process.env.DEMO_PERIOD_CODE;
+  if (!isExpectedResetResult(resetResult, demonstrationPeriodCode)) {
+    fail('stack preflight contract không đúng 2026-03 + kỳ demo được suy ra / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — issuance contract thật đúng end state 2026-03 + 2026-12, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
+  process.stdout.write(`demo-preflight: PASS — issuance contract thật đúng end state 2026-03 + ${resetResult.periods[1].code}, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n`);
 
   let oidc;
   try {
@@ -428,9 +431,9 @@ async function runDemoReset() {
 
   const result = parseResetResult(output.join(''));
   if (!isExpectedResetResult(result)) {
-    fail('demo:reset không trả đúng end state 2026-03 + 2026-12 / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+    fail('demo:reset không trả đúng end state 2026-03 + kỳ demo được suy ra / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write('demo-preflight: PASS — demo:reset end state 2026-03 + 2026-12, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n');
+  process.stdout.write(`demo-preflight: PASS — demo:reset end state 2026-03 + ${result.periods[1].code}, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n`);
 }
 
 async function main() {

@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
+source "$repo_root/tools/demo-period.sh"
 
 database_url=${DATABASE_URL:-postgresql://tide:tide_dev_password@127.0.0.1:5432/tide}
 if [[ ! "$database_url" =~ ^postgres(ql)?://tide:[^@]+@(127\.0\.0\.1|localhost):5432/tide([?].*)?$ ]]; then
@@ -19,8 +20,8 @@ seed_contract_file=$(mktemp)
 request_file=$(mktemp)
 debt_response_file=$(mktemp)
 debt_request_file=$(mktemp)
-december_response_file=$(mktemp)
-december_debt_response_file=$(mktemp)
+derived_response_file=$(mktemp)
+derived_debt_response_file=$(mktemp)
 api_pid=''
 
 cleanup() {
@@ -28,7 +29,7 @@ cleanup() {
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
   fi
-  rm -f "$api_log" "$response_file" "$seed_contract_file" "$request_file" "$debt_response_file" "$debt_request_file" "$december_response_file" "$december_debt_response_file"
+  rm -f "$api_log" "$response_file" "$seed_contract_file" "$request_file" "$debt_response_file" "$debt_request_file" "$derived_response_file" "$derived_debt_response_file"
 }
 trap cleanup EXIT INT TERM
 
@@ -76,7 +77,34 @@ echo 'demo_reset: seeding reference data'
 pnpm -F @tide/db seed
 echo 'demo_reset: publishing the demo template'
 pnpm -F api publish:demo
-echo 'demo_reset: loading March and December opening balances through the controlled loader'
+
+calendar_end=$(cd "$repo_root/packages/db" && node - <<'NODE'
+const { Pool } = require('pg');
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+(async () => {
+  try {
+    const { rows: [row] } = await pool.query(
+      "SELECT max(cal_date)::text AS calendar_end FROM working_calendar WHERE tenant_id = (SELECT tenant_id FROM tenant WHERE code = 'DEMO')",
+    );
+    if (!row?.calendar_end) throw new Error('working_calendar has no DEMO rows');
+    process.stdout.write(row.calendar_end);
+  } finally {
+    await pool.end();
+  }
+})().catch((error) => {
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
+});
+NODE
+)
+if ! demo_period_code=$(DEMO_CALENDAR_END="$calendar_end" demo_period_code_for_today 2>&1); then
+  echo "demo_reset: FAIL — ${demo_period_code}" >&2
+  echo 'demo_reset: Sửa — mở rộng working_calendar bằng các ngày thực tế của năm 2027 rồi chạy lại.' >&2
+  exit 1
+fi
+export DEMO_PERIOD_CODE="$demo_period_code"
+echo "demo_reset: demonstration period derived from today: ${demo_period_code} (calendar ends ${calendar_end})"
+echo 'demo_reset: loading March and the derived opening balances through the controlled loader'
 pnpm -F api load:demo-opening-balances
 
 echo 'demo_reset: reading the seeded contract for the public issuance request'
@@ -102,13 +130,15 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     );
     if (entities.length !== 4) throw new Error('seed contract does not contain four demo entities');
 
+    const demonstrationPeriodCode = process.env.DEMO_PERIOD_CODE;
+    if (!demonstrationPeriodCode) throw new Error('DEMO_PERIOD_CODE is missing');
     const { rows: periods } = await pool.query(
       `SELECT period_id, code
          FROM period
         WHERE tenant_id = $1
-          AND code IN ('2026-03', '2026-12')
+          AND code = ANY($2::text[])
         ORDER BY start_date, period_id`,
-      [tenant.tenant_id],
+      [tenant.tenant_id, ['2026-03', demonstrationPeriodCode]],
     );
     const { rows: [cashflowTemplateVersion] } = await pool.query(
       `SELECT tv.tv_id
@@ -280,28 +310,28 @@ process.stdout.write(JSON.stringify({
 }));
 NODE
 
-status=$(curl --silent --show-error --output "$december_response_file" --write-out '%{http_code}' --request POST "$api_url/issuances" --header 'Accept: application/json' --header 'Content-Type: application/json' --header "x-tide-dev-tenant: ${tenant_id}" --header 'x-tide-dev-user: demo-reset' --header "x-tide-dev-entity: ${parent_entity_id}" --header 'x-tide-dev-role: PARENT_APPROVER' --data-binary "@${request_file}")
+status=$(curl --silent --show-error --output "$derived_response_file" --write-out '%{http_code}' --request POST "$api_url/issuances" --header 'Accept: application/json' --header 'Content-Type: application/json' --header "x-tide-dev-tenant: ${tenant_id}" --header 'x-tide-dev-user: demo-reset' --header "x-tide-dev-entity: ${parent_entity_id}" --header 'x-tide-dev-role: PARENT_APPROVER' --data-binary "@${request_file}")
 
 if [[ "$status" != 201 ]]; then
-  cat "$december_response_file" >&2
-  echo "demo_reset: December cashflow issuance returned HTTP ${status}, expected 201" >&2
+  cat "$derived_response_file" >&2
+  echo "demo_reset: derived cashflow issuance returned HTTP ${status}, expected 201" >&2
   exit 1
 fi
 
-debt_status=$(curl --silent --show-error --output "$december_debt_response_file" --write-out '%{http_code}' --request POST "$api_url/issuances" --header 'Accept: application/json' --header 'Content-Type: application/json' --header "x-tide-dev-tenant: ${tenant_id}" --header 'x-tide-dev-user: demo-reset' --header "x-tide-dev-entity: ${parent_entity_id}" --header 'x-tide-dev-role: PARENT_APPROVER' --data-binary "@${debt_request_file}")
+debt_status=$(curl --silent --show-error --output "$derived_debt_response_file" --write-out '%{http_code}' --request POST "$api_url/issuances" --header 'Accept: application/json' --header 'Content-Type: application/json' --header "x-tide-dev-tenant: ${tenant_id}" --header 'x-tide-dev-user: demo-reset' --header "x-tide-dev-entity: ${parent_entity_id}" --header 'x-tide-dev-role: PARENT_APPROVER' --data-binary "@${debt_request_file}")
 
 if [[ "$debt_status" != 201 ]]; then
-  cat "$december_debt_response_file" >&2
-  echo "demo_reset: December debt issuance returned HTTP ${debt_status}, expected 201" >&2
+  cat "$derived_debt_response_file" >&2
+  echo "demo_reset: derived debt issuance returned HTTP ${debt_status}, expected 201" >&2
   exit 1
 fi
 
-node - "$response_file" "$debt_response_file" "$december_response_file" "$december_debt_response_file" "$seed_contract_file" <<'NODE'
+node - "$response_file" "$debt_response_file" "$derived_response_file" "$derived_debt_response_file" "$seed_contract_file" <<'NODE'
 const fs = require('node:fs');
 const cashflow = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const debt = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const decemberCashflow = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
-const decemberDebt = JSON.parse(fs.readFileSync(process.argv[5], 'utf8'));
+const derivedCashflow = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
+const derivedDebt = JSON.parse(fs.readFileSync(process.argv[5], 'utf8'));
 const contract = JSON.parse(fs.readFileSync(process.argv[6], 'utf8').trim().split(/\r?\n/).filter(Boolean).at(-1));
 const expectedUnitIds = contract.entities.map(({ entityId }) => entityId).sort();
 const parentEntityId = contract.entities.find(({ code }) => code === 'PARENT')?.entityId;
@@ -337,8 +367,8 @@ function validate(payload, templateCode, period) {
 const issuedRows = [
   ...validate(cashflow, 'CASHFLOW_DEMO', contract.periods[0]),
   ...validate(debt, 'DEBT_PLAN', contract.periods[0]),
-  ...validate(decemberCashflow, 'CASHFLOW_DEMO', contract.periods[1]),
-  ...validate(decemberDebt, 'DEBT_PLAN', contract.periods[1]),
+  ...validate(derivedCashflow, 'CASHFLOW_DEMO', contract.periods[1]),
+  ...validate(derivedDebt, 'DEBT_PLAN', contract.periods[1]),
 ];
 process.stdout.write(JSON.stringify({
   event: 'demo_reset_complete',

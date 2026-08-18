@@ -10,7 +10,11 @@ async function main(): Promise<void> {
 
   const database = createDatabase({ connectionString });
   try {
-    const result = await loadDemoOpeningBalances(database);
+    // The two local demo scripts pass the period derived from today. Keep the
+    // old December default for the delivery bootstrap, which intentionally
+    // issues only the fixed March period and does not run either script.
+    const demonstrationPeriodCode = process.env.DEMO_PERIOD_CODE ?? '2026-12';
+    const result = await loadDemoOpeningBalances(database, { demonstrationPeriodCode });
     process.stdout.write(`${JSON.stringify({
       event: 'demo_opening_balance_load_complete',
       ...result,

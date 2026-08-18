@@ -265,7 +265,7 @@ describe('partial input consolidation', () => {
     testDatabase = await createTestDatabase();
     fileStore = new InMemoryWorkbookFileStore();
     await publishDemoWorkbook(testDatabase.database, fileStore);
-    await loadDemoOpeningBalances(testDatabase.database);
+    await loadDemoOpeningBalances(testDatabase.database, { demonstrationPeriodCode: '2026-12' });
   }, 60_000);
 
   afterAll(async () => {

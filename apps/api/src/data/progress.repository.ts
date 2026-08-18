@@ -21,6 +21,7 @@ interface ProgressRow {
   state: SubmissionState;
   due_at: Date | null;
   last_actor: string | null;
+  last_actor_name: string | null;
   last_at: Date | null;
 }
 
@@ -48,6 +49,7 @@ export class PostgresProgressRepository {
              s.state,
              s.due_at,
              event.actor AS last_actor,
+             actor_user.display_name AS last_actor_name,
              event.at AS last_at
         FROM submission s
         JOIN entity
@@ -67,6 +69,9 @@ export class PostgresProgressRepository {
            ORDER BY submission_event.at DESC, submission_event.event_id DESC
            LIMIT 1
         ) event ON TRUE
+        LEFT JOIN app_user actor_user
+          ON actor_user.tenant_id = s.tenant_id
+         AND actor_user.user_id::text = event.actor
        WHERE s.tenant_id = ${input.tenantId}::uuid
          AND s.period_id = ${input.periodId}::uuid
          AND s.scenario_id = ${input.scenarioId}::uuid
@@ -101,7 +106,11 @@ export class PostgresProgressRepository {
         workingDaysRemaining,
         lastEvent: row.last_actor === null || row.last_at === null
           ? null
-          : { actor: row.last_actor, at: row.last_at.toISOString() },
+          : {
+            actor: row.last_actor,
+            actorName: row.last_actor_name,
+            at: row.last_at.toISOString(),
+          },
       });
     }
 

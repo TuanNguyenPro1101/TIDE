@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   isExpectedResetResult,
@@ -11,6 +13,8 @@ import {
   normalizeNodeVersion,
   runChildWithTimeout,
 } from '../demo-preflight.mjs';
+
+const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 assert.deepEqual(normalizeNodeVersion('22.18.0'), {
   bare: '22.18.0',
@@ -53,9 +57,33 @@ assert.equal(
   'material database-ahead clock drift must fail before pg-boss warns',
 );
 
+const demoPeriodHelper = path.resolve(testDirectory, '../demo-period.sh');
+const validDemoPeriod = spawnSync(
+  'bash',
+  ['-c', `source "${demoPeriodHelper}"; demo_period_code_for_today`],
+  {
+    encoding: 'utf8',
+    env: { ...process.env, DEMO_TODAY: '2026-08-18', DEMO_CALENDAR_END: '2026-12-31' },
+  },
+);
+assert.equal(validDemoPeriod.status, 0, 'a current month inside the seeded calendar must be usable');
+assert.equal(validDemoPeriod.stdout, '2026-09', 'the demonstration period must follow today');
+
+const expiredDemoPeriod = spawnSync(
+  'bash',
+  ['-c', `source "${demoPeriodHelper}"; demo_period_code_for_today`],
+  {
+    encoding: 'utf8',
+    env: { ...process.env, DEMO_TODAY: '2027-01-01', DEMO_CALENDAR_END: '2026-12-31' },
+  },
+);
+const expiredOutput = `${expiredDemoPeriod.stdout}${expiredDemoPeriod.stderr}`;
+assert.notEqual(expiredDemoPeriod.status, 0, 'a month beyond the seeded calendar must refuse the demo');
+assert.match(expiredOutput, /mở rộng working_calendar bằng các ngày thực tế của năm 2027/u);
+
 const cleanPeriods = [
   { periodId: 'period-march', code: '2026-03' },
-  { periodId: 'period-december', code: '2026-12' },
+  { periodId: 'period-derived', code: '2026-08' },
 ];
 const cleanContract = {
   event: 'demo_reset_complete',
@@ -77,13 +105,13 @@ const cleanContract = {
   skipped: 0,
 };
 
-assert.equal(isExpectedResetResult(cleanContract), true, 'the exact clean demo end state must pass');
+assert.equal(isExpectedResetResult(cleanContract, '2026-08'), true, 'the exact clean demo end state must pass');
 assert.equal(isExpectedResetResult({
   ...cleanContract,
   periods: [cleanPeriods[0]],
   issuedRows: cleanContract.issuedRows.filter((row) => row.periodCode === '2026-03'),
   issued: 10,
-}), false, 'a contract missing the December period must fail the end-state guard');
+}), false, 'a contract missing the derived period must fail the end-state guard');
 assert.equal(isExpectedResetResult({
   ...cleanContract,
   issuedRows: cleanContract.issuedRows.map((row) => row.kind === 'UNIT' && row.entityId === 'unit-b-id'

@@ -17,6 +17,7 @@ function event(
     fromState,
     toState,
     actor: '00000000-0000-4000-8000-000000009902',
+    actorName: null,
     comment,
     failureCode: null,
     at: '2026-03-05T06:15:36.089332Z',

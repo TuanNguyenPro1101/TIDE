@@ -37,6 +37,7 @@ describe('shared submission contract', () => {
       fromState: 'DRAFT',
       toState: 'PROCESSING',
       actor: 'actor',
+      actorName: null,
       comment: null,
       failureCode: null,
       at: '2026-08-17T00:00:00.000Z',

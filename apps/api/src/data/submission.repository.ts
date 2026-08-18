@@ -30,6 +30,7 @@ import type {
   SubmissionEventRecord,
   SubmissionApprovalRecord,
   SubmissionListResult,
+  SubmissionProcessingRecord,
   SubmissionReadRepository,
   SubmissionRepository,
   SubmissionRepositoryFactory,
@@ -91,7 +92,14 @@ interface SubmissionEventRow {
   actor: string;
   comment: string | null;
   failure_code: string | null;
+  actor_name: string | null;
   at: Date;
+}
+
+interface SubmissionProcessingRow {
+  submission_id: string;
+  entity_id: string;
+  processing_actor: string | null;
 }
 
 function isPostgresLockTimeout(error: unknown): boolean {
@@ -250,6 +258,7 @@ function eventFromRow(row: SubmissionEventRow): SubmissionEventRecord {
     fromState: row.from_state === null ? null : submissionStateSchema.parse(row.from_state),
     toState: submissionStateSchema.parse(row.to_state),
     actor: row.actor,
+    actorName: row.actor_name,
     comment: row.comment,
     failureCode: submissionFailureCodeSchema.nullable().parse(row.failure_code),
     at: row.at,
@@ -713,13 +722,45 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
 
   async getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]> {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
-        FROM submission_event
-       WHERE submission_id = ${uuid(submissionId)}
-         AND tenant_id = ${uuid(this.tenantId)}
-       ORDER BY at ASC, event_id ASC
+      SELECT event.event_id, event.submission_id, event.tenant_id, event.from_state,
+             event.to_state, event.actor, event.comment, event.failure_code,
+             actor_user.display_name AS actor_name, event.at
+        FROM submission_event event
+        LEFT JOIN app_user actor_user
+          ON actor_user.tenant_id = event.tenant_id
+         AND actor_user.user_id::text = event.actor
+       WHERE event.submission_id = ${uuid(submissionId)}
+         AND event.tenant_id = ${uuid(this.tenantId)}
+       ORDER BY event.at ASC, event.event_id ASC
     `.execute(this.db);
     return result.rows.map(eventFromRow);
+  }
+
+  async findPendingProcessing(): Promise<readonly SubmissionProcessingRecord[]> {
+    const result = await sql<SubmissionProcessingRow>`
+      SELECT submission.submission_id,
+             submission.entity_id,
+             processing_event.actor AS processing_actor
+        FROM submission
+        LEFT JOIN LATERAL (
+          SELECT event.actor
+            FROM submission_event event
+           WHERE event.submission_id = submission.submission_id
+             AND event.tenant_id = submission.tenant_id
+             AND event.to_state = 'PROCESSING'
+           ORDER BY event.at DESC, event.event_id DESC
+           LIMIT 1
+        ) processing_event ON TRUE
+       WHERE submission.tenant_id = ${uuid(this.tenantId)}
+         AND submission.state = 'PROCESSING'
+       ORDER BY submission.submission_id
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      submissionId: row.submission_id,
+      actor: row.processing_actor === null
+        ? null
+        : { userId: row.processing_actor, entityId: row.entity_id },
+    }));
   }
 
   async getCellHistory(input: Parameters<SubmissionReadRepository['getCellHistory']>[0]) {
@@ -1086,11 +1127,16 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
 
   private async getLatestSubmissionEvent(submissionId: string): Promise<SubmissionEventRecord | null> {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
-        FROM submission_event
-       WHERE submission_id = ${uuid(submissionId)}
-         AND tenant_id = ${uuid(this.tenantId)}
-       ORDER BY at DESC, event_id DESC
+      SELECT event.event_id, event.submission_id, event.tenant_id, event.from_state,
+             event.to_state, event.actor, event.comment, event.failure_code,
+             actor_user.display_name AS actor_name, event.at
+        FROM submission_event event
+        LEFT JOIN app_user actor_user
+          ON actor_user.tenant_id = event.tenant_id
+         AND actor_user.user_id::text = event.actor
+       WHERE event.submission_id = ${uuid(submissionId)}
+         AND event.tenant_id = ${uuid(this.tenantId)}
+       ORDER BY event.at DESC, event.event_id DESC
        LIMIT 1
     `.execute(this.db);
     const row = result.rows[0];
@@ -1112,6 +1158,15 @@ export class PostgresSubmissionRepositoryFactory implements SubmissionRepository
 
   forTenant(tenantId: string): PostgresSubmissionRepository {
     return new PostgresSubmissionRepository(this.db, tenantId);
+  }
+
+  async listTenantIds(): Promise<readonly string[]> {
+    const result = await sql<{ readonly tenant_id: string }>`
+      SELECT tenant_id
+        FROM tenant
+       ORDER BY tenant_id
+    `.execute(this.db);
+    return result.rows.map((row) => row.tenant_id);
   }
 }
 
@@ -1162,10 +1217,15 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
 
   async getSubmissionEventById(eventId: string) {
     const result = await sql<SubmissionEventRow>`
-      SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
-        FROM submission_event
-       WHERE event_id = ${uuid(eventId)}
-         AND tenant_id = ${uuid(this.tenantId)}
+      SELECT event.event_id, event.submission_id, event.tenant_id, event.from_state,
+             event.to_state, event.actor, event.comment, event.failure_code,
+             actor_user.display_name AS actor_name, event.at
+        FROM submission_event event
+        LEFT JOIN app_user actor_user
+          ON actor_user.tenant_id = event.tenant_id
+         AND actor_user.user_id::text = event.actor
+       WHERE event.event_id = ${uuid(eventId)}
+         AND event.tenant_id = ${uuid(this.tenantId)}
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined
@@ -1357,7 +1417,8 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         ${uuid(randomUUID())}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
         ${input.from}, ${input.to}, ${input.actor}, ${input.comment}, ${input.failureCode ?? null}
       )
-      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code,
+                NULL::text AS actor_name, at
     `.execute(this.db);
     const row = result.rows[0];
     if (!row) throw new Error('The submission event was not created.');
@@ -1381,7 +1442,8 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         ${input.from}, ${input.to}, ${input.actor}, ${input.comment}, ${input.failureCode ?? null}
       )
       ON CONFLICT (event_id) DO NOTHING
-      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code, at
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor, comment, failure_code,
+                NULL::text AS actor_name, at
     `.execute(this.db);
     const row = result.rows[0];
     return row ? eventFromRow(row) : undefined;

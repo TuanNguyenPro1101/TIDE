@@ -305,6 +305,7 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
         fromState: 'UNDER_REVIEW',
         toState: 'APPROVED',
         actor: 'approver-fixture',
+        actorName: null,
         comment: null,
         failureCode: null,
         at: new Date('2026-02-01T08:00:00.000Z'),
@@ -326,6 +327,7 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
   }
 
   async getSubmissionEvents(): Promise<readonly []> { return []; }
+  async findPendingProcessing(): Promise<readonly []> { return []; }
   async getCellHistory(): Promise<never> {
     throw new Error('Not used by export generation.');
   }
@@ -357,6 +359,7 @@ const summary: SubmissionSummaryRecord = {
 class ExportRepositoryFactory implements SubmissionRepositoryFactory {
   constructor(readonly repository: ExportSubmissionRepository) {}
   forTenant(_tenantId: string): TenantSubmissionRepository { return this.repository; }
+  async listTenantIds(): Promise<readonly string[]> { return [summary.tenantId]; }
 }
 
 interface FakeSession extends CalcSession {

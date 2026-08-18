@@ -27,6 +27,7 @@ export const submissionFailureCodes = [
   'COMMENT_REQUIRED',
   'MIN_CASH_COMMENT_REQUIRED',
   'QUEUE_UNAVAILABLE',
+  'WORKER_LOST',
 ] as const;
 
 export const submissionFailureCodeSchema = z.enum(submissionFailureCodes);

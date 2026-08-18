@@ -116,6 +116,8 @@ export type IssuanceProgressRequest = z.infer<typeof issuanceProgressRequestSche
 
 export const progressEventSchema = z.object({
   actor: z.string().min(1),
+  /** app_user.display_name, or null when the actor has no display name. */
+  actorName: z.string().trim().min(1).nullable(),
   at: z.string().datetime({ offset: true }),
 });
 

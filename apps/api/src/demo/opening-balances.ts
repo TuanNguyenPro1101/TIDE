@@ -4,28 +4,44 @@ import { PostgresOpeningBalanceRepository } from '../data/opening-balance.reposi
 import type { OpeningBalanceLoadResult } from '../data/opening-balance.repository';
 import { OpeningBalanceLoaderService } from '../opening-balance/loader.service';
 
-const DEMO_OPENING_PERIODS = [
-  {
-    periodId: SEED_IDS.months[2],
-    validFrom: '2026-03-01T08:00:00.000Z',
-    reason: 'Số dư đầu kỳ tháng 03 lấy từ số dư cuối kỳ tháng 02 đã được phê duyệt.',
-  },
-  {
-    periodId: SEED_IDS.months[11],
-    validFrom: '2026-12-01T08:00:00.000Z',
-    reason: 'Số dư đầu kỳ tháng 12 lấy từ số dư cuối kỳ tháng 11 đã được phê duyệt.',
-  },
-] as const;
+export interface DemoOpeningBalanceOptions {
+  readonly demonstrationPeriodCode: string;
+}
+
+async function demonstrationPeriodId(
+  database: TideDatabase,
+  code: string,
+): Promise<string> {
+  const row = await database
+    .selectFrom('period')
+    .select('period_id')
+    .where('tenant_id', '=', SEED_IDS.tenant)
+    .where('code', '=', code)
+    .executeTakeFirst();
+  if (!row) throw new Error(`The demo period ${code} was not found in the seeded period table.`);
+  return row.period_id;
+}
 
 /**
- * Prepare the March and December demos through the controlled opening-
- * statement path. The database seed supplies each prior month's closing facts;
+ * Prepare March and the derived demonstration period through the controlled
+ * opening-statement path. The database seed supplies each prior month's closing facts;
  * this loader supplies the matching current-period INPUT facts and their audit
  * provenance.
  */
 export async function loadDemoOpeningBalances(
   database: TideDatabase,
+  options: DemoOpeningBalanceOptions,
 ): Promise<OpeningBalanceLoadResult> {
+  if (options.demonstrationPeriodCode === '2026-03') {
+    throw new Error('The derived demo period must differ from the fixed March comparison period.');
+  }
+  const periods = [
+    { periodId: SEED_IDS.months[2], code: '2026-03' },
+    {
+      periodId: await demonstrationPeriodId(database, options.demonstrationPeriodCode),
+      code: options.demonstrationPeriodCode,
+    },
+  ] as const;
   const service = new OpeningBalanceLoaderService(
     new PostgresOpeningBalanceRepository(database),
   );
@@ -33,7 +49,7 @@ export async function loadDemoOpeningBalances(
     tenantId: SEED_IDS.tenant,
     actor: 'seed-demo-opening-loader',
     approvedBy: 'seed-demo-opening-approver',
-    entries: DEMO_OPENING_PERIODS.flatMap(({ periodId, validFrom, reason }) => [
+    entries: periods.flatMap(({ periodId, code }) => [
       { entityId: SEED_IDS.parent, value: SEED_IDS.demoOpeningBalances.parent },
       { entityId: SEED_IDS.unitA, value: SEED_IDS.demoOpeningBalances.unitA },
       { entityId: SEED_IDS.unitB, value: SEED_IDS.demoOpeningBalances.unitB },
@@ -44,11 +60,11 @@ export async function loadDemoOpeningBalances(
       indicatorId: SEED_IDS.indicators.cashOpening,
       scenarioId: SEED_IDS.scenarioPlan,
       dimTupleId: SEED_IDS.emptyTuple,
-      fiscalYear: 2026,
+      fiscalYear: Number(code.slice(0, 4)),
       value,
       currencyCode: 'VND',
-      validFrom,
-      reason,
+      validFrom: `${code}-01T08:00:00.000Z`,
+      reason: `Số dư đầu kỳ kỳ ${code} lấy từ số dư kỳ trước đã được phê duyệt.`,
     }))),
   });
 }
