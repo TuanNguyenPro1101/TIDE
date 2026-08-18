@@ -87,3 +87,17 @@ hai màn hình theo cùng một quy tắc.
 | Thiết kế mẫu biểu | khó chịu | Trình thiết kế có thể hiển thị vấn đề phát hành ở ô không còn tồn tại trong sheet, nhưng người dùng chưa có cách đi thẳng từ cảnh báo đó tới thao tác sửa. | Thêm liên kết hoặc nút lọc danh sách vấn đề theo “ô không tồn tại” mà không sửa nội dung workbook. |
 | Thiết kế mẫu biểu | vụn vặt | Công thức hiển thị trong workbook được dùng để phát hành nhưng chưa có phần đọc lại công thức rõ ràng trong inspector. | Hiển thị công thức đã lưu ở chế độ chỉ đọc trong inspector và giữ nguyên giới hạn chỉnh sửa hiện tại. |
 | Toàn bộ SPA | vụn vặt | Các chuỗi giao diện chính đã đi qua i18n; vẫn cần một kiểm tra định kỳ cho chuỗi mới trong các trạng thái lỗi và rỗng. | Giữ lint hardcoded-display-strings trong CI và bổ sung rà soát chuỗi khi thêm màn hình. |
+
+## Từ lượt kiểm trên trình duyệt sau D2 — 2026-08-18 · **báo, chưa sửa**
+
+Đo ở viewport **1440×900**, tài khoản `unit-a-demo`, dữ liệu demo `2026-03` vừa
+reset, `SUBMIT_TIMEOUT_MS=1` để ép đường hàng đợi.
+
+| Mức độ | Phát hiện | Bằng chứng |
+|---|---|---|
+| khó chịu | **Cùng một cụm từ "Đang xử lý" làm hai việc khác nhau, cách nhau vài dòng.** Nó vừa là *nhãn trạng thái* của `UNDER_REVIEW` (`states.UNDER_REVIEW`), vừa là *giai đoạn* của `PROCESSING` (`stages.processing`, `apps/web/src/i18n.ts:578`). Hồ sơ đang tính toán hiện badge `Đang tính toán` nhưng ô `Giai đoạn hiện tại` lại ghi `Đang xử lý`; hồ sơ đang thẩm định thì ngược lại — badge `Đang xử lý`, giai đoạn `Đang thẩm định`. Người đọc thấy chữ "Đang xử lý" không biết nó nói về cái nào nếu không để ý mình đang nhìn badge hay giai đoạn | chụp từ màn hình chi tiết hồ sơ `Dòng tiền Demo · Tháng 03/2026` khi ở `PROCESSING` |
+| vụn vặt | Khối **Xuất hồ sơ** in "Hồ sơ ở trạng thái **bản nháp** chưa có số liệu được chốt" trong khi badge đang là `Đang tính toán`. Câu đúng về hệ quả, sai về sự thật đang hiển thị | cùng màn hình |
+| khó chịu | **Người dùng phải tự tải lại trang mới biết lần nộp đã hỏng.** Màn hình không hỏi lại máy chủ; dòng thông báo có nói "Bạn có thể tải lại", nhưng với đường thành công thì việc đó vô hại còn với đường hỏng thì người dùng ngồi nhìn `Đang tính toán` cho tới khi tự nghĩ ra. Không vòng nào làm hỏng chuyện này — D2 chỉ tạo ra tình huống đầu tiên khiến nó thành vấn đề thật | không có polling trong `apps/web/src/features/submissions/` |
+
+Cột `Người thực hiện` vẫn in `Danh tính kỹ thuật <UUID>` trên hai dòng mới, đúng
+như đã ghi ở mục D1 phía trên — chuyện sẵn có, không phải của D2.
