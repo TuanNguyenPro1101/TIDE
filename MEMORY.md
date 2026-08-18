@@ -50,6 +50,29 @@ submit that answers 422 inline ends in `DRAFT` with `MIN_CASH_COMMENT_REQUIRED`
 when it goes through the queue.* Before D2 it ended in `PROCESSING` for ever
 and the unit was never told.
 
+**And the same hole is still open one level down — found 2026-08-18, not yet
+fixed.** The G2 diagnostics round reproduced the CI red locally and the capture
+named it: the queued recalculation died on Postgres `57014`, *canceling
+statement due to statement timeout*, through
+`PostgresBindingRepository.resolveBindings` -> `BindingService.materialise` ->
+`SubmissionCommitService.recalculateSubmission`. That is the pool's 30 s
+`statement_timeout` (`packages/db/src/database.ts:38`). `57014` is not `55P03`,
+so `isPostgresLockTimeout` does not match it
+(`apps/api/src/data/submission.repository.ts:97`), and it is not a
+`SubmissionCommitError`, so the worker rethrows rather than calling `recover()`
+(`apps/api/src/submission/submit-queue.service.ts:152-165`). pg-boss retries
+twice, gives up, and **nothing ever returns the submission from `PROCESSING` to
+`DRAFT`** — no event, no failure code, and the unit cannot resubmit. D2 closed
+this for *deterministic business* failures; it is wide open for *infrastructure*
+ones, which is the class that actually happens at period close.
+
+The shape of the answer already exists in this repo: `reconcilePendingExports`
+(`apps/api/src/export/queue.service.ts:241`) finds durable rows whose queue
+ticket is gone and marks them `WORKER_LOST`. The submit path has no equivalent,
+and `submissionFailureCodes` has no code for it. **This is Ask first** — the
+submission state machine — and `apps/api/src/data/` is a danger zone, so it
+needs its own round and its own approval, not a fold-in.
+
 **Three structural properties, not luck.** No token claim is consulted for
 tenant, entity or role — they come from `app_user`. A consolidated figure is
 pinned by each child's **own snapshot watermark**, not just its submission id;
