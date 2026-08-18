@@ -101,3 +101,29 @@ reset, `SUBMIT_TIMEOUT_MS=1` để ép đường hàng đợi.
 
 Cột `Người thực hiện` vẫn in `Danh tính kỹ thuật <UUID>` trên hai dòng mới, đúng
 như đã ghi ở mục D1 phía trên — chuyện sẵn có, không phải của D2.
+
+## Từ lượt kiểm tài khoản `parent-demo` — 2026-08-18
+
+Viewport **1440×900**, dữ liệu demo `2026-03` vừa reset.
+
+**B3 đã được chứng minh trên trình duyệt, không phải bằng may rủi.** Em chặn
+`fetch` để giữ phản hồi tháng 01 lại **2.500 ms**, chọn tháng 01 rồi chọn ngay
+tháng 02. Tháng 02 về trước và hiển thị; 4 giây sau — tức là sau khi phản hồi
+tháng 01 đã về tay ứng dụng — bộ chọn vẫn là `2026-02` và bảng lịch vẫn là
+`01/02`, `02/02`, `03/02`. Phản hồi cũ đã bị bỏ qua đúng như thiết kế. Không có
+`AbortController` nào ở đây, nên phản hồi muộn **thật sự** đã tới nơi và bị
+chốt thế hệ chặn lại.
+
+**Ô đếm `Đang tính toán` trên bảng tiến độ: xác nhận có thật**, đứng ngang hàng
+với các trạng thái nghiệp vụ và bằng 0 — đúng như đã ghi ở mục 2026-08-17.
+
+Hai thứ mới, đều thuộc **dữ liệu demo** chứ không phải mã:
+
+| Mức độ | Phát hiện | Bằng chứng |
+|---|---|---|
+| **khó chịu trong buổi demo** | Kỳ demo là `2026-03`, hạn xử lý `09/03/2026`, trong khi hôm nay là 18/08/2026. Nên bảng `Theo dõi kỳ` báo **`Hồ sơ quá hạn: 10`** — toàn bộ — và mỗi dòng in **`-114 ngày làm việc`**. Sản phẩm tính đúng; nhưng người xem thấy một màn hình đỏ nói mọi hồ sơ đều trễ bốn tháng | ảnh chụp bảng tiến độ, tài khoản parent |
+| vụn vặt | Màn hình `Quản trị` in `00000000-0000-4000-8000-000000000954` ở cột **Tên hiển thị** của người dùng UNIT_C, trong khi ba người còn lại có tên thật. `app_user.display_name` đã có từ `0021`; đây là chỗ seed bỏ sót một dòng | bảng `Người dùng và vai trò` |
+
+Cái thứ nhất đáng bàn trước buổi trình bày PTSC: hoặc phát hành một kỳ gần ngày
+demo, hoặc chấp nhận và giải thích. Không có lựa chọn thứ ba là "để nguyên và
+mong không ai nhìn cột hạn xử lý".
