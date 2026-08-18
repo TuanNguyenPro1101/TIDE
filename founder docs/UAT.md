@@ -398,6 +398,31 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
 44. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
     đơn vị không đọc được dữ liệu quản trị của toàn tenant.
 
+### 2.14 Bảng theo dõi kỳ — và cái bẫy ngày tháng
+
+Màn hình này chưa từng có bước UAT nào, trong khi nó là màn hình duy nhất trả
+lời câu "kỳ này đang đi tới đâu". Vòng UX3 thêm kỳ `2026-12` chính vì nó.
+
+45. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
+    **`Theo dõi kỳ`**, và ô chọn kỳ mặc định ở **`Tháng 12/2026`**.
+
+    Với kỳ `2026-12` phải thấy **`Hồ sơ quá hạn: 0`**, mười dòng `Bản nháp`, và
+    số ngày làm việc còn lại là **số dương**. Hạn thật là `08/12/2026`.
+
+46. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
+    số ngày làm việc **âm** — đó là số học đúng trên một kỳ đã qua, không phải
+    finding. Kỳ tháng 3 được giữ nguyên có chủ đích.
+
+    **Kỳ `2026-12` chỉ chưa quá hạn cho tới 08/12/2026.** Sau ngày đó nó đọc
+    như tháng 3 và cần một kỳ mới. Một seed cố định không thể luôn hiện hành;
+    đừng báo đó là lỗi, hãy báo rằng đã tới hạn thay kỳ demo.
+
+47. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
+    của nó bằng 0. Nó chỉ xuất hiện khi thật sự có hồ sơ đang được máy chủ tính.
+    Quy tắc: `PROCESSING` không bao giờ là một lựa chọn thường quy, và một hồ sơ
+    đang nằm trong nó không bao giờ bị giấu — bảng chi tiết bên dưới và bộ lọc
+    `Tất cả` ở hàng đợi vẫn phải hiện hàng đó.
+
 ## 3. Reset giữa các lượt và DB end state
 
 Sau mỗi pass, dừng API/web của chính lượt đó rồi chạy:
