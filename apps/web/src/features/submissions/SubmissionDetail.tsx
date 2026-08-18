@@ -90,7 +90,7 @@ export function collapseProcessingHistory(events: readonly SubmissionEvent[]): S
   return rows;
 }
 
-function stageKey(state: SubmissionState): string {
+export function stageKey(state: SubmissionState): string {
   return state === 'DRAFT'
     ? 'draft'
     : state === 'PROCESSING'
@@ -605,7 +605,7 @@ export function SubmissionDetail({
                   ? t('export.running')
                   : t(exportFormat === 'PDF' ? 'export.requestPdf' : 'export.requestXlsx')}
             </Button>
-            {exportUnpinned && <p className="action-card__hint">{t('export.draftUnavailable')}</p>}
+            {exportUnpinned && <p className="action-card__hint">{t('export.unpinnedUnavailable')}</p>}
             {exportError && <InlineError>{exportError}</InlineError>}
           </section>
         </section>

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { submissionFailureCodeSchema, submissionStateSchema } from '@tide/shared';
 import { describe, expect, it } from 'vitest';
 import i18n from '../src/i18n';
+import { stageKey } from '../src/features/submissions/SubmissionDetail';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const localeDirectory = path.resolve(testDirectory, '../src');
@@ -32,6 +33,20 @@ describe('Vietnamese domain vocabulary', () => {
     }
 
     const collisions = [...byLabel.entries()].filter(([, states]) => states.length > 1);
+    expect(collisions).toEqual([]);
+  });
+
+  it('does not give a stage the badge of a different submission state', () => {
+    const badges = new Map(
+      submissionStateSchema.options.map((state) => [state, i18n.t(`states.${state}`)]),
+    );
+    const collisions = submissionStateSchema.options.flatMap((state) => {
+      const stage = i18n.t(`stages.${stageKey(state)}`);
+      return submissionStateSchema.options
+        .filter((otherState) => otherState !== state && badges.get(otherState) === stage)
+        .map((otherState) => ({ state, stage, otherState }));
+    });
+
     expect(collisions).toEqual([]);
   });
 

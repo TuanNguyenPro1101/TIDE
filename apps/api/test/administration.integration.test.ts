@@ -138,7 +138,7 @@ describe('GET /administration against seeded PostgreSQL', () => {
     });
     expect(response.users).toHaveLength(4);
     expect(response.users.map((user) => user.entityCode)).toEqual(['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C']);
-    expect(response.users.find((user) => user.entityCode === 'UNIT_C')?.displayName).toBeNull();
+    expect(response.users.find((user) => user.entityCode === 'UNIT_C')?.displayName).toBe('Phạm Thị Dung');
     expect(response.periods.length).toBeGreaterThan(0);
     expect(response.workingCalendar).toHaveLength(28);
     expect(response.workingCalendar[0]).toMatchObject({

@@ -4,14 +4,24 @@ import { PostgresOpeningBalanceRepository } from '../data/opening-balance.reposi
 import type { OpeningBalanceLoadResult } from '../data/opening-balance.repository';
 import { OpeningBalanceLoaderService } from '../opening-balance/loader.service';
 
-const DEMO_OPENING_PERIOD_ID = SEED_IDS.months[2];
-const DEMO_OPENING_VALID_FROM = '2026-03-01T08:00:00.000Z';
-const DEMO_OPENING_REASON = 'Số dư đầu kỳ tháng 03 lấy từ số dư cuối kỳ tháng 02 đã được phê duyệt.';
+const DEMO_OPENING_PERIODS = [
+  {
+    periodId: SEED_IDS.months[2],
+    validFrom: '2026-03-01T08:00:00.000Z',
+    reason: 'Số dư đầu kỳ tháng 03 lấy từ số dư cuối kỳ tháng 02 đã được phê duyệt.',
+  },
+  {
+    periodId: SEED_IDS.months[11],
+    validFrom: '2026-12-01T08:00:00.000Z',
+    reason: 'Số dư đầu kỳ tháng 12 lấy từ số dư cuối kỳ tháng 11 đã được phê duyệt.',
+  },
+] as const;
 
 /**
- * Prepare the March demo through the controlled opening-statement path. The
- * database seed supplies February's closing facts; this loader supplies the
- * matching current-period INPUT facts and their audit provenance.
+ * Prepare the March and December demos through the controlled opening-
+ * statement path. The database seed supplies each prior month's closing facts;
+ * this loader supplies the matching current-period INPUT facts and their audit
+ * provenance.
  */
 export async function loadDemoOpeningBalances(
   database: TideDatabase,
@@ -23,22 +33,22 @@ export async function loadDemoOpeningBalances(
     tenantId: SEED_IDS.tenant,
     actor: 'seed-demo-opening-loader',
     approvedBy: 'seed-demo-opening-approver',
-    entries: [
+    entries: DEMO_OPENING_PERIODS.flatMap(({ periodId, validFrom, reason }) => [
       { entityId: SEED_IDS.parent, value: SEED_IDS.demoOpeningBalances.parent },
       { entityId: SEED_IDS.unitA, value: SEED_IDS.demoOpeningBalances.unitA },
       { entityId: SEED_IDS.unitB, value: SEED_IDS.demoOpeningBalances.unitB },
       { entityId: SEED_IDS.unitC, value: SEED_IDS.demoOpeningBalances.unitC },
     ].map(({ entityId, value }) => ({
       entityId,
-      periodId: DEMO_OPENING_PERIOD_ID,
+      periodId,
       indicatorId: SEED_IDS.indicators.cashOpening,
       scenarioId: SEED_IDS.scenarioPlan,
       dimTupleId: SEED_IDS.emptyTuple,
       fiscalYear: 2026,
       value,
       currencyCode: 'VND',
-      validFrom: DEMO_OPENING_VALID_FROM,
-      reason: DEMO_OPENING_REASON,
-    })),
+      validFrom,
+      reason,
+    }))),
   });
 }

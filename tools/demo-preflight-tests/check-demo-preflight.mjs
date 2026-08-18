@@ -53,27 +53,37 @@ assert.equal(
   'material database-ahead clock drift must fail before pg-boss warns',
 );
 
+const cleanPeriods = [
+  { periodId: 'period-march', code: '2026-03' },
+  { periodId: 'period-december', code: '2026-12' },
+];
 const cleanContract = {
   event: 'demo_reset_complete',
-  period: { periodId: 'period-march', code: '2026-03' },
+  periods: cleanPeriods,
   expectedEntities: [
     { code: 'PARENT', entityId: 'parent-id' },
     { code: 'UNIT_A', entityId: 'unit-a-id' },
     { code: 'UNIT_B', entityId: 'unit-b-id' },
     { code: 'UNIT_C', entityId: 'unit-c-id' },
   ],
-  issuedRows: ['CASHFLOW_DEMO', 'DEBT_PLAN'].flatMap((templateCode) => [
-    { kind: 'UNIT', entityId: 'parent-id', state: 'DRAFT', templateCode },
-    { kind: 'UNIT', entityId: 'unit-a-id', state: 'DRAFT', templateCode },
-    { kind: 'UNIT', entityId: 'unit-b-id', state: 'DRAFT', templateCode },
-    { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT', templateCode },
-    { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT', templateCode },
-  ]),
-  issued: 10,
+  issuedRows: cleanPeriods.flatMap((period) => ['CASHFLOW_DEMO', 'DEBT_PLAN'].flatMap((templateCode) => [
+    { kind: 'UNIT', entityId: 'parent-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
+    { kind: 'UNIT', entityId: 'unit-a-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
+    { kind: 'UNIT', entityId: 'unit-b-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
+    { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
+    { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
+  ])),
+  issued: 20,
   skipped: 0,
 };
 
 assert.equal(isExpectedResetResult(cleanContract), true, 'the exact clean demo end state must pass');
+assert.equal(isExpectedResetResult({
+  ...cleanContract,
+  periods: [cleanPeriods[0]],
+  issuedRows: cleanContract.issuedRows.filter((row) => row.periodCode === '2026-03'),
+  issued: 10,
+}), false, 'a contract missing the December period must fail the end-state guard');
 assert.equal(isExpectedResetResult({
   ...cleanContract,
   issuedRows: cleanContract.issuedRows.map((row) => row.kind === 'UNIT' && row.entityId === 'unit-b-id'

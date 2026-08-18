@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { IssuanceProgressResponse, SubmissionState } from '@tide/shared';
+import { submissionStates, type IssuanceProgressResponse, type SubmissionState } from '@tide/shared';
 
 import { Badge, Button, EmptyState, Select, Table } from '../../components/ui';
 import { ApiRequestError } from './api';
 import { useIssuancePeriods, useIssuanceProgress } from './hooks';
 import { formatDate, formatDateTime, formatNumber, formatPeriodCode } from '../../i18n';
 
-const states: readonly SubmissionState[] = [
-  'DRAFT',
-  'PROCESSING',
-  'SUBMITTED',
-  'UNDER_REVIEW',
-  'RETURNED',
-  'APPROVED',
-  'CANCELLED',
-];
+type ProgressSummary = IssuanceProgressResponse['summary'];
+
+/**
+ * PROCESSING is never offered as a routine choice, but a submission sitting
+ * there is never hidden. Keep its tile out of an otherwise empty board while
+ * retaining the row in the detail table and the queue's Tất cả view.
+ */
+export function visibleProgressStates(summary: ProgressSummary): readonly SubmissionState[] {
+  return submissionStates.filter((state) => (
+    state !== 'PROCESSING'
+    || (summary.find((item) => item.state === state)?.count ?? 0) > 0
+  ));
+}
 
 function errorMessage(error: unknown, t: (key: string, options?: Record<string, unknown>) => string): string {
   return error instanceof ApiRequestError ? t(error.messageKey, error.params) : t('errors.unexpected');
@@ -120,7 +124,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
             <h2 id="progress-summary-heading">{t('progress.summaryTitle')}</h2>
           </div>
           <dl className="progress-summary" aria-label={t('progress.summaryLabel')}>
-            {states.map((state) => {
+            {visibleProgressStates(data.summary).map((state) => {
               const count = data.summary.find((item) => item.state === state)?.count ?? 0;
               return (
                 <div className="progress-summary__item" data-summary-state={state} key={state}>
