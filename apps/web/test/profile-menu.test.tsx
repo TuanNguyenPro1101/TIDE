@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { meResponseSchema } from '@tide/shared';
+
+import { I18nextProvider } from 'react-i18next';
+import i18n from '../src/i18n';
+import { ProfileMenu } from '../src/features/profile/ProfileMenu';
+
+const profileWithNoName = meResponseSchema.parse({
+  displayName: null,
+  entityName: 'Đơn vị A',
+  entityCode: 'UNIT_A',
+  roleCode: 'UNIT_APPROVER',
+});
+
+afterEach(() => cleanup());
+
+function renderProfile(profile = profileWithNoName) {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <ProfileMenu
+        error={null}
+        loading={false}
+        onLogout={vi.fn()}
+        onRequestProfile={vi.fn()}
+        profile={profile}
+      />
+    </I18nextProvider>,
+  );
+}
+
+describe('signed-in profile card', () => {
+  it('shows an explicit name fallback, unit, and translated role for a null display name', () => {
+    renderProfile();
+    const avatar = screen.getByRole('button', { name: 'Mở thông tin tài khoản của Chưa đặt tên' });
+    fireEvent.mouseEnter(avatar.parentElement!);
+
+    const card = screen.getByRole('dialog', { name: 'Thông tin tài khoản' });
+    expect(card.textContent).toContain('Chưa đặt tên');
+    expect(card.textContent).toContain('Đơn vị A');
+    expect(card.textContent).toContain('UNIT_A');
+    expect(card.textContent).toContain('Người duyệt đơn vị');
+    expect(card.textContent).not.toContain('null');
+    expect(card.textContent).not.toContain('UNIT_APPROVER');
+  });
+
+  it('opens on focus and closes on Escape without making the avatar a logout control', () => {
+    const onLogout = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ProfileMenu
+          error={null}
+          loading={false}
+          onLogout={onLogout}
+          onRequestProfile={vi.fn()}
+          profile={profileWithNoName}
+        />
+      </I18nextProvider>,
+    );
+    const avatar = screen.getByRole('button', { name: 'Mở thông tin tài khoản của Chưa đặt tên' });
+    fireEvent.focus(avatar);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(onLogout).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(avatar, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

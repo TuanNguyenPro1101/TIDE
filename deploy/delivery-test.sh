@@ -456,6 +456,51 @@ fetch_token_for_user() {
   node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if(typeof value.access_token !== 'string' || value.access_token.length === 0) process.exit(1); process.stdout.write(value.access_token);" < "$response_file"
 }
 
+prove_me() {
+  local token="$1"
+  local response_file="$TMP_DIR/me.body"
+  local error_file="$TMP_DIR/me.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/me" 2>"$error_file")"; then
+    echo "[delivery-test] /api/me request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] /api/me returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    if (response.entityCode !== 'UNIT_C' || response.entityName !== 'Đơn vị C'
+      || typeof response.displayName !== 'string' || typeof response.roleCode !== 'string') process.exit(1);
+  "
+  echo "[delivery-test] /api/me through ingress: HTTP 200 identity scoped to entity=UNIT_C"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --output "${response_file}.anonymous" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/me" 2>"${error_file}.anonymous")"; then
+    echo "[delivery-test] anonymous /api/me request could not reach the API" >&2
+    sed -n '1,4p' "${error_file}.anonymous" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "401" ]; then
+    echo "[delivery-test] anonymous /api/me returned HTTP $status instead of HTTP 401" >&2
+    cat "${response_file}.anonymous" >&2
+    return 1
+  fi
+  echo "[delivery-test] anonymous /api/me refused through ingress: HTTP 401"
+}
+
 token_subject() {
   printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(typeof payload.sub === 'string' ? payload.sub : ''); });"
 }
@@ -2536,6 +2581,7 @@ if [ -z "$ACCESS_TOKEN" ]; then
   echo "[delivery-test] direct grant returned an empty bearer token" >&2
   exit 1
 fi
+prove_me "$ACCESS_TOKEN"
 echo "[delivery-test] step 5/7: prove template publish through ingress"
 # The first publish keeps the existing supplied-file proof. The generated
 # publish immediately after it is the D61 proof: the API writes to the separate

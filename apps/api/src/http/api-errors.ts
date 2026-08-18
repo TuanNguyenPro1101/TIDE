@@ -4,6 +4,7 @@ import { AdministrationError } from '../administration/administration.errors';
 import { BindingError } from '../binding/binding.errors';
 import { ExportError } from '../export/export.errors';
 import { IssuanceError } from '../issuance/issuance.errors';
+import { MeError } from '../me/me.errors';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import { RequestContextError } from './request-context';
@@ -86,6 +87,13 @@ export function issuanceHttpError(error: IssuanceError): HttpException {
   return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
 }
 
+export function meHttpError(error: MeError): HttpException {
+  return new HttpException(
+    body(error.code, 'api.error.internal', error.params),
+    HttpStatus.NOT_FOUND,
+  );
+}
+
 export function administrationHttpError(error: AdministrationError): HttpException {
   return new HttpException(
     body(error.code, 'administration.error.unauthorised', error.params),
@@ -142,6 +150,7 @@ export function mapApiError(error: unknown): HttpException {
   if (error instanceof BindingError) return bindingHttpError(error);
   if (error instanceof ExportError) return exportHttpError(error);
   if (error instanceof IssuanceError) return issuanceHttpError(error);
+  if (error instanceof MeError) return meHttpError(error);
   if (error instanceof RequestContextError) return requestContextHttpError(error);
   // The response stays a key with no detail — a stack trace is not something a
   // finance department should receive (D29, and it leaks schema). But an

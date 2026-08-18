@@ -24,6 +24,8 @@ import { SubmissionProgressBoard } from './features/submissions/SubmissionProgre
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { LiquidityReport } from './features/reports/LiquidityReport';
 import { Administration } from './features/administration/Administration';
+import { ProfileMenu } from './features/profile/ProfileMenu';
+import { useCurrentUser } from './features/profile/hooks';
 import { TemplateCatalogue } from './features/templates/TemplateCatalogue';
 import { TemplateEditor } from './features/templates/TemplateEditor';
 import './i18n';
@@ -159,6 +161,8 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const submitIdempotencyKey = useRef<string | null>(null);
+  const [profileRequested, setProfileRequested] = useState(false);
+  const currentUser = useCurrentUser(profileRequested);
 
   useEffect(() => {
     configureApiClient({
@@ -459,7 +463,13 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           </div>
           <div className="topbar__actions">
             <span className="environment-chip"><span className="environment-chip__dot" aria-hidden="true" />{t('app.workspace')}</span>
-            <button className="avatar-button" aria-label={t('auth.logout')} onClick={auth.logout} type="button">{t('auth.avatar')}</button>
+            <ProfileMenu
+              error={currentUser.error}
+              loading={currentUser.loading}
+              onLogout={auth.logout}
+              onRequestProfile={() => setProfileRequested(true)}
+              profile={currentUser.profile}
+            />
           </div>
         </header>
 

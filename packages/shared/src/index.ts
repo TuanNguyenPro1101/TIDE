@@ -10,6 +10,7 @@ export * from './errors';
 export * from './opening-balance';
 export * from './period-cycle';
 export * from './liquidity-report';
+export * from './me';
 export * from './submission';
 export * from './values';
 
