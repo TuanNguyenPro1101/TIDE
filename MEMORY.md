@@ -50,8 +50,8 @@ submit that answers 422 inline ends in `DRAFT` with `MIN_CASH_COMMENT_REQUIRED`
 when it goes through the queue.* Before D2 it ended in `PROCESSING` for ever
 and the unit was never told.
 
-**And the same hole is still open one level down — found 2026-08-18, not yet
-fixed.** The G2 diagnostics round reproduced the CI red locally and the capture
+**And the same hole was open one level down — found 2026-08-18, fixed the same
+day by D3.** The G2 diagnostics round reproduced the CI red locally and the capture
 named it: the queued recalculation died on Postgres `57014`, *canceling
 statement due to statement timeout*, through
 `PostgresBindingRepository.resolveBindings` -> `BindingService.materialise` ->
@@ -66,12 +66,29 @@ twice, gives up, and **nothing ever returns the submission from `PROCESSING` to
 this for *deterministic business* failures; it is wide open for *infrastructure*
 ones, which is the class that actually happens at period close.
 
-The shape of the answer already exists in this repo: `reconcilePendingExports`
-(`apps/api/src/export/queue.service.ts:241`) finds durable rows whose queue
-ticket is gone and marks them `WORKER_LOST`. The submit path has no equivalent,
-and `submissionFailureCodes` has no code for it. **This is Ask first** — the
-submission state machine — and `apps/api/src/data/` is a danger zone, so it
-needs its own round and its own approval, not a fold-in.
+D3 closed it on 2026-08-18, following the shape that already existed in this
+repo: `reconcilePendingExports`. `SubmissionSubmitQueueService` now reconciles
+at start and every 60 s, recovering any `PROCESSING` submission with no live
+pg-boss job to `DRAFT` with the new `WORKER_LOST` code, using the actor from the
+event that wrote `PROCESSING` — never a system actor. A submission whose job is
+still `created`/`retry`/`active` is left alone.
+
+**Two things that round taught, and they generalise.**
+
+`findPendingProcessing` is the reconciler's only sense organ, and it shipped
+with both of its call sites stubbed — no line of that SQL had met a database.
+**A query that silently returns nothing is indistinguishable from a system where
+nothing is ever stranded**, so an inert reconciler passes every test. It now has
+an integration test whose foreign tenant holds a stranded row of its own, so a
+missing tenant predicate is visible.
+
+**A background worker that only logs when it finds something cannot be proven by
+its logs.** A clean start prints `submit_queue_started` and nothing else,
+whether the timer is running or was never wired. The only proof is to strand one
+on purpose: set a submission to `PROCESSING` with its event and no queue job,
+then watch. Done against the running demo container — recovered in 11 seconds,
+`PROCESSING -> DRAFT` with `failure_code = WORKER_LOST`, the original actor
+preserved, and one `submit_reconciled_worker_lost` in the pod log.
 
 **Three structural properties, not luck.** No token claim is consulted for
 tenant, entity or role — they come from `app_user`. A consolidated figure is
