@@ -15,6 +15,13 @@ const profileWithNoName = meResponseSchema.parse({
   roleCode: 'UNIT_APPROVER',
 });
 
+const profileWithName = meResponseSchema.parse({
+  displayName: 'Trần Thị Bình',
+  entityName: 'Đơn vị B',
+  entityCode: 'UNIT_B',
+  roleCode: 'UNIT_APPROVER',
+});
+
 afterEach(() => cleanup());
 
 function renderProfile(profile = profileWithNoName) {
@@ -44,6 +51,22 @@ describe('signed-in profile card', () => {
     expect(card.textContent).toContain('Người duyệt đơn vị');
     expect(card.textContent).not.toContain('null');
     expect(card.textContent).not.toContain('UNIT_APPROVER');
+  });
+
+  // Both cases below render a null name, so a card that showed the fallback
+  // unconditionally would pass them and still hide every real user's identity —
+  // which is the whole point of the round. This is the case that tells the two
+  // apart.
+  it('shows the display name, not the fallback, when the tenant has filled one in', () => {
+    renderProfile(profileWithName);
+    const avatar = screen.getByRole('button', { name: 'Mở thông tin tài khoản của Trần Thị Bình' });
+    fireEvent.mouseEnter(avatar.parentElement!);
+
+    const card = screen.getByRole('dialog', { name: 'Thông tin tài khoản' });
+    expect(card.textContent).toContain('Trần Thị Bình');
+    expect(card.textContent).toContain('Đơn vị B');
+    expect(card.textContent).not.toContain('Chưa đặt tên');
+    expect(avatar.textContent).toBe('T');
   });
 
   it('opens on focus and closes on Escape without making the avatar a logout control', () => {

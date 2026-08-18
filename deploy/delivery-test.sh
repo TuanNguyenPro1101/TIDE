@@ -456,10 +456,15 @@ fetch_token_for_user() {
   node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if(typeof value.access_token !== 'string' || value.access_token.length === 0) process.exit(1); process.stdout.write(value.access_token);" < "$response_file"
 }
 
+# Two subjects, not one. A resolver that ignored the request context and
+# returned whichever app_user it found first would still satisfy a single
+# UNIT_C assertion often enough to look green; it cannot satisfy both of these.
 prove_me() {
   local token="$1"
-  local response_file="$TMP_DIR/me.body"
-  local error_file="$TMP_DIR/me.error"
+  local expected_code="$2"
+  local expected_name="$3"
+  local response_file="$TMP_DIR/me-${expected_code}.body"
+  local error_file="$TMP_DIR/me-${expected_code}.error"
   local status=""
 
   if ! status="$(curl --silent --show-error \
@@ -479,10 +484,10 @@ prove_me() {
   fi
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    if (response.entityCode !== 'UNIT_C' || response.entityName !== 'Đơn vị C'
+    if (response.entityCode !== '${expected_code}' || response.entityName !== '${expected_name}'
       || typeof response.displayName !== 'string' || typeof response.roleCode !== 'string') process.exit(1);
   "
-  echo "[delivery-test] /api/me through ingress: HTTP 200 identity scoped to entity=UNIT_C"
+  echo "[delivery-test] /api/me through ingress: HTTP 200 identity scoped to entity=${expected_code}"
 
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -2581,12 +2586,13 @@ if [ -z "$ACCESS_TOKEN" ]; then
   echo "[delivery-test] direct grant returned an empty bearer token" >&2
   exit 1
 fi
-prove_me "$ACCESS_TOKEN"
+prove_me "$ACCESS_TOKEN" UNIT_C 'Đơn vị C'
 echo "[delivery-test] step 5/7: prove template publish through ingress"
 # The first publish keeps the existing supplied-file proof. The generated
 # publish immediately after it is the D61 proof: the API writes to the separate
 # workbook bucket, and a new submission forces a fresh read through that store.
 PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
+prove_me "$PUBLISH_TOKEN" PARENT 'Tổng công ty'
 prove_catalogue "$ACCESS_TOKEN"
 prove_demo_approval "$PUBLISH_TOKEN"
 prove_period_cycle "$PUBLISH_TOKEN"
