@@ -127,3 +127,37 @@ Hai thứ mới, đều thuộc **dữ liệu demo** chứ không phải mã:
 Cái thứ nhất đáng bàn trước buổi trình bày PTSC: hoặc phát hành một kỳ gần ngày
 demo, hoặc chấp nhận và giải thích. Không có lựa chọn thứ ba là "để nguyên và
 mong không ai nhìn cột hạn xử lý".
+
+## Từ lượt e2e hợp nhất bốn vai — 2026-08-18
+
+Chạy trên stack demo, kỳ `2026-03`: Đơn vị A và B nộp rồi duyệt, Đơn vị C im
+lặng, Tổng công ty hợp nhất. Kết quả nghiệp vụ **đạt toàn bộ** (xem phần dưới).
+Ba điều dưới đây là chuyện *dựng buổi demo*, không phải khuyết tật mã.
+
+| Mức độ | Phát hiện | Bằng chứng |
+|---|---|---|
+| **nghiêm trọng với buổi demo** | **Bốn tab trong cùng một profile trình duyệt không giữ được bốn tài khoản.** Token nằm trong bộ nhớ từng tab, nhưng phiên SSO của Keycloak là **một cookie dùng chung**. Khi token của một tab hết hạn, SPA văng về màn hình đăng nhập và lần đăng nhập lại **im lặng lấy danh tính của tài khoản đăng nhập sau cùng** | tab đang là Đơn vị A (5 hồ sơ) trở thành Đơn vị C (6 hồ sơ) sau một lần bấm `Đăng nhập` không có form mật khẩu |
+| khó chịu | **Không màn hình nào cho biết đang đăng nhập bằng tài khoản nào.** Quét toàn bộ DOM: không có `parent-demo`, `unit-a-demo`, cũng không có `Nguyễn Văn An`. Phải suy ra danh tính từ việc hàng đợi trả về hồ sơ của đơn vị nào | thanh trên chỉ có "TIDE · Không gian làm việc" |
+| vụn vặt | Báo cáo thanh khoản mặc định mở ở **kỳ mới nhất** (`2026-12`), nơi chưa ai báo cáo, nên màn hình đầu tiên người xem thấy là một bảng toàn `Chưa báo cáo` | phải tự đổi sang `2026-03` mới thấy câu chuyện có số liệu |
+
+Hai cái đầu cộng lại thành một cái bẫy tệ hơn cả sập: trong buổi trình bày, tab
+"Tổng công ty" có thể lặng lẽ biến thành một đơn vị con **và màn hình vẫn trông
+như đang chạy đúng**. Cách tránh: mỗi vai một cửa sổ ẩn danh hoặc một profile
+riêng. Cách sửa đúng: hiện tên tài khoản đang đăng nhập ở thanh trên.
+
+**Những gì đã chứng minh được trong lượt này**, ghi lại vì đây là lần đầu cả
+chuỗi chạy qua giao diện thật:
+
+- ranh giới đọc: A/B/C mỗi bên chỉ thấy hồ sơ của mình, parent thấy cả 25 —
+  trên ba đơn vị có số liệu khác nhau;
+- `DEBT_PLAN` của Đơn vị A: `B4` và `B6` **trống** trước phê duyệt, thành
+  `4.110.998.990` và `889.002.023` sau, trong khi `B5` đứng yên ở
+  `5.000.001.013`;
+- hợp nhất ghim `UNIT_A · phiên bản 1` và `UNIT_B · phiên bản 1`, và ghi
+  `UNIT_C · Bản nháp` vào danh sách **còn thiếu** — "chưa báo cáo" là một bản
+  ghi có cấu trúc, không phải số 0;
+- báo cáo thanh khoản in `Chờ đủ đơn vị` thay cho tổng, thay vì cộng hai đơn vị
+  rồi gọi đó là tổng của ba;
+- hộp thoại phê duyệt: duyệt được khi để trống (A), và câu nhận xét khi có gõ
+  nằm đúng dòng phê duyệt chứ không lẫn sang dòng nộp (B);
+- không có dòng `Đang tính toán` nào trong lịch sử của cả hai đơn vị.
