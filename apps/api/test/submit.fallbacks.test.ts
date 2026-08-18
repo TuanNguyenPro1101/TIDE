@@ -11,6 +11,7 @@ import type {
   SubmissionEventIdentity,
   SubmissionRepository,
   SubmissionSubmitJob,
+  SubmissionSubmitRecovery,
   SubmissionTransactionRepository,
 } from '../src/submission/types';
 import type { WorkbookFileStore } from '../src/binding/types';
@@ -40,6 +41,7 @@ function finalResult(): CommitResult {
       fromState: 'PROCESSING',
       toState: 'SUBMITTED',
       actor: actor.userId,
+      actorName: null,
       comment: null,
       failureCode: null,
       at: new Date('2026-08-17T00:00:00.000Z'),
@@ -94,6 +96,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
         fromState: input.from,
         toState: input.to,
         actor: input.actor,
+        actorName: null,
         comment: input.comment,
         failureCode: input.failureCode ?? null,
         at: new Date('2026-08-17T00:00:00.000Z'),
@@ -109,6 +112,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
         fromState: input.from,
         toState: input.to,
         actor: input.actor,
+        actorName: null,
         comment: input.comment,
         failureCode: input.failureCode ?? null,
         at: new Date('2026-08-17T00:00:00.000Z'),
@@ -139,7 +143,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
 function coordinatorFixture(input: {
   readonly processor: {
     process: (job: SubmissionSubmitJob) => Promise<CommitResult>;
-    recover: (job: SubmissionSubmitJob, failureCode: never) => Promise<CommitResult>;
+    recover: (job: SubmissionSubmitRecovery, failureCode: never) => Promise<CommitResult>;
   };
   readonly queue?: { enqueue: (job: SubmissionSubmitJob) => Promise<void> };
   readonly limiter?: SubmitRecalculationLimiter;
@@ -277,6 +281,7 @@ describe('D28 submit fallbacks', () => {
     const queue = new SubmissionSubmitQueueService(
       'postgres://unused',
       processor,
+      {} as never,
       new SubmitRecalculationLimiter(1),
       new JsonLogger(),
     );
@@ -337,6 +342,7 @@ describe('D28 submit fallbacks', () => {
     const queue = new SubmissionSubmitQueueService(
       'postgres://unused',
       processor,
+      {} as never,
       new SubmitRecalculationLimiter(1),
       new JsonLogger(),
     );

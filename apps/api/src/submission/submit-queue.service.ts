@@ -1,19 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Job, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
+import type { Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
 
 import { JsonLogger } from '../json.logger';
 import { SubmissionCommitError } from './commit.service';
 import {
   SUBMISSION_SUBMIT_PROCESSOR,
+  SUBMISSION_REPOSITORY_FACTORY,
   SUBMIT_RECALCULATION_LIMITER,
   SUBMIT_QUEUE_DATABASE_URL,
   SUBMIT_QUEUE_LOGGER,
 } from './tokens';
 import { SubmitRecalculationLimiter } from './submit-processing.service';
 import type { SubmissionSubmitJob } from './types';
+import type { SubmissionRepositoryFactory, SubmissionSubmitRecovery } from './types';
 import type { SubmissionSubmitProcessor } from './submit-processing.service';
 
 export const SUBMIT_QUEUE_NAME = 'tide-submit-recalc';
+export const SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS = 60_000;
 type BossJob<T> = Job<T>;
 
 export interface SubmissionSubmitQueue {
@@ -26,6 +29,7 @@ interface BossClient {
   stop(options?: StopOptions): Promise<void>;
   createQueue(name: string): Promise<void>;
   work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(name: string, data: SubmissionSubmitJob, options: { readonly retryLimit: number }): Promise<string | null>;
 }
 
@@ -39,12 +43,15 @@ interface BossModule {
 export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
   private boss: BossClient | undefined;
   private startPromise: Promise<void> | undefined;
+  private reconciliationTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     @Inject(SUBMIT_QUEUE_DATABASE_URL)
     private readonly databaseUrl: string,
     @Inject(SUBMISSION_SUBMIT_PROCESSOR)
     private readonly processor: SubmissionSubmitProcessor,
+    @Inject(SUBMISSION_REPOSITORY_FACTORY)
+    private readonly repositoryFactory: SubmissionRepositoryFactory,
     @Inject(SUBMIT_RECALCULATION_LIMITER)
     private readonly limiter: SubmitRecalculationLimiter,
     @Inject(SUBMIT_QUEUE_LOGGER)
@@ -97,6 +104,8 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     if (this.startPromise) await this.startPromise;
     const boss = this.boss;
     this.boss = undefined;
+    if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
+    this.reconciliationTimer = undefined;
     if (!boss) return;
     await boss.stop({ graceful: true, timeout: 30_000 });
   }
@@ -127,8 +136,70 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
   private async startWithClient(boss: BossClient): Promise<void> {
     await boss.start();
     await boss.createQueue(SUBMIT_QUEUE_NAME);
+    await this.reconcilePendingSubmissions(boss);
     await boss.work<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME, async (jobs) => this.process(jobs));
     this.boss = boss;
+    this.reconciliationTimer = setInterval(() => {
+      void this.reconcilePendingSubmissions(boss).catch((error: unknown) => {
+        this.logger.error(
+          { event: 'submit_reconcile_failed', error: error instanceof Error ? error.message : String(error) },
+          'SubmitQueue',
+        );
+      });
+    }, SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS);
+    this.reconciliationTimer.unref?.();
+  }
+
+  private async reconcilePendingSubmissions(boss: BossClient): Promise<void> {
+    const jobs = await boss.findJobs<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME);
+    const liveSubmissions = new Set(
+      jobs
+        .filter((job) => job.state === 'created' || job.state === 'retry' || job.state === 'active')
+        .map((job) => `${job.data.tenantId}:${job.data.submissionId}`),
+    );
+
+    for (const tenantId of await this.repositoryFactory.listTenantIds()) {
+      const repository = this.repositoryFactory.forTenant(tenantId);
+      for (const pending of await repository.findPendingProcessing()) {
+        const key = `${tenantId}:${pending.submissionId}`;
+        if (liveSubmissions.has(key)) continue;
+        if (pending.actor === null || pending.actor.entityId.length === 0) {
+          this.logger.error(
+            { event: 'submit_reconcile_missing_actor', submissionId: pending.submissionId, tenantId },
+            'SubmitQueue',
+          );
+          continue;
+        }
+
+        const recovery: SubmissionSubmitRecovery = {
+          tenantId,
+          submissionId: pending.submissionId,
+          actor: pending.actor,
+        };
+        try {
+          const recovered = await this.processor.recover(recovery, 'WORKER_LOST');
+          this.logger.warn(
+            {
+              event: 'submit_reconciled_worker_lost',
+              submissionId: pending.submissionId,
+              tenantId,
+              recoveryEventId: recovered.event?.eventId ?? null,
+            },
+            'SubmitQueue',
+          );
+        } catch (error) {
+          this.logger.error(
+            {
+              event: 'submit_reconcile_recovery_failed',
+              submissionId: pending.submissionId,
+              tenantId,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            'SubmitQueue',
+          );
+        }
+      }
+    }
   }
 
   private async process(jobs: BossJob<SubmissionSubmitJob>[]): Promise<void> {

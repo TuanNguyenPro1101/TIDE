@@ -24,7 +24,7 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
-Periods: 2026-03, 2026-12
+Periods: 2026-03, 2026-09
 ```
 
 Script phải tự chờ PostgreSQL, Keycloak, MinIO, API và web readiness; chạy
@@ -46,12 +46,14 @@ pnpm demo:reset
 ```
 
 Kết quả đúng: exit code `0`, marker `demo_reset_complete`, hai period
-`2026-03` và `2026-12`, `issued: 20`: mỗi mẫu biểu `CASHFLOW_DEMO` và
+`2026-03` và kỳ demo kế tiếp (trong lần đo ngày 18/08/2026 là `2026-09`),
+`issued: 20`: mỗi mẫu biểu `CASHFLOW_DEMO` và
 `DEBT_PLAN` có bốn `UNIT` và một `CONSOLIDATED` trong mỗi kỳ, mọi state là
 `DRAFT`. Contract phải được tạo từ bốn response issuance thật; không thay bằng
-một phép đếm thủ công. Kỳ `2026-12` nhận hạn xử lý thực tế là
-`08/12/2026 11:00 UTC` từ 48 giờ làm việc; nó chỉ là kỳ chưa quá hạn trước
-thời điểm đó và phải được đọc như kỳ quá hạn sau thời điểm đó trong tháng 12.
+một phép đếm thủ công. Kỳ demo kế tiếp nhận hạn xử lý từ 48 giờ làm việc;
+trong lần đo này là `09/09/2026 11:00 UTC`. Nó chỉ là kỳ chưa quá hạn trước
+thời điểm đó. Khi ngày hiện tại vượt quá hạn của kỳ kế tiếp, preflight phải
+từ chối và yêu cầu mở rộng `working_calendar` bằng ngày 2027 thực tế.
 Lệnh này chỉ dùng với database demo local và tự dừng API tạm thời trước khi
 thoát.
 
@@ -401,21 +403,26 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
 ### 2.14 Bảng theo dõi kỳ — và cái bẫy ngày tháng
 
 Màn hình này chưa từng có bước UAT nào, trong khi nó là màn hình duy nhất trả
-lời câu "kỳ này đang đi tới đâu". Vòng UX3 thêm kỳ `2026-12` chính vì nó.
+lời câu "kỳ này đang đi tới đâu". Vòng D3 giữ `2026-03` làm kỳ so sánh và
+chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_calendar`.
 
 45. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
-    **`Theo dõi kỳ`**, và ô chọn kỳ mặc định ở **`Tháng 12/2026`**.
+    **`Theo dõi kỳ`**, và ô chọn kỳ mặc định ở kỳ demo kế tiếp
+    (**`Tháng 09/2026`** trong lần đo ngày 18/08/2026).
 
-    Với kỳ `2026-12` phải thấy **`Hồ sơ quá hạn: 0`**, mười dòng `Bản nháp`, và
-    số ngày làm việc còn lại là **số dương**. Hạn thật là `08/12/2026`.
+    Với kỳ demo kế tiếp phải thấy **`Hồ sơ quá hạn: 0`**, mười dòng `Bản nháp`,
+    và số ngày làm việc còn lại là **số dương**. Trong lần đo này hạn thật là
+    `09/09/2026 11:00 UTC`.
 
 46. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
     số ngày làm việc **âm** — đó là số học đúng trên một kỳ đã qua, không phải
     finding. Kỳ tháng 3 được giữ nguyên có chủ đích.
 
-    **Kỳ `2026-12` chỉ chưa quá hạn cho tới 08/12/2026.** Sau ngày đó nó đọc
-    như tháng 3 và cần một kỳ mới. Một seed cố định không thể luôn hiện hành;
-    đừng báo đó là lỗi, hãy báo rằng đã tới hạn thay kỳ demo.
+    **Kỳ demo kế tiếp chỉ chưa quá hạn cho tới hạn được in trong output.** Sau
+    ngày đó script phải chọn tháng kế tiếp nếu lịch còn dữ liệu; nếu không,
+    preflight phải dừng và nói rõ cần thêm các ngày 2027 thực tế. Một seed cố
+    định không thể luôn hiện hành; đừng báo đó là lỗi, hãy báo rằng đã tới
+    hạn thay kỳ demo.
 
 47. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
     của nó bằng 0. Nó chỉ xuất hiện khi thật sự có hồ sơ đang được máy chủ tính.
@@ -467,13 +474,13 @@ pnpm demo:reset
 
 End state chính xác:
 
-- có hai kỳ issue là **`2026-03`** và **`2026-12`**;
+- có hai kỳ issue là **`2026-03`** và kỳ demo kế tiếp (ví dụ **`2026-09`**);
 - có đúng **20 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
   mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`) và đúng
   **1 CONSOLIDATED** của `PARENT` trong mỗi kỳ;
 - cả hai mươi state là **`DRAFT`**;
 - ở `2026-03`, mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
-  **`4.222.000.000 VND`**. Ở `2026-12`, B4 đọc closing tháng 11 và cũng khớp
+  **`4.222.000.000 VND`**. Ở kỳ demo kế tiếp, B4 cũng phải khớp
   B31;
 - B31 opening source bằng B4 nên B33 reconciliation là **`0`** ở cả hai kỳ khi
   reset;

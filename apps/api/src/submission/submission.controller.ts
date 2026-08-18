@@ -378,6 +378,7 @@ function eventResponse(event: {
   readonly fromState: SubmissionSummary['state'] | null;
   readonly toState: SubmissionSummary['state'];
   readonly actor: string;
+  readonly actorName: string | null;
   readonly comment: string | null;
   readonly failureCode: string | null;
   readonly at: Date | string;
@@ -389,6 +390,7 @@ function eventResponse(event: {
     fromState: event.fromState,
     toState: event.toState,
     actor: event.actor,
+    actorName: event.actorName,
     comment: event.comment,
     failureCode: event.failureCode,
     at: iso(event.at)!,

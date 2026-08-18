@@ -11,11 +11,15 @@ import {
   SUBMISSION_REPOSITORY_FACTORY,
   WORKBOOK_FILE_STORE,
 } from './tokens';
-import type { SubmissionRepositoryFactory, SubmissionSubmitJob } from './types';
+import type {
+  SubmissionRepositoryFactory,
+  SubmissionSubmitJob,
+  SubmissionSubmitRecovery,
+} from './types';
 
 export interface SubmissionSubmitProcessor {
   process(job: SubmissionSubmitJob): Promise<CommitResult>;
-  recover(job: SubmissionSubmitJob, failureCode: SubmissionFailureCode): Promise<CommitResult>;
+  recover(job: SubmissionSubmitRecovery, failureCode: SubmissionFailureCode): Promise<CommitResult>;
 }
 
 /**
@@ -50,7 +54,7 @@ export class SubmissionSubmitProcessorService implements SubmissionSubmitProcess
     );
   }
 
-  async recover(job: SubmissionSubmitJob, failureCode: SubmissionFailureCode): Promise<CommitResult> {
+  async recover(job: SubmissionSubmitRecovery, failureCode: SubmissionFailureCode): Promise<CommitResult> {
     const repository = this.repositoryFactory.forTenant(job.tenantId);
     return new SubmissionCommitService(
       repository,

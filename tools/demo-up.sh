@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$repo_root"
+source "$repo_root/tools/demo-period.sh"
 
 compose=(docker compose --project-directory "$repo_root")
 wait_seconds=${DEMO_UP_WAIT_SECONDS:-180}
@@ -237,10 +238,24 @@ run_step \
   'demo template publish' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T api node /app/dist/publish-demo.js
+
+if ! calendar_end=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide -v ON_ERROR_STOP=1 -c \
+  "SELECT max(cal_date)::text FROM working_calendar WHERE tenant_id = (SELECT tenant_id FROM tenant WHERE code = 'DEMO')"); then
+  fail_with_repair \
+    'không đọc được ngày kết thúc working_calendar' \
+    'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
+fi
+if ! demo_period_code=$(DEMO_CALENDAR_END="$calendar_end" demo_period_code_for_today 2>&1); then
+  fail_with_repair \
+    "$demo_period_code" \
+    'mở rộng working_calendar bằng các ngày thực tế của năm 2027 rồi chạy lại ./tools/demo-up.sh'
+fi
+echo "TIDE demo-up: demonstration period derived from today: ${demo_period_code} (calendar ends ${calendar_end})"
+
 run_step \
   'controlled opening-balance load' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps -T api node /app/dist/load-demo-opening-balances.js
+  "${compose[@]}" run --rm --no-deps -T -e "DEMO_PERIOD_CODE=${demo_period_code}" api node /app/dist/load-demo-opening-balances.js
 
 run_step \
   'application services startup' \
@@ -297,7 +312,7 @@ if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
         )
         FROM period p
         JOIN demo_tenant t ON t.tenant_id = p.tenant_id
-        WHERE p.code IN ('2026-03', '2026-12')
+        WHERE p.code IN ('2026-03', '${demo_period_code}')
       ), '[]'::json),
       'templateVersions', json_build_object(
         'CASHFLOW_DEMO', (
@@ -339,13 +354,14 @@ else
     'kiểm tra postgres healthy rồi chạy lại ./tools/demo-up.sh'
 fi
 
-if issue_output=$(DEMO_RESET_SEED_JSON="$seed_contract" \
+if issue_output=$(DEMO_RESET_DEMO_PERIOD_CODE="$demo_period_code" DEMO_RESET_SEED_JSON="$seed_contract" \
   "${compose[@]}" run --rm --no-deps -T \
-  -e DEMO_RESET_SEED_JSON api node - 2>&1 <<'NODE'
+  -e DEMO_RESET_DEMO_PERIOD_CODE -e DEMO_RESET_SEED_JSON api node - 2>&1 <<'NODE'
 const issuer = process.env.KEYCLOAK_ISSUER_URL;
 const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
 const entities = seed.entities;
 const periods = seed.periods;
+const demonstrationPeriodCode = process.env.DEMO_RESET_DEMO_PERIOD_CODE;
 const templateVersions = seed.templateVersions;
 const scenario = seed.scenario;
 const hierarchy = seed.hierarchy;
@@ -353,7 +369,8 @@ if (
   !seed.tenantId
   || entities.length !== 4
   || periods.length !== 2
-  || JSON.stringify(periods.map(({ code }) => code)) !== JSON.stringify(['2026-03', '2026-12'])
+  || !demonstrationPeriodCode
+  || JSON.stringify(periods.map(({ code }) => code)) !== JSON.stringify(['2026-03', demonstrationPeriodCode])
   || !templateVersions?.CASHFLOW_DEMO
   || !templateVersions?.DEBT_PLAN
   || !scenario
@@ -467,6 +484,7 @@ run_step \
   "${compose[@]}" run --rm --no-deps -T \
     -v "$repo_root:/tmp/tide-repo:ro" \
     -e DEMO_PREFLIGHT_STACK=1 \
+    -e DEMO_PERIOD_CODE="$demo_period_code" \
     -e DEMO_PREFLIGHT_RESET_CONTRACT=/tmp/tide-repo/.demo-up-reset-contract.json \
     -e DEMO_PREFLIGHT_STACK_API_BASE=http://api:3000 \
     -e DEMO_PREFLIGHT_STACK_WEB_BASE=http://web:8080 \
@@ -475,7 +493,7 @@ run_step \
 
 rm -f "$contract_file"
 
-cat <<'SUMMARY'
+cat <<SUMMARY
 
 TIDE DEMO READY
 URL: http://localhost:8080/
@@ -483,5 +501,5 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
-Periods: 2026-03, 2026-12
+Periods: 2026-03, ${demo_period_code}
 SUMMARY

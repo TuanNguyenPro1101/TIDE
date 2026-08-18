@@ -138,6 +138,7 @@ function detail(index: number) {
         fromState: 'UNDER_REVIEW',
         toState: 'RETURNED',
         actor: 'seed-approver',
+        actorName: null,
         comment: 'Unverified coefficient needs confirmation before resubmission.',
         failureCode: null,
         at: '2026-01-21T08:00:00.000Z',
@@ -171,7 +172,7 @@ const progressPayload = {
       state: 'DRAFT' as const,
       dueAt: '2026-02-05T01:00:00.000Z',
       workingDaysRemaining: -2,
-      lastEvent: { actor: 'unit-a', at: '2026-01-05T01:00:00.000Z' },
+      lastEvent: { actor: 'unit-a', actorName: 'Nguyễn Văn An', at: '2026-01-05T01:00:00.000Z' },
     },
     {
       submissionId: submissionIds[3],
@@ -184,7 +185,7 @@ const progressPayload = {
       state: 'APPROVED' as const,
       dueAt: '2026-02-15T01:00:00.000Z',
       workingDaysRemaining: -5,
-      lastEvent: { actor: 'parent', at: '2026-01-31T01:00:00.000Z' },
+      lastEvent: { actor: 'parent', actorName: null, at: '2026-01-31T01:00:00.000Z' },
     },
     {
       submissionId: '00000000-0000-4000-8000-000000000914',
@@ -197,7 +198,7 @@ const progressPayload = {
       state: 'CANCELLED' as const,
       dueAt: '2026-02-16T01:00:00.000Z',
       workingDaysRemaining: -7,
-      lastEvent: { actor: 'fixture-unit-b', at: '2026-01-30T01:00:00.000Z' },
+      lastEvent: { actor: 'fixture-unit-b', actorName: null, at: '2026-01-30T01:00:00.000Z' },
     },
     {
       submissionId: '00000000-0000-4000-8000-000000000915',
@@ -210,7 +211,7 @@ const progressPayload = {
       state: 'SUBMITTED' as const,
       dueAt: '2026-02-17T01:00:00.000Z',
       workingDaysRemaining: 1,
-      lastEvent: { actor: 'fixture-unit-c', at: '2026-01-29T01:00:00.000Z' },
+      lastEvent: { actor: 'fixture-unit-c', actorName: null, at: '2026-01-29T01:00:00.000Z' },
     },
     {
       submissionId: '00000000-0000-4000-8000-000000000916',
@@ -223,7 +224,7 @@ const progressPayload = {
       state: 'PROCESSING' as const,
       dueAt: '2026-02-18T01:00:00.000Z',
       workingDaysRemaining: 2,
-      lastEvent: { actor: 'submitter-fixture', at: '2026-01-29T01:00:00.000Z' },
+      lastEvent: { actor: 'submitter-fixture', actorName: null, at: '2026-01-29T01:00:00.000Z' },
     },
   ],
   summary: [
@@ -392,7 +393,7 @@ beforeEach(() => {
     if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
     const id = submissionIds.find((candidate) => url.includes(candidate));
     if (url.endsWith('/events')) return response({ submissionId: id ?? submissionIds[0], events: [] });
-    if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', comment: null, failureCode: null, at: '2026-01-22T01:00:00.000Z' } });
+    if (init?.method === 'POST') return response({ submission: summary(0), event: { eventId: submissionIds[0], submissionId: submissionIds[0], fromState: 'DRAFT', toState: 'SUBMITTED', actor: 'test', actorName: null, comment: null, failureCode: null, at: '2026-01-22T01:00:00.000Z' } });
     return response(detail(Math.max(0, submissionIds.indexOf(id ?? submissionIds[0]!))));
   }));
 });
@@ -460,6 +461,7 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Hồ sơ quá hạn')).toBeTruthy();
     const overdueSummary = screen.getByText('Hồ sơ quá hạn').parentElement;
     const progressRows = screen.getAllByRole('row').slice(1);
+    expect(within(progressRows[0] as HTMLElement).getByText('Nguyễn Văn An')).toBeTruthy();
     const overdueRows = progressRows.filter((row) => row.classList.contains('progress-row--overdue'));
     expect({
       summary: overdueSummary?.textContent,
@@ -797,6 +799,7 @@ describe('API-backed submission shell', () => {
             fromState: 'UNDER_REVIEW',
             toState: 'RETURNED',
             actor: 'reviewer',
+            actorName: null,
             comment: reviewerComment,
             failureCode: null,
             at: '2026-01-22T01:00:00.000Z',
@@ -824,6 +827,7 @@ describe('API-backed submission shell', () => {
 
   it('loads event history when the history tab opens', async () => {
     const historyComment = 'The reviewer returned this form for one more check.';
+    const namedHistoryComment = 'The named actor event remains readable.';
     const technicalActorId = '00000000-0000-4000-8000-000000000953';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -831,16 +835,30 @@ describe('API-backed submission shell', () => {
       if (url.endsWith('/events')) {
         return response({
           submissionId: submissionIds[1],
-          events: [{
-            eventId: '00000000-0000-4000-8000-000000000998',
-            submissionId: submissionIds[1],
-            fromState: 'UNDER_REVIEW',
-            toState: 'RETURNED',
-            actor: technicalActorId,
-            comment: historyComment,
-            failureCode: null,
-            at: '2026-01-21T08:00:00.000Z',
-          }],
+          events: [
+            {
+              eventId: '00000000-0000-4000-8000-000000000998',
+              submissionId: submissionIds[1],
+              fromState: 'UNDER_REVIEW',
+              toState: 'RETURNED',
+              actor: technicalActorId,
+              actorName: null,
+              comment: historyComment,
+              failureCode: null,
+              at: '2026-01-21T08:00:00.000Z',
+            },
+            {
+              eventId: '00000000-0000-4000-8000-000000000997',
+              submissionId: submissionIds[1],
+              fromState: 'DRAFT',
+              toState: 'SUBMITTED',
+              actor: '00000000-0000-4000-8000-000000000952',
+              actorName: 'Trần Thị Bình',
+              comment: namedHistoryComment,
+              failureCode: null,
+              at: '2026-01-22T08:00:00.000Z',
+            },
+          ],
         });
       }
       return response(detail(1));
@@ -862,10 +880,13 @@ describe('API-backed submission shell', () => {
     ]);
     const eventRow = within(historyTable).getByRole('row', { name: new RegExp(historyComment) });
     expect(within(eventRow).getByText('Đang xử lý → Đã trả lại')).toBeTruthy();
-    expect(within(eventRow).getByText('Danh tính kỹ thuật')).toBeTruthy();
+    expect(within(eventRow).queryByText('Danh tính kỹ thuật')).toBeNull();
     expect(within(eventRow).getByText(technicalActorId)).toBeTruthy();
     expect(within(eventRow).getByText(historyComment)).toBeTruthy();
     expect(within(eventRow).getAllByRole('cell')).toHaveLength(4);
+    const namedEventRow = within(historyTable).getByRole('row', { name: new RegExp(namedHistoryComment) });
+    expect(within(namedEventRow).getByText('Trần Thị Bình')).toBeTruthy();
+    expect(within(namedEventRow).queryByText('00000000-0000-4000-8000-000000000952')).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith('/api/submissions/00000000-0000-4000-8000-000000000902/events', expect.anything());
   });
 

@@ -189,7 +189,9 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                         ? t('progress.noEvent')
                         : <div className="progress-row__event">
                             <span className="table-primary numeric">{formatDateTime(item.lastEvent.at)}</span>
-                            <span className="table-secondary table-technical">{item.lastEvent.actor}</span>
+                            <span className="table-secondary table-technical">
+                              {item.lastEvent.actorName ?? item.lastEvent.actor}
+                            </span>
                           </div>}
                     </td>
                     <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>

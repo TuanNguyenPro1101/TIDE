@@ -124,7 +124,10 @@ describe('template versioning against seeded PostgreSQL', () => {
     await publishDemoWorkbook(testDatabase.database, fileStore);
 
     const generator = new XlsxExportGenerator(
-      { forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId) },
+      {
+        listTenantIds: async () => [SEED_IDS.tenant],
+        forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId),
+      },
       fileStore,
       (await import('@tide/calc-engine')).createCalcEngine,
     );
@@ -159,7 +162,10 @@ describe('template versioning against seeded PostgreSQL', () => {
   it('retires v1 without breaking an approved v1 materialisation or xlsx export', async () => {
     const repository = PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant);
     const generator = new XlsxExportGenerator(
-      { forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId) },
+      {
+        listTenantIds: async () => [SEED_IDS.tenant],
+        forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId),
+      },
       fileStore,
       (await import('@tide/calc-engine')).createCalcEngine,
     );
@@ -320,7 +326,10 @@ describe('template versioning against seeded PostgreSQL', () => {
   // figures do not move.
   it('does not move approved v1 figures when a later version computes differently', async () => {
     const generator = new XlsxExportGenerator(
-      { forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId) },
+      {
+        listTenantIds: async () => [SEED_IDS.tenant],
+        forTenant: (tenantId) => new PostgresSubmissionRepository(testDatabase.database, tenantId),
+      },
       fileStore,
       (await import('@tide/calc-engine')).createCalcEngine,
     );

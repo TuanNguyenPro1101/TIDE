@@ -58,6 +58,7 @@ function repository(initialState: SubmissionRecord['state']): {
         fromState: input.from,
         toState: input.to,
         actor: input.actor,
+        actorName: null,
         comment: input.comment,
         failureCode: null,
         at: new Date('2026-01-01T00:00:00.000Z'),

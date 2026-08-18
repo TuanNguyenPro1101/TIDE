@@ -313,6 +313,8 @@ export const submissionEventSchema = z.object({
   fromState: submissionStateSchema.nullable(),
   toState: submissionStateSchema,
   actor: actorSchema,
+  /** app_user.display_name, or null when the actor has no display name. */
+  actorName: z.string().trim().min(1).nullable(),
   comment: commentSchema.nullable(),
   failureCode: submissionFailureCodeSchema.nullable(),
   at: z.string().datetime({ offset: true }),

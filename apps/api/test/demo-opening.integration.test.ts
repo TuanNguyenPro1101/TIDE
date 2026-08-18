@@ -46,7 +46,7 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
   });
 
   it('loads both demo periods through the controlled path and reconciles each B31 to its prior B4', async () => {
-    const result = await loadDemoOpeningBalances(database);
+    const result = await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-12' });
     expect(result.factIds).toHaveLength(DEMO_ENTITIES.length * DEMO_PERIODS.length);
 
     const { rows: loadedFacts } = await sql<{

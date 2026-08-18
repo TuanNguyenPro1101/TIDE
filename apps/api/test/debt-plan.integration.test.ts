@@ -86,7 +86,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     const fileStore = new InMemoryWorkbookFileStore();
     await publishDemoWorkbook(database, fileStore);
     await publishDebtPlanWorkbook(database, fileStore);
-    await loadDemoOpeningBalances(database);
+    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-12' });
 
     const issuance = new PostgresIssuanceRepository(database);
     const issueInput = {

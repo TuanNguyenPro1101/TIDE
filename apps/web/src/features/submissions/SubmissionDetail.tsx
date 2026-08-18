@@ -472,8 +472,7 @@ export function SubmissionDetail({
                         <td><strong>{t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong></td>
                         <td>
                           <div className="history-table__actor">
-                            <span>{t('detail.historyActorTechnical')}</span>
-                            <span className="history-table__actor-id">{event.actor}</span>
+                            <span>{event.actorName ?? event.actor}</span>
                           </div>
                         </td>
                         <td><time className="numeric" dateTime={event.at}>{formatDateTime(event.at)}</time></td>
