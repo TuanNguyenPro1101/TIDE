@@ -196,12 +196,14 @@ dump_submit_diagnostics() {
   fi
 
   echo "--- submission from ingress (state and latestEvent) ---" >&2
-  if curl --silent --show-error \
+  local ingress_status=0
+  curl --silent --show-error \
     --connect-timeout 2 --max-time 10 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --header "Authorization: Bearer ${token}" \
     --output "$submission_body" \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}"; then
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" >&2 || ingress_status=$?
+  if [ "$ingress_status" -eq 0 ]; then
     node -e "
       const response = JSON.parse(require('node:fs').readFileSync('$submission_body', 'utf8'));
       process.stdout.write(JSON.stringify({
@@ -211,8 +213,12 @@ dump_submit_diagnostics() {
       process.stdout.write('\\n');
     " >&2 || cat "$submission_body" >&2 || true
   else
-    echo "[delivery-test] submission ingress read failed" >&2
-    cat "$submission_body" >&2 || true
+    # A saturated API is exactly when this dump runs, so this read is the one
+    # capture that regularly cannot complete. Name the curl exit code — 28 is
+    # the read timing out, and that is itself a finding — and never cat a file
+    # curl never created.
+    echo "[delivery-test] submission ingress read failed (curl exit ${ingress_status}); the database captures below carry the same state" >&2
+    if [ -s "$submission_body" ]; then cat "$submission_body" >&2; fi
   fi
 
   echo "--- submission_event rows (${submission_id}) ---" >&2
