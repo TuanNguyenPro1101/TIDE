@@ -22,10 +22,21 @@ Read it at the start of a session. Update it at the end of one.
 
 ---
 
-## Where we are — 2026-08-17
+## Where we are — 2026-08-18
 
 **Pre-week 1 and 2 done. Gate 1 and Gate 2 both closed.** Seven workspace
-packages. What exists:
+packages.
+
+**CI is green on `cba7d5f`** — all four jobs, including the `Kubernetes delivery
+path` that was red on `0163aae`. Margins are healthy, not just the colour: the
+slowest period-chain case runs 46,553 ms against its 180,000 ms limit, and no
+case sits above 26% of its budget. Three rounds landed on 2026-08-18 — **G2**
+(the delivery test captures its evidence before the restore that used to delete
+it), **UX4** (the screen says who is signed in), **D3** (a stranded submit comes
+home, the demo period follows the clock, and two screens stopped printing
+UUIDs).
+
+What exists:
 
 | Layer | State |
 |---|---|
@@ -33,10 +44,10 @@ packages. What exists:
 | `packages/shared` | The API contract, Zod-first: state machine, request/response schemas, money and error shapes, the D52 reason predicate both sides call |
 | `packages/calc-engine` | `ICalcEngine` over Univer OSS. Reads formulas with the engine's own lexer. 114 fixtures, 110 pass / 0 mismatch |
 | `packages/grid` | Univer UI behind a TIDE-shaped prop API (D47). No Univer type in any exported signature. A **pull reader** and an **`onRecalculated` signal** driven by Univer's own completion event, so the SPA never inspects values the engine has not finished producing. Its Playwright browser suite runs in CI as *Gate 1 fixture and browser parity* — the only place a guard touches the real engine |
-| `apps/api` | 239 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62), and the detail response now scopes **`canEditCells` and `legalNextStates` to the caller** so the screen stops offering work the server will refuse. **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value. **`GET /administration`** returns entities, the versioned hierarchy with ownership and consolidation method, users and roles, periods and the working calendar — read-only, `PARENT_APPROVER` only |
-| `apps/web` | 99 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of |
+| `apps/api` | 242 tests. The whole submission lifecycle, consolidation, time roll-up, event history, **xlsx and PDF export** through pg-boss 12 into MinIO. Templates publish over HTTP, version, and expand **bands**. A period is **issued** to a hierarchy version with `due_at` counted over `working_calendar`; a **progress** query answers per period; **cell history** returns every component and every superseded row. Reads and writes are scoped by entity, `PARENT_APPROVER` reads the tenant (D62), and the detail response now scopes **`canEditCells` and `legalNextStates` to the caller** so the screen stops offering work the server will refuse. **A liquidity report** answers per unit over six periods from approved facts only — not a template, because `entity_scope` has no per-child value. **`GET /administration`** returns entities, the versioned hierarchy with ownership and consolidation method, users and roles, periods and the working calendar — read-only, `PARENT_APPROVER` only. **`GET /api/me`** answers the caller's own identity from `app_user` joined to `entity` — never from a token claim (D62). **A submit reconciler** runs at queue start and every 60 s, returning any `PROCESSING` submission with no live pg-boss job to `DRAFT` with `WORKER_LOST` and the original submitter as actor |
+| `apps/web` | 106 tests, green on Node 22.18.0 and 26. Vietnamese only. PKCE login — one exchange under StrictMode, storage cleared only after it settles, SSO reused on reload with a real RP logout — token in memory, runtime `/config.json` from its own origin (D54), served by the dev server too, on port 8080 because that is the only redirect origin the seeded realm accepts. **Numbers are typed in Vietnamese**: parsed on the grid's own locale and refused by name when unreadable, never coerced. **A source bar** over the grid shows the formula, or what the cell is bound to when it has none, with the whole sentence on hover. **The designer** lists templates, opens a draft in the grid, binds from the catalogue, builds bands, publishes with validator errors tinted on the cells. **The board** picks an issued period and shows state, deadline, working days remaining and the consolidated row separately. **The provenance panel** opens from the grid's selection and shows what a figure is made of. **The profile card** in the top-right names the signed-in user, their đơn vị and role, opens on hover *and* focus, closes on Escape, and holds the logout button — the avatar letter is derived from the name, which is what tells several signed-in windows apart |
 | delivery | k3d → registry → Helm → ingress, rerun by CI every push, and the only check that has ever caught anything. Beyond the API, export and SPA proofs: a template publishes and an invalid one writes nothing · an author's publish with no supplied file id round-trips through the object store · a v2 publishes while a RETIRED v1 still reads · a draft document saves and reloads · a period issues and its board answers · the wrong entity gets 403 and the right one 201 · **a non-computing approval answers 422 naming a cell** · cell history returns two components · dev headers are refused |
-| demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same `2026-03` contract — **ten** submissions over **two** templates, each four `UNIT` plus one `CONSOLIDATED`, all `DRAFT`. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
+| demo | **`./tools/demo-up.sh`** — one command from a clean machine to a working demonstration, on compose, needing no host Node; it waits on real readiness, resets inside the API image, proves the URL it prints is served by the stack it started, and ends by printing that URL, four logins and the period. `./tools/demo-down.sh` reverses it. Idempotent: a second run leaves the same contract — **twenty** submissions, all `DRAFT`, over **two** periods (`2026-03` plus a period derived from today by `tools/demo-period.sh`) and **two** templates, each four `UNIT` plus one `CONSOLIDATED`. When the derived period falls outside `working_calendar`, which ends `2026-12-31`, the preflight refuses and says to extend it with real 2027 dates. `pnpm demo:reset` stays as the developer path. `CASHFLOW_DEMO` is six months wide over the three IAS 7 activities and ends in a funding need against a cash buffer; `DEBT_PLAN` reads the closing balance, buffer and funding need it writes at approval, and is **empty until that approval** — which is the demonstration |
 
 **D28's five fallbacks are real and, for the first time, proven outside a mock
 (D1 + D2, 2026-08-17).** Submit claims a `PROCESSING` state, sheds above a
@@ -159,6 +170,23 @@ on a busy laptop, published that in a commit message, and had to correct it.
 same machine** — raising a default sized for a smaller product is allowed;
 loosening a number someone committed to is not; and asserting which one you are
 doing without a measurement is how a wrong diagnosis gets written down.
+
+## Technical debt
+
+**One register, and it is `founder docs/UX-FINDINGS.md`** — the last section of
+that file carries the current state: what G2, UX4 and D3 closed, with the
+evidence for each closure, and what is still open. Do not start a second list
+here; a rule that lives in two places gets fixed in one.
+
+One item there is decided but deliberately not scheduled, and it is the only one
+aimed at the day that matters. **A failed submit does not announce itself.** The
+founder chose the shape on 2026-08-18: poll while `PROCESSING`, *and* show a
+banner carrying the reason the moment the submission comes back to `DRAFT`, so
+nobody has to open the history tab to learn why. Deferred because the data is
+safe — D3 always returns the submission to `DRAFT` and it can be resubmitted —
+and because the queued path is unreachable in the demo configuration. Not
+deferrable forever, because that path runs when the inline 15 s budget is
+exceeded or the concurrency ceiling sheds, which is period-close day.
 
 ## Lessons — each of these cost real time
 

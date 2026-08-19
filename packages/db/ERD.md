@@ -264,6 +264,15 @@ was refused" must not be indistinguishable from "never started". That is what
 happened to it. Without the code the transition would be silent, and silence is
 exactly the failure this transition was added to fix.
 
+**And one of those events is written by no request at all.** D3 added a
+reconciler that returns a submission whose queue ticket is gone to `DRAFT` with
+`WORKER_LOST`. Nobody clicked anything, so there is a temptation to attribute it
+to a system principal — and there is no such row. Identity comes from `app_user`
+and nowhere else (#11, D62), so the actor is read back from the event that wrote
+`PROCESSING`: **the person told their submit failed is the person who made it.**
+That also keeps `assertActorOwnsSubmission` meaningful, because the entity on
+the recovery is still the entity that owns the submission.
+
 **Cells are editable in `DRAFT` and in `RETURNED`, and in no other state.**
 
 **When `version_no` moves, and when it does not.** A version is a *signed*

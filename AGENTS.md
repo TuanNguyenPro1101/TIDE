@@ -95,19 +95,30 @@ For a client-ready local demonstration, use the shell wrapper rather than
 starting individual services or relying on the host Node/pnpm installation:
 
 ```bash
-./tools/demo-up.sh          # builds, resets, issues 2026-03, preflights, then prints the URL and logins
+./tools/demo-up.sh          # builds, resets, issues two periods, preflights, then prints the URL and logins
 ./tools/demo-down.sh        # stops this checkout's Compose project and removes its volumes
 ```
 
 `demo-up.sh` leaves the Compose stack running at `http://localhost:8080/` with
-**ten** submissions for `2026-03`, all `DRAFT`: two templates — `CASHFLOW_DEMO`
-and `DEBT_PLAN` — each with four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and
+**twenty** submissions, all `DRAFT`, over **two** periods: the fixed comparison
+period `2026-03` and a **derived** one — the month after today, computed by
+`tools/demo-period.sh`. Each period holds two templates — `CASHFLOW_DEMO` and
+`DEBT_PLAN` — each with four `UNIT` submissions (UNIT_A, UNIT_B, UNIT_C and
 PARENT) and one `CONSOLIDATED`. It derives and checks that contract from the
-real issuance responses, not from a row count. It uses Node
-inside the API image for the reset and final preflight, so a host Node mismatch
-does not prevent the shell command from starting; the preflight still requires
-the image's Node to match `.nvmrc`. `demo-down.sh` is scoped to this checkout's
-Compose project and its named volumes.
+real issuance responses, not from a row count. It uses Node inside the API image
+for the reset and final preflight, so a host Node mismatch does not prevent the
+shell command from starting; the preflight still requires the image's Node to
+match `.nvmrc`. `demo-down.sh` is scoped to this checkout's Compose project and
+its named volumes.
+
+**The derived period is why the demo does not go stale, and why it can refuse to
+start.** A fixed period stops being current on a date of its own choosing —
+`2026-03` now reads as 114 working days overdue — so the second period follows
+the clock instead. When the month after today falls outside `working_calendar`,
+which ends `2026-12-31`, the preflight **refuses** and says to extend the
+calendar with real 2027 dates. That refusal is correct: inventing 2027 holidays
+and Tet dates is the kind of wrong seed data nobody finds, and a demo that comes
+up wrong is worse than one that will not come up.
 
 Bringing up a working demo takes **three** commands, not two. `seed` leaves the
 template version `DRAFT` on purpose — bindings are written by the publisher,
@@ -121,10 +132,10 @@ pnpm -F api publish:demo    # skip this and opening a submission answers 409
 
 For a repeatable interactive demo, `pnpm demo:reset` composes those steps, loads
 March's opening balances through the controlled opening-statement path, then
-issues the seeded `2026-03` period through the API. Its fixed end state is the
-same ten submissions `demo-up.sh` produces, all in `DRAFT`, and one
-opening-balance fact per unit matching the seeded February closing — the
-reconciliation row reads zero because those two agree. The temporary development API is stopped before the command exits. It
+issues both periods through the API. Its end state is the same twenty
+submissions `demo-up.sh` produces, all in `DRAFT`, and one opening-balance fact
+per unit per period matching the seeded prior closing — the reconciliation row
+reads zero because those two agree. The temporary development API is stopped before the command exits. It
 rolls back and reapplies the local database, so use it only against the demo
 database. The script refuses any non-local database URL.
 

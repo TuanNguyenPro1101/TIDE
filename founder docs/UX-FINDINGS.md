@@ -3,6 +3,12 @@
 Danh sách này chỉ ghi nhận để CTO chọn vòng xử lý tiếp theo. Mức độ là theo tác
 động dự kiến trong luồng demo, chưa phải kết luận WCAG đầy đủ.
 
+**Đây cũng là sổ nợ kỹ thuật duy nhất của dự án.** Không mở tệp thứ hai: một
+quy tắc sống ở hai nơi thì chỉ một nơi được sửa, và đó là cách repo này đã mất
+thời gian ba lần. Mục nào đóng thì ghi *bằng chứng đóng* ngay tại chỗ, đừng xoá
+— một danh sách liệt kê thứ đã sửa như thể còn mở cũng nguy hiểm y như một
+`UAT.md` cũ hai vòng. Trạng thái mới nhất nằm ở mục cuối tệp.
+
 ## ~~Từ UAT của founder — 2026-08-16~~ · **đã sửa trong UX2 (`81d92ef`)**
 
 Hai điểm founder tìm thấy khi chạy §2.13 và §2.10 của `UAT.md`, **đã sửa trong
@@ -185,9 +191,59 @@ làm người đọc đi săn lỗi không tồn tại, và làm những lỗi t
 
 | Mức độ | Còn lại | Vì sao chưa đóng |
 |---|---|---|
-| khó chịu | **Không có polling: một lần nộp hỏng không tự báo.** Người dùng ngồi nhìn `Đang tính toán` cho tới khi tự tải lại trang | Không vòng nào làm hỏng; D2 tạo ra tình huống đầu tiên khiến nó thành vấn đề. Trong cấu hình demo không chạm tới được đường này |
+| khó chịu | **Không có polling: một lần nộp hỏng không tự báo.** Người dùng ngồi nhìn `Đang tính toán` cho tới khi tự tải lại trang | **Đã chốt hình dạng, hoãn thi hành** — xem mục ngay dưới bảng |
 | **khó chịu trong buổi demo** | **Báo cáo thanh khoản mở ở kỳ mới nhất**, nơi chưa ai báo cáo. Sau D3 kỳ mới nhất là kỳ suy ra, nên màn hình đầu tiên vẫn là một bảng toàn `Chưa báo cáo` | `LiquidityReport.tsx:120-124` lấy `options[0]`, và `issuance.repository.ts:76` sắp xếp theo kỳ được phát hành gần nhất trước |
 | không sửa được | **Bốn tab một profile không giữ được bốn tài khoản** | Đây là chuyện của trình duyệt và cookie SSO, không phải khuyết tật mã. UX4 làm nó *nhìn thấy được*; cách tránh vẫn là mỗi vai một cửa sổ ẩn danh |
 | vụn vặt | `INSERT ... RETURNING NULL::text AS actor_name`: event trả thẳng từ một mutation luôn báo tên rỗng | Chưa màn hình nào render nó, nên là bẫy chứ chưa phải khuyết tật |
 | vụn vặt | Khoá i18n `historyActorTechnical` mồ côi sau D3 | Không ai dùng nữa |
 | đã biết | Thứ tự Tab sai do Univer sinh `tabindex="1"` | Cần một vòng riêng bên trong ranh giới grid |
+| đã biết | Token nộp cũ có thể replay qua **vòng trả-lại thứ hai**: `RETURNED → SUBMITTED` là `SAME_VERSION` nên bộ khoá `(tenant, hồ sơ, from, to, actor, nhận xét)` khớp lại | Ghi trong `ENGINEERING-DECISIONS.md` §5c phòng hờ 5. Bịt được thì phải buộc replay vào một *lần* quy trình cụ thể — là một quyết định riêng, không phải một bản vá |
+
+### Nợ đã chốt cách xử lý, chưa xếp vòng
+
+**Nộp hỏng không tự báo — founder chốt 2026-08-18, chưa làm ngay.**
+
+Cách xử lý đã chốt gồm **hai phần, không phải một**:
+
+1. **Hỏi lại máy chủ trong lúc `PROCESSING`** — vài giây một lần, tự dừng ngay
+   khi hồ sơ rời trạng thái đó. Không polling toàn cục, không websocket.
+2. **Một dải thông báo hiện ngay khi hồ sơ quay về `Bản nháp`, mang theo lý do** —
+   để người dùng không phải mở tab `Lịch sử xử lý` mới biết vì sao lần nộp của
+   mình không thành.
+
+Phần 2 mới là phần đắt giá, và lý do nằm ở chỗ D3 đã đổi bản chất của lỗi này.
+Trước D3 hồ sơ kẹt `PROCESSING` vĩnh viễn: màn hình sai, nhưng hệ thống cũng
+sai, hai bên nhất quán. Sau D3 reconciler trả hồ sơ về `Bản nháp` trong vòng 60
+giây và **màn hình vẫn đứng yên**, nên câu đang hiển thị —
+*"Hồ sơ đang được máy chủ tính toán"* ([i18n.ts:299](../apps/web/src/i18n.ts))
+— trở thành một câu sai đúng vào lúc hệ thống tự chữa xong. Một lỗi treo vĩnh
+viễn đã thành một lỗi tự khỏi trong im lặng.
+
+Điều kiện hiện tại, đo trên mã ngày 2026-08-18:
+
+- `refreshAfterAction()` chạy **đúng một lần** sau khi nộp
+  ([App.tsx:328](../apps/web/src/App.tsx)); trong
+  `apps/web/src/features/submissions/` không có `setInterval`, không có polling.
+- Ở `PROCESSING`, `nextStates = []`
+  ([SubmissionDetail.tsx:163](../apps/web/src/features/submissions/SubmissionDetail.tsx))
+  — **không một nút thao tác nào**, `Người khóa: Máy chủ`, xuất tệp bị chặn.
+- Câu hướng dẫn có bảo người dùng tải lại, nhưng nút **`Làm mới`** chỉ tồn tại ở
+  màn hình danh sách
+  ([SubmissionQueue.tsx:146](../apps/web/src/features/submissions/SubmissionQueue.tsx)),
+  không có trên màn hình chi tiết nơi câu đó xuất hiện. **Chỉ dẫn ở một màn
+  hình, nút ở màn hình khác.**
+- Sau khi tải lại, lý do có nằm trong `Lịch sử xử lý` và câu chữ đã tốt:
+  *"Tác vụ xử lý đã biến mất khỏi hàng đợi; hồ sơ đã được trả về bản nháp để bạn
+  nộp lại."* Nhưng không có gì đẩy câu đó đến trước mắt người dùng.
+
+**Vì sao hoãn được:** dữ liệu an toàn — D3 bảo đảm hồ sơ luôn về `Bản nháp` và
+nộp lại được, không mất số liệu, không mất kỳ. Và trong cấu hình demo đường này
+**không chạm tới được**: biểu mẫu xong dưới một giây trên ngưỡng 15 giây.
+
+**Vì sao không hoãn mãi được:** đường hàng đợi chỉ chạy khi vượt ngưỡng 15 giây
+hoặc khi chạm trần đồng thời và bị dồn hàng — tức là **đúng vào ngày chốt kỳ**,
+khi 18 đơn vị cùng nộp. Đây là lỗi chỉ xuất hiện vào ngày duy nhất nó không được
+phép xuất hiện, với người dùng đang chịu áp lực deadline. Cái mất không phải dữ
+liệu mà là niềm tin: kết luận tự nhiên của một người vừa nhập xong số liệu là
+*"hệ thống nuốt mất bài của tôi"*, và với một sản phẩm đang thay thế Excel — nơi
+"bảng tính của tôi vẫn nằm đó" là mặc định — đó là ấn tượng khó gỡ nhất.

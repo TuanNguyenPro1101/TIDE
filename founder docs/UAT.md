@@ -507,11 +507,22 @@ workbook files.
   giành focus trước thanh điều hướng và các nút. Sửa việc này là đổi hành vi
   bên trong ranh giới grid nên nó cần một vòng riêng; đừng sửa trong lượt UAT.
 - Một lần nộp **hỏng** sẽ trả hồ sơ về `Bản nháp` kèm lý do trên dòng lịch sử
-  `Đang tính toán → Bản nháp` (D2, 2026-08-17). Trong cấu hình demo **không
-  chạm tới được** đường này: nó chỉ chạy khi request hết hạn chờ hoặc bị dồn
-  hàng đợi, mà biểu mẫu demo xong trong dưới một giây trên ngưỡng 15 s. Nếu
-  vẫn thấy nó, đó là thiết kế chứ không phải khuyết tật — nhưng hãy báo, vì
-  nó có nghĩa là máy chủ đang chậm hơn mọi số đã đo.
+  `Đang tính toán → Bản nháp` (D2, 2026-08-17). Từ D3 (2026-08-18) điều này
+  đúng cả khi lỗi **không** phải lỗi nghiệp vụ: một reconciler chạy khi hàng
+  đợi khởi động và mỗi 60 giây, trả về `Bản nháp` mọi hồ sơ còn `Đang tính
+  toán` mà không còn tác vụ nào sống, với mã `WORKER_LOST` và **đúng người đã
+  nộp** làm người thực hiện. Trong cấu hình demo **không chạm tới được** đường
+  này: nó chỉ chạy khi request hết hạn chờ hoặc bị dồn hàng đợi, mà biểu mẫu
+  demo xong trong dưới một giây trên ngưỡng 15 s. Nếu vẫn thấy nó, đó là thiết
+  kế chứ không phải khuyết tật — nhưng hãy báo, vì nó có nghĩa là máy chủ đang
+  chậm hơn mọi số đã đo.
+- **Màn hình không tự báo khi lần nộp hỏng, và đây là hạn chế đã biết.** Không
+  có polling: sau khi nộp, ứng dụng đọc lại đúng một lần rồi thôi. Hồ sơ có thể
+  đã quay về `Bản nháp` từ lâu mà màn hình vẫn ghi `Đang tính toán` và vẫn nói
+  máy chủ đang tính. Cách thoát duy nhất là tải lại trang — và nút `Làm mới`
+  chỉ có ở màn hình danh sách, không có ở màn hình chi tiết. Founder đã chốt
+  cách xử lý ngày 2026-08-18 (polling **kèm** một dải thông báo mang lý do) và
+  hoãn thi hành; xem `UX-FINDINGS.md`. Đừng báo lại như một phát hiện mới.
 - Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
   bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
   sang wall-clock.
