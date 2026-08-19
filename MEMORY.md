@@ -139,8 +139,10 @@ machine's process list.**
 **The UAT execution record in `founder docs/UAT.md` is filled.** The PDF has now
 been opened by eye several times and reads correctly — real month headers, the
 activity headings, the approver name, the currency in all six columns and the
-negative sign after the currency code. What is still not walked is the
-four-account browser scope. Do not let it inherit a PASS from a delivery proof.
+negative sign after the currency code. **The four-account scope was walked on
+2026-08-18** (`0f68da2`), in one tab signing in as each role in turn, because
+four tabs in one browser profile cannot hold four Keycloak sessions. Both rows
+are now in the execution record with their evidence.
 
 **`UAT.md` went stale behind five rounds** while the founder tested from it. The rule is in `CLAUDE.md`.
 
