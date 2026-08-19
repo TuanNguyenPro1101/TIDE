@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SEED_IDS } from '@tide/db';
 import { authoredTemplateDocumentSchema } from '@tide/shared';
@@ -27,12 +28,18 @@ const draftDocument = authoredTemplateDocumentSchema.parse({
   bands: [],
 });
 
-function context(tenantId: string): RequestContextProvider {
+function context(
+  tenantId: string,
+  roleCode: 'PARENT_APPROVER' | 'UNIT_APPROVER' = 'PARENT_APPROVER',
+): RequestContextProvider {
   return new RequestContextProvider({
     tideContext: {
       tenantId,
-      actor: { userId: 'template-author', entityId: SEED_IDS.parent },
-      roleCode: 'PARENT_APPROVER',
+      actor: {
+        userId: 'template-author',
+        entityId: roleCode === 'UNIT_APPROVER' ? SEED_IDS.unitA : SEED_IDS.parent,
+      },
+      roleCode,
     },
   });
 }
@@ -41,9 +48,10 @@ function authoringFor(
   database: TestDatabase['database'],
   fileStore: InMemoryWorkbookFileStore,
   tenantId: string = SEED_IDS.tenant,
+  roleCode: 'PARENT_APPROVER' | 'UNIT_APPROVER' = 'PARENT_APPROVER',
 ): TemplateAuthoringApplicationService {
   return new TemplateAuthoringApplicationService(
-    context(tenantId),
+    context(tenantId, roleCode),
     new PostgresTemplateAuthoringRepository(database),
     fileStore,
   );
@@ -53,9 +61,10 @@ function publishingFor(
   database: TestDatabase['database'],
   fileStore: InMemoryWorkbookFileStore,
   tenantId: string = SEED_IDS.tenant,
+  roleCode: 'PARENT_APPROVER' | 'UNIT_APPROVER' = 'PARENT_APPROVER',
 ): TemplatePublishApplicationService {
   return new TemplatePublishApplicationService(
-    context(tenantId),
+    context(tenantId, roleCode),
     { forTenant: (id) => PostgresBindingRepository.fromDatabase(database, id) },
     fileStore,
   );
@@ -252,5 +261,40 @@ describe('template authoring persistence against seeded PostgreSQL', () => {
       (await PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant)
         .getTemplateVersion(v3.tvId))!.authoredDocumentFileId!,
     )).resolves.toEqual(v3.document);
+  });
+
+  it('refuses every template authoring write to a unit approver', async () => {
+    const parentAuthoring = authoringFor(testDatabase.database, fileStore);
+    const parentPublishing = publishingFor(testDatabase.database, fileStore);
+    const unitAuthoring = authoringFor(testDatabase.database, fileStore, SEED_IDS.tenant, 'UNIT_APPROVER');
+    const unitPublishing = publishingFor(testDatabase.database, fileStore, SEED_IDS.tenant, 'UNIT_APPROVER');
+
+    await expect(unitAuthoring.createTemplate({
+      code: `ROLE_GATE_CREATE_${randomUUID().slice(0, 8)}`,
+      name: 'ROLE_GATE_CREATE',
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+
+    const saveDraft = await parentAuthoring.createTemplate({
+      code: `ROLE_GATE_SAVE_${randomUUID().slice(0, 8)}`,
+      name: 'ROLE_GATE_SAVE',
+    });
+    await expect(unitAuthoring.saveVersion(saveDraft.tvId, saveDraft.document))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+
+    const publishDraft = await parentAuthoring.createTemplate({
+      code: `ROLE_GATE_PUBLISH_${randomUUID().slice(0, 8)}`,
+      name: 'ROLE_GATE_PUBLISH',
+    });
+    await expect(unitPublishing.publish(publishDraft.tvId, publishDraft.document))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+
+    const versionSource = await parentAuthoring.createTemplate({
+      code: `ROLE_GATE_VERSION_${randomUUID().slice(0, 8)}`,
+      name: 'ROLE_GATE_VERSION',
+    });
+    await parentPublishing.publish(versionSource.tvId, versionSource.document);
+    await expect(unitPublishing.createVersion(versionSource.templateId, {
+      sourceVersionId: versionSource.tvId,
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
   });
 });

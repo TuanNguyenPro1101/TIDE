@@ -11,6 +11,12 @@ if [[ ! "$database_url" =~ ^postgres(ql)?://tide:[^@]+@(127\.0\.0\.1|localhost):
   echo 'demo_reset: use DATABASE_URL=postgresql://tide:<password>@127.0.0.1:5432/tide' >&2
   exit 1
 fi
+runtime_database_url=${TIDE_RUNTIME_DATABASE_URL:-postgresql://tide_runtime:tide_runtime_password@127.0.0.1:5432/tide}
+if [[ ! "$runtime_database_url" =~ ^postgres(ql)?://tide_runtime:[^@]+@(127\.0\.0\.1|localhost):5432/tide([?].*)?$ ]]; then
+  echo 'demo_reset: refusing a non-local runtime database URL' >&2
+  echo 'demo_reset: use TIDE_RUNTIME_DATABASE_URL=postgresql://tide_runtime:<password>@127.0.0.1:5432/tide' >&2
+  exit 1
+fi
 
 api_port=${DEMO_API_PORT:-3117}
 api_url="http://127.0.0.1:${api_port}"
@@ -106,6 +112,34 @@ export DEMO_PERIOD_CODE="$demo_period_code"
 echo "demo_reset: demonstration period derived from today: ${demo_period_code} (calendar ends ${calendar_end})"
 echo 'demo_reset: loading March and the derived opening balances through the controlled loader'
 pnpm -F api load:demo-opening-balances
+
+echo 'demo_reset: provisioning the least-privileged local API role'
+OWNER_DATABASE_URL="$database_url" RUNTIME_DATABASE_URL="$runtime_database_url" pnpm -F @tide/db exec node - <<'NODE'
+const { Pool } = require('pg');
+
+const ownerUrl = process.env.OWNER_DATABASE_URL;
+const runtimeUrl = new URL(process.env.RUNTIME_DATABASE_URL);
+if (runtimeUrl.username !== 'tide_runtime') throw new Error('runtime role must be tide_runtime');
+const password = decodeURIComponent(runtimeUrl.password).replaceAll("'", "''");
+const pool = new Pool({ connectionString: ownerUrl });
+(async () => {
+  try {
+    await pool.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tide_runtime') THEN
+        CREATE ROLE tide_runtime LOGIN;
+      END IF;
+    END $$`);
+    await pool.query(`ALTER ROLE tide_runtime LOGIN PASSWORD '${password}'`);
+    await pool.query('GRANT tide_app TO tide_runtime');
+  } finally {
+    await pool.end();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+NODE
+export DATABASE_URL="$runtime_database_url"
 
 echo 'demo_reset: reading the seeded contract for the public issuance request'
 pnpm -F @tide/db exec node >"$seed_contract_file" <<'NODE'

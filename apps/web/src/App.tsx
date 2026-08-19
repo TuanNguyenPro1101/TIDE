@@ -179,6 +179,10 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   // retries.
   const [profileRequested, setProfileRequested] = useState(true);
   const currentUser = useCurrentUser(profileRequested);
+  const canAuthorTemplates = currentUser.profile?.roleCode === 'PARENT_APPROVER';
+  const visibleNavItems = canAuthorTemplates
+    ? navItems
+    : navItems.filter((item) => item.key !== 'catalog');
 
   const loadQueue = useCallback(async () => {
     setQueueLoading(true);
@@ -405,7 +409,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
 
         <nav className="primary-nav" aria-label={t('nav.submissions')}>
           <p className="nav-section-label">{t('app.workspace')}</p>
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = item.key === 'submissions'
               ? view === 'queue' || view === 'detail'
               : item.key === 'overview'
@@ -440,16 +444,18 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
         </nav>
 
         <div className="side-nav__footer">
-          <button
-            aria-current={view === 'administration' ? 'page' : undefined}
-            aria-label={t('nav.administration')}
-            className={`nav-item ${view === 'administration' ? 'is-active' : ''}`.trim()}
-            onClick={showAdministration}
-            type="button"
-          >
-            <Icon name="administration" />
-            <span>{t('nav.administration')}</span>
-          </button>
+          {canAuthorTemplates && (
+            <button
+              aria-current={view === 'administration' ? 'page' : undefined}
+              aria-label={t('nav.administration')}
+              className={`nav-item ${view === 'administration' ? 'is-active' : ''}`.trim()}
+              onClick={showAdministration}
+              type="button"
+            >
+              <Icon name="administration" />
+              <span>{t('nav.administration')}</span>
+            </button>
+          )}
           <button
             aria-label={navCollapsed ? t('nav.expand') : t('nav.collapse')}
             className="nav-collapse"

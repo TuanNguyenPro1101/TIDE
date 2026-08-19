@@ -20,7 +20,8 @@ IMAGE_TAG="${TIDE_IMAGE_TAG:-delivery-$(git -C "$REPOSITORY_ROOT" rev-parse --sh
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tide-delivery.XXXXXX")"
 EXPORT_STORAGE_DRIVER="${TIDE_EXPORT_STORAGE_DRIVER:-minio}"
 WORKBOOK_STORAGE_DRIVER="${TIDE_WORKBOOK_STORAGE_DRIVER:-minio}"
-DELIVERY_DATABASE_URL="postgresql://tide:tide_dev_password@postgresql:5432/tide"
+DELIVERY_MIGRATIONS_DATABASE_URL="postgresql://tide:tide_dev_password@postgresql:5432/tide"
+DELIVERY_RUNTIME_DATABASE_URL="postgresql://tide_runtime:tide_runtime_password@postgresql:5432/tide"
 DELIVERY_S3_ENDPOINT="http://minio:9000"
 DELIVERY_S3_BUCKET="tide-exports"
 DELIVERY_WORKBOOK_BUCKET="tide-workbooks"
@@ -588,6 +589,55 @@ prove_me() {
     return 1
   fi
   echo "[delivery-test] anonymous /api/me refused through ingress: HTTP 401"
+}
+
+prove_runtime_database_role() {
+  local database_url=""
+  local database_user=""
+  local database_password=""
+  local current_user=""
+  local forbidden_write_error="$TMP_DIR/runtime-database-write.error"
+
+  database_url="$(kubectl get secret "${RELEASE_NAME}-tide-api-secrets" \
+    --namespace "$NAMESPACE" \
+    --output jsonpath='{.data.DATABASE_URL}' \
+    --request-timeout=15s | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => process.stdout.write(Buffer.from(input.trim(), 'base64').toString('utf8')));")"
+  if [ -z "$database_url" ]; then
+    echo "[delivery-test] API Secret did not expose DATABASE_URL" >&2
+    return 1
+  fi
+  database_user="$(node -e "const url = new URL(process.argv[1]); process.stdout.write(decodeURIComponent(url.username));" "$database_url")"
+  database_password="$(node -e "const url = new URL(process.argv[1]); process.stdout.write(decodeURIComponent(url.password));" "$database_url")"
+  if [ -z "$database_user" ] || [ -z "$database_password" ] || [ "$database_user" = 'tide' ]; then
+    echo "[delivery-test] API Secret still points at the schema owner" >&2
+    return 1
+  fi
+
+  current_user="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=15s -- env PGPASSWORD="$database_password" \
+      psql --host=127.0.0.1 --username="$database_user" --dbname=tide \
+        --tuples-only --no-align --command='SELECT current_user;' | tr -d '[:space:]')"
+  if [ "$current_user" != "$database_user" ]; then
+    echo "[delivery-test] current_user=${current_user}, expected the API Secret role ${database_user}" >&2
+    return 1
+  fi
+  echo "[delivery-test] runtime database credential connects as ${database_user}, not the schema owner"
+
+  if kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=15s -- env PGPASSWORD="$database_password" \
+      psql --host=127.0.0.1 --username="$database_user" --dbname=tide \
+        --set=ON_ERROR_STOP=1 \
+        --command='UPDATE fact_value SET value_num = value_num WHERE false;' \
+        >/dev/null 2>"$forbidden_write_error"; then
+    echo "[delivery-test] runtime credential unexpectedly updated fact_value" >&2
+    return 1
+  fi
+  if ! grep -qi 'permission denied' "$forbidden_write_error"; then
+    echo "[delivery-test] forbidden fact_value write failed for an unexpected reason:" >&2
+    sed -n '1,4p' "$forbidden_write_error" >&2
+    return 1
+  fi
+  echo "[delivery-test] runtime UPDATE on fact_value refused by PostgreSQL"
 }
 
 token_subject() {
@@ -2624,8 +2674,9 @@ echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
+  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_MIGRATIONS_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
+kubectl wait --for=condition=complete job/tide-runtime-role --namespace "$NAMESPACE" --timeout=180s
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
 kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
   env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
@@ -2659,7 +2710,8 @@ helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
   --set-string web.image.pullPolicy=Always \
   --set-string "web.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
   --set-string web.keycloakClientId=tide-web \
-  --set-string "secret.databaseUrl=${DELIVERY_DATABASE_URL}" \
+  --set-string "secret.migrationsDatabaseUrl=${DELIVERY_MIGRATIONS_DATABASE_URL}" \
+  --set-string "secret.runtimeDatabaseUrl=${DELIVERY_RUNTIME_DATABASE_URL}" \
   --set-string "secret.exportS3AccessKeyId=${DELIVERY_S3_ACCESS_KEY_ID}" \
   --set-string "secret.exportS3SecretAccessKey=${DELIVERY_S3_SECRET_ACCESS_KEY}" \
   --set-string "ingress.host=${INGRESS_HOST}" \
@@ -2671,6 +2723,8 @@ echo "[delivery-test] step 4/7: wait for API and web deployments"
 kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
 kubectl rollout status deployment/"$RELEASE_NAME-tide-web" --namespace "$NAMESPACE" --timeout=180s
 kubectl get pods --namespace "$NAMESPACE" -o wide
+echo "[delivery-test] step 4/7: prove the API database credential is least-privileged"
+prove_runtime_database_role
 
 echo "[delivery-test] step 5/7: prove Keycloak issuer and runtime configuration through ingress"
 wait_for_keycloak

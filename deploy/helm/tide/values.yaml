@@ -84,7 +84,11 @@ web:
       type: RuntimeDefault
 
 secret:
-  databaseUrl: postgresql://tide:change-me@postgresql:5432/tide
+  # Migrations are run by the schema owner; the API must use the inherited,
+  # least-privileged login below. Keeping both URLs explicit prevents a future
+  # bootstrap job from quietly reusing the API credential.
+  migrationsDatabaseUrl: postgresql://tide:change-me@postgresql:5432/tide
+  runtimeDatabaseUrl: postgresql://tide_runtime:change-me@postgresql:5432/tide
   exportS3AccessKeyId: ""
   exportS3SecretAccessKey: ""
 

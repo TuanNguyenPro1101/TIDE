@@ -9,7 +9,10 @@ import {
   EXPORT_REPOSITORY_FACTORY,
   ExportQueueService,
 } from './queue.service';
+import { EXPORT_SUBMISSION_REPOSITORY_FACTORY } from './export.tokens';
 import { newExportId } from '../data/export.repository';
+import type { SubmissionRepositoryFactory } from '../submission/types';
+import { assertCanReadSubmission } from '../submission/read-authorization';
 import type { ExportFileStore, ExportRepositoryFactory, ExportRequestRecord } from './types';
 
 @Injectable()
@@ -19,6 +22,8 @@ export class ExportApplicationService {
     private readonly requestContext: RequestContextProvider,
     @Inject(EXPORT_REPOSITORY_FACTORY)
     private readonly repositoryFactory: ExportRepositoryFactory,
+    @Inject(EXPORT_SUBMISSION_REPOSITORY_FACTORY)
+    private readonly submissionRepositoryFactory: SubmissionRepositoryFactory,
     @Inject(ExportQueueService)
     private readonly queue: ExportQueueService,
     @Inject(EXPORT_FILE_STORE)
@@ -28,6 +33,7 @@ export class ExportApplicationService {
   async create(submissionId: string, input: CreateExportRequest): Promise<ExportRequestRecord> {
     const parsed = createExportRequestSchema.parse(input);
     const context = this.requestContext.get();
+    await this.assertCanReadSubmission(submissionId, context);
     const repository = this.repositoryFactory.forTenant(context.tenantId);
     const exportId = newExportId();
     const created = await repository.create({
@@ -57,6 +63,7 @@ export class ExportApplicationService {
   async status(exportId: string): Promise<ExportRequestRecord> {
     const record = await this.repository().get(exportId);
     if (!record) throw new ExportError('NOT_FOUND', 'The export was not found.', { exportId });
+    await this.assertCanReadSubmission(record.submissionId, this.requestContext.get());
     return record;
   }
 
@@ -84,5 +91,18 @@ export class ExportApplicationService {
 
   private repository() {
     return this.repositoryFactory.forTenant(this.requestContext.get().tenantId);
+  }
+
+  private async assertCanReadSubmission(
+    submissionId: string,
+    context: ReturnType<RequestContextProvider['get']>,
+  ): Promise<void> {
+    const summary = await this.submissionRepositoryFactory
+      .forTenant(context.tenantId)
+      .getSubmissionSummary(submissionId);
+    if (!summary) {
+      throw new ExportError('NOT_FOUND', 'The submission was not found.', { submissionId });
+    }
+    assertCanReadSubmission(context, summary);
   }
 }

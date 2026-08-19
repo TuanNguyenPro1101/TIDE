@@ -13,6 +13,7 @@ import {
 
 import { BindingError } from '../binding/binding.errors';
 import type { WorkbookFileStore } from '../binding/types';
+import { assertParentApprover } from '../authorization/authorization';
 import {
   type TemplateAuthoringRepository,
   type TemplateAuthoringVersionRecord,
@@ -57,6 +58,7 @@ export class TemplateAuthoringApplicationService {
 
   async createTemplate(input: CreateTemplateRequest) {
     const context = this.requestContext.get();
+    assertParentApprover(context.roleCode);
     const document = authoredTemplateDocumentSchema.parse({
       sheets: [{ name: input.code, cells: [] }],
       bindings: [],
@@ -111,7 +113,9 @@ export class TemplateAuthoringApplicationService {
   }
 
   async saveVersion(tvId: string, document: AuthoredTemplateDocument) {
-    const tenantId = this.requestContext.get().tenantId;
+    const context = this.requestContext.get();
+    assertParentApprover(context.roleCode);
+    const tenantId = context.tenantId;
     const version = await this.findVersion(tvId);
     if (version.status !== 'DRAFT') {
       throw new BindingError(

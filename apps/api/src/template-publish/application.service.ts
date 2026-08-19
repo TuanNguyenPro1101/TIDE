@@ -10,6 +10,7 @@ import {
 import { BindingError } from '../binding/binding.errors';
 import { BindingService } from '../binding/binding.service';
 import type { PublishWorkbookDocument, WorkbookFileStore } from '../binding/types';
+import { assertParentApprover } from '../authorization/authorization';
 import { RequestContextProvider } from '../http/request-context';
 import {
   TEMPLATE_BINDING_REPOSITORY_FACTORY,
@@ -30,6 +31,7 @@ export class TemplatePublishApplicationService {
 
   async publish(tvId: string, request: PublishTemplateRequest) {
     const context = this.requestContext.get();
+    assertParentApprover(context.roleCode);
     const repository = this.repositoryFactory.forTenant(context.tenantId);
     const version = await repository.getTemplateVersion(tvId);
     if (!version) {
@@ -74,6 +76,7 @@ export class TemplatePublishApplicationService {
 
   async createVersion(templateId: string, request: CreateTemplateVersionRequest) {
     const context = this.requestContext.get();
+    assertParentApprover(context.roleCode);
     const repository = this.repositoryFactory.forTenant(context.tenantId);
     const source = await repository.getTemplateVersion(request.sourceVersionId);
     if (!source || source.templateId !== templateId) {

@@ -8,6 +8,7 @@ import {
 } from '@tide/shared';
 
 import { RequestContextProvider } from '../http/request-context';
+import { assertParentApprover } from '../authorization/authorization';
 import { IssuanceError } from './issuance.errors';
 import { ISSUANCE_REPOSITORY } from './issuance.tokens';
 import type { IssuanceRepository } from './types';
@@ -23,6 +24,7 @@ export class IssuanceApplicationService {
 
   async issue(input: IssueSubmissionsRequest) {
     const context = this.requestContext.get();
+    assertParentApprover(context.roleCode);
     try {
       return issueSubmissionsResponseSchema.parse(await this.repository.issue({
         ...input,
