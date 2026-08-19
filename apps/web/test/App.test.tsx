@@ -292,6 +292,22 @@ const administrationPayload = administrationResponseSchema.parse({
   }],
 });
 
+const parentProfile = {
+  displayName: 'Nguyễn Văn An',
+  entityName: 'Tổng công ty',
+  entityCode: 'PARENT',
+  roleCode: 'PARENT_APPROVER',
+};
+
+const unitProfile = {
+  displayName: 'Lê Văn Cường',
+  entityName: 'Đơn vị B',
+  entityCode: 'UNIT_B',
+  roleCode: 'UNIT_APPROVER',
+};
+
+let profileResponse = parentProfile;
+
 const parentSummary = submissionSummarySchema.parse({
   ...summary(3),
   kind: 'CONSOLIDATED',
@@ -378,16 +394,12 @@ function response(body: unknown, status = 200): Response {
 }
 
 beforeEach(() => {
+  profileResponse = parentProfile;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/submissions?page=')) return response(listPayload);
     if (url.endsWith('/administration')) return response(administrationPayload);
-    if (url.endsWith('/me')) return response({
-      displayName: 'Lê Văn Cường',
-      entityName: 'Đơn vị B',
-      entityCode: 'UNIT_B',
-      roleCode: 'UNIT_APPROVER',
-    });
+    if (url.endsWith('/me')) return response(profileResponse);
     if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
     if (url.includes('/issuances/progress?')) return response(progressPayload);
     if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
@@ -412,8 +424,18 @@ describe('API-backed submission shell', () => {
   it('shows the signed-in user in the avatar without any interaction', async () => {
     render(<App authOverride={testAuth} />);
     await waitFor(() => expect(
-      screen.getByRole('button', { name: 'Mở thông tin tài khoản của Lê Văn Cường' }).textContent,
-    ).toBe('L'));
+      screen.getByRole('button', { name: 'Mở thông tin tài khoản của Nguyễn Văn An' }).textContent,
+    ).toBe('N'));
+  });
+
+  it('hides authoring and administration navigation from a unit approver', async () => {
+    profileResponse = unitProfile;
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+
+    const sideNav = screen.getByRole('complementary');
+    expect(within(sideNav).queryAllByRole('button', { name: 'Mẫu biểu' })).toHaveLength(0);
+    expect(within(sideNav).queryAllByRole('button', { name: 'Quản trị' })).toHaveLength(0);
   });
 
   it('renders the failed cell in the VALUE_INVALID translation', () => {
@@ -490,6 +512,7 @@ describe('API-backed submission shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quản trị' }));
 
     expect(await screen.findByRole('heading', { name: 'Quản trị' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mẫu biểu' })).toBeTruthy();
     const administrationHeading = screen.getByRole('heading', { name: 'Quản trị' });
     expect(administrationHeading).toBeTruthy();
     const administrationPage = administrationHeading.closest('section');

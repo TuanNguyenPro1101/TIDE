@@ -189,10 +189,84 @@ describe('xlsx export against seeded PostgreSQL', () => {
         },
       }),
       exportRepositoryFactory,
+      submissionRepositoryFactory,
       {} as ExportQueueService,
       new InMemoryExportFileStore(),
     );
     await expect(foreignApplication.file(exportId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  }, 60_000);
+
+  it('keeps same-tenant exports inside the actor entity on create, status, and file', async () => {
+    const submissionRepository = submissionRepositoryFactory.forTenant(SEED_IDS.tenant);
+    const ownSummary = await submissionRepository.getSubmissionSummary(SEED_IDS.submissions.unitA);
+    const foreignSummary = await submissionRepository.getSubmissionSummary(SEED_IDS.submissions.unitB);
+    expect(ownSummary?.entityId).toBe(SEED_IDS.unitA);
+    expect(foreignSummary?.entityId).toBe(SEED_IDS.unitB);
+
+    const figures = await database
+      .selectFrom('submission_cell_value')
+      .select(['submission_id', 'raw_value'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('submission_id', 'in', [SEED_IDS.submissions.unitA, SEED_IDS.submissions.unitB])
+      .where('cell_ref', '=', 'B31')
+      .orderBy('submission_id')
+      .execute();
+    expect(figures.map((row) => [row.submission_id, row.raw_value])).toEqual([
+      [SEED_IDS.submissions.unitA, '1000000000'],
+      [SEED_IDS.submissions.unitB, '1600000000'],
+    ]);
+
+    const queue = { enqueue: async () => undefined } as unknown as ExportQueueService;
+    const ownContext = new RequestContextProvider({
+      tideContext: {
+        tenantId: SEED_IDS.tenant,
+        actor: { userId: 'unit-a-exporter', entityId: SEED_IDS.unitA },
+        roleCode: 'UNIT_APPROVER',
+      },
+    });
+    const ownFileStore = new InMemoryExportFileStore();
+    const ownApplication = new ExportApplicationService(
+      ownContext,
+      exportRepositoryFactory,
+      submissionRepositoryFactory,
+      queue,
+      ownFileStore,
+    );
+    const ownExport = await ownApplication.create(SEED_IDS.submissions.unitA, { format: 'XLSX' });
+    expect(ownExport.submissionId).toBe(SEED_IDS.submissions.unitA);
+    const ownRepository = exportRepositoryFactory.forTenant(SEED_IDS.tenant);
+    await ownRepository.claimQueued(ownExport.exportId);
+    const ownFileId = `${ownExport.exportId}.xlsx`;
+    await ownFileStore.write(ownFileId, Buffer.from('own export'));
+    await ownRepository.markDone(ownExport.exportId, ownFileId);
+    await expect(ownApplication.status(ownExport.exportId)).resolves.toMatchObject({ state: 'DONE' });
+    const ownFile = await ownApplication.file(ownExport.exportId);
+    const ownChunks: Buffer[] = [];
+    for await (const chunk of ownFile.stream) ownChunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(ownChunks).toString()).toBe('own export');
+
+    const foreignExportId = randomUUID();
+    const foreignExport = await exportRepositoryFactory.forTenant(SEED_IDS.tenant).create({
+      exportId: foreignExportId,
+      submissionId: SEED_IDS.submissions.unitB,
+      format: 'XLSX',
+      requestedBy: 'fixture-queue',
+    });
+    expect(foreignExport).toBeDefined();
+
+    const foreignApplication = new ExportApplicationService(
+      ownContext,
+      exportRepositoryFactory,
+      submissionRepositoryFactory,
+      queue,
+      new InMemoryExportFileStore(),
+    );
+    await expect(foreignApplication.create(SEED_IDS.submissions.unitB, { format: 'XLSX' }))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(foreignApplication.status(foreignExportId))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(foreignApplication.file(foreignExportId))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
   }, 60_000);
 
   it('selects only this tenant\'s old DONE objects and marks the row EXPIRED after deletion', async () => {

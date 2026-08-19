@@ -23,6 +23,7 @@ import type {
   SubmissionRepositoryFactory,
   SubmissionSummaryRecord,
 } from './types';
+import { assertCanReadSubmission } from './read-authorization';
 import { RequestContextProvider } from '../http/request-context';
 import {
   CALC_ENGINE_FACTORY,
@@ -98,7 +99,7 @@ export class SubmissionApplicationService {
     if (!detail) {
       throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
     }
-    this.assertCanRead(detail.summary);
+    assertCanReadSubmission(this.context(), detail.summary);
     const snapshot = detail.snapshot;
     const materialised = await new BindingService(
       repository.bindingRepository,
@@ -139,7 +140,7 @@ export class SubmissionApplicationService {
     if (!submission) {
       throw new SubmissionCommitError('NOT_FOUND', 'The submission was not found.', { submissionId });
     }
-    this.assertCanRead(submission);
+    assertCanReadSubmission(this.context(), submission);
     return {
       submissionId,
       events: await repository.getSubmissionEvents(submissionId),
@@ -154,7 +155,7 @@ export class SubmissionApplicationService {
         submissionId: input.submissionId,
       });
     }
-    this.assertCanRead(submission);
+    assertCanReadSubmission(this.context(), submission);
     return cellHistoryResponseSchema.parse(await repository.getCellHistory({
       submission,
       sheetName: input.sheetName,
@@ -239,15 +240,4 @@ export class SubmissionApplicationService {
     return { submission, event };
   }
 
-  private assertCanRead(summary: SubmissionSummaryRecord): void {
-    const context = this.context();
-    if (context.roleCode === 'PARENT_APPROVER' || summary.entityId === context.actor.entityId) {
-      return;
-    }
-    throw new SubmissionCommitError(
-      'UNAUTHORISED',
-      'The actor entity cannot read this submission.',
-      { submissionId: summary.submissionId },
-    );
-  }
 }

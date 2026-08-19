@@ -38,19 +38,29 @@ const PERIODS = [
   [PROGRESS_PERIOD_ID, 'FIXTURE_PROGRESS', '2026-03-02', '2026-03-31'],
 ] as const;
 
-function context(tenantId: string = SEED_IDS.tenant): RequestContextProvider {
+function context(
+  tenantId: string = SEED_IDS.tenant,
+  roleCode: 'PARENT_APPROVER' | 'UNIT_APPROVER' = 'PARENT_APPROVER',
+): RequestContextProvider {
   return new RequestContextProvider({
     tideContext: {
       tenantId,
-      actor: { userId: 'issuance-fixture-actor', entityId: SEED_IDS.parent },
-      roleCode: 'PARENT_APPROVER',
+      actor: {
+        userId: 'issuance-fixture-actor',
+        entityId: roleCode === 'UNIT_APPROVER' ? SEED_IDS.unitA : SEED_IDS.parent,
+      },
+      roleCode,
     },
   });
 }
 
-function service(database: TestDatabase['database'], tenantId: string = SEED_IDS.tenant) {
+function service(
+  database: TestDatabase['database'],
+  tenantId: string = SEED_IDS.tenant,
+  roleCode: 'PARENT_APPROVER' | 'UNIT_APPROVER' = 'PARENT_APPROVER',
+) {
   return new IssuanceApplicationService(
-    context(tenantId),
+    context(tenantId, roleCode),
     new PostgresIssuanceRepository(database),
   );
 }
@@ -380,5 +390,14 @@ describe('period issuance against seeded PostgreSQL', () => {
       code: 'FIXTURE_PROGRESS',
       scenarioId: SEED_IDS.scenarioPlan,
     });
+  });
+
+  it('refuses a unit approver from issuing a corporation-wide cycle', async () => {
+    await expect(service(testDatabase.database, SEED_IDS.tenant, 'UNIT_APPROVER').issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: PLAIN_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
   });
 });

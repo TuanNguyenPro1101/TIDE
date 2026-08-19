@@ -12,6 +12,7 @@ import type {
   ExportGenerator,
   TenantExportRepository,
 } from '../src/export/types';
+import type { SubmissionRepositoryFactory } from '../src/submission/types';
 import { ExportError } from '../src/export/export.errors';
 
 class RecordingLogger extends JsonLogger {
@@ -28,6 +29,17 @@ const IDS = {
   exportId: '00000000-0000-0000-0000-000000000003',
   submissionId: '00000000-0000-0000-0000-000000000004',
 } as const;
+
+function submissionRepositoryFactory(entityId = 'unit-entity'): SubmissionRepositoryFactory {
+  return {
+    forTenant: () => ({
+      getSubmissionSummary: async () => ({
+        submissionId: IDS.submissionId,
+        entityId,
+      }),
+    }),
+  } as unknown as SubmissionRepositoryFactory;
+}
 
 class FakeExportRepository implements TenantExportRepository {
   record: ExportRequestRecord = {
@@ -210,6 +222,7 @@ describe('xlsx export queue boundary', () => {
         },
       }),
       repositoryFactory,
+      {} as SubmissionRepositoryFactory,
       {} as ExportQueueService,
       new InMemoryExportFileStore(),
     );
@@ -386,6 +399,7 @@ describe('xlsx export queue boundary', () => {
         },
       }),
       { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      submissionRepositoryFactory(),
       {} as ExportQueueService,
       new InMemoryExportFileStore(),
     );

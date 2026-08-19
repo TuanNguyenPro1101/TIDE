@@ -17,9 +17,8 @@ import {
   EXPORT_REPOSITORY_FACTORY,
   ExportQueueService,
 } from './queue.service';
+import { EXPORT_SUBMISSION_REPOSITORY_FACTORY } from './export.tokens';
 import type { ExportFileStore, ExportGenerator, ExportRepositoryFactory } from './types';
-
-export const EXPORT_SUBMISSION_REPOSITORY_FACTORY = Symbol('EXPORT_SUBMISSION_REPOSITORY_FACTORY');
 export const EXPORT_WORKBOOK_FILE_STORE = Symbol('EXPORT_WORKBOOK_FILE_STORE');
 export const EXPORT_CALC_ENGINE_FACTORY = Symbol('EXPORT_CALC_ENGINE_FACTORY');
 
