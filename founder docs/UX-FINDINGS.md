@@ -161,3 +161,33 @@ chuỗi chạy qua giao diện thật:
 - hộp thoại phê duyệt: duyệt được khi để trống (A), và câu nhận xét khi có gõ
   nằm đúng dòng phê duyệt chứ không lẫn sang dòng nộp (B);
 - không có dòng `Đang tính toán` nào trong lịch sử của cả hai đơn vị.
+
+## Trạng thái sau G2, UX4 và D3 — 2026-08-18, `cba7d5f`, CI xanh
+
+Rà soát từng dòng đã ghi ở trên trước buổi demo. Một tệp findings liệt kê những
+thứ đã sửa như thể còn mở thì cũng nguy hiểm y như một `UAT.md` cũ hai vòng: nó
+làm người đọc đi săn lỗi không tồn tại, và làm những lỗi thật trông như nhiễu.
+
+**Đã đóng:**
+
+| Đã ghi | Đóng bởi | Kiểm bằng gì |
+|---|---|---|
+| Cùng cụm từ `Đang xử lý` cho hai thứ khác nhau | UX3 | `apps/web/test/vocabulary.test.ts` — không trạng thái nào dùng chung nhãn, và không giai đoạn nào trùng nhãn của trạng thái khác |
+| Khối `Xuất hồ sơ` nói "ở trạng thái bản nháp" | UX3 | chuỗi hiện tại là `Hồ sơ chưa có số liệu được chốt nên chưa xuất được tệp.` (`i18n.ts:669`), không còn nhắc trạng thái |
+| Ô đếm `Đang tính toán` bằng 0 trên bảng tiến độ | UX3 | `visibleProgressStates`, và ảnh chụp bảng D3 không có ô đó |
+| Cột `Người thực hiện` in `Danh tính kỹ thuật <UUID>` | D3 | hai màn hình, hai schema, hai repository; ảnh chụp đọc `Nguyễn Văn An` |
+| `Quản trị` in UUID ở cột Tên hiển thị của UNIT_C | seed | `insertAppUsers` (`packages/db/src/seed.ts`) cấp tên cho cả bốn; màn hình vẫn giữ fallback `displayName ?? userId` |
+| Kỳ demo `2026-03` báo `Hồ sơ quá hạn: 10`, `-114 ngày làm việc` | D3 | kỳ suy ra theo ngày chạy; lần đo 18/08 cho `2026-09`, quá hạn `0`, còn 15 ngày làm việc |
+| Không màn hình nào cho biết đang đăng nhập bằng tài khoản nào | UX4 | thẻ thông tin tài khoản; nhãn trợ năng mang tên thật ngay khi mở, chưa cần rê chuột |
+| Hồ sơ kẹt `PROCESSING` khi lỗi hạ tầng | D3 | reconciler; chứng kiến trong container thật: 11 giây, `WORKER_LOST`, giữ đúng actor |
+
+**Còn mở, và đây là toàn bộ danh sách:**
+
+| Mức độ | Còn lại | Vì sao chưa đóng |
+|---|---|---|
+| khó chịu | **Không có polling: một lần nộp hỏng không tự báo.** Người dùng ngồi nhìn `Đang tính toán` cho tới khi tự tải lại trang | Không vòng nào làm hỏng; D2 tạo ra tình huống đầu tiên khiến nó thành vấn đề. Trong cấu hình demo không chạm tới được đường này |
+| **khó chịu trong buổi demo** | **Báo cáo thanh khoản mở ở kỳ mới nhất**, nơi chưa ai báo cáo. Sau D3 kỳ mới nhất là kỳ suy ra, nên màn hình đầu tiên vẫn là một bảng toàn `Chưa báo cáo` | `LiquidityReport.tsx:120-124` lấy `options[0]`, và `issuance.repository.ts:76` sắp xếp theo kỳ được phát hành gần nhất trước |
+| không sửa được | **Bốn tab một profile không giữ được bốn tài khoản** | Đây là chuyện của trình duyệt và cookie SSO, không phải khuyết tật mã. UX4 làm nó *nhìn thấy được*; cách tránh vẫn là mỗi vai một cửa sổ ẩn danh |
+| vụn vặt | `INSERT ... RETURNING NULL::text AS actor_name`: event trả thẳng từ một mutation luôn báo tên rỗng | Chưa màn hình nào render nó, nên là bẫy chứ chưa phải khuyết tật |
+| vụn vặt | Khoá i18n `historyActorTechnical` mồ côi sau D3 | Không ai dùng nữa |
+| đã biết | Thứ tự Tab sai do Univer sinh `tabindex="1"` | Cần một vòng riêng bên trong ranh giới grid |
