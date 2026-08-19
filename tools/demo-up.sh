@@ -240,6 +240,11 @@ run_step \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/dist/publish-demo.js
 
+run_step \
+  'runtime role and pg-boss provisioning' \
+  'docker compose logs --tail=80 database-provision; ./tools/demo-up.sh' \
+  "${compose[@]}" up --build database-provision
+
 if ! calendar_end=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide -v ON_ERROR_STOP=1 -c \
   "SELECT max(cal_date)::text FROM working_calendar WHERE tenant_id = (SELECT tenant_id FROM tenant WHERE code = 'DEMO')"); then
   fail_with_repair \

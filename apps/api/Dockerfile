@@ -30,6 +30,7 @@ RUN groupadd --system --gid 10001 tide \
   && useradd --system --uid 10001 --gid tide --home-dir /app tide
 
 COPY --from=build /tmp/tide-api-runtime ./
+COPY tools/provision-pgboss.mjs ./tools/provision-pgboss.mjs
 
 USER tide
 

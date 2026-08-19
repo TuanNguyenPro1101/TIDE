@@ -597,6 +597,7 @@ prove_runtime_database_role() {
   local database_password=""
   local current_user=""
   local forbidden_write_error="$TMP_DIR/runtime-database-write.error"
+  local forbidden_audit_error="$TMP_DIR/runtime-audit-write.error"
 
   database_url="$(kubectl get secret "${RELEASE_NAME}-tide-api-secrets" \
     --namespace "$NAMESPACE" \
@@ -638,6 +639,22 @@ prove_runtime_database_role() {
     return 1
   fi
   echo "[delivery-test] runtime UPDATE on fact_value refused by PostgreSQL"
+
+  if kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=15s -- env PGPASSWORD="$database_password" \
+      psql --host=127.0.0.1 --username="$database_user" --dbname=tide \
+        --set=ON_ERROR_STOP=1 \
+        --command='DELETE FROM audit_log WHERE false;' \
+        >/dev/null 2>"$forbidden_audit_error"; then
+    echo "[delivery-test] runtime credential unexpectedly deleted from audit_log" >&2
+    return 1
+  fi
+  if ! grep -qi 'permission denied' "$forbidden_audit_error"; then
+    echo "[delivery-test] forbidden audit_log write failed for an unexpected reason:" >&2
+    sed -n '1,4p' "$forbidden_audit_error" >&2
+    return 1
+  fi
+  echo "[delivery-test] runtime DELETE on audit_log refused by PostgreSQL"
 }
 
 token_subject() {
@@ -2674,7 +2691,7 @@ echo "[delivery-test] preparing seeded database and published workbook"
 kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
-  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_MIGRATIONS_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
+  -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_MIGRATIONS_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; PGBOSS_RUNTIME_ROLE=tide_runtime node /app/tools/provision-pgboss.mjs; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
 kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
 kubectl wait --for=condition=complete job/tide-runtime-role --namespace "$NAMESPACE" --timeout=180s
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"

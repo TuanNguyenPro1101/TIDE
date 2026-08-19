@@ -141,6 +141,9 @@ const pool = new Pool({ connectionString: ownerUrl });
 NODE
 export DATABASE_URL="$runtime_database_url"
 
+echo 'demo_reset: constructing pg-boss as the schema owner and granting the runtime role'
+DATABASE_URL="$database_url" PGBOSS_RUNTIME_ROLE=tide_runtime node "$repo_root/tools/provision-pgboss.mjs"
+
 echo 'demo_reset: reading the seeded contract for the public issuance request'
 pnpm -F @tide/db exec node >"$seed_contract_file" <<'NODE'
 const { Pool } = require('pg');
