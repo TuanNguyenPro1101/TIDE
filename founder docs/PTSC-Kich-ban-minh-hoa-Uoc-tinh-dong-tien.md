@@ -216,7 +216,9 @@ Số liệu đưa vào quy trình phê duyệt là số do hệ thống tính, k
 
 Chuyên viên Ban TCKT Tổng công ty rà soát, thấy đơn vị chưa tính khoản nộp thuế TNDN tạm tính quý 4, **trả hồ sơ lại kèm ý kiến ngay trên ô số liệu tương ứng**.
 
-Đơn vị nhận thông báo, chỉnh sửa, nộp lại. Hệ thống lưu thành **phiên bản 2** — phiên bản 1 vẫn tra cứu được, kèm nội dung ý kiến và người nêu ý kiến.
+Đơn vị nhận thông báo, chỉnh sửa **ngay trên hồ sơ đó** và nộp lại — hồ sơ **giữ nguyên số phiên bản**, vì nó chưa từng rời khỏi tay người lập. Lịch sử xử lý ghi lại ai trả lại, vì sao, và ai nộp lại, nên toàn bộ vòng rà soát vẫn tra cứu được.
+
+**Phiên bản mới chỉ sinh ra khi mở lại một hồ sơ đã phê duyệt** — vì đó mới là thứ không được sửa đè. Giữ khái niệm phiên bản cho đúng một việc đó là có chủ đích: khi cần chỉ ra *bản đã được duyệt và ký*, phải có đúng một câu trả lời. Nếu mỗi lần trả lại cũng đẻ ra một phiên bản, con số ấy đo số lần sửa bản nháp chứ không còn đo điều gì đã được phê duyệt.
 
 ### Bước 9 — Phê duyệt và ký số
 

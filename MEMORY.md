@@ -173,6 +173,14 @@ same machine** — raising a default sized for a smaller product is allowed;
 loosening a number someone committed to is not; and asserting which one you are
 doing without a measurement is how a wrong diagnosis gets written down.
 
+**Capability 8's contradiction is settled (D64, 18/08/2026).** The 12-step
+scenario sold "saved as version 2" on every return while the state machine
+declares `RETURNED → SUBMITTED` as `SAME_VERSION`. The founder chose to correct
+the sentence, not the code: a version number answers *which one was approved and
+signed*, and a return has never left the preparer's hands. `APPROVED → DRAFT`
+stays the only `NEW_VERSION`. Capability 8 remains PARTIAL — for the missing
+digital signature, not for a missing v2.
+
 ## Technical debt
 
 **One register, and it is `founder docs/UX-FINDINGS.md`** — the last section of

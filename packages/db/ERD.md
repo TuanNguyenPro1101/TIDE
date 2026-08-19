@@ -251,6 +251,14 @@ worklist needs that difference, and so does any measure of how long a
 correction took. `RETURNED` goes straight back to `SUBMITTED` on resubmit; it
 never passes through `DRAFT`.
 
+**And it keeps its version number (D64, 18/08/2026).** The illustrative scenario
+sold to the client used to promise "saved as version 2" on every return; the
+wording was corrected rather than the code. A version number has to answer one
+question — *which one was approved and signed* — and if a return bumps it, the
+number is counting draft edits instead. `APPROVED → DRAFT` is the only
+`NEW_VERSION` transition, because reopening something already frozen is the one
+case where the old figures must stay reachable untouched (D6, D7, R6).
+
 **A failed submit does land in `DRAFT`, and that is not a contradiction.**
 `RETURNED` exists because a reviewer's decision is a workflow fact: someone read
 the numbers, sent them back, and a clock runs on the correction. A submit that
