@@ -464,6 +464,28 @@ demo đi sai người.
     cả điểm của bước này: một màn hình luôn trả về cùng một người sẽ qua được
     bước 48 nếu chỉ chạy một tài khoản.
 
+### 2.16 Hồ sơ tự cập nhật sau khi máy chủ xử lý
+
+Đăng nhập **`unit-b-demo`**, mở một hồ sơ `CASHFLOW_DEMO` ở trạng thái
+**`Bản nháp`**, rồi bấm **`Gửi duyệt`**.
+
+52. Khi hồ sơ ở **`Đang tính toán`**, chi tiết phải tự đọc lại riêng hồ sơ đó
+    mỗi **3 giây**. Dòng thông báo phải nói:
+    **`Hồ sơ đang được máy chủ tính toán. Màn hình này sẽ tự cập nhật khi máy
+    chủ xử lý xong.`** Không được nhắc người dùng tải lại, và bảng hàng đợi
+    không được nhấp nháy theo mỗi lần đọc chi tiết.
+
+53. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
+    dải lỗi. Khi máy chủ trả về **`Bản nháp`** kèm
+    `MIN_CASH_COMMENT_REQUIRED`, ngay trên màn hình chi tiết phải có dải cảnh
+    báo trợ năng với tiêu đề **`Hồ sơ đã được trả về bản nháp`** và câu
+    **`Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`** — không cần
+    mở **`Lịch sử xử lý`**.
+
+54. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
+    lại cho cùng `eventId` khi chi tiết được cập nhật lại. Nếu hồ sơ vẫn còn
+    **`Đang tính toán`** sau 80 lần đọc, phải dừng và đưa ra nút **`Làm mới`**.
+
 ## 3. Reset giữa các lượt và DB end state
 
 Sau mỗi pass, dừng API/web của chính lượt đó rồi chạy:
@@ -516,13 +538,16 @@ workbook files.
   demo xong trong dưới một giây trên ngưỡng 15 s. Nếu vẫn thấy nó, đó là thiết
   kế chứ không phải khuyết tật — nhưng hãy báo, vì nó có nghĩa là máy chủ đang
   chậm hơn mọi số đã đo.
-- **Màn hình không tự báo khi lần nộp hỏng, và đây là hạn chế đã biết.** Không
-  có polling: sau khi nộp, ứng dụng đọc lại đúng một lần rồi thôi. Hồ sơ có thể
-  đã quay về `Bản nháp` từ lâu mà màn hình vẫn ghi `Đang tính toán` và vẫn nói
-  máy chủ đang tính. Cách thoát duy nhất là tải lại trang — và nút `Làm mới`
-  chỉ có ở màn hình danh sách, không có ở màn hình chi tiết. Founder đã chốt
-  cách xử lý ngày 2026-08-18 (polling **kèm** một dải thông báo mang lý do) và
-  hoãn thi hành; xem `UX-FINDINGS.md`. Đừng báo lại như một phát hiện mới.
+- **Màn hình chi tiết tự theo dõi `PROCESSING`.** Sau khi nộp, màn hình đọc
+  lại riêng hồ sơ mỗi **3 giây**, tối đa **80 lần / 4 phút**, rồi dừng. Khi
+  trạng thái rời `PROCESSING`, hàng đợi được đọc lại đúng một lần; đổi hồ sơ,
+  rời màn hình hoặc unmount cũng dừng vòng đọc. Nếu chạm trần, màn hình đưa
+  ra nút **`Làm mới`** thay vì giữ một vòng lặp vô hạn.
+- Khi hồ sơ quay về `Bản nháp` kèm mã lỗi, chi tiết hiện dải cảnh báo ngay trên
+  màn hình, dùng cùng mapping câu lỗi với **`Lịch sử xử lý`**. Dải có thể đóng
+  và không hiện lại cho cùng sự kiện trong phiên chi tiết. Câu thông báo khi
+  còn `PROCESSING` bây giờ là **`Hồ sơ đang được máy chủ tính toán. Màn hình
+  này sẽ tự cập nhật khi máy chủ xử lý xong.`**; không còn hướng dẫn tải lại.
 - Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
   bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
   sang wall-clock.
@@ -590,6 +615,8 @@ local hoặc output cũ.
 | Kỳ demo suy theo ngày | 2026-08-18 | `11e602b` | Compose, CTO | **PASS** | `demo-up.sh` ra `2026-03` + `2026-09`, **20 hồ sơ**, `Hồ sơ quá hạn: 0`, còn 15 ngày làm việc. Dòng `demo-up.sh sạch` phía trên ghi `10 hồ sơ` là **đúng tại thời điểm 14/08** — đừng sửa nó, hợp đồng đã đổi từ UX3 và D3 |
 | Reconciler trả hồ sơ kẹt về `Bản nháp` | 2026-08-18 | `11e602b` | container Compose thật, CTO | **PASS** | cấy một hồ sơ `PROCESSING` không còn tác vụ; về `Bản nháp` sau **11 giây**, `failure_code = WORKER_LOST`, giữ đúng actor, một dòng `submit_reconciled_worker_lost` trong log pod |
 | `Báo cáo` — thanh khoản toàn TCT | 2026-08-14 | `46e115d` | qua ingress, token thật | PASS (API) | parent thấy bốn dòng; sau khi cả bốn duyệt, tổng `3.254.012.136` khớp đúng tổng bốn dòng. Ranh giới quyền: unit-a nhận tổng `889.002.023` = số của chính nó, unit-b nhận `588.004.045` — **không** phải tổng cặp `1.477.006.068` mà bản `4ec5221` từng trả về. Màn hình khi đó chưa ai mở; **đã mở bằng mắt 18/08 — xem dòng `Báo cáo mở bằng mắt` phía dưới** |
+| Chi tiết tự cập nhật khi rời `PROCESSING` | 2026-08-20 | working tree `feature/p3-processing-ui` | test web: 7 fixture tests; in-app Chromium | **PARTIAL** | 3 giây / 80 lần, state-exit, unmount, đổi hồ sơ, non-`PROCESSING`, happy path và ceiling đều xanh. Dải `DRAFT` lỗi đã xem bằng mắt; khung `PROCESSING` không giữ đủ lâu để chụp — xem `p3-screenshots/processing-state-not-captured.md` |
+| Dải lỗi sau queued recovery | 2026-08-20 | working tree `feature/p3-processing-ui` | in-app Chromium, `SUBMIT_TIMEOUT_MS=1`, `unit-b-demo` | **PASS** | submit được nhận qua queue; hồ sơ về `Bản nháp` với câu `Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`; ảnh `p3-screenshots/recovered-draft-min-cash-banner.jpg` |
 
 **Hai dòng đó đã xanh — cập nhật 18/08/2026.** Bản PDF đã được mở bằng mắt
 nhiều lần và đọc đúng (`/MEMORY.md`); ba tài khoản còn lại đã đăng nhập bằng

@@ -105,6 +105,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
           onSaveDraft={async () => undefined}
@@ -144,6 +145,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
           onSaveDraft={async () => undefined}
@@ -175,6 +177,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
           onSaveDraft={async () => undefined}
@@ -212,6 +215,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
           onSaveDraft={async () => undefined}
@@ -241,6 +245,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
           onSaveDraft={async () => undefined}
@@ -274,6 +279,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
           onSaveDraft={async () => undefined}
@@ -305,6 +311,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
           onSaveDraft={async () => undefined}
@@ -331,6 +338,7 @@ describe('minimum-cash submit comment composer', () => {
           onBack={() => undefined}
           onExport={async () => undefined}
           onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
           onSaveDraft={async () => undefined}
@@ -369,7 +377,7 @@ describe('minimum-cash submit comment composer', () => {
       </I18nextProvider>,
     );
 
-    expect(screen.getByText('Hồ sơ đang được máy chủ tính toán. Bạn có thể tải lại để xem trạng thái mới nhất.')).toBeTruthy();
+    expect(screen.getByText('Hồ sơ đang được máy chủ tính toán. Màn hình này sẽ tự cập nhật khi máy chủ xử lý xong.')).toBeTruthy();
     expect(screen.getByText('Hồ sơ chưa có số liệu được chốt nên chưa xuất được tệp.')).toBeTruthy();
     expect(screen.queryByText(/trạng thái bản nháp/)).toBeNull();
 
