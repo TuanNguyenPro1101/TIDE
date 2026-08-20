@@ -29,6 +29,7 @@ const IDS = {
   period: '00000000-0000-4000-8000-00000000e107',
   scenario: '00000000-0000-4000-8000-00000000e108',
   retryToken: '00000000-0000-4000-8000-00000000e109',
+  strandedToken: '00000000-0000-4000-8000-00000000e10c',
 } as const;
 
 const strandedActor = { userId: 'stranded-submit-user', entityId: IDS.strandedEntity } as const;
@@ -182,6 +183,21 @@ function reconcilerFixture() {
         actor: inFlightActor,
         comment: null,
         idempotencyKey: IDS.retryToken,
+      },
+    }, {
+      // The stranded submission does have a job — it is just finished with.
+      // Without this row the liveness predicate is only ever asked about an
+      // `active` job, so a version of it that counted a terminal state as live
+      // would leave this submission in PROCESSING for ever and no fixture would
+      // notice. That predicate is now shared with `enqueue` (P2), so one wrong
+      // edit has two blast radii and both need a guard.
+      state: 'failed',
+      data: {
+        tenantId: IDS.tenant,
+        submissionId: IDS.stranded,
+        actor: strandedActor,
+        comment: null,
+        idempotencyKey: IDS.strandedToken,
       },
     }]),
   };

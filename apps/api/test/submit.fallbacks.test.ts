@@ -404,7 +404,13 @@ describe('D28 submit fallbacks', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('keeps a genuine duplicate submit to one claim event and one queue handoff', async () => {
+  // The handoff is attempted twice on purpose: the retry replays the claim and
+  // site 3 hands the same job over again. What keeps that from becoming a second
+  // *job* is the deterministic pg-boss id, and `queue.enqueue` is a mock here so
+  // this fixture cannot see it — that guarantee is proved against real pg-boss in
+  // `submit.queue.integration.test.ts`. What this fixture owns is the claim: one
+  // event, however many times the unit presses the button.
+  it('keeps a genuine duplicate submit to one claim event, and re-offers the same job', async () => {
     const processor = {
       process: vi.fn(),
       recover: vi.fn().mockResolvedValue(finalResult()),
