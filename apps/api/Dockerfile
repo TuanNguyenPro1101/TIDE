@@ -32,7 +32,9 @@ WORKDIR /app
 RUN groupadd --system --gid 10001 tide \
   && useradd --system --uid 10001 --gid tide --home-dir /app tide \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx
+  && rm -rf /opt/yarn-* \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx \
+       /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY --from=build /tmp/tide-api-runtime ./
 COPY tools/provision-pgboss.mjs ./tools/provision-pgboss.mjs
