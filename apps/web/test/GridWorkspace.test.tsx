@@ -236,6 +236,21 @@ function shortfallSubmission(): GetSubmissionResponse {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+async function flushMicrotasks() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
 describe('GridWorkspace formula/source bar', () => {
   afterEach(() => cleanup());
 
@@ -326,6 +341,85 @@ describe('GridWorkspace numeric adjustment reason path', () => {
         reason: 'Updated explanation',
       }],
     });
+  });
+
+  it('serializes an autosave behind an unresolved earlier save and waits for both', async () => {
+    vi.useFakeTimers();
+    try {
+      const firstSave = deferred<{ cells: [{ cellRef: string }] }>();
+      const secondSave = deferred<{ cells: [{ cellRef: string }] }>();
+      harness.patchDraftCells
+        .mockImplementationOnce(() => firstSave.promise)
+        .mockImplementationOnce(() => secondSave.promise);
+
+      let flush: (() => Promise<void>) | undefined;
+      render(
+        <I18nextProvider i18n={i18n}>
+          <GridWorkspace
+            onRegisterFlush={(nextFlush) => { flush = nextFlush; }}
+            onShortfallChange={() => undefined}
+            onValidationChange={() => undefined}
+            submission={draftSubmission()}
+          />
+        </I18nextProvider>,
+      );
+
+      await act(async () => { await flushMicrotasks(); });
+      expect(harness.emitNativeCells).toBeDefined();
+      expect(flush).toBeDefined();
+
+      harness.emitNativeCells?.([{ addr: address, value: 200_000_000 }]);
+      await act(async () => {
+        vi.advanceTimersByTime(4_000);
+        await flushMicrotasks();
+      });
+      expect(harness.patchDraftCells).toHaveBeenCalledTimes(1);
+      expect(harness.patchDraftCells).toHaveBeenNthCalledWith(1, {
+        submissionId,
+        cells: [{
+          sheetName: 'Sheet1',
+          cellRef: 'B11',
+          rawValue: '200000000',
+          valueType: 'NUMBER',
+          reason: null,
+        }],
+      });
+
+      harness.emitNativeCells?.([{ addr: address, value: 300_000_000 }]);
+      const submitPromise = flush!();
+      let submitSettled = false;
+      void submitPromise.then(
+        () => { submitSettled = true; },
+        () => { submitSettled = true; },
+      );
+      await act(async () => { await flushMicrotasks(); });
+
+      expect(harness.patchDraftCells).toHaveBeenCalledTimes(1);
+      expect(submitSettled).toBe(false);
+
+      firstSave.resolve({ cells: [{ cellRef: 'B11' }] });
+      await act(async () => { await flushMicrotasks(); });
+
+      expect(harness.patchDraftCells).toHaveBeenCalledTimes(2);
+      expect(harness.patchDraftCells).toHaveBeenNthCalledWith(2, {
+        submissionId,
+        cells: [{
+          sheetName: 'Sheet1',
+          cellRef: 'B11',
+          rawValue: '300000000',
+          valueType: 'NUMBER',
+          reason: null,
+        }],
+      });
+      expect(submitSettled).toBe(false);
+
+      secondSave.resolve({ cells: [{ cellRef: 'B11' }] });
+      await act(async () => { await submitPromise; });
+      expect(submitSettled).toBe(true);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
   });
 
   it('shows the cell when the native adapter refuses an unparseable numeric edit', async () => {
