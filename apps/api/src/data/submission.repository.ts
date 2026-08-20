@@ -100,6 +100,7 @@ interface SubmissionProcessingRow {
   submission_id: string;
   entity_id: string;
   processing_actor: string | null;
+  processing_at: Date | null;
 }
 
 function isPostgresLockTimeout(error: unknown): boolean {
@@ -740,10 +741,11 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
     const result = await sql<SubmissionProcessingRow>`
       SELECT submission.submission_id,
              submission.entity_id,
-             processing_event.actor AS processing_actor
+             processing_event.actor AS processing_actor,
+             processing_event.at AS processing_at
         FROM submission
         LEFT JOIN LATERAL (
-          SELECT event.actor
+          SELECT event.actor, event.at
             FROM submission_event event
            WHERE event.submission_id = submission.submission_id
              AND event.tenant_id = submission.tenant_id
@@ -760,6 +762,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       actor: row.processing_actor === null
         ? null
         : { userId: row.processing_actor, entityId: row.entity_id },
+      processingAt: row.processing_at,
     }));
   }
 

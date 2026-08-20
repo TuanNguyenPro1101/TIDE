@@ -237,6 +237,23 @@ dump_submit_diagnostics() {
       --tuples-only --no-align --field-separator='|' \
       --command="SELECT id, name, state, retry_count, created_on, started_on, completed_on, output FROM pgboss.job WHERE name = 'tide-submit-recalc' AND data::text LIKE '%${submission_id}%' ORDER BY created_on DESC;" \
     >&2 || true
+
+  echo "--- pg-boss submit archive rows (${submission_id}) ---" >&2
+  echo "id|name|state|retry_count|created_on|started_on|completed_on|output" >&2
+  local archive_table=""
+  archive_table="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --tuples-only --no-align \
+      --command="SELECT to_regclass('pgboss.archive');" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [ "$archive_table" = "pgboss.archive" ]; then
+    kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --tuples-only --no-align --field-separator='|' \
+        --command="SELECT id, name, state, retry_count, created_on, started_on, completed_on, output FROM pgboss.archive WHERE name = 'tide-submit-recalc' AND data::text LIKE '%${submission_id}%' ORDER BY created_on DESC;" \
+      >&2 || true
+  else
+    echo "[delivery-test] pgboss.archive is not present in the installed pg-boss schema" >&2
+  fi
 }
 
 upgrade_submit_timeout() {

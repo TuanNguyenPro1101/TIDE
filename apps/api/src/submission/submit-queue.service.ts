@@ -17,6 +17,11 @@ import type { SubmissionSubmitProcessor } from './submit-processing.service';
 
 export const SUBMIT_QUEUE_NAME = 'tide-submit-recalc';
 export const SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS = 60_000;
+// Claiming PROCESSING and inserting the pg-boss row are separate commits. Keep
+// a just-claimed row out of worker-loss recovery for two scans: this is long
+// enough to cover the handoff and the queue's 30-second database timeout plus
+// its retry window, without changing the 60-second reconciliation cadence.
+export const SUBMIT_PROCESSING_HANDOFF_GRACE_MS = SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS * 2;
 type BossJob<T> = Job<T>;
 
 export interface SubmissionSubmitQueue {
@@ -82,6 +87,10 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     try {
       const id = await boss.send(SUBMIT_QUEUE_NAME, job, { retryLimit: 2 });
       if (!id) throw new Error('pg-boss did not return a submit job id.');
+      this.logger.log(
+        { event: 'submit_enqueued', submissionId: job.submissionId, tenantId: job.tenantId, jobId: id },
+        'SubmitQueue',
+      );
     } catch (error) {
       this.logger.error(
         {
@@ -170,6 +179,24 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       for (const pending of await repository.findPendingProcessing()) {
         const key = `${tenantId}:${pending.submissionId}`;
         if (liveSubmissions.has(key)) continue;
+        const processingAt = pending.processingAt;
+        if (processingAt !== null) {
+          const handoffAgeMs = Date.now() - processingAt.getTime();
+          if (handoffAgeMs < SUBMIT_PROCESSING_HANDOFF_GRACE_MS) {
+            this.logger.log(
+              {
+                event: 'submit_reconcile_handoff_pending',
+                submissionId: pending.submissionId,
+                tenantId,
+                processingAt: processingAt.toISOString(),
+                handoffAgeMs,
+                handoffGraceMs: SUBMIT_PROCESSING_HANDOFF_GRACE_MS,
+              },
+              'SubmitQueue',
+            );
+            continue;
+          }
+        }
         if (pending.actor === null || pending.actor.entityId.length === 0) {
           this.logger.error(
             { event: 'submit_reconcile_missing_actor', submissionId: pending.submissionId, tenantId },
@@ -190,6 +217,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
               event: 'submit_reconciled_worker_lost',
               submissionId: pending.submissionId,
               tenantId,
+              jobId: null,
               recoveryEventId: recovered.event?.eventId ?? null,
             },
             'SubmitQueue',
@@ -215,7 +243,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       try {
         await this.processor.process(job.data);
         this.logger.log(
-          { event: 'submit_completed', submissionId: job.data.submissionId },
+          { event: 'submit_completed', submissionId: job.data.submissionId, jobId: job.id },
           'SubmitQueue',
         );
       } catch (error) {
@@ -223,6 +251,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
           {
             event: 'submit_failed',
             submissionId: job.data.submissionId,
+            jobId: job.id,
             error: error instanceof Error ? error.message : String(error),
           },
           'SubmitQueue',
@@ -233,6 +262,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
             {
               event: 'submit_recovered_to_draft',
               submissionId: job.data.submissionId,
+              jobId: job.id,
               failureCode: error.code,
               recoveryEventId: recovered.event?.eventId ?? null,
             },
