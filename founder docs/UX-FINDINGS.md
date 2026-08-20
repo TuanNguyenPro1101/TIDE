@@ -191,7 +191,7 @@ làm người đọc đi săn lỗi không tồn tại, và làm những lỗi t
 
 | Mức độ | Còn lại | Vì sao chưa đóng |
 |---|---|---|
-| khó chịu | **Không có polling: một lần nộp hỏng không tự báo.** Người dùng ngồi nhìn `Đang tính toán` cho tới khi tự tải lại trang | **Đã chốt hình dạng, hoãn thi hành** — xem mục ngay dưới bảng |
+| ~~khó chịu~~ **đã đóng — P3 (`e73eace`)** | ~~Không có polling: một lần nộp hỏng không tự báo~~ | Chi tiết tự đọc lại 3 giây/lần khi `PROCESSING`, dừng ở mọi lối ra, trần 80 lượt; dải thông báo dẫn xuất từ `latestEvent` nên hiện cả với người mở màn hình **sau** khi đã vớt xong. **Khoảng trống đã biết:** mọi fixture dựng qua harness, chưa có gì chứng minh vòng poll được nối vào `App` thật — founder tự kiểm bằng tay, xem merge message của `e73eace` |
 | **khó chịu trong buổi demo** | **Báo cáo thanh khoản mở ở kỳ mới nhất**, nơi chưa ai báo cáo. Sau D3 kỳ mới nhất là kỳ suy ra, nên màn hình đầu tiên vẫn là một bảng toàn `Chưa báo cáo` | `LiquidityReport.tsx:120-124` lấy `options[0]`, và `issuance.repository.ts:76` sắp xếp theo kỳ được phát hành gần nhất trước |
 | không sửa được | **Bốn tab một profile không giữ được bốn tài khoản** | Đây là chuyện của trình duyệt và cookie SSO, không phải khuyết tật mã. UX4 làm nó *nhìn thấy được*; cách tránh vẫn là mỗi vai một cửa sổ ẩn danh |
 | vụn vặt | `INSERT ... RETURNING NULL::text AS actor_name`: event trả thẳng từ một mutation luôn báo tên rỗng | Chưa màn hình nào render nó, nên là bẫy chứ chưa phải khuyết tật |
