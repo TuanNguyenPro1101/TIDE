@@ -93,6 +93,21 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
     return Math.min(Math.max(this.timeoutMs, 100), 1_000);
   }
 
+  private async ensureProcessingHandoff(
+    job: SubmissionSubmitJob,
+    result: CommitResult,
+  ): Promise<CommitResult> {
+    const current = await this.repositoryFactory
+      .forTenant(job.tenantId)
+      .getSubmissionSummary(job.submissionId);
+    if (current?.state === 'PROCESSING') {
+      await this.queue.enqueue(job);
+    }
+    return current?.state === 'SUBMITTED'
+      ? { ...result, event: null }
+      : result;
+  }
+
   private async claimAfterTimeout(
     commit: SubmissionCommitService,
     job: SubmissionSubmitJob,
@@ -106,18 +121,7 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
           waitMs,
         );
         if (claim.kind === 'REPLAYED') {
-          // A timed-out claim can finish after this request stops waiting. If
-          // this is that claim's own event, REPLAYED means only that the
-          // PROCESSING handoff was committed; it does not mean pg-boss owns
-          // the work. Inspect the durable state before deciding whether a job
-          // is still needed. An already SUBMITTED row needs no queue job.
-          const current = await this.repositoryFactory
-            .forTenant(job.tenantId)
-            .getSubmissionSummary(job.submissionId);
-          if (current?.state === 'PROCESSING') await this.queue.enqueue(job);
-          return current?.state === 'SUBMITTED'
-            ? { ...claim.result, event: null }
-            : claim.result;
+          return this.ensureProcessingHandoff(job, claim.result);
         }
         await this.queue.enqueue(job);
         return claim.result;
@@ -150,6 +154,13 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
       this.fileStore,
       this.engineFactory,
     );
+    const job: SubmissionSubmitJob = {
+      tenantId: context.tenantId,
+      submissionId: input.submissionId,
+      actor: context.actor,
+      comment: input.comment?.trim() || null,
+      idempotencyKey: input.idempotencyKey,
+    };
     // RETURNED -> SUBMITTED is the pre-existing synchronous resubmission
     // transition. PROCESSING is intentionally not inserted into that path:
     // another state-machine transition would require a separate approval.
@@ -163,21 +174,15 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
       );
     }
     if (current?.state !== 'DRAFT') {
-      return commit.submit(
+      const wasProcessing = current?.state === 'PROCESSING';
+      const result = await commit.submit(
         input.submissionId,
         context.actor,
         input.comment,
         input.idempotencyKey,
       );
+      return wasProcessing ? this.ensureProcessingHandoff(job, result) : result;
     }
-
-    const job: SubmissionSubmitJob = {
-      tenantId: context.tenantId,
-      submissionId: input.submissionId,
-      actor: context.actor,
-      comment: input.comment?.trim() || null,
-      idempotencyKey: input.idempotencyKey,
-    };
     const release = this.limiter.tryAcquire();
     if (!release) {
       const claim: SubmissionClaimResult = await commit.claimProcessing(
@@ -186,7 +191,7 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
         input.comment,
         input.idempotencyKey,
       );
-      if (claim.kind === 'REPLAYED') return claim.result;
+      if (claim.kind === 'REPLAYED') return this.ensureProcessingHandoff(job, claim.result);
       // Controlled degradation: PROCESSING is a successful response, and the
       // existing event is the durable proof that the queue owns this submit.
       await this.queue.enqueue(job);
