@@ -67,11 +67,24 @@ if printf '%s' "$url" | grep -q '/api/submissions/'; then
   exit 0
 fi
 if printf '%s' "$url" | grep -q '/api/exports/fixture-export/file'; then
+  file_count=$(cat "$FAKE_FILE_COUNT")
+  printf '%s' "$((file_count + 1))" > "$FAKE_FILE_COUNT"
+  if [ "$FAKE_MODE" = 'export-file-500' ]; then
+    write_body '{"error":{"code":"FILE_UNAVAILABLE"}}'
+    write_status 500
+    exit 0
+  fi
+  if [ "$FAKE_MODE" = 'export-file-refresh' ] && [ "$file_count" -eq 0 ]; then
+    write_body '{"error":{"code":"TOKEN_EXPIRED"}}'
+    write_status 401
+    exit 0
+  fi
   {
     printf 'PK'
     i=0
     while [ "$i" -lt 120 ]; do printf 'x'; i=$((i + 1)); done
   } > "$output"
+  write_status 200
   exit 0
 fi
 if printf '%s' "$url" | grep -q '/api/exports/fixture-export$'; then
@@ -107,11 +120,13 @@ function runFixture(mode, invocation) {
     FAKE_API_COUNT: join(stateDirectory, 'api.count'),
     FAKE_TOKEN_COUNT: join(stateDirectory, 'token.count'),
     FAKE_EXPORT_COUNT: join(stateDirectory, 'export.count'),
+    FAKE_FILE_COUNT: join(stateDirectory, 'file.count'),
   };
   writeFileSync(environment.FAKE_CURL_LOG, '');
   writeFileSync(environment.FAKE_API_COUNT, '0');
   writeFileSync(environment.FAKE_TOKEN_COUNT, '0');
   writeFileSync(environment.FAKE_EXPORT_COUNT, '0');
+  writeFileSync(environment.FAKE_FILE_COUNT, '0');
 
   try {
     const result = spawnSync('bash', ['-c', `
@@ -141,6 +156,7 @@ function runFixture(mode, invocation) {
       apiCalls: Number.parseInt(String(requireText(environment.FAKE_API_COUNT)), 10),
       tokenCalls: Number.parseInt(String(requireText(environment.FAKE_TOKEN_COUNT)), 10),
       exportCalls: Number.parseInt(String(requireText(environment.FAKE_EXPORT_COUNT)), 10),
+      fileCalls: Number.parseInt(String(requireText(environment.FAKE_FILE_COUNT)), 10),
     };
   } finally {
     rmSync(commandDirectory, { recursive: true, force: true });
@@ -178,4 +194,16 @@ assert.match(refreshFailure.output, /token request for demo-user returned HTTP 4
 assert.equal(refreshFailure.apiCalls, 1);
 assert.equal(refreshFailure.tokenCalls, 1);
 
-console.log('delivery-test fixtures distinguish export HTTP failure, one-refresh recovery, and refresh failure.');
+// The download is a separate request from the poll, and CI proved it needs its
+// own proof: the poll refreshed an expired token, the download kept using the
+// run-global one, and all we learned was "export file GET failed".
+const exportFileFailure = runFixture('export-file-500', 'prove_export XLSX 504b demo-user');
+assert.notEqual(exportFileFailure.status, 0, 'a non-200 export file GET must fail');
+assert.match(exportFileFailure.output, /export file GET returned HTTP 500 code=FILE_UNAVAILABLE after/u);
+
+const exportFileRefresh = runFixture('export-file-refresh', 'prove_export XLSX 504b demo-user');
+assert.equal(exportFileRefresh.status, 0, `an export file GET may recover once after a 401 refresh: ${exportFileRefresh.output}`);
+assert.equal(exportFileRefresh.fileCalls, 2, 'the file GET refresh path must make one retry');
+assert.equal(exportFileRefresh.tokenCalls, 1, 'the file GET may refresh only once');
+
+console.log('delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, and refresh failure.');

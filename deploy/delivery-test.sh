@@ -969,7 +969,7 @@ prove_export() {
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST \
     --header 'content-type: application/json' \
-    --header "Authorization: Bearer ${ACCESS_TOKEN}" \
+    --header "Authorization: Bearer ${export_token}" \
     --data "{\"format\":\"${export_format}\"}" \
     --output "$export_create_body" \
     --write-out '%{http_code}' \
@@ -1014,6 +1014,7 @@ prove_export() {
           echo "[delivery-test] export poll token refresh failed after $((SECONDS - started_at))s (${poll_count} polls)" >&2
           return 1
         fi
+        echo "[delivery-test] export poll refreshed an expired token for ${export_username} at poll ${poll_count}" >&2
         refreshed=1
         continue
       fi
@@ -1054,16 +1055,45 @@ prove_export() {
     return 1
   fi
 
-  if ! curl --fail --silent --show-error \
-    --connect-timeout 2 \
-    --max-time 20 \
-    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
-    --header "Authorization: Bearer ${ACCESS_TOKEN}" \
-    --output "$export_file" \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}/file"; then
-    echo "[delivery-test] export file GET failed" >&2
+  # The poll loop above may have refreshed the token; this download must use the
+  # same one. It used the run-global ACCESS_TOKEN, which nothing refreshes, so a
+  # token that expired mid-poll produced a bare "export file GET failed" with no
+  # status — which is exactly the blindness the polling helpers were repaired for,
+  # one line further down.
+  local export_file_status=""
+  local export_file_attempt=0
+  while :; do
+    export_file_attempt=$((export_file_attempt + 1))
+    if export_file_status="$(curl --silent --show-error \
+      --connect-timeout 2 \
+      --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --header "Authorization: Bearer ${export_token}" \
+      --output "$export_file" \
+      --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}/file")"; then
+      :
+    else
+      export_file_status="000"
+    fi
+    if [ "$export_file_status" = "200" ]; then break; fi
+    if [ "$export_file_status" = "401" ] && [ "$refreshed" -eq 0 ] && [ "$export_file_attempt" -eq 1 ]; then
+      echo "[delivery-test] export file GET refreshing an expired token for ${export_username}" >&2
+      if ! export_token="$(fetch_token_for_user "$export_username")"; then return 1; fi
+      refreshed=1
+      continue
+    fi
+    local export_file_code=""
+    export_file_code="$(node -e "
+      try {
+        const response = JSON.parse(require('node:fs').readFileSync('$export_file', 'utf8'));
+        process.stdout.write(response.error?.code ?? '');
+      } catch {}
+    " 2>/dev/null || true)"
+    [ -n "$export_file_code" ] || export_file_code='unknown'
+    echo "[delivery-test] export file GET returned HTTP $export_file_status code=$export_file_code after $((SECONDS - started_at))s" >&2
     return 1
-  fi
+  done
   export_bytes="$(wc -c < "$export_file" | tr -d '[:space:]')"
   export_magic="$(od -An -tx1 -N2 "$export_file" | tr -d '[:space:]')"
   if [ "$export_magic" != "$expected_magic" ] || [ "$export_bytes" -le 100 ]; then
