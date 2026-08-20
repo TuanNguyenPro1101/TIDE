@@ -238,10 +238,12 @@ function shortfallSubmission(): GetSubmissionResponse {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
     resolve = resolvePromise;
+    reject = rejectPromise;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 async function flushMicrotasks() {
@@ -416,6 +418,68 @@ describe('GridWorkspace numeric adjustment reason path', () => {
       secondSave.resolve({ cells: [{ cellRef: 'B11' }] });
       await act(async () => { await submitPromise; });
       expect(submitSettled).toBe(true);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps saving after a failed autosave instead of stalling the chain', async () => {
+    // Serialising the sends means every later save now hangs off the previous
+    // promise. Without recovery at the head of that chain, one failed save
+    // leaves the ref permanently rejected and no further edit is ever sent —
+    // while the user keeps typing into a form that has silently stopped saving.
+    vi.useFakeTimers();
+    try {
+      const failingSave = deferred<{ cells: [{ cellRef: string }] }>();
+      const laterSave = deferred<{ cells: [{ cellRef: string }] }>();
+      harness.patchDraftCells
+        .mockImplementationOnce(() => failingSave.promise)
+        .mockImplementationOnce(() => laterSave.promise);
+
+      let flush: (() => Promise<void>) | undefined;
+      render(
+        <I18nextProvider i18n={i18n}>
+          <GridWorkspace
+            onRegisterFlush={(nextFlush) => { flush = nextFlush; }}
+            onShortfallChange={() => undefined}
+            onValidationChange={() => undefined}
+            submission={draftSubmission()}
+          />
+        </I18nextProvider>,
+      );
+
+      await act(async () => { await flushMicrotasks(); });
+
+      harness.emitNativeCells?.([{ addr: address, value: 200_000_000 }]);
+      await act(async () => {
+        vi.advanceTimersByTime(4_000);
+        await flushMicrotasks();
+      });
+      expect(harness.patchDraftCells).toHaveBeenCalledTimes(1);
+
+      failingSave.reject(new Error('network went away'));
+      await act(async () => { await flushMicrotasks(); });
+
+      harness.emitNativeCells?.([{ addr: address, value: 300_000_000 }]);
+      const submitPromise = flush!();
+      await act(async () => { await flushMicrotasks(); });
+
+      // The whole point: the failure must not stall the chain.
+      expect(harness.patchDraftCells).toHaveBeenCalledTimes(2);
+      expect(harness.patchDraftCells).toHaveBeenNthCalledWith(2, {
+        submissionId,
+        cells: [{
+          sheetName: 'Sheet1',
+          cellRef: 'B11',
+          rawValue: '300000000',
+          valueType: 'NUMBER',
+          reason: null,
+        }],
+      });
+
+      laterSave.resolve({ cells: [{ cellRef: 'B11' }] });
+      await act(async () => { await submitPromise; });
     } finally {
       cleanup();
       vi.useRealTimers();
