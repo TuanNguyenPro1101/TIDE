@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import {
   isExpectedResetResult,
+  isBuildIdentity,
+  isRecognizableApiHealth,
   isClockSkewAcceptable,
   isLocalDatabaseUrl,
   isProcessGroupGone,
@@ -135,7 +137,14 @@ assert.equal(isExpectedResetResult({
     : row),
 }), false, 'an issuance row from an unexpected template must fail the end-state guard');
 
-assert.equal(isRecognizableWebHealth('{"status":"ok","service":"web","version":"0.1.0"}'), true);
+assert.equal(isBuildIdentity('abc1234', 'abc1234'), true);
+assert.equal(isBuildIdentity('unknown', 'abc1234'), false);
+assert.equal(isBuildIdentity('abc1234', 'def5678'), false);
+assert.equal(isRecognizableApiHealth('{"status":"ok","service":"api","version":"abc1234"}', 'abc1234'), true);
+assert.equal(isRecognizableApiHealth('{"status":"ok","service":"api","version":"unknown"}', 'abc1234'), false);
+assert.equal(isRecognizableWebHealth('{"status":"ok","service":"web","version":"abc1234"}', 'abc1234'), true);
+assert.equal(isRecognizableWebHealth('{"status":"ok","service":"web","version":"unknown"}', 'abc1234'), false);
+assert.equal(isRecognizableWebHealth('{"status":"ok","service":"web","version":"def5678"}', 'abc1234'), false);
 assert.equal(isRecognizableViteResponse({
   configText: JSON.stringify({
     apiBaseUrl: '/api',

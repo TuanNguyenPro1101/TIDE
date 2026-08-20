@@ -6,7 +6,7 @@ describe('AppController', () => {
     expect(new AppController().health()).toEqual({
       status: 'ok',
       service: 'api',
-      version: '0.1.0',
+      version: 'unknown',
     });
   });
 });

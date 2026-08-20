@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
 
 import { JsonLogger } from '../json.logger';
+import { isLivePgBossJob } from '../queue/job-state';
 import { SubmissionCommitError } from './commit.service';
 import {
   SUBMISSION_SUBMIT_PROCESSOR,
@@ -41,10 +42,6 @@ interface BossClient {
     data: SubmissionSubmitJob,
     options: { readonly id: string; readonly retryLimit: number },
   ): Promise<string | null>;
-}
-
-function isLiveSubmitJob(job: JobWithMetadata<SubmissionSubmitJob>): boolean {
-  return job.state === 'created' || job.state === 'retry' || job.state === 'active';
 }
 
 interface BossModule {
@@ -107,7 +104,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
           SUBMIT_QUEUE_NAME,
           job.idempotencyKey,
         );
-        if (existing !== null && isLiveSubmitJob(existing)) {
+        if (existing !== null && isLivePgBossJob(existing)) {
           this.logger.log(
             {
               event: 'submit_enqueue_replayed',
@@ -220,7 +217,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     const jobs = await boss.findJobs<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME);
     const liveSubmissions = new Set(
       jobs
-        .filter(isLiveSubmitJob)
+        .filter(isLivePgBossJob)
         .map((job) => `${job.data.tenantId}:${job.data.submissionId}`),
     );
 

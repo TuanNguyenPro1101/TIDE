@@ -27,12 +27,18 @@ future install cannot enter silently.
 
 | Image | Package inventory | Baseline | Asset roots |
 |---|---|---|---|
-| `tide-api:ci` | `dpkg-query` package names | `container-packages/tide-api.txt` — 88 names | `/app` |
+| `tide-api:ci` | `dpkg-query` package names; direct children of `/usr/local/lib/node_modules` | `container-packages/tide-api.txt` — 88 names; `tide-api-node-global.txt` — 0 names | `/app`; `/usr/local/lib/node_modules` |
 | `tide-web:ci` | `apk info` package names, with versions removed | `container-packages/tide-web.txt` — 68 names | `/usr/share/nginx/html` |
 
 The `images` CI job runs the image half after the smoke test and invokes the
 web image with `--entrypoint sh`. Each image must be present for the check to
 run; the pure package comparison is separately covered by the negative test.
+
+The API runtime removes the base image's npm and corepack trees because the
+runtime command is `node dist/main.js` and all package-manager work belongs to
+the build stage. The global Node package inventory is still read from the
+running image, so a future base-image change that restores either package is a
+reviewable red diff rather than an invisible licence surface.
 
 ## Font asset
 

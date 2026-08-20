@@ -17,6 +17,7 @@ KEYCLOAK_ISSUER_URL="http://${KEYCLOAK_HOST}:${INGRESS_PORT}/realms/tide"
 NAMESPACE="${TIDE_NAMESPACE:-tide-delivery}"
 RELEASE_NAME="${TIDE_RELEASE_NAME:-tide-delivery}"
 IMAGE_TAG="${TIDE_IMAGE_TAG:-delivery-$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || echo local)}"
+BUILD_REVISION="${TIDE_BUILD_REVISION:-$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || printf 'unknown')}"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tide-delivery.XXXXXX")"
 EXPORT_STORAGE_DRIVER="${TIDE_EXPORT_STORAGE_DRIVER:-minio}"
 WORKBOOK_STORAGE_DRIVER="${TIDE_WORKBOOK_STORAGE_DRIVER:-minio}"
@@ -333,6 +334,7 @@ upgrade_submit_timeout() {
   local old_api_pods=""
   local old_pods_remaining=1
   local old_pod=""
+  local pod_probe=""
 
   echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2)"
   helm upgrade "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
@@ -362,7 +364,16 @@ upgrade_submit_timeout() {
     old_pods_remaining=0
     while IFS= read -r old_pod; do
       [ -z "$old_pod" ] && continue
-      if kubectl get pod "$old_pod" --namespace "$NAMESPACE" >/dev/null 2>&1; then
+      if ! pod_probe="$(kubectl get pod "$old_pod" \
+        --namespace "$NAMESPACE" \
+        --ignore-not-found \
+        --output name \
+        --request-timeout=15s 2>&1)"; then
+        echo "[delivery-test] could not determine whether old API pod ${old_pod} terminated:" >&2
+        printf '%s\n' "$pod_probe" >&2
+        return 1
+      fi
+      if [ -n "$pod_probe" ]; then
         old_pods_remaining=1
         break
       fi
@@ -483,21 +494,33 @@ wait_for_keycloak() {
   local config_file="$TMP_DIR/keycloak-oidc-config.json"
   local error_file="$TMP_DIR/keycloak-oidc-config.error"
   local attempt=1
+  local status=""
+  local curl_status=0
+  local started_at=$SECONDS
 
   while [ "$attempt" -le 60 ]; do
-    if curl_keycloak --fail \
+    if status="$(curl_keycloak \
       --output "$config_file" \
+      --write-out '%{http_code}' \
       "${KEYCLOAK_ISSUER_URL}/.well-known/openid-configuration" \
-      2>"$error_file"; then
+      2>"$error_file")"; then
+      curl_status=0
+    else
+      curl_status=$?
+      status="000"
+    fi
+    if [ "$status" = "200" ]; then
       echo "[delivery-test] Keycloak OIDC discovery reachable through its ingress"
       return 0
     fi
+    echo "[delivery-test] Keycloak OIDC poll $attempt/60: curl=$curl_status http=$status; retrying" >&2
     sleep 2
     attempt=$((attempt + 1))
   done
 
-  echo "[delivery-test] timed out waiting for Keycloak OIDC discovery" >&2
+  echo "[delivery-test] timed out waiting for Keycloak OIDC discovery after $((SECONDS - started_at))s ($((attempt - 1)) polls; last curl=$curl_status http=$status)" >&2
   sed -n '1,8p' "$error_file" >&2 || true
+  if [ -s "$config_file" ]; then cat "$config_file" >&2; fi
   return 1
 }
 
@@ -869,6 +892,8 @@ probe_ingress() {
     return 0
   fi
 
+  LAST_INGRESS_HTTP_STATUS="${http_status:-none}"
+  LAST_INGRESS_CURL_STATUS="$curl_status"
   echo "[delivery-test] $label ingress probe not ready: curl=$curl_status http=${http_status:-none}" >&2
   if [ -s "$error_file" ]; then
     sed -n '1,4p' "$error_file" >&2
@@ -880,6 +905,7 @@ wait_for_ingress() {
   label="$1"
   path="$2"
   attempt=1
+  local started_at=$SECONDS
 
   while [ "$attempt" -le 60 ]; do
     if probe_ingress "$label" "$path"; then
@@ -889,7 +915,7 @@ wait_for_ingress() {
     attempt=$((attempt + 1))
   done
 
-  echo "[delivery-test] timed out waiting for ${label} through ingress" >&2
+  echo "[delivery-test] timed out waiting for ${label} through ingress after $((SECONDS - started_at))s ($((attempt - 1)) polls; last curl=${LAST_INGRESS_CURL_STATUS:-none} http=${LAST_INGRESS_HTTP_STATUS:-none})" >&2
   return 1
 }
 
@@ -898,6 +924,7 @@ wait_for_ingress_consecutive() {
   local path="$2"
   local required_successes="${3:-5}"
   local consecutive_successes=0
+  local started_at=$SECONDS
 
   for _ in $(seq 1 60); do
     if probe_ingress "$label" "$path"; then
@@ -912,7 +939,7 @@ wait_for_ingress_consecutive() {
     sleep 1
   done
 
-  echo "[delivery-test] timed out waiting for ${label} through ingress to stay healthy" >&2
+  echo "[delivery-test] timed out waiting for ${label} through ingress to stay healthy after $((SECONDS - started_at))s (60 polls; last curl=${LAST_INGRESS_CURL_STATUS:-none} http=${LAST_INGRESS_HTTP_STATUS:-none})" >&2
   return 1
 }
 
@@ -920,6 +947,7 @@ prove_export() {
   # $1 = format (XLSX|PDF), $2 = expected leading magic bytes in hex.
   local export_format="${1:-XLSX}"
   local expected_magic="${2:-504b}"
+  local export_username="${3:-}"
   local export_create_body="$TMP_DIR/export-create.body"
   local export_create_error="$TMP_DIR/export-create.error"
   local export_create_status=""
@@ -930,6 +958,10 @@ prove_export() {
   local export_file="$TMP_DIR/export-${export_format}.bin"
   local export_bytes=""
   local export_magic=""
+  local export_token="$ACCESS_TOKEN"
+  local refreshed=0
+  local poll_count=0
+  local started_at=$SECONDS
 
   if export_create_status="$(curl --silent --show-error \
     --connect-timeout 2 \
@@ -960,13 +992,14 @@ prove_export() {
   fi
   echo "[delivery-test] export queued: exportId=$export_id"
 
-  for attempt in $(seq 1 60); do
+  for _ in $(seq 1 60); do
+    poll_count=$((poll_count + 1))
     local export_status_code=""
     if export_status_code="$(curl --silent --show-error \
       --connect-timeout 2 \
       --max-time 10 \
       --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
-      --header "Authorization: Bearer ${ACCESS_TOKEN}" \
+      --header "Authorization: Bearer ${export_token}" \
       --output "$export_status_body" \
       --write-out '%{http_code}' \
       "http://${INGRESS_HOST}:${INGRESS_PORT}/api/exports/${export_id}" 2>"$export_status_error")"; then
@@ -975,11 +1008,37 @@ prove_export() {
       export_status_code="000"
     fi
 
+    if [ "$export_status_code" != "200" ]; then
+      if [ "$export_status_code" = "401" ] && [ -n "$export_username" ] && [ "$refreshed" -eq 0 ]; then
+        if ! export_token="$(fetch_token_for_user "$export_username")"; then
+          echo "[delivery-test] export poll token refresh failed after $((SECONDS - started_at))s (${poll_count} polls)" >&2
+          return 1
+        fi
+        refreshed=1
+        continue
+      fi
+      local error_code=""
+      error_code="$(node -e "
+        try {
+          const response = JSON.parse(require('node:fs').readFileSync('$export_status_body', 'utf8'));
+          process.stdout.write(response.error?.code ?? '');
+        } catch {}
+      " 2>/dev/null || true)"
+      [ -n "$error_code" ] || error_code='unknown'
+      echo "[delivery-test] export poll returned HTTP $export_status_code code=$error_code after $((SECONDS - started_at))s (${poll_count} polls)" >&2
+      if [ -s "$export_status_error" ]; then sed -n '1,4p' "$export_status_error" >&2; fi
+      if [ -s "$export_status_body" ]; then cat "$export_status_body" >&2; fi
+      return 1
+    fi
+
     if [ "$export_status_code" = "200" ]; then
       export_state="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.state);" < "$export_status_body")"
-      echo "[delivery-test] export poll $attempt/60: state=$export_state"
+      echo "[delivery-test] export poll ${poll_count}/60: state=$export_state elapsed=$((SECONDS - started_at))s"
       case "$export_state" in
-        DONE) break ;;
+        DONE)
+          echo "[delivery-test] export completed after $((SECONDS - started_at))s (${poll_count} polls)"
+          break
+          ;;
         FAILED)
           echo "[delivery-test] export job failed:" >&2
           cat "$export_status_body" >&2
@@ -990,7 +1049,7 @@ prove_export() {
     sleep 2
   done
   if [ "$export_state" != "DONE" ]; then
-    echo "[delivery-test] timed out waiting for export $export_id to become DONE" >&2
+    echo "[delivery-test] timed out waiting for export $export_id to become DONE after $((SECONDS - started_at))s (${poll_count} polls)" >&2
     cat "$export_status_body" >&2 || true
     return 1
   fi
@@ -2655,6 +2714,10 @@ prove_noncomputing_approval() {
   echo "[delivery-test] non-computing approval through ingress: HTTP 422 code=VALUE_INVALID cell=Probe!A1"
 }
 
+if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -2700,12 +2763,14 @@ echo "[delivery-test] image tag=$IMAGE_TAG publish-registry=$PUBLISH_REGISTRY cl
 
 echo "[delivery-test] step 1/7: build API image (platform=$BUILD_PLATFORM)"
 docker build --platform "$BUILD_PLATFORM" \
+  --build-arg "TIDE_REVISION=$BUILD_REVISION" \
   --file "$REPOSITORY_ROOT/apps/api/Dockerfile" \
   --tag "$API_IMAGE" \
   "$REPOSITORY_ROOT"
 
 echo "[delivery-test] step 1/7: build web image (platform=$BUILD_PLATFORM)"
 docker build --platform "$BUILD_PLATFORM" \
+  --build-arg "TIDE_REVISION=$BUILD_REVISION" \
   --file "$REPOSITORY_ROOT/apps/web/Dockerfile" \
   --tag "$WEB_IMAGE" \
   "$REPOSITORY_ROOT"
@@ -2718,12 +2783,14 @@ if [ "$DOCKER_ARCH" = "aarch64" ] || [ "$DOCKER_ARCH" = "arm64" ]; then
 
   echo "[delivery-test] step 1/7: build API compatibility image (platform=linux/arm64)"
   docker build --platform linux/arm64 \
+    --build-arg "TIDE_REVISION=$BUILD_REVISION" \
     --file "$REPOSITORY_ROOT/apps/api/Dockerfile" \
     --tag "$API_ARM64_IMAGE" \
     "$REPOSITORY_ROOT"
 
   echo "[delivery-test] step 1/7: build web compatibility image (platform=linux/arm64)"
   docker build --platform linux/arm64 \
+    --build-arg "TIDE_REVISION=$BUILD_REVISION" \
     --file "$REPOSITORY_ROOT/apps/web/Dockerfile" \
     --tag "$WEB_ARM64_IMAGE" \
     "$REPOSITORY_ROOT"
@@ -2878,13 +2945,13 @@ prove_template_creation "$PUBLISH_TOKEN"
 #   export job failed: {"state":"FAILED","error":"GENERATION_FAILED"}
 # A check nobody has seen fail is not a check. If you change this step, break
 # it again and watch it.
-prove_export XLSX 504b
+prove_export XLSX 504b unit-c-demo
 # %PDF- in hex. The PDF generator loads a font file from the built image at
 # request time, so this step is the only thing that proves the asset actually
 # shipped. Round 21 taught this exact lesson with a filesystem write, and
 # rounds 22 and 23 with a bucket and an ingress rule: a format that has never
 # run in the cluster has not been delivered.
-prove_export PDF 2550
+prove_export PDF 2550 unit-c-demo
 prove_dev_headers_rejected
 
 echo "[delivery-test] step 6/7: prove web through ingress"

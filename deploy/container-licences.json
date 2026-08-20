@@ -26,6 +26,8 @@
       "name": "tide-api:ci",
       "packageManager": "dpkg",
       "baseline": "deploy/container-packages/tide-api.txt",
+      "globalNodePackageRoot": "/usr/local/lib/node_modules",
+      "globalNodePackageBaseline": "deploy/container-packages/tide-api-node-global.txt",
       "assetRoots": ["/app"],
       "assets": [
         {

@@ -281,6 +281,11 @@ function assetCommand(roots) {
     + `-print | sort`;
 }
 
+function globalNodePackageCommand(root) {
+  const quotedRoot = shellQuote(root);
+  return `test -d ${quotedRoot} && find ${quotedRoot} -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort -u`;
+}
+
 function readBaseline(filePath) {
   return parsePackageList(fs.readFileSync(filePath, 'utf8'));
 }
@@ -320,10 +325,33 @@ function checkImage(image, inventoryEntry) {
     }
   }
 
+  let globalNodePackageCount = null;
+  if (typeof inventoryEntry.globalNodePackageRoot === 'string') {
+    if (typeof inventoryEntry.globalNodePackageBaseline !== 'string') {
+      findings.push(`${image.name}: globalNodePackageRoot has no globalNodePackageBaseline`);
+    } else {
+      const actualGlobalPackages = parsePackageList(
+        runContainerCommand(image.name, globalNodePackageCommand(inventoryEntry.globalNodePackageRoot)),
+      );
+      const expectedGlobalPackages = readBaseline(
+        path.resolve(repositoryRoot, inventoryEntry.globalNodePackageBaseline),
+      );
+      const globalComparison = comparePackageLists(actualGlobalPackages, expectedGlobalPackages, image.name);
+      for (const packageName of globalComparison.added) {
+        findings.push(`${image.name}: added global Node package ${packageName}`);
+      }
+      for (const packageName of globalComparison.removed) {
+        findings.push(`${image.name}: removed global Node package ${packageName}`);
+      }
+      globalNodePackageCount = actualGlobalPackages.length;
+    }
+  }
+
   return {
     findings,
     packageCount: actualPackages.length,
     assetCount: actualAssets.length,
+    globalNodePackageCount,
   };
 }
 
@@ -400,7 +428,10 @@ export function main(args = process.argv.slice(2)) {
       const result = checkImage({ name: imageName }, entry);
       findings.push(...result.findings);
       if (result.findings.length === 0) {
-        console.log(`${imageName}: package baseline matched (${result.packageCount} packages); asset inventory matched (${result.assetCount} assets).`);
+        const globalPackages = result.globalNodePackageCount === null
+          ? ''
+          : `; global Node package baseline matched (${result.globalNodePackageCount} packages)`;
+        console.log(`${imageName}: package baseline matched (${result.packageCount} packages); asset inventory matched (${result.assetCount} assets)${globalPackages}.`);
       }
     }
     if (findings.length > 0) {

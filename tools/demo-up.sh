@@ -5,6 +5,12 @@ repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$repo_root"
 source "$repo_root/tools/demo-period.sh"
 
+checkout_revision="$(git rev-parse --short HEAD 2>/dev/null || printf 'unknown')"
+if [[ -z "${TIDE_REVISION:-}" ]]; then
+  TIDE_REVISION="$checkout_revision"
+fi
+export TIDE_REVISION
+
 compose=(docker compose --project-directory "$repo_root")
 wait_seconds=${DEMO_UP_WAIT_SECONDS:-180}
 contract_file="$repo_root/.demo-up-reset-contract.json"
@@ -115,39 +121,57 @@ wait_for_http() {
   local url=$2
   local repair=$3
   local deadline=$((SECONDS + wait_seconds))
+  local attempt=0
+  local status='000'
 
   while (( SECONDS < deadline )); do
-    if curl --silent --show-error --fail \
-      --connect-timeout 2 --max-time 5 "$url" >/dev/null 2>&1; then
+    attempt=$((attempt + 1))
+    if status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 5 \
+      --output /dev/null --write-out '%{http_code}' "$url" 2>/dev/null)"; then
+      if [[ "$status" == '200' ]]; then
       echo "TIDE demo-up: ${label} ready"
       return 0
+      fi
+    else
+      status='000'
     fi
     sleep 2
   done
 
-  fail_with_repair "${label} không trả lời tại ${url}" "$repair"
+  fail_with_repair "${label} không trả lời tại ${url} (HTTP ${status}, ${attempt} polls)" "$repair"
 }
 
 wait_for_keycloak_oidc() {
   local issuer='http://keycloak.localhost:8081/realms/tide'
   local url="${issuer}/.well-known/openid-configuration"
   local deadline=$((SECONDS + wait_seconds))
-  local body compact
+  local body_file compact status='000' attempt=0
+  body_file="$(mktemp)"
 
   while (( SECONDS < deadline )); do
-    body=$(curl --silent --show-error \
+    attempt=$((attempt + 1))
+    if status="$(curl --silent --show-error \
       --retry 3 --retry-all-errors --retry-delay 1 \
-      --connect-timeout 2 --max-time 10 "$url" 2>/dev/null || true)
+      --connect-timeout 2 --max-time 10 \
+      --output "$body_file" --write-out '%{http_code}' "$url" 2>/dev/null)"; then
+      :
+    else
+      status='000'
+    fi
+    body="$(cat "$body_file")"
     compact=$(printf '%s' "$body" | tr -d '[:space:]')
     if [[ "$compact" == *"\"issuer\":\"${issuer}\""* ]]; then
+      rm -f "$body_file"
       echo "TIDE demo-up: Keycloak OIDC issuer ready (${issuer})"
       return 0
     fi
     sleep 2
   done
 
+  rm -f "$body_file"
   fail_with_repair \
-    'Keycloak không phục vụ OIDC issuer canonical trong thời hạn chờ' \
+    "Keycloak không phục vụ OIDC issuer canonical trong thời hạn chờ (HTTP ${status}, ${attempt} polls)" \
     'docker compose restart keycloak; ./tools/demo-up.sh'
 }
 
@@ -490,6 +514,7 @@ run_step \
   "${compose[@]}" run --rm --no-deps -T \
     -v "$repo_root:/tmp/tide-repo:ro" \
     -e DEMO_PREFLIGHT_STACK=1 \
+    -e DEMO_PREFLIGHT_EXPECTED_REVISION="$checkout_revision" \
     -e DEMO_PERIOD_CODE="$demo_period_code" \
     -e DEMO_PREFLIGHT_RESET_CONTRACT=/tmp/tide-repo/.demo-up-reset-contract.json \
     -e DEMO_PREFLIGHT_STACK_API_BASE=http://api:3000 \

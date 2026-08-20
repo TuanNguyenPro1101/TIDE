@@ -17,8 +17,11 @@ RUN corepack enable \
 
 FROM node:22.18.0-bookworm-slim AS runtime
 
+ARG TIDE_REVISION=unknown
+
 ENV NODE_ENV=production \
     PORT=3000 \
+    TIDE_REVISION=$TIDE_REVISION \
     DATABASE_URL=postgresql://localhost:5432/tide \
     KEYCLOAK_ISSUER_URL=http://localhost:8080/realms/tide \
     KEYCLOAK_AUDIENCE=tide-api \
@@ -27,7 +30,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 RUN groupadd --system --gid 10001 tide \
-  && useradd --system --uid 10001 --gid tide --home-dir /app tide
+  && useradd --system --uid 10001 --gid tide --home-dir /app tide \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/pnpm /usr/local/bin/pnpx
 
 COPY --from=build /tmp/tide-api-runtime ./
 COPY tools/provision-pgboss.mjs ./tools/provision-pgboss.mjs

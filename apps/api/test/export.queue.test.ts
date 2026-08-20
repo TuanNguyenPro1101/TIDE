@@ -198,6 +198,27 @@ describe('xlsx export queue boundary', () => {
     ))).toBe(true);
   });
 
+  it('rejects when persisting a generation failure fails so pg-boss can retry', async () => {
+    const repository = new FakeExportRepository();
+    const persistenceFailure = new Error('export row unavailable');
+    repository.markFailed = vi.fn().mockRejectedValue(persistenceFailure);
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      xlsxOnly({ generate: vi.fn().mockRejectedValue(new Error('fixture generation failure')) }),
+      new InMemoryExportFileStore(),
+      30,
+      new JsonLogger(),
+    );
+
+    await expect((queue as unknown as {
+      process(jobs: Array<{ readonly data: { readonly exportId: string; readonly tenantId: string; readonly submissionId: string } }>): Promise<void>;
+    }).process([{
+      data: { exportId: IDS.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
+    }])).rejects.toBe(persistenceFailure);
+    expect(repository.record.state).toBe('RUNNING');
+  });
+
   it('turns a foreign-tenant file lookup into a not-found result', async () => {
     const foreignRepository: TenantExportRepository = {
       create: async () => undefined,
@@ -273,8 +294,11 @@ describe('xlsx export queue boundary', () => {
     const boss = {
       findJobs: vi.fn().mockResolvedValue([
         {
+          // A failed pg-boss row is terminal and must not protect the RUNNING
+          // export. This is the export-side watched-red control for the shared
+          // created | retry | active predicate.
           data: { exportId: orphaned.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
-          state: 'completed',
+          state: 'failed',
         },
         {
           data: { exportId: fresh.exportId, tenantId: IDS.tenant, submissionId: IDS.submissionId },
