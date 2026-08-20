@@ -58,6 +58,14 @@ function runPackageCase() {
   console.log('Package baseline fixture failed with added and removed package names.');
 }
 
+function runGlobalNodePackageCase() {
+  const comparison = comparePackageLists(['corepack'], [], 'fixture-api-global-node');
+  if (comparison.ok || !comparison.added.includes('corepack')) {
+    throw new Error(`Global Node package fixture did not report corepack: ${JSON.stringify(comparison)}`);
+  }
+  console.log('Global Node package baseline fixture failed when corepack was reintroduced.');
+}
+
 function runAssetCase() {
   const findings = checkAssetDirectory(path.join(fixtures, 'assets'), [
     { path: 'missing.ttf', licenseFile: 'missing-copyright.txt' },
@@ -76,4 +84,5 @@ if (!['all', 'static', 'packages', 'assets'].includes(selectedCase)) {
 
 if (selectedCase === 'all' || selectedCase === 'static') runStaticCase();
 if (selectedCase === 'all' || selectedCase === 'packages') runPackageCase();
+if (selectedCase === 'all' || selectedCase === 'packages') runGlobalNodePackageCase();
 if (selectedCase === 'all' || selectedCase === 'assets') runAssetCase();

@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const repositoryRoot = new URL('../..', import.meta.url).pathname.replace(/\/$/u, '');
+const deliveryScript = join(repositoryRoot, 'deploy', 'delivery-test.sh');
+
+function createFakeCommands() {
+  const directory = mkdtempSync(join(tmpdir(), 'tide-delivery-fixture-'));
+  const curlPath = join(directory, 'curl');
+  const sleepPath = join(directory, 'sleep');
+  writeFileSync(curlPath, `#!/bin/sh
+set -eu
+output=''
+url=''
+for argument in "$@"; do
+  case "$argument" in
+    --output) expect_output=1 ;;
+    http://*) url="$argument" ;;
+    *)
+      if [ "\${expect_output:-0}" = '1' ]; then
+        output="$argument"
+        unset expect_output
+      fi
+      ;;
+  esac
+done
+printf '%s\\n' "$*" >> "$FAKE_CURL_LOG"
+write_body() {
+  printf '%s' "$1" > "$output"
+}
+write_status() {
+  printf '%s' "$1"
+}
+if printf '%s' "$url" | grep -q '/protocol/openid-connect/token'; then
+  token_count=$(cat "$FAKE_TOKEN_COUNT")
+  printf '%s' "$((token_count + 1))" > "$FAKE_TOKEN_COUNT"
+  if [ "$FAKE_MODE" = 'refresh-failure' ]; then
+    write_body '{"error":{"code":"INVALID_GRANT"}}'
+    write_status 401
+  else
+    write_body '{"access_token":"refreshed-token"}'
+    write_status 200
+  fi
+  exit 0
+fi
+if printf '%s' "$url" | grep -q '/api/submissions/'; then
+  if printf '%s' "$url" | grep -q '/api/submissions/.*/export$'; then
+    write_body '{"exportId":"fixture-export"}'
+    write_status 202
+    exit 0
+  fi
+  api_count=$(cat "$FAKE_API_COUNT")
+  printf '%s' "$((api_count + 1))" > "$FAKE_API_COUNT"
+  if [ "$api_count" -eq 0 ]; then
+    write_body '{"error":{"code":"TOKEN_EXPIRED"}}'
+    write_status 401
+  elif [ "$FAKE_MODE" = 'refresh-success-submitted' ]; then
+    write_body '{"submission":{"state":"SUBMITTED"}}'
+    write_status 200
+  else
+    write_body '{"submission":{"state":"DRAFT"},"latestEvent":{"failureCode":"MIN_CASH_COMMENT_REQUIRED"}}'
+    write_status 200
+  fi
+  exit 0
+fi
+if printf '%s' "$url" | grep -q '/api/exports/fixture-export/file'; then
+  {
+    printf 'PK'
+    i=0
+    while [ "$i" -lt 120 ]; do printf 'x'; i=$((i + 1)); done
+  } > "$output"
+  exit 0
+fi
+if printf '%s' "$url" | grep -q '/api/exports/fixture-export$'; then
+  export_count=$(cat "$FAKE_EXPORT_COUNT")
+  printf '%s' "$((export_count + 1))" > "$FAKE_EXPORT_COUNT"
+  if [ "$FAKE_MODE" = 'export-401' ] || { [ "$FAKE_MODE" = 'export-refresh-success' ] && [ "$export_count" -eq 0 ]; }; then
+    write_body '{"error":{"code":"TOKEN_EXPIRED"}}'
+    write_status 401
+  else
+    write_body '{"state":"DONE"}'
+    write_status 200
+  fi
+  exit 0
+fi
+write_body '{}'
+write_status 404
+`);
+  writeFileSync(sleepPath, '#!/bin/sh\nexit 0\n');
+  chmodSync(curlPath, 0o755);
+  chmodSync(sleepPath, 0o755);
+  return directory;
+}
+
+function runFixture(mode, invocation) {
+  const commandDirectory = createFakeCommands();
+  const stateDirectory = mkdtempSync(join(tmpdir(), 'tide-delivery-state-'));
+  const environment = {
+    ...process.env,
+    PATH: `${commandDirectory}:${process.env.PATH ?? ''}`,
+    TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1',
+    FAKE_MODE: mode,
+    FAKE_CURL_LOG: join(stateDirectory, 'curl.log'),
+    FAKE_API_COUNT: join(stateDirectory, 'api.count'),
+    FAKE_TOKEN_COUNT: join(stateDirectory, 'token.count'),
+    FAKE_EXPORT_COUNT: join(stateDirectory, 'export.count'),
+  };
+  writeFileSync(environment.FAKE_CURL_LOG, '');
+  writeFileSync(environment.FAKE_API_COUNT, '0');
+  writeFileSync(environment.FAKE_TOKEN_COUNT, '0');
+  writeFileSync(environment.FAKE_EXPORT_COUNT, '0');
+
+  try {
+    const result = spawnSync('bash', ['-c', `
+      set +e
+      source "$DELIVERY_SCRIPT"
+      rm -rf "$TMP_DIR"
+      TMP_DIR="$FIXTURE_TMP"
+      mkdir -p "$TMP_DIR"
+      ACCESS_TOKEN=expired-token
+      ${invocation}
+      fixture_status=$?
+      printf 'fixture-status=%s\\n' "$fixture_status"
+      exit "$fixture_status"
+    `], {
+      cwd: repositoryRoot,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        ...environment,
+        DELIVERY_SCRIPT: deliveryScript,
+        FIXTURE_TMP: stateDirectory,
+      },
+    });
+    return {
+      ...result,
+      output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+      apiCalls: Number.parseInt(String(requireText(environment.FAKE_API_COUNT)), 10),
+      tokenCalls: Number.parseInt(String(requireText(environment.FAKE_TOKEN_COUNT)), 10),
+      exportCalls: Number.parseInt(String(requireText(environment.FAKE_EXPORT_COUNT)), 10),
+    };
+  } finally {
+    rmSync(commandDirectory, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+function requireText(path) {
+  return readFileSync(path, 'utf8').trim();
+}
+
+const exportFailure = runFixture('export-401', 'prove_export XLSX 504b');
+assert.notEqual(exportFailure.status, 0, 'a non-200 export poll must fail');
+assert.match(exportFailure.output, /export poll returned HTTP 401 code=TOKEN_EXPIRED after .*\(1 polls\)/u);
+assert.equal(exportFailure.exportCalls, 1, 'the export poll must stop on the first HTTP failure');
+
+const exportRefresh = runFixture('export-refresh-success', 'prove_export XLSX 504b demo-user');
+assert.equal(exportRefresh.status, 0, `an export may recover once after a 401 refresh: ${exportRefresh.output}`);
+assert.equal(exportRefresh.exportCalls, 2, 'the export refresh path must make one retry poll');
+assert.equal(exportRefresh.tokenCalls, 1, 'the export refresh path may refresh only once');
+
+const submittedRefresh = runFixture('refresh-success-submitted', 'wait_until_submitted expired-submission submission-id demo-user');
+assert.equal(submittedRefresh.status, 0, `a submit poll must recover once after a 401 refresh: ${submittedRefresh.output}`);
+assert.equal(submittedRefresh.apiCalls, 2);
+assert.equal(submittedRefresh.tokenCalls, 1);
+
+const failedRefresh = runFixture('refresh-success-failed', 'wait_until_failed_submit expired-submission submission-id MIN_CASH_COMMENT_REQUIRED demo-user');
+assert.equal(failedRefresh.status, 0, `the failed-submit poll must recover once after a 401 refresh: ${failedRefresh.output}`);
+assert.equal(failedRefresh.apiCalls, 2);
+assert.equal(failedRefresh.tokenCalls, 1);
+
+const refreshFailure = runFixture('refresh-failure', 'wait_until_submitted expired-submission submission-id demo-user');
+assert.notEqual(refreshFailure.status, 0, `a failed token refresh must fail the poll: ${refreshFailure.output}`);
+assert.match(refreshFailure.output, /token request for demo-user returned HTTP 401/u);
+assert.equal(refreshFailure.apiCalls, 1);
+assert.equal(refreshFailure.tokenCalls, 1);
+
+console.log('delivery-test fixtures distinguish export HTTP failure, one-refresh recovery, and refresh failure.');

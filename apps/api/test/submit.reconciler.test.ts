@@ -35,6 +35,7 @@ const IDS = {
 const strandedActor = { userId: 'stranded-submit-user', entityId: IDS.strandedEntity } as const;
 const inFlightActor = { userId: 'in-flight-submit-user', entityId: IDS.inFlightEntity } as const;
 const handoffActor = { userId: 'handoff-submit-user', entityId: IDS.handoffEntity } as const;
+const EXPECTED_HANDOFF_GRACE_MS = 120_000;
 
 function processingSubmission(
   submissionId: string,
@@ -77,12 +78,17 @@ function reconcilerFixture() {
     [IDS.inFlight, inFlightActor],
     [IDS.handoff, handoffActor],
   ]);
+  const now = Date.now();
   const processingAt = new Map<string, Date>([
-    [IDS.stranded, new Date(Date.now() - SUBMIT_PROCESSING_HANDOFF_GRACE_MS - 1_000)],
-    [IDS.inFlight, new Date(Date.now() - SUBMIT_PROCESSING_HANDOFF_GRACE_MS - 1_000)],
+    // Keep these ages fixed around the promised boundary. Deriving both from
+    // the exported constant would let a drastically shortened grace move the
+    // fixture with it and leave the wrong rule green.
+    [IDS.stranded, new Date(now - EXPECTED_HANDOFF_GRACE_MS - 1_000)],
+    [IDS.inFlight, new Date(now - EXPECTED_HANDOFF_GRACE_MS - 1_000)],
     // This row models the observed race: PROCESSING is committed, but the
-    // separate pg-boss INSERT has not become visible yet.
-    [IDS.handoff, new Date(Date.now() - 1_000)],
+    // separate pg-boss INSERT has not become visible yet. It is just inside
+    // the two-scan grace boundary.
+    [IDS.handoff, new Date(now - EXPECTED_HANDOFF_GRACE_MS + 1_000)],
   ]);
 
   const transaction: SubmissionTransactionRepository = {
@@ -213,6 +219,7 @@ function reconcilerFixture() {
 
 describe('submit worker-loss reconciliation', () => {
   it('recovers an abandoned 57014 submit, leaves an in-flight job alone, and permits resubmit', async () => {
+    expect(SUBMIT_PROCESSING_HANDOFF_GRACE_MS).toBe(EXPECTED_HANDOFF_GRACE_MS);
     const fixture = reconcilerFixture();
     const abandonedJob: SubmissionSubmitJob = {
       tenantId: IDS.tenant,

@@ -2,6 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
 
 import { JsonLogger } from '../json.logger';
+import { isLivePgBossJob } from '../queue/job-state';
 import { ExportError } from './export.errors';
 import type { ExportFileStore, ExportGenerator, ExportJob, ExportRepositoryFactory } from './types';
 
@@ -249,7 +250,7 @@ export class ExportQueueService {
     const jobs = await boss.findJobs<ExportJob>(EXPORT_QUEUE_NAME);
     const liveExports = new Set(
       jobs
-        .filter((job) => job.state === 'created' || job.state === 'retry' || job.state === 'active')
+        .filter(isLivePgBossJob)
         .map((job) => exportJobKey(job.data))
         .filter((key): key is string => key !== undefined),
     );
@@ -296,6 +297,7 @@ export class ExportQueueService {
           { event: 'export_failure_persist_failed', exportId: input.exportId, error: markError instanceof Error ? markError.message : String(markError) },
           'ExportQueue',
         );
+        throw markError;
       }
       this.logger.error(
         {

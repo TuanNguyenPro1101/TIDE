@@ -8,7 +8,7 @@ export class AppController {
     return healthResponseSchema.parse({
       status: 'ok',
       service: 'api',
-      version: '0.1.0',
+      version: process.env.TIDE_REVISION ?? 'unknown',
     });
   }
 }

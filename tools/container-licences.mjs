@@ -281,6 +281,19 @@ function assetCommand(roots) {
     + `-print | sort`;
 }
 
+// Node's base image keeps its tooling in more than one place — npm and corepack
+// under /usr/local/lib/node_modules, yarn under /opt — so a single root
+// inventories half the surface and reports a clean bill for the other half.
+// Full paths, not bare names, because the same name under two roots is two
+// different packages.
+function globalNodePackageCommand(roots) {
+  const clauses = roots.map((root) => {
+    const quotedRoot = shellQuote(root);
+    return `if [ -d ${quotedRoot} ]; then find ${quotedRoot} -mindepth 1 -maxdepth 1 -type d -printf '%p\\n'; fi`;
+  });
+  return `{ ${clauses.join('; ')}; } | sort -u`;
+}
+
 function readBaseline(filePath) {
   return parsePackageList(fs.readFileSync(filePath, 'utf8'));
 }
@@ -320,10 +333,36 @@ function checkImage(image, inventoryEntry) {
     }
   }
 
+  let globalNodePackageCount = null;
+  const globalNodePackageRoots = typeof inventoryEntry.globalNodePackageRoot === 'string'
+    ? [inventoryEntry.globalNodePackageRoot]
+    : inventoryEntry.globalNodePackageRoot;
+  if (Array.isArray(globalNodePackageRoots) && globalNodePackageRoots.length > 0) {
+    if (typeof inventoryEntry.globalNodePackageBaseline !== 'string') {
+      findings.push(`${image.name}: globalNodePackageRoot has no globalNodePackageBaseline`);
+    } else {
+      const actualGlobalPackages = parsePackageList(
+        runContainerCommand(image.name, globalNodePackageCommand(globalNodePackageRoots)),
+      );
+      const expectedGlobalPackages = readBaseline(
+        path.resolve(repositoryRoot, inventoryEntry.globalNodePackageBaseline),
+      );
+      const globalComparison = comparePackageLists(actualGlobalPackages, expectedGlobalPackages, image.name);
+      for (const packageName of globalComparison.added) {
+        findings.push(`${image.name}: added global Node package ${packageName}`);
+      }
+      for (const packageName of globalComparison.removed) {
+        findings.push(`${image.name}: removed global Node package ${packageName}`);
+      }
+      globalNodePackageCount = actualGlobalPackages.length;
+    }
+  }
+
   return {
     findings,
     packageCount: actualPackages.length,
     assetCount: actualAssets.length,
+    globalNodePackageCount,
   };
 }
 
@@ -400,7 +439,10 @@ export function main(args = process.argv.slice(2)) {
       const result = checkImage({ name: imageName }, entry);
       findings.push(...result.findings);
       if (result.findings.length === 0) {
-        console.log(`${imageName}: package baseline matched (${result.packageCount} packages); asset inventory matched (${result.assetCount} assets).`);
+        const globalPackages = result.globalNodePackageCount === null
+          ? ''
+          : `; global Node package baseline matched (${result.globalNodePackageCount} packages)`;
+        console.log(`${imageName}: package baseline matched (${result.packageCount} packages); asset inventory matched (${result.assetCount} assets)${globalPackages}.`);
       }
     }
     if (findings.length > 0) {

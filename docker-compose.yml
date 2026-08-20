@@ -108,6 +108,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      args:
+        TIDE_REVISION: ${TIDE_REVISION:-unknown}
     environment:
       DATABASE_URL: postgresql://tide:${POSTGRES_PASSWORD:-tide_dev_password}@postgres:5432/tide
       RUNTIME_DATABASE_URL: postgresql://tide_runtime:${TIDE_RUNTIME_PASSWORD:-tide_runtime_password}@postgres:5432/tide
@@ -128,6 +130,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      args:
+        TIDE_REVISION: ${TIDE_REVISION:-unknown}
     environment:
       NODE_ENV: production
       PORT: "3000"
@@ -172,6 +176,8 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        TIDE_REVISION: ${TIDE_REVISION:-unknown}
     environment:
       TIDE_API_BASE_URL: /api
       TIDE_API_PROXY_TARGET: http://api:3000/

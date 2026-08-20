@@ -6,6 +6,15 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+function checkoutRevision() {
+  const result = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--short', 'HEAD'], {
+    encoding: 'utf8',
+  });
+  return result.status === 0 && result.stdout.trim().length > 0 ? result.stdout.trim() : 'unknown';
+}
+
+const expectedBuildRevision = process.env.DEMO_PREFLIGHT_EXPECTED_REVISION ?? checkoutRevision();
+
 export function normalizeNodeVersion(value) {
   const bare = value.trim().replace(/^v/u, '');
   if (!/^\d+\.\d+\.\d+$/u.test(bare)) throw new Error(`invalid Node version: ${value}`);
@@ -104,10 +113,27 @@ export function isRecognizableViteResponse({ configText, html }) {
   }
 }
 
-export function isRecognizableWebHealth(body) {
+export function isBuildIdentity(value, expectedRevision = expectedBuildRevision) {
+  return typeof value === 'string'
+    && value.length > 0
+    && value !== 'unknown'
+    && expectedRevision !== 'unknown'
+    && value === expectedRevision;
+}
+
+export function isRecognizableApiHealth(body, expectedRevision = expectedBuildRevision) {
   try {
     const value = JSON.parse(body);
-    return value?.status === 'ok' && value?.service === 'web' && value?.version === '0.1.0';
+    return value?.status === 'ok' && value?.service === 'api' && isBuildIdentity(value?.version, expectedRevision);
+  } catch {
+    return false;
+  }
+}
+
+export function isRecognizableWebHealth(body, expectedRevision = expectedBuildRevision) {
+  try {
+    const value = JSON.parse(body);
+    return value?.status === 'ok' && value?.service === 'web' && isBuildIdentity(value?.version, expectedRevision);
   } catch {
     return false;
   }
@@ -329,8 +355,8 @@ async function runStackPreflight() {
   } catch {
     fail('stack preflight không kết nối được API');
   }
-  if (!apiHealth.ok || !apiHealth.text.includes('"status":"ok"')) {
-    fail(`stack preflight API không healthy (HTTP ${apiHealth.status})`);
+  if (!apiHealth.ok || !isRecognizableApiHealth(apiHealth.text, expectedBuildRevision)) {
+    fail(`stack preflight API không healthy hoặc revision không khớp checkout (HTTP ${apiHealth.status}, expected ${expectedBuildRevision})`);
   }
   process.stdout.write('demo-preflight: PASS — API Compose healthy\n');
 
@@ -340,8 +366,8 @@ async function runStackPreflight() {
   } catch {
     fail('stack preflight không kết nối được web');
   }
-  if (!webHealth.ok || !isRecognizableWebHealth(webHealth.text)) {
-    fail(`stack preflight web không phải TIDE Nginx (HTTP ${webHealth.status})`);
+  if (!webHealth.ok || !isRecognizableWebHealth(webHealth.text, expectedBuildRevision)) {
+    fail(`stack preflight web không phải TIDE Nginx của checkout (HTTP ${webHealth.status}, expected ${expectedBuildRevision})`);
   }
   process.stdout.write('demo-preflight: PASS — web Compose healthy\n');
 }
@@ -465,7 +491,7 @@ async function main() {
   process.stdout.write('demo-preflight: PASS — database URL là local (credentials không được in)\n');
 
   assertDatabaseClock();
-  assertOwnedPort(3000, 'http://127.0.0.1:3000/healthz', (body) => body.includes('"status":"ok"'));
+  assertOwnedPort(3000, 'http://127.0.0.1:3000/healthz', (body) => isRecognizableApiHealth(body));
   assertWebPort(8080);
   if (!portHasListener(8081)) fail('port 8081 chưa có Keycloak mong đợi');
   assertKeycloak();
