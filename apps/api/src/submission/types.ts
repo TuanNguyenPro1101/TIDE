@@ -80,6 +80,8 @@ export interface SubmissionSubmitRecovery {
 export interface SubmissionProcessingRecord {
   readonly submissionId: string;
   readonly actor: SubmissionActor | null;
+  /** Time of the latest DRAFT -> PROCESSING event, used to protect the queue handoff window. */
+  readonly processingAt: Date | null;
 }
 
 export interface SubmissionApprovalRecord {

@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { JsonLogger } from '../src/json.logger';
 import { SubmissionCommitService, type CommitResult } from '../src/submission/commit.service';
-import { SubmissionSubmitQueueService } from '../src/submission/submit-queue.service';
+import {
+  SUBMIT_PROCESSING_HANDOFF_GRACE_MS,
+  SubmissionSubmitQueueService,
+} from '../src/submission/submit-queue.service';
 import { SubmitRecalculationLimiter } from '../src/submission/submit-processing.service';
 import type {
   SubmissionRecord,
@@ -18,8 +21,10 @@ const IDS = {
   tenant: '00000000-0000-4000-8000-00000000e101',
   stranded: '00000000-0000-4000-8000-00000000e102',
   inFlight: '00000000-0000-4000-8000-00000000e103',
+  handoff: '00000000-0000-4000-8000-00000000e10a',
   strandedEntity: '00000000-0000-4000-8000-00000000e104',
   inFlightEntity: '00000000-0000-4000-8000-00000000e105',
+  handoffEntity: '00000000-0000-4000-8000-00000000e10b',
   templateVersion: '00000000-0000-4000-8000-00000000e106',
   period: '00000000-0000-4000-8000-00000000e107',
   scenario: '00000000-0000-4000-8000-00000000e108',
@@ -28,6 +33,7 @@ const IDS = {
 
 const strandedActor = { userId: 'stranded-submit-user', entityId: IDS.strandedEntity } as const;
 const inFlightActor = { userId: 'in-flight-submit-user', entityId: IDS.inFlightEntity } as const;
+const handoffActor = { userId: 'handoff-submit-user', entityId: IDS.handoffEntity } as const;
 
 function processingSubmission(
   submissionId: string,
@@ -57,15 +63,25 @@ function reconcilerFixture() {
   const state = new Map<string, SubmissionRecord['state']>([
     [IDS.stranded, 'PROCESSING'],
     [IDS.inFlight, 'PROCESSING'],
+    [IDS.handoff, 'PROCESSING'],
   ]);
   const events = new Map<string, SubmissionEventIdentity>();
   const records = new Map<string, SubmissionRecord>([
     [IDS.stranded, processingSubmission(IDS.stranded, IDS.strandedEntity)],
     [IDS.inFlight, processingSubmission(IDS.inFlight, IDS.inFlightEntity)],
+    [IDS.handoff, processingSubmission(IDS.handoff, IDS.handoffEntity)],
   ]);
   const processingActors = new Map<string, { readonly userId: string; readonly entityId: string }>([
     [IDS.stranded, strandedActor],
     [IDS.inFlight, inFlightActor],
+    [IDS.handoff, handoffActor],
+  ]);
+  const processingAt = new Map<string, Date>([
+    [IDS.stranded, new Date(Date.now() - SUBMIT_PROCESSING_HANDOFF_GRACE_MS - 1_000)],
+    [IDS.inFlight, new Date(Date.now() - SUBMIT_PROCESSING_HANDOFF_GRACE_MS - 1_000)],
+    // This row models the observed race: PROCESSING is committed, but the
+    // separate pg-boss INSERT has not become visible yet.
+    [IDS.handoff, new Date(Date.now() - 1_000)],
   ]);
 
   const transaction: SubmissionTransactionRepository = {
@@ -129,6 +145,7 @@ function reconcilerFixture() {
       return [...records.keys()].map((submissionId) => ({
         submissionId,
         actor: processingActors.get(submissionId) ?? null,
+        processingAt: processingAt.get(submissionId) ?? null,
       }));
     },
   } as unknown as TenantSubmissionRepository;
@@ -205,6 +222,11 @@ describe('submit worker-loss reconciliation', () => {
     );
     expect(fixture.state.get(IDS.stranded)).toBe('DRAFT');
     expect(fixture.state.get(IDS.inFlight)).toBe('PROCESSING');
+    expect(fixture.state.get(IDS.handoff)).toBe('PROCESSING');
+    expect(fixture.processor.recover).not.toHaveBeenCalledWith(
+      { tenantId: IDS.tenant, submissionId: IDS.handoff, actor: handoffActor },
+      'WORKER_LOST',
+    );
 
     const resubmit = await fixture.commit.claimProcessing(
       IDS.stranded,

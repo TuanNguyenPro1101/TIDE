@@ -25,6 +25,7 @@ describe('findPendingProcessing against seeded PostgreSQL', () => {
   const otherTemplate = randomUUID();
   const otherTemplateVersion = randomUUID();
   const otherSubmission = randomUUID();
+  let claimedAtLowerBound = 0;
 
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
@@ -85,6 +86,7 @@ describe('findPendingProcessing against seeded PostgreSQL', () => {
       new InMemoryWorkbookFileStore(),
       () => { throw new Error('claiming PROCESSING must not recalculate.'); },
     );
+    claimedAtLowerBound = Date.now() - 1_000;
     await service.claimProcessing(
       SEED_IDS.submissions.unitA,
       strandedActor,
@@ -109,6 +111,16 @@ describe('findPendingProcessing against seeded PostgreSQL', () => {
     // submission itself. recoverProcessingFailure compares the entity, so an
     // entityId taken from anywhere else would make every recovery UNAUTHORISED.
     expect(stranded?.actor).toEqual(strandedActor);
+
+    // S3 protects the claim/enqueue handoff with a grace period measured from
+    // this timestamp, and a null one is not neutral: `handoffAgeMs === null`
+    // skips the guard entirely and recovers immediately, so a query that
+    // stopped returning it would make the whole fix inert with every unit test
+    // still green. That is the same silence findPendingProcessing shipped with
+    // in D3.
+    expect(stranded?.processingAt).toBeInstanceOf(Date);
+    expect(stranded!.processingAt!.getTime()).toBeGreaterThanOrEqual(claimedAtLowerBound);
+    expect(stranded!.processingAt!.getTime()).toBeLessThanOrEqual(Date.now() + 1_000);
   });
 
   it('sees the foreign tenant row only when asked as that tenant, and never a DRAFT one', async () => {
