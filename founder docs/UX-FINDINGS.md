@@ -250,7 +250,7 @@ liệu mà là niềm tin: kết luận tự nhiên của một người vừa n
 
 ## Từ rà soát đối kháng của Codex — 2026-08-19, `45d6668`
 
-Mười phát hiện. **Ba cái đã đóng trong S1/S2**; bảy cái còn lại nằm dưới đây và
+Mười phát hiện. **Bốn cái đã đóng trong S1/S2/S3/S4**; sáu cái còn lại nằm dưới đây và
 **chưa từng được ghi vào sổ này** cho tới hôm nay — brief S1 và S2 có nói "đã ghi
 trong `UX-FINDINGS.md`" khi thực ra chưa. Sửa lại ở đây, vì một mục nợ chỉ sống
 trong bản chép hội thoại là một mục nợ sẽ mất.
@@ -262,12 +262,12 @@ trong bản chép hội thoại là một mục nợ sẽ mất.
 | F3 | Một đơn vị xuất khẩu được hồ sơ của đơn vị khác — `create`/`status`/`file` chỉ lọc tenant | S1 phần A (`9bdd079`) | `assertCanReadSubmission` trích ra một chỗ dùng chung; fixture hai đơn vị **cùng tenant**, số liệu khác nhau, khẳng định cả ba tuyến và cả ca xuất khẩu của chính mình |
 | F2 | Không có cổng vai trò trên tạo/sửa/publish biểu mẫu và `POST /issuances` | S1 phần B (`9bdd079`) | `assertParentApprover` ở năm điểm; bỏ nó ra thì ca âm đỏ và trả về `{ issued: [], skipped: [5] }` — một đơn vị đi thẳng vào logic phát hành toàn Tổng công ty |
 | F1 | Ứng dụng chạy bằng credential chủ schema, nên mọi `REVOKE` là hình thức | S2 (`4168909`) | `current_user = tide_runtime`; `UPDATE fact_value` và `DELETE audit_log` bị PostgreSQL từ chối; `INSERT` vẫn cho phép. Control: cấp `UPDATE` cố ý → câu lệnh chạy được, thu hồi → từ chối lại |
+| F4 | Reconciler có thể tuyên bố một bàn giao hợp lệ là đã mất | S3 (`e14ad22`) + S4 (`7f3687a`) | Hai nửa, sửa ở hai vòng. S3 ghi `processing_at` và cho một hồ sơ vừa claim **hai lượt quét ân hạn** trước khi bị coi là mất worker — log CI in đúng `submit_reconcile_handoff_pending ×2`. S4 đóng nửa còn lại: một claim `REPLAYED` giờ đọc trạng thái bền vững, `PROCESSING` thì giao job, `SUBMITTED` thì thôi. Không đụng máy trạng thái, nên không chạm **Ask first**. Còn lại một dư lượng **lành tính đã truy vết**: nếu worker mất thật và reconciler đã kéo về `DRAFT`, job tới muộn replay sự kiện cũ và không đổi trạng thái — đơn vị đã có `DRAFT` kèm `WORKER_LOST` từ trước, nên không có mất mát im lặng |
 
 **Còn mở:**
 
 | Mức độ | Phát hiện | Ghi chú |
 |---|---|---|
-| khó chịu | **F4 — reconciler có thể tuyên bố một bàn giao hợp lệ là đã mất.** `PROCESSING` được commit **trước** `boss.send`; reconciler chạy đúng khoảng đó sẽ kéo hồ sơ về `DRAFT`, rồi job tới sau replay sự kiện cũ và trả về **mà không khôi phục trạng thái** | Orchestrator đã thấy cửa sổ đua này lúc review D3 và tự đánh giá là lành tính — phần hậu quả replay là chỗ bỏ sót. Cần outbox giao dịch hoặc một mốc thời gian bàn giao kèm khoảng ân hạn có lý do. Chạm **Ask first** (máy trạng thái) |
 | khó chịu | **F5 — một lỗi thoáng qua lúc boot làm hàng đợi chết tới khi restart pod.** Cả hai queue cache một promise bị reject rồi nuốt; không xoá, không thử lại. `/healthz` vẫn xanh | Cần readiness phản ánh trạng thái queue, hoặc retry có backoff và quan sát được |
 | khó chịu | **F6 — reconciler đọc toàn bộ lịch sử job mỗi phút.** `findJobs(name)` không lọc trạng thái, không giới hạn; lọc ba trạng thái bằng JavaScript sau khi đã tải hết | Chi phí thật với backlog chưa đo. Hai replica là gấp đôi |
 | chưa đo | **F7 — worker submit chạy tuần tự** (`batchSize=1`, `localConcurrency=1`) trong khi trần recalc là 2 và Helm chạy một replica | Ngoại suy, không phải load test. **Không được nới ngưỡng 2 s/3 s để chữa** — phải đo trước |

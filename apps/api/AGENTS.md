@@ -23,6 +23,18 @@ everything else is reviewed at the interface level.
   anything else so pg-boss keeps its retries. Never let a queued submit end by
   logging alone: business validation runs *after* the response on that path, so
   the only thing that can tell the unit their submit was refused is that event.
+- **A `REPLAYED` claim proves the `PROCESSING` handoff was committed, not that
+  the queue owns the work.** A claim whose caller stopped waiting still commits
+  in the background, so the next attempt replays against its own earlier claim;
+  read the durable state before returning. `PROCESSING` means nobody has the
+  job and it must be sent, `SUBMITTED` means the inline transaction finished and
+  no worker is needed. Returning on `REPLAYED` without that check is how a
+  submit answers 201 and reaches no worker at all.
+- **The submit job's pg-boss id *is* the idempotency token**, so a retry cannot
+  create a second job. A `null` from `send` means the row already there owns the
+  work — not that the queue failed: on pg-boss 12.27.0 a duplicate id returns
+  `null` while the job is `created`, `active`, and after it is `completed`.
+  Never turn that null back into an error.
 - **Autosave is batched** (D17). One write per `submission_id` per flush. Never
   a write per cell, per keystroke.
 - **Export goes through the queue** (D18). Never synchronously inside a request
