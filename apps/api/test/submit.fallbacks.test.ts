@@ -55,10 +55,12 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
   };
   readonly state: () => SubmissionRecord['state'];
   readonly setState: (state: SubmissionRecord['state']) => void;
+  readonly setSummaryStates: (states: readonly SubmissionRecord['state'][]) => void;
   readonly eventLookups: () => number;
   readonly eventCount: () => number;
 } {
   let currentState: SubmissionRecord['state'] = 'DRAFT';
+  let summaryStates: SubmissionRecord['state'][] = [];
   let eventLookups = 0;
   const events = new Map<string, SubmissionEventIdentity>();
   const submission: SubmissionRecord = {
@@ -137,7 +139,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
   return {
     repository: {
       async getSubmissionSummary() {
-        return { state: currentState };
+        return { state: summaryStates.shift() ?? currentState };
       },
       withTransaction<T>(callback: (value: SubmissionTransactionRepository) => Promise<T>) {
         return callback(transaction);
@@ -145,6 +147,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
     },
     state: () => currentState,
     setState: (state) => { currentState = state; },
+    setSummaryStates: (states) => { summaryStates = [...states]; },
     eventLookups: () => eventLookups,
     eventCount: () => events.size,
   };
@@ -263,21 +266,76 @@ describe('D28 submit fallbacks', () => {
     resolveProcessing(finalResult());
   });
 
+  it('replays a failed timed-out handoff through site 3 with the original claim event', async () => {
+    let resolveProcessing!: (result: CommitResult) => void;
+    let successfulHandoffs = 0;
+    const processor = {
+      process: vi.fn().mockReturnValue(new Promise<CommitResult>((resolve) => { resolveProcessing = resolve; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = {
+      enqueue: vi.fn()
+        .mockRejectedValueOnce(new Error('queue unavailable'))
+        .mockImplementation(async () => { successfulHandoffs += 1; }),
+    };
+    const { coordinator, fixture } = coordinatorFixture({ processor, queue, timeoutMs: 10 });
+
+    await expect(coordinator.submit(request, context)).rejects.toThrow('queue unavailable');
+    expect(fixture.state()).toBe('PROCESSING');
+
+    const retry = await coordinator.submit(request, context);
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
+    expect(successfulHandoffs).toBe(1);
+    expect(retry.event).toMatchObject({ eventId: IDS.token, fromState: 'DRAFT', toState: 'PROCESSING' });
+    resolveProcessing(finalResult());
+  });
+
+  it('replays a failed load-shed handoff through site 2 with the original claim event', async () => {
+    let successfulHandoffs = 0;
+    const processor = {
+      process: vi.fn(),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = {
+      enqueue: vi.fn()
+        .mockRejectedValueOnce(new Error('queue unavailable'))
+        .mockImplementation(async () => { successfulHandoffs += 1; }),
+    };
+    const limiter = new SubmitRecalculationLimiter(1);
+    const held = limiter.tryAcquire();
+    const { coordinator, fixture } = coordinatorFixture({ processor, queue, limiter });
+
+    await expect(coordinator.submit(request, context)).rejects.toThrow('queue unavailable');
+    fixture.setSummaryStates(['DRAFT']);
+
+    const retry = await coordinator.submit(request, context);
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
+    expect(successfulHandoffs).toBe(1);
+    expect(retry.event).toMatchObject({ eventId: IDS.token, fromState: 'DRAFT', toState: 'PROCESSING' });
+    held?.();
+  });
+
   it('treats a duplicate queue send for one token as one job owner', async () => {
     const send = vi.fn()
-      .mockResolvedValueOnce('00000000-0000-4000-8000-00000000d111')
+      .mockResolvedValueOnce(IDS.token)
       .mockResolvedValueOnce(null);
+    const getJobById = vi.fn().mockResolvedValue({ id: IDS.token, state: 'active' });
+    const logger = new JsonLogger();
+    const log = vi.spyOn(logger, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const queue = new SubmissionSubmitQueueService(
       'postgres://unused',
       { process: vi.fn(), recover: vi.fn() } as never,
       {} as never,
       new SubmitRecalculationLimiter(1),
-      new JsonLogger(),
+      logger,
     );
     (queue as unknown as {
-      boss: { send: typeof send };
+      boss: { send: typeof send; getJobById: typeof getJobById };
       startPromise: Promise<void>;
-    }).boss = { send };
+    }).boss = { send, getJobById };
     (queue as unknown as { startPromise: Promise<void> }).startPromise = Promise.resolve();
     const job: SubmissionSubmitJob = {
       tenantId: IDS.tenant,
@@ -299,9 +357,60 @@ describe('D28 submit fallbacks', () => {
       retryLimit: 2,
       id: IDS.token,
     });
+    expect(getJobById).toHaveBeenCalledWith('tide-submit-recalc', IDS.token);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'submit_enqueue_replayed',
+      jobId: IDS.token,
+      jobState: 'active',
+    }), 'SubmitQueue');
+    expect(error).not.toHaveBeenCalled();
   });
 
-  it('keeps a genuine duplicate submit to one claim event and one queue handoff', async () => {
+  it('does not report a failed duplicate queue send as a handoff', async () => {
+    const send = vi.fn().mockResolvedValue(null);
+    const getJobById = vi.fn().mockResolvedValue({ id: IDS.token, state: 'failed' });
+    const logger = new JsonLogger();
+    const log = vi.spyOn(logger, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const queue = new SubmissionSubmitQueueService(
+      'postgres://unused',
+      { process: vi.fn(), recover: vi.fn() } as never,
+      {} as never,
+      new SubmitRecalculationLimiter(1),
+      logger,
+    );
+    (queue as unknown as {
+      boss: { send: typeof send; getJobById: typeof getJobById };
+      startPromise: Promise<void>;
+    }).boss = { send, getJobById };
+    (queue as unknown as { startPromise: Promise<void> }).startPromise = Promise.resolve();
+
+    const job: SubmissionSubmitJob = {
+      tenantId: IDS.tenant,
+      submissionId: IDS.submission,
+      actor,
+      comment: null,
+      idempotencyKey: IDS.token,
+    };
+
+    await queue.enqueue(job);
+
+    expect(getJobById).toHaveBeenCalledWith('tide-submit-recalc', IDS.token);
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'submit_enqueue_replay_unowned',
+      jobId: IDS.token,
+      jobState: 'failed',
+    }), 'SubmitQueue');
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  // The handoff is attempted twice on purpose: the retry replays the claim and
+  // site 3 hands the same job over again. What keeps that from becoming a second
+  // *job* is the deterministic pg-boss id, and `queue.enqueue` is a mock here so
+  // this fixture cannot see it — that guarantee is proved against real pg-boss in
+  // `submit.queue.integration.test.ts`. What this fixture owns is the claim: one
+  // event, however many times the unit presses the button.
+  it('keeps a genuine duplicate submit to one claim event, and re-offers the same job', async () => {
     const processor = {
       process: vi.fn(),
       recover: vi.fn().mockResolvedValue(finalResult()),
@@ -314,7 +423,7 @@ describe('D28 submit fallbacks', () => {
     await coordinator.submit(request, context);
     await coordinator.submit(request, context);
 
-    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
     expect(fixture.eventCount()).toBe(1);
     held?.();
   });
@@ -346,6 +455,47 @@ describe('D28 submit fallbacks', () => {
     expect(result).toMatchObject({ submissionId: IDS.submission, event: null });
     expect(fixture.state()).toBe('SUBMITTED');
     expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('does not enqueue a site 3 replay when the submission has already submitted', async () => {
+    let resolveProcessing!: (result: CommitResult) => void;
+    const processor = {
+      process: vi.fn().mockReturnValue(new Promise<CommitResult>((resolve) => { resolveProcessing = resolve; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
+    const { coordinator, fixture } = coordinatorFixture({ processor, queue, timeoutMs: 10 });
+
+    await coordinator.submit(request, context);
+    fixture.setState('SUBMITTED');
+    fixture.setSummaryStates(['PROCESSING', 'SUBMITTED']);
+
+    const result = await coordinator.submit(request, context);
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ submissionId: IDS.submission, event: null });
+    resolveProcessing(finalResult());
+  });
+
+  it('does not enqueue a load-shed replay when the submission has already submitted', async () => {
+    const processor = {
+      process: vi.fn(),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
+    const limiter = new SubmitRecalculationLimiter(1);
+    const held = limiter.tryAcquire();
+    const { coordinator, fixture } = coordinatorFixture({ processor, queue, limiter });
+
+    await coordinator.submit(request, context);
+    fixture.setState('SUBMITTED');
+    fixture.setSummaryStates(['DRAFT', 'SUBMITTED']);
+
+    const result = await coordinator.submit(request, context);
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ submissionId: IDS.submission, event: null });
+    held?.();
   });
 
   it('bounds the post-timeout claim wait instead of waiting on a row lock forever', async () => {

@@ -34,12 +34,17 @@ interface BossClient {
   stop(options?: StopOptions): Promise<void>;
   createQueue(name: string): Promise<void>;
   work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  getJobById<T>(name: string, id: string): Promise<JobWithMetadata<T> | null>;
   findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(
     name: string,
     data: SubmissionSubmitJob,
     options: { readonly id: string; readonly retryLimit: number },
   ): Promise<string | null>;
+}
+
+function isLiveSubmitJob(job: JobWithMetadata<SubmissionSubmitJob>): boolean {
+  return job.state === 'created' || job.state === 'retry' || job.state === 'active';
 }
 
 interface BossModule {
@@ -92,17 +97,47 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       const id = await boss.send(SUBMIT_QUEUE_NAME, job, {
         // pg-boss's primary key is (queue name, id), so a retry of this
         // idempotency token cannot create a second job. A null result is the
-        // documented insert conflict, not a queue outage: the existing row
-        // remains the owner, including after it reaches completed.
+        // documented insert conflict, not a queue outage; the conflicting row
+        // may be live or terminal, so inspect its state before calling it owned.
         id: job.idempotencyKey,
         retryLimit: 2,
       });
+      if (id === null) {
+        const existing = await boss.getJobById<SubmissionSubmitJob>(
+          SUBMIT_QUEUE_NAME,
+          job.idempotencyKey,
+        );
+        if (existing !== null && isLiveSubmitJob(existing)) {
+          this.logger.log(
+            {
+              event: 'submit_enqueue_replayed',
+              submissionId: job.submissionId,
+              tenantId: job.tenantId,
+              jobId: existing.id,
+              jobState: existing.state,
+            },
+            'SubmitQueue',
+          );
+        } else {
+          this.logger.error(
+            {
+              event: 'submit_enqueue_replay_unowned',
+              submissionId: job.submissionId,
+              tenantId: job.tenantId,
+              jobId: job.idempotencyKey,
+              jobState: existing?.state ?? null,
+            },
+            'SubmitQueue',
+          );
+        }
+        return;
+      }
       this.logger.log(
         {
-          event: id === null ? 'submit_enqueue_replayed' : 'submit_enqueued',
+          event: 'submit_enqueued',
           submissionId: job.submissionId,
           tenantId: job.tenantId,
-          jobId: id ?? job.idempotencyKey,
+          jobId: id,
         },
         'SubmitQueue',
       );
@@ -185,7 +220,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     const jobs = await boss.findJobs<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME);
     const liveSubmissions = new Set(
       jobs
-        .filter((job) => job.state === 'created' || job.state === 'retry' || job.state === 'active')
+        .filter(isLiveSubmitJob)
         .map((job) => `${job.data.tenantId}:${job.data.submissionId}`),
     );
 
