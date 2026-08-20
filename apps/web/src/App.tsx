@@ -22,6 +22,7 @@ import {
 import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
+import { useSubmissionProcessingPoll } from './features/submissions/useSubmissionProcessingPoll';
 import { LiquidityReport } from './features/reports/LiquidityReport';
 import { Administration } from './features/administration/Administration';
 import { ProfileMenu } from './features/profile/ProfileMenu';
@@ -237,6 +238,26 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     return () => { active = false; };
   }, [selectedId, t]);
 
+  const handleProcessingSubmission = useCallback((result: GetSubmissionResponse) => {
+    setDetail(result);
+    setDetailError(null);
+  }, []);
+
+  const handleProcessingComplete = useCallback(() => {
+    void loadQueue();
+  }, [loadQueue]);
+
+  const processingPoll = useSubmissionProcessingPoll({
+    enabled: view === 'detail',
+    fetchSubmission: getSubmission,
+    onProcessingComplete: handleProcessingComplete,
+    onSubmission: handleProcessingSubmission,
+    submissionId: selectedId,
+    submissionState: detail?.submission.submissionId === selectedId
+      ? detail.submission.state
+      : null,
+  });
+
   useEffect(() => {
     document.title = t('app.title');
   }, [t]);
@@ -274,6 +295,11 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       setDetail(refreshed);
     }
     setHistoryEvents(null);
+  };
+
+  const refreshProcessingDetail = async () => {
+    await refreshAfterAction();
+    processingPoll.restart();
   };
 
   const loadHistory = async () => {
@@ -531,6 +557,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               exportState={exportState}
               onExport={handleExport}
               onHistoryOpen={() => { void loadHistory(); }}
+              onRefresh={refreshProcessingDetail}
               onRefreshConsolidation={handleRefreshConsolidation}
               onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
@@ -540,6 +567,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               historyEvents={historyEvents ?? []}
               historyLoading={historyLoading}
               returnComment={returnComment}
+              processingPollExhausted={processingPoll.exhausted}
               submission={detail}
             />
           )}

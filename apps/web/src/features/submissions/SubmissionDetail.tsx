@@ -111,6 +111,7 @@ type DetailProps = {
   onBack: () => void;
   onExport: (format: ExportFormat) => Promise<void>;
   onHistoryOpen: () => void;
+  onRefresh: () => Promise<void>;
   onRefreshConsolidation: () => Promise<void>;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
   onSaveDraft: () => Promise<void>;
@@ -122,6 +123,7 @@ type DetailProps = {
   returnComment: string | null;
   exportError: string | null;
   exportState: ExportState | null;
+  processingPollExhausted?: boolean;
 };
 
 export function SubmissionDetail({
@@ -129,6 +131,7 @@ export function SubmissionDetail({
   onBack,
   onExport,
   onHistoryOpen,
+  onRefresh,
   onRefreshConsolidation,
   onTransition,
   onSaveDraft,
@@ -140,6 +143,7 @@ export function SubmissionDetail({
   returnComment,
   exportError,
   exportState,
+  processingPollExhausted = false,
 }: DetailProps) {
   const { t } = useTranslation();
   const [pendingTarget, setPendingTarget] = useState<SubmissionState | null>(null);
@@ -151,6 +155,7 @@ export function SubmissionDetail({
   const [exportFormat, setExportFormat] = useState<ExportFormat>('XLSX');
   const [missingCells, setMissingCells] = useState<readonly string[]>([]);
   const [shortfallOffsets, setShortfallOffsets] = useState<readonly number[]>([]);
+  const [dismissedFailureEventIds, setDismissedFailureEventIds] = useState<ReadonlySet<string>>(() => new Set());
   const gridFlushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const currentState = submission.submission.state;
   const historyRows = collapseProcessingHistory(historyEvents);
@@ -203,6 +208,12 @@ export function SubmissionDetail({
     : t(`detail.submitFailure.${event.failureCode}`, {
       defaultValue: t('detail.submitFailure.UNKNOWN'),
     });
+  const recoveryEvent = currentState === 'DRAFT'
+    && submission.latestEvent?.toState === 'DRAFT'
+    && submission.latestEvent.failureCode !== null
+    ? submission.latestEvent
+    : null;
+  const showRecoveryBanner = recoveryEvent !== null && !dismissedFailureEventIds.has(recoveryEvent.eventId);
 
   useEffect(() => {
     setActionRailOpen(true);
@@ -311,8 +322,37 @@ export function SubmissionDetail({
           <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' || currentState === 'PROCESSING' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
         </div>
 
+        {showRecoveryBanner && recoveryEvent && (
+          <div className="preview-alert" role="alert">
+            <span aria-hidden="true" className="preview-alert__dot" />
+            <div>
+              <strong>{t('detail.processingRecoveryTitle')}</strong>
+              <p>{eventComment(recoveryEvent)}</p>
+              <Button
+                onClick={() => {
+                  setDismissedFailureEventIds((current) => {
+                    const next = new Set(current);
+                    next.add(recoveryEvent.eventId);
+                    return next;
+                  });
+                }}
+                variant="ghost"
+              >
+                {t('detail.processingRecoveryDismiss')}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {currentState === 'PROCESSING' && (
-          <p className="detail-processing-note" role="status">{t('detail.processingNotice')}</p>
+          <div className="detail-processing-note" role="status">
+            <p>{t('detail.processingNotice')}</p>
+            {processingPollExhausted && (
+              <Button onClick={() => { void onRefresh(); }} variant="secondary">
+                {t('common.refresh')}
+              </Button>
+            )}
+          </div>
         )}
 
         {submission.consolidation && (
