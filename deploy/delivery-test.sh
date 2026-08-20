@@ -88,33 +88,69 @@ new_idempotency_key() {
 wait_until_submitted() {
   local token="$1"
   local submission_id="$2"
+  local username="${3:-}"
   local body; body="$(mktemp)"
   local state=''
+  local status=''
+  local error_code=''
+  local curl_status=0
+  local refreshed=0
+  local poll_count=0
+  local started_at=$SECONDS
 
   for _ in $(seq 1 30); do
-    if curl --silent --show-error --connect-timeout 2 --max-time 20 \
+    poll_count=$((poll_count + 1))
+    if status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 \
       --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
       --header "Authorization: Bearer ${token}" \
       --output "$body" \
-      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" >/dev/null 2>&1; then
-      state="$(node -e "
-        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
-        process.stdout.write(response.submission?.state ?? response.state ?? '');
+      --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}")"; then
+      :
+    else
+      curl_status=$?
+      echo "[delivery-test] submit poll request failed (curl=$curl_status); retrying within the poll budget" >&2
+      sleep 2
+      continue
+    fi
+    if [ "$status" != "200" ]; then
+      if [ "$status" = "401" ] && [ -n "$username" ] && [ "$refreshed" -eq 0 ]; then
+        if ! token="$(fetch_token_for_user "$username")"; then
+          rm -f "$body"
+          return 1
+        fi
+        refreshed=1
+        continue
+      fi
+      error_code="$(node -e "
+        try {
+          const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+          process.stdout.write(response.error?.code ?? '');
+        } catch {}
       " 2>/dev/null || true)"
-      if [ "$state" = "SUBMITTED" ]; then
-        rm -f "$body"
-        return 0
-      fi
-      if [ -n "$state" ] && [ "$state" != "PROCESSING" ]; then
-        echo "[delivery-test] submit left the submission in $state, not SUBMITTED" >&2
-        rm -f "$body"
-        return 1
-      fi
+      [ -n "$error_code" ] || error_code='unknown'
+      echo "[delivery-test] submit poll returned HTTP $status code=$error_code" >&2
+      cat "$body" >&2 || true
+      rm -f "$body"
+      return 1
+    fi
+    state="$(node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+      process.stdout.write(response.submission?.state ?? response.state ?? '');
+    " 2>/dev/null || true)"
+    if [ "$state" = "SUBMITTED" ]; then
+      rm -f "$body"
+      return 0
+    fi
+    if [ -n "$state" ] && [ "$state" != "PROCESSING" ]; then
+      echo "[delivery-test] submit left the submission in $state, not SUBMITTED" >&2
+      rm -f "$body"
+      return 1
     fi
     sleep 2
   done
 
-  echo "[delivery-test] submission stayed in PROCESSING for 60s after submit" >&2
+  echo "[delivery-test] submission did not reach SUBMITTED after $((SECONDS - started_at))s (${poll_count} polls; each request max 20s plus 2s sleep)" >&2
   cat "$body" >&2 || true
   rm -f "$body"
   return 1
@@ -124,39 +160,75 @@ wait_until_failed_submit() {
   local token="$1"
   local submission_id="$2"
   local expected_code="$3"
+  local username="${4:-}"
   local body; body="$(mktemp)"
   local state=''
   local failure_code=''
+  local status=''
+  local error_code=''
+  local curl_status=0
+  local refreshed=0
+  local poll_count=0
+  local started_at=$SECONDS
 
   for _ in $(seq 1 30); do
-    if curl --silent --show-error --connect-timeout 2 --max-time 20 \
+    poll_count=$((poll_count + 1))
+    if status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 \
       --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
       --header "Authorization: Bearer ${token}" \
       --output "$body" \
-      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" >/dev/null 2>&1; then
-      state="$(node -e "
-        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
-        process.stdout.write(response.submission?.state ?? '');
-      " 2>/dev/null || true)"
-      failure_code="$(node -e "
-        const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
-        process.stdout.write(response.latestEvent?.failureCode ?? '');
-      " 2>/dev/null || true)"
-      if [ "$state" = "DRAFT" ] && [ "$failure_code" = "$expected_code" ]; then
-        rm -f "$body"
-        return 0
+      --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}")"; then
+      :
+    else
+      curl_status=$?
+      echo "[delivery-test] failed-submit poll request failed (curl=$curl_status); retrying within the poll budget" >&2
+      sleep 2
+      continue
+    fi
+    if [ "$status" != "200" ]; then
+      if [ "$status" = "401" ] && [ -n "$username" ] && [ "$refreshed" -eq 0 ]; then
+        if ! token="$(fetch_token_for_user "$username")"; then
+          rm -f "$body"
+          return 1
+        fi
+        refreshed=1
+        continue
       fi
-      if [ -n "$state" ] && [ "$state" != "PROCESSING" ] && [ "$state" != "DRAFT" ]; then
-        echo "[delivery-test] failed submit left the submission in $state, not DRAFT" >&2
-        cat "$body" >&2
-        rm -f "$body"
-        return 1
-      fi
+      error_code="$(node -e "
+        try {
+          const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+          process.stdout.write(response.error?.code ?? '');
+        } catch {}
+      " 2>/dev/null || true)"
+      [ -n "$error_code" ] || error_code='unknown'
+      echo "[delivery-test] failed-submit poll returned HTTP $status code=$error_code" >&2
+      cat "$body" >&2 || true
+      rm -f "$body"
+      return 1
+    fi
+    state="$(node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+      process.stdout.write(response.submission?.state ?? '');
+    " 2>/dev/null || true)"
+    failure_code="$(node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$body', 'utf8'));
+      process.stdout.write(response.latestEvent?.failureCode ?? '');
+    " 2>/dev/null || true)"
+    if [ "$state" = "DRAFT" ] && [ "$failure_code" = "$expected_code" ]; then
+      rm -f "$body"
+      return 0
+    fi
+    if [ -n "$state" ] && [ "$state" != "PROCESSING" ] && [ "$state" != "DRAFT" ]; then
+      echo "[delivery-test] failed submit left the submission in $state, not DRAFT" >&2
+      cat "$body" >&2
+      rm -f "$body"
+      return 1
     fi
     sleep 2
   done
 
-  echo "[delivery-test] queued failed submit did not return to DRAFT with $expected_code" >&2
+  echo "[delivery-test] queued failed submit did not return to DRAFT with $expected_code after $((SECONDS - started_at))s (${poll_count} polls; each request max 20s plus 2s sleep)" >&2
   cat "$body" >&2 || true
   rm -f "$body"
   return 1
@@ -1641,7 +1713,7 @@ prove_demo_approval() {
       return 1
     fi
     if [ "$transition" = "submit" ]; then
-      wait_until_submitted "$unit_token" "$submission_id" || return 1
+      wait_until_submitted "$unit_token" "$submission_id" unit-a-demo || return 1
     fi
   done
 
@@ -2077,7 +2149,7 @@ prove_period_cycle() {
       return 1
     fi
     if [ "$transition" = "submit" ]; then
-      wait_until_submitted "$unit_a_token" "$unit_a_submission_id" || return 1
+      wait_until_submitted "$unit_a_token" "$unit_a_submission_id" unit-a-demo || return 1
     fi
     echo "[delivery-test] ${transition} through ingress: HTTP ${action_status}"
   done
@@ -2225,7 +2297,7 @@ prove_forced_queue_paths() {
       const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
       if (response.submission?.state !== 'PROCESSING' || response.event?.toState !== 'PROCESSING') process.exit(1);
     " || forced_ok=0
-    if [ "$forced_ok" -eq 1 ] && ! wait_until_failed_submit "$unit_token" "$submission_id" MIN_CASH_COMMENT_REQUIRED; then
+    if [ "$forced_ok" -eq 1 ] && ! wait_until_failed_submit "$unit_token" "$submission_id" MIN_CASH_COMMENT_REQUIRED unit-b-demo; then
       forced_ok=0
     fi
   fi
@@ -2262,7 +2334,7 @@ prove_forced_queue_paths() {
       const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
       if (response.submission?.state !== 'PROCESSING' || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
     " || forced_ok=0
-    if [ "$forced_ok" -eq 1 ] && ! wait_until_submitted "$unit_token" "$submission_id"; then
+    if [ "$forced_ok" -eq 1 ] && ! wait_until_submitted "$unit_token" "$submission_id" unit-b-demo; then
       forced_ok=0
     fi
   fi
@@ -2548,7 +2620,7 @@ prove_noncomputing_approval() {
       return 1
     fi
     if [ "$transition" = "submit" ]; then
-      wait_until_submitted "$token" "$invalid_submission_id" || return 1
+      wait_until_submitted "$token" "$invalid_submission_id" parent-demo || return 1
     fi
   done
 

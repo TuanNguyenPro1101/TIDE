@@ -105,7 +105,20 @@ export class SubmissionSubmitCoordinatorService implements SubmissionSubmitCoord
           commit.claimProcessing(job.submissionId, job.actor, job.comment ?? undefined, job.idempotencyKey),
           waitMs,
         );
-        if (claim.kind === 'REPLAYED') return claim.result;
+        if (claim.kind === 'REPLAYED') {
+          // A timed-out claim can finish after this request stops waiting. If
+          // this is that claim's own event, REPLAYED means only that the
+          // PROCESSING handoff was committed; it does not mean pg-boss owns
+          // the work. Inspect the durable state before deciding whether a job
+          // is still needed. An already SUBMITTED row needs no queue job.
+          const current = await this.repositoryFactory
+            .forTenant(job.tenantId)
+            .getSubmissionSummary(job.submissionId);
+          if (current?.state === 'PROCESSING') await this.queue.enqueue(job);
+          return current?.state === 'SUBMITTED'
+            ? { ...claim.result, event: null }
+            : claim.result;
+        }
         await this.queue.enqueue(job);
         return claim.result;
       } catch (error) {

@@ -55,8 +55,11 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
   };
   readonly state: () => SubmissionRecord['state'];
   readonly setState: (state: SubmissionRecord['state']) => void;
+  readonly eventLookups: () => number;
+  readonly eventCount: () => number;
 } {
   let currentState: SubmissionRecord['state'] = 'DRAFT';
+  let eventLookups = 0;
   const events = new Map<string, SubmissionEventIdentity>();
   const submission: SubmissionRecord = {
     submissionId: IDS.submission,
@@ -79,10 +82,15 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
   const transaction: SubmissionTransactionRepository = {
     bindingRepository: {} as SubmissionTransactionRepository['bindingRepository'],
     async getSubmission() { return { ...submission, state: currentState }; },
-    async getSubmissionEventById(eventId) { return events.get(eventId); },
+    async getSubmissionEventById(eventId) {
+      eventLookups += 1;
+      return events.get(eventId);
+    },
     async getWorkflowRoute() { throw new Error('not used by submit fallback fixture'); },
     async compareAndSetState(input) {
-      if (input.from === 'DRAFT' && options.draftClaimGate) await options.draftClaimGate;
+      if (input.from === 'DRAFT') {
+        if (options.draftClaimGate) await options.draftClaimGate;
+      }
       if (currentState !== input.from) return false;
       currentState = input.to;
       return true;
@@ -137,6 +145,8 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
     },
     state: () => currentState,
     setState: (state) => { currentState = state; },
+    eventLookups: () => eventLookups,
+    eventCount: () => events.size,
   };
 }
 
@@ -225,6 +235,88 @@ describe('D28 submit fallbacks', () => {
     expect(fixture.state()).toBe('PROCESSING');
     resolve(finalResult());
     await new Promise((complete) => setImmediate(complete));
+  });
+
+  it('hands a late self-replay to the queue after the timed-out claim commits', async () => {
+    let releaseClaim!: () => void;
+    const claimGate = new Promise<void>((resolve) => { releaseClaim = resolve; });
+    let resolveProcessing!: (result: CommitResult) => void;
+    const processor = {
+      process: vi.fn().mockReturnValue(new Promise<CommitResult>((resolve) => { resolveProcessing = resolve; })),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
+    const { coordinator, fixture } = coordinatorFixture({
+      processor,
+      queue,
+      timeoutMs: 10,
+      draftClaimGate: claimGate,
+    });
+    setTimeout(releaseClaim, 150);
+
+    const result = await coordinator.submit(request, context);
+
+    expect(fixture.eventLookups()).toBeGreaterThanOrEqual(2);
+    expect(result.event).toMatchObject({ eventId: IDS.token, toState: 'PROCESSING' });
+    expect(fixture.state()).toBe('PROCESSING');
+    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    resolveProcessing(finalResult());
+  });
+
+  it('treats a duplicate queue send for one token as one job owner', async () => {
+    const send = vi.fn()
+      .mockResolvedValueOnce('00000000-0000-4000-8000-00000000d111')
+      .mockResolvedValueOnce(null);
+    const queue = new SubmissionSubmitQueueService(
+      'postgres://unused',
+      { process: vi.fn(), recover: vi.fn() } as never,
+      {} as never,
+      new SubmitRecalculationLimiter(1),
+      new JsonLogger(),
+    );
+    (queue as unknown as {
+      boss: { send: typeof send };
+      startPromise: Promise<void>;
+    }).boss = { send };
+    (queue as unknown as { startPromise: Promise<void> }).startPromise = Promise.resolve();
+    const job: SubmissionSubmitJob = {
+      tenantId: IDS.tenant,
+      submissionId: IDS.submission,
+      actor,
+      comment: null,
+      idempotencyKey: IDS.token,
+    };
+
+    await queue.enqueue(job);
+    await queue.enqueue(job);
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenNthCalledWith(1, 'tide-submit-recalc', job, {
+      retryLimit: 2,
+      id: IDS.token,
+    });
+    expect(send).toHaveBeenNthCalledWith(2, 'tide-submit-recalc', job, {
+      retryLimit: 2,
+      id: IDS.token,
+    });
+  });
+
+  it('keeps a genuine duplicate submit to one claim event and one queue handoff', async () => {
+    const processor = {
+      process: vi.fn(),
+      recover: vi.fn().mockResolvedValue(finalResult()),
+    };
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) };
+    const limiter = new SubmitRecalculationLimiter(1);
+    const held = limiter.tryAcquire();
+    const { coordinator, fixture } = coordinatorFixture({ processor, queue, limiter });
+
+    await coordinator.submit(request, context);
+    await coordinator.submit(request, context);
+
+    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    expect(fixture.eventCount()).toBe(1);
+    held?.();
   });
 
   it('returns success when the timed-out inline transaction has already submitted', async () => {
