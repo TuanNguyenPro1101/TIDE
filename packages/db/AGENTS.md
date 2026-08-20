@@ -35,6 +35,17 @@ schema — read them before touching anything here.
   a test asserts it. The exclusions today are the `fact_value` partitions,
   which are deliberately reachable only through the parent, and
   `schema_migrations`, which the app role must never touch.
+- **`tide_app` is only worth anything if the application is actually a member of
+  it.** `tide_app` is `NOLOGIN`; the running API connects as a separate login
+  role that holds it, while migrations keep the schema owner. Until S2
+  (2026-08-19) both were the owner, who bypasses every `REVOKE`, so the grants
+  in `0008` were decorative in every deployed environment while the tests proved
+  them under a hand-written `SET ROLE`. `deploy/delivery-test.sh` now asserts
+  `current_user` and the refused writes on every run; `deploy/database-roles.md`
+  says what a DBA has to provision. **A grant added to make something work at
+  runtime is a finding, not a fix** — if the application appears to need
+  `UPDATE` or `DELETE` on `fact_value` or `audit_log`, something is reaching the
+  database from the wrong place.
 
 ## Running the tests
 
