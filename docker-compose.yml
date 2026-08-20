@@ -104,6 +104,26 @@ services:
     networks:
       - tide
 
+  database-provision:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://tide:${POSTGRES_PASSWORD:-tide_dev_password}@postgres:5432/tide
+      RUNTIME_DATABASE_URL: postgresql://tide_runtime:${TIDE_RUNTIME_PASSWORD:-tide_runtime_password}@postgres:5432/tide
+      PGBOSS_RUNTIME_ROLE: tide_runtime
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        node /app/tools/provision-pgboss.mjs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - tide
+
   api:
     build:
       context: .
@@ -111,7 +131,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
-      DATABASE_URL: postgresql://tide:${POSTGRES_PASSWORD:-tide_dev_password}@postgres:5432/tide
+      DATABASE_URL: postgresql://tide_runtime:${TIDE_RUNTIME_PASSWORD:-tide_runtime_password}@postgres:5432/tide
       KEYCLOAK_ISSUER_URL: http://keycloak.localhost:8081/realms/tide
       KEYCLOAK_AUDIENCE: tide-api
       WORKBOOK_STORAGE_DRIVER: minio
@@ -137,6 +157,8 @@ services:
       keycloak:
         condition: service_healthy
       minio-init:
+        condition: service_completed_successfully
+      database-provision:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/healthz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))\""]

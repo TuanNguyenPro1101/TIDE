@@ -8,6 +8,7 @@ source "$repo_root/tools/demo-period.sh"
 compose=(docker compose --project-directory "$repo_root")
 wait_seconds=${DEMO_UP_WAIT_SECONDS:-180}
 contract_file="$repo_root/.demo-up-reset-contract.json"
+migrations_database_url="postgresql://tide:${POSTGRES_PASSWORD:-tide_dev_password}@postgres:5432/tide"
 
 fail_with_repair() {
   local message=$1
@@ -229,15 +230,20 @@ run_step \
 run_step \
   'database migrations' \
   'docker compose logs --tail=80 postgres; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps -T api node /app/node_modules/@tide/db/dist/cli.js
+  "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/node_modules/@tide/db/dist/cli.js
 run_step \
   'reference seed' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps -T api node /app/node_modules/@tide/db/dist/seed.js
+  "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/node_modules/@tide/db/dist/seed.js
 run_step \
   'demo template publish' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps -T api node /app/dist/publish-demo.js
+  "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/dist/publish-demo.js
+
+run_step \
+  'runtime role and pg-boss provisioning' \
+  'docker compose logs --tail=80 database-provision; ./tools/demo-up.sh' \
+  "${compose[@]}" up --build database-provision
 
 if ! calendar_end=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide -v ON_ERROR_STOP=1 -c \
   "SELECT max(cal_date)::text FROM working_calendar WHERE tenant_id = (SELECT tenant_id FROM tenant WHERE code = 'DEMO')"); then
@@ -255,7 +261,7 @@ echo "TIDE demo-up: demonstration period derived from today: ${demo_period_code}
 run_step \
   'controlled opening-balance load' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps -T -e "DEMO_PERIOD_CODE=${demo_period_code}" api node /app/dist/load-demo-opening-balances.js
+  "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" -e "DEMO_PERIOD_CODE=${demo_period_code}" api node /app/dist/load-demo-opening-balances.js
 
 run_step \
   'application services startup' \

@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
+import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-boss' with { 'resolution-mode': 'import' };
 
 import { JsonLogger } from '../json.logger';
 import { ExportError } from './export.errors';
@@ -69,8 +69,8 @@ interface BossClient {
 }
 
 interface BossModule {
-  readonly default?: new (connectionString: string) => BossClient;
-  readonly PgBoss?: new (connectionString: string) => BossClient;
+  readonly default?: new (options: ConstructorOptions) => BossClient;
+  readonly PgBoss?: new (options: ConstructorOptions) => BossClient;
 }
 
 /**
@@ -137,7 +137,14 @@ export class ExportQueueService {
     const imported = await import('pg-boss') as unknown as BossModule;
     const PgBoss = imported.default ?? imported.PgBoss;
     if (!PgBoss) throw new Error('pg-boss module did not expose a constructor.');
-    const boss = new PgBoss(this.databaseUrl);
+    const boss = new PgBoss({
+      connectionString: this.databaseUrl,
+      createSchema: false,
+      migrate: false,
+      // The API keeps pg-boss's maintenance loop. Its queue/job grants are
+      // provisioned beside the schema, so expiry and retention still run here.
+      supervise: true,
+    });
     boss.on('error', (error) => {
       this.logger.error(
         { event: 'export_queue_error', error: error instanceof Error ? error.message : String(error) },
