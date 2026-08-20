@@ -358,16 +358,20 @@ export default function GridWorkspace({ submission, onRegisterFlush, onValidatio
   const { push, flush: flushBatch } = useSubmissionCellBatch({
     submissionId: submission.submission.submissionId,
     onFlush: ({ cells }) => {
-      const request = patchDraftCells({
-        submissionId: submission.submission.submissionId,
-        cells: cells.map((cell) => ({
-          sheetName: cell.addr.sheet,
-          cellRef: cellRefFromAddress(cell.addr),
-          rawValue: rawValue(cell.value),
-          valueType: valueType(cell.value),
-          reason: cell.reason?.trim() || null,
-        })),
-      })
+      // Queue request creation itself, not only the promise returned to submit.
+      // Recovering a failed predecessor keeps later saves moving.
+      const request = pendingSaveRef.current
+        .catch(() => undefined)
+        .then(() => patchDraftCells({
+          submissionId: submission.submission.submissionId,
+          cells: cells.map((cell) => ({
+            sheetName: cell.addr.sheet,
+            cellRef: cellRefFromAddress(cell.addr),
+            rawValue: rawValue(cell.value),
+            valueType: valueType(cell.value),
+            reason: cell.reason?.trim() || null,
+          })),
+        }))
         .then((result) => {
           setSavedCells(result.cells.length);
           setSaveError(null);
