@@ -274,3 +274,41 @@ trong bản chép hội thoại là một mục nợ sẽ mất.
 | chưa đo | **F8 — bảng theo dõi kỳ gọi một truy vấn lịch cho mỗi dòng.** 38 dòng là 39 lượt đi-về tuần tự | Nằm trọn trong `apps/api/src/data/` — vùng nguy hiểm |
 | vụn vặt | **F9 — luật D29 không phủ chuỗi do máy chủ sinh.** Lint chỉ duyệt JSX; `pdf.generator.ts` có `'đơn vị'` và `'kỳ'` viết thẳng trong khi các nhãn khác đi qua bảng locale | Cần một catalogue locale cho đầu ra máy chủ, và mở rộng guard thay vì coi JSX là toàn bộ bề mặt hiển thị |
 | vụn vặt | **F10 — kiểm kê giấy phép container có thể bỏ sót gói npm cài toàn cục** trong base image (npm, corepack) | `UNVERIFIED` — Docker tắt lúc audit. Không hàm ý đổi allowlist |
+
+---
+
+## Từ rà soát đối kháng lần hai của Codex — 2026-08-20, `398c454`
+
+Mười phát hiện mới (F11–F20), cộng một xác nhận cho F10. Orchestrator đã kiểm
+lại **từng cái bằng cách chạy hoặc đọc mã**, không nhận nguyên báo cáo; cột cuối
+ghi những chỗ báo cáo lệch.
+
+| # | Mức độ | Phát hiện | Đã kiểm thế nào |
+|---|---|---|---|
+| F11 | silent-and-expensive | **Một lượt autosave cũ có thể ghi đè giá trị mới ngay trước khi nộp.** `flush()` không nối tiếp (`packages/grid/src/batch.ts:44`), `pendingSaveRef.current` bị **thay** chứ không **nối** (`GridWorkspace.tsx:379`), nên `await` lúc nộp chỉ chờ request mới nhất (`:414`); upsert ở máy chủ là last-arrival-wins, không so `updated_at` (`submission.repository.ts:1532`) | Xác nhận bằng đọc cả ba mắt xích. Chưa dựng lại qua đường trình duyệt thật. Nửa web sửa được ngoài vùng nguy hiểm; nửa upsert nằm trong `apps/api/src/data/` |
+| F12 | silent-and-expensive | **Một replay khi hồ sơ đang `PROCESSING` trả về 201 mà không bảo đảm có job.** Nếu request đầu chết hoặc `enqueue` ném lỗi sau khi claim đã commit, lần nộp lại không giao việc cho ai | Xác nhận. **Báo cáo chỉ sai chỗ**: đường thật không phải dòng 189 (load-shed) mà là replay trong `commit.submit`, vì lần nộp lại gặp trạng thái `PROCESSING` nên không bao giờ vào nhánh đó. Reconciler vớt sau ~120–180 s |
+| F13 | latent | **`send() === null` không chứng minh còn ai đang giữ việc.** Với job đã `failed`, `send` vẫn trả `null`, hàng vẫn `failed`, `fetch` không ra gì | Cơ chế **xác nhận bằng probe riêng của orchestrator**. Nhưng kịch bản trong báo cáo **chưa với tới được**: không đường nào gọi `enqueue` bằng một token đã có job kết thúc. Đây là **bẫy cho thay đổi kế tiếp** — nhất là cho người sửa F12 — và một **luật viết sai** trong `apps/api/AGENTS.md`, đã sửa cùng ngày |
+| F14 | silent-and-expensive | **Worker xuất tệp báo hoàn thành khi việc ghi `FAILED` hỏng.** `catch` lồng chỉ log, hàm không ném lại, pg-boss đánh dấu xong trong khi hàng vẫn `RUNNING` mãi | Xác nhận bằng đọc: không có `throw` sau khối log (`export/queue.service.ts:290-309`) |
+| F15 | visible-and-costly | **Stack demo đang chạy cũ hơn S3 và S4**, và không có cách nào nhìn ra vì `nginx.conf` chỉ báo `0.1.0` | Xác nhận bằng control: `submit_queue_started` **có** trong `/app/dist`, `submit_reconcile_handoff_pending` và `submit_enqueue_replayed` **không**. Ảnh dựng 07:33; S3 merge 10:53, S4 13:16 |
+| F16 | visible-and-costly | **Vòng chờ xuất tệp trong delivery test vẫn biến lỗi HTTP thành "chậm".** Bắt được `%{http_code}` rồi không dùng; 401/500 rơi thẳng vào `sleep 2`, 60 lượt, rồi báo "timed out … to become DONE" | Xác nhận bằng đọc (`delivery-test.sh:963-992`). **S4 sửa hai helper và có ba** — brief của orchestrator gọi sai tập hợp |
+| F17 | vụn vặt | Ghi tệp trước, ghi hàng sau: nếu `markDone` hỏng thì đối tượng còn trong MinIO mà không hàng nào trỏ tới, retention chỉ quét hàng `DONE` có `file_id` | Chưa tự dựng lại; đọc mã thấy hợp lý |
+| F18 | vụn vặt | Cùng lớp đó ở publish và save biểu mẫu; `WorkbookFileStore` không có xoá lẫn liệt kê | Codex tự ghi `UNVERIFIED`. Chạm tầng template/binding nên là **Ask first** |
+| F19 | vụn vặt | **Fixture của S3 không chứng minh khoảng ân hạn hai lượt quét.** Hàng được bảo vệ chỉ già 1 giây trong khi hằng số là 120 giây | **Xác nhận bằng đột biến mà Codex không chạy được**: hạ ân hạn xuống `1_500` ms — sai 80 lần, phá đúng thứ S3 tồn tại để làm — cả ba fixture vẫn xanh |
+| F20 | vụn vặt | Nhánh làm mới token khi gặp 401 trong delivery test không có control nào | Orchestrator đã tự nêu trong handback S4 trước khi Codex báo. Đồng ý |
+| F10 | — | **Xác nhận, không phải phát hiện mới.** Ảnh runtime có npm `10.9.3` khai `Artistic-2.0`, ngoài allowlist; `pnpm licenses list` không thấy vì nó nằm ở `/usr/local/lib/node_modules` | Xác nhận trực tiếp trong container đang chạy. Cách sạch nhất là **bỏ npm/corepack khỏi ảnh runtime**; nới allowlist là **Ask first** |
+
+### Bốn chỗ lập luận của orchestrator sai, ghi lại vì lý do quan trọng hơn bản thân lỗi
+
+1. *"Load-shed replay nghĩa là request đầu đang giữ bàn giao"* — sai khi request
+   đó chết hoặc `enqueue` của nó ném lỗi (F12).
+2. *"`null` nghĩa là hàng đang có giữ việc"* — sai với job `failed` (F13). Probe
+   phía sau câu đó đã kiểm `created`, `active`, `completed` rồi **dừng sớm một
+   trạng thái**, và kết luận được viết thành luật trong `AGENTS.md`.
+3. *"cả hai helper chờ"* — có **ba** (F16).
+4. Fixture ân hạn của S3 do chính orchestrator mở rộng, và không kiểm biên
+   (F19).
+
+Ba trong bốn là **cùng một kiểu hỏng**: kiểm những ca nghĩ ra được, rồi viết kết
+luận như thể đã kiểm hết tập hợp. Luật đã có sẵn trong `/AGENTS.md` — *hỏi xem
+có cái thứ hai không* — và nó không tự áp dụng khi đang vội.
+

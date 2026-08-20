@@ -31,10 +31,14 @@ everything else is reviewed at the interface level.
   no worker is needed. Returning on `REPLAYED` without that check is how a
   submit answers 201 and reaches no worker at all.
 - **The submit job's pg-boss id *is* the idempotency token**, so a retry cannot
-  create a second job. A `null` from `send` means the row already there owns the
-  work — not that the queue failed: on pg-boss 12.27.0 a duplicate id returns
-  `null` while the job is `created`, `active`, and after it is `completed`.
-  Never turn that null back into an error.
+  create a second job. A `null` from `send` means a row with that id already
+  exists — **not** that a worker still owns the work, and not that the queue
+  failed. On pg-boss 12.27.0 a duplicate id returns `null` in every state,
+  including `failed`, where the row is terminal and `fetch` returns nothing.
+  Never turn that null back into an error, and never read it as ownership
+  without checking the existing job's state. This rule was written the other way
+  round on 2026-08-20 and corrected the same day: the probe behind it covered
+  `created`, `active` and `completed` and stopped one state short.
 - **Autosave is batched** (D17). One write per `submission_id` per flush. Never
   a write per cell, per keystroke.
 - **Export goes through the queue** (D18). Never synchronously inside a request
