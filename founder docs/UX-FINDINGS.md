@@ -312,3 +312,11 @@ Ba trong bốn là **cùng một kiểu hỏng**: kiểm những ca nghĩ ra đ�
 luận như thể đã kiểm hết tập hợp. Luật đã có sẵn trong `/AGENTS.md` — *hỏi xem
 có cái thứ hai không* — và nó không tự áp dụng khi đang vội.
 
+---
+
+## Từ lượt CI `fad5677` — 2026-08-21
+
+| # | Mức độ | Phát hiện | Bằng chứng |
+|---|---|---|---|
+| F21 | chưa đo | **Recalc lúc nộp có thể vượt `statement_timeout` 30 giây trên runner CI, và chân forced-queue đỏ theo.** Chuỗi phía dưới chạy **đúng thiết kế**: `submit_enqueued` (S4) → job hỏng ba lần với `57014` trong `resolveBindings` → reconciler nhịn hết ân hạn (S3, `handoffAgeMs=109659`) → vớt về `DRAFT`/`WORKER_LOST`. Test đòi `SUBMITTED` nên đỏ | Cùng lúc đó **`GET /submissions/:id` cũng timeout ở 30 giây** — một truy vấn đọc trên database seed nhỏ. Trên máy orchestrator cùng biểu mẫu nộp xong dưới một giây. Chênh hơn 40 lần nên **nghi runner bị bóp tài nguyên hơn là bài toán chậm — nhưng chưa đo**, và chỉ có hai điểm dữ liệu: lượt `8eb5263` chân này xanh, lượt `fad5677` đỏ. **Không được nới `statement_timeout` hay ngân sách poll để chữa.** Chạm F7 và F8, cả hai cũng đang mang nhãn *chưa đo* |
+
