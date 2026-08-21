@@ -45,6 +45,9 @@ export async function loadDemoOpeningBalances(
   const service = new OpeningBalanceLoaderService(
     new PostgresOpeningBalanceRepository(database),
   );
+  // valid_from orders recordings at one fact coordinate. The period is already
+  // part of that coordinate, so a future period must still be recorded now.
+  const recordedAt = new Date().toISOString();
   return service.load({
     tenantId: SEED_IDS.tenant,
     actor: 'seed-demo-opening-loader',
@@ -63,7 +66,7 @@ export async function loadDemoOpeningBalances(
       fiscalYear: Number(code.slice(0, 4)),
       value,
       currencyCode: 'VND',
-      validFrom: `${code}-01T08:00:00.000Z`,
+      validFrom: recordedAt,
       reason: `Số dư đầu kỳ kỳ ${code} lấy từ số dư kỳ trước đã được phê duyệt.`,
     }))),
   });

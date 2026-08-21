@@ -259,11 +259,25 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     hiển thị**: dòng người phê duyệt phải lùi về **mã kỹ thuật**, không được để
     trống. Một dòng trống ở đây là finding.
 
-### 2.7 Xuất và provenance
+### 2.7 Duyệt kỳ chưa bắt đầu
 
-21. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm xuất. Toast đúng
+21. Quay lại danh sách bằng **`unit-a-demo`**, mở hồ sơ
+    **`Đơn vị A · Dòng tiền Demo · Tháng 09/2026 · Hồ sơ đơn vị`**. Đây là kỳ
+    dẫn xuất sau ngày chạy UAT, không phải kỳ so sánh tháng 3.
+22. Nhập B7 **`1000000000`**, bấm **`Gửi duyệt`**, nhập câu giải trình ở bước
+    15, rồi bấm **`Nhận xử lý`** và **`Phê duyệt`**. Có thể để trống nhận xét
+    phê duyệt.
+23. Kết quả đúng là badge **`Đã phê duyệt`**, giai đoạn **`Đã hoàn tất`**, và
+    khối **`Bản ghi phê duyệt`** có người phê duyệt **`Trần Thị Bình`**, quyết
+    định **`Đã phê duyệt`**, phiên bản **`1`** và một mã **`Ảnh chụp đã ghim`**.
+    HTTP `422 CURRENCY_UNRESOLVED`, trạng thái còn **`Đang xử lý`**, hoặc bản
+    ghi phê duyệt không xuất hiện đều là finding.
+
+### 2.8 Xuất và provenance
+
+24. Trong **`Xuất hồ sơ`**, chọn **`Excel (.xlsx)`**, bấm xuất. Toast đúng
     **`Đã tạo tệp.`** và Downloads có file `.xlsx`. **Mở file.**
-22. Chọn **`PDF (.pdf)`**, bấm xuất, **mở file**. Kiểm sáu thứ:
+25. Chọn **`PDF (.pdf)`**, bấm xuất, **mở file**. Kiểm sáu thứ:
     - **tiêu đề `Dòng tiền` chỉ xuất hiện một lần** ở đầu trang; nếu nó hiện
       hai lần thì bộ kết xuất đang in lại chính tiêu đề của nó;
     - **hàng tiêu đề cột có tháng thật** — `Chỉ tiêu`, rồi `Tháng 03/2026` đến
@@ -278,37 +292,37 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
       mọi nhãn (`Chi lương và bảo hiểm`, `Nộp thuế`, `Định mức tồn quỹ tối
       thiểu`).
 
-    Mở luôn file `.xlsx` ở bước 21 và đối chiếu: ô `A2` phải vẫn là `Chỉ tiêu`,
+    Mở luôn file `.xlsx` ở bước 24 và đối chiếu: ô `A2` phải vẫn là `Chỉ tiêu`,
     `B2` đến `G2` là cùng sáu tháng đó. Nhãn tháng **không được ghi đè** lên một
     ô đã có nội dung.
-23. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
+26. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
     component `closing-balance`. Chọn B4 để thấy nhiều component; tổng phải đúng
     giá trị B4. Chọn B32 để kiểm component `legacy-coefficient`, lý do và actor.
 
-### 2.8 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
+### 2.9 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
 
-24. Quay về **`Danh sách hồ sơ`**, mở **`Kế hoạch vay – trả nợ · DEBT_PLAN`**
+27. Quay về **`Danh sách hồ sơ`**, mở **`Kế hoạch vay – trả nợ · DEBT_PLAN`**
     cùng kỳ **`Tháng 03/2026`**. Sheet là **`Kế hoạch vay – trả nợ`**, sáu cột
     B..G.
-25. **Trước** khi duyệt hồ sơ dòng tiền của một đơn vị, B4 **`Số dư tiền cuối
+28. **Trước** khi duyệt hồ sơ dòng tiền của một đơn vị, B4 **`Số dư tiền cuối
     kỳ · từ biểu mẫu dòng tiền`** và B6 **`Nhu cầu vốn bổ sung`** phải trống.
     B5 `Định mức tồn quỹ tối thiểu` có thể đã có số vì buffer được seed —
     không xoá fact này để làm màn hình trống.
-26. **Sau** khi hồ sơ dòng tiền của cùng đơn vị đã `Đã phê duyệt`, mở lại
+29. **Sau** khi hồ sơ dòng tiền của cùng đơn vị đã `Đã phê duyệt`, mở lại
     `DEBT_PLAN`: B4 phải bằng B26 của biểu mẫu dòng tiền theo từng cột, B6 phải
     nhận đúng nhu cầu vốn server ghi lúc duyệt. Không seed sẵn closing để bước
     này “đẹp”: nếu liên kết hỏng, B4 phải vẫn trống.
-27. **Gửi duyệt `DEBT_PLAN` — nó không được đòi giải trình**, dù đang hiển thị
+30. **Gửi duyệt `DEBT_PLAN` — nó không được đòi giải trình**, dù đang hiển thị
     đúng khoản thiếu hụt vừa duyệt. Biểu mẫu này chỉ *đọc lại* con số nó không
     sở hữu và không sửa được; thu phí giải trình lần thứ hai ở đây là sai.
-28. B10 **`Rút vốn vay trong kỳ`** là ô nhập, B11 là source đã khóa, B12 là
+31. B10 **`Rút vốn vay trong kỳ`** là ô nhập, B11 là source đã khóa, B12 là
     `B9+B10-B11`, B14 là chênh lệch. Không có dòng lãi suất trong lượt này.
 
-### 2.9 Báo cáo thanh khoản toàn Tổng công ty
+### 2.10 Báo cáo thanh khoản toàn Tổng công ty
 
 Đăng nhập **`parent-demo`**, mở **`Báo cáo`**.
 
-29. **Trước khi duyệt đơn vị nào**: báo cáo phải nói
+32. **Trước khi duyệt đơn vị nào**: báo cáo phải nói
     **`Chưa có số liệu đã phê duyệt`** và
     **`Chưa có kỳ nào có số liệu được phê duyệt để hiển thị.`** — không mở một
     bảng toàn dòng `Chưa báo cáo` khi chưa có kỳ nào có dữ liệu. Đây là trạng
@@ -320,41 +334,41 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     therefore remains **NOT CAPTURED** until the demo seed and this UAT setup
     agree; see `p8-screenshots/p8-liquidity-fresh-demo-existing-approval.png` in
     the P8 worktree.
-30. Khi có nhiều kỳ đã phát hành, báo cáo tự mở ở **kỳ gần nhất có số liệu đã
+33. Khi có nhiều kỳ đã phát hành, báo cáo tự mở ở **kỳ gần nhất có số liệu đã
     phê duyệt**, không nhất thiết là kỳ vừa phát hành gần nhất. Có thể chọn các
     kỳ đã phát hành khác trong bộ chọn; nếu không kỳ nào có dữ liệu, giữ đúng
     màn hình trống ở bước 29.
-31. Duyệt Unit A rồi làm mới: Unit A hiện số, ba đơn vị còn lại vẫn
+34. Duyệt Unit A rồi làm mới: Unit A hiện số, ba đơn vị còn lại vẫn
     `Chưa báo cáo`, ô đếm hiện `1 / 4`.
-32. Duyệt cả bốn (A, B, C và hồ sơ **đơn vị** của PARENT). Ô đếm `4 / 4`, và
+35. Duyệt cả bốn (A, B, C và hồ sơ **đơn vị** của PARENT). Ô đếm `4 / 4`, và
     **dòng tổng phải bằng đúng tổng bốn dòng phía trên** — cộng bằng máy tính
     để đối chiếu.
-33. Đăng xuất, đăng nhập **`unit-a-demo`**, mở **`Báo cáo`**. Phải thấy **đúng
+36. Đăng xuất, đăng nhập **`unit-a-demo`**, mở **`Báo cáo`**. Phải thấy **đúng
     một dòng của chính mình**, và dòng tổng **bằng số của chính mình** — không
     phải tổng nhóm. Đây là ranh giới đã từng rò rỉ; xem tận mắt.
 
-### 2.10 Tạo một biểu mẫu mới, hoàn toàn trên màn hình
+### 2.11 Tạo một biểu mẫu mới, hoàn toàn trên màn hình
 
 Đăng nhập **`parent-demo`**, mở **`Mẫu biểu`**.
 
-34. Bấm **`Tạo mẫu biểu`**. Thử trước một mã đã tồn tại, ví dụ
+37. Bấm **`Tạo mẫu biểu`**. Thử trước một mã đã tồn tại, ví dụ
     **`CASHFLOW_DEMO`**: lỗi phải hiện **ngay tại ô mã** —
     **`Mã mẫu biểu này đã tồn tại. Hãy chọn mã khác.`** — không phải một toast
     biến mất.
-35. Tạo mã mới, ví dụ **`KE_HOACH_DAU_TU`**. Trình soạn phải mở ngay trên bản
+38. Tạo mã mới, ví dụ **`KE_HOACH_DAU_TU`**. Trình soạn phải mở ngay trên bản
     nháp **rỗng** — không được mang sẵn layout của biểu mẫu dòng tiền.
-36. Gõ vài nhãn ở cột A, gán **hai ô** vào chỉ tiêu có sẵn (nhóm đầu tư và tài
+39. Gõ vài nhãn ở cột A, gán **hai ô** vào chỉ tiêu có sẵn (nhóm đầu tư và tài
     chính đang ít dùng: `Thu thanh lý tài sản`, `Chi mua sắm tài sản cố định`),
     thêm **một dải** theo cột với `Độ lệch kỳ` và một **công thức** ở ô không
     gán.
-37. Bấm **`Phát hành`**. Trạng thái phải chuyển **`Đã phát hành · chỉ xem`**.
+40. Bấm **`Phát hành`**. Trạng thái phải chuyển **`Đã phát hành · chỉ xem`**.
 
 **Đây là câu trả lời cho “hệ thống này có phải hai biểu mẫu đóng cứng không”.**
 Chỉ tiêu thì không tạo được trên màn hình, và đó là chủ ý: chỉ tiêu là hệ thống
 tài khoản của tập đoàn, có quản trị — một *biểu mẫu* mới mất vài phút và không
 cần lập trình viên.
 
-### 2.11 Phạm vi tài khoản
+### 2.12 Phạm vi tài khoản
 
 - `unit-a-demo`: thấy hàng **`Đơn vị A · UNIT_A`**, không thấy hàng của B/C.
 - `unit-b-demo`: thấy **`Đơn vị B · UNIT_B`**, không thấy hàng của A/C.
@@ -366,34 +380,34 @@ Parent được đọc rộng để dùng progress board, nhưng chỉ được 
 entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` với mã
 `UNAUTHORISED`; thấy được hàng không có nghĩa là được phép đổi trạng thái.
 
-38. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
+41. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
     Màn hình **không được mời parent làm việc**: lưới ở chế độ chỉ xem và
     **không có nút chuyển trạng thái nào**. Trước đây server vẫn chặn đúng
     nhưng màn hình vẫn bày nút, nên người dùng bấm rồi ăn lỗi — nếu nút quay
     lại thì đó là regression.
 
-### 2.12 Lọc và sắp xếp hàng đợi
+### 2.13 Lọc và sắp xếp hàng đợi
 
 Đăng nhập **`unit-a-demo`**, mở **`Hồ sơ`**.
 
-39. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
+42. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
     **`Tìm kiếm`**. Bộ lọc kỳ phải liệt kê **`Tháng 01/2026`** và
     **`Tháng 03/2026`** — Đơn vị A không có hồ sơ tháng 2, nên thiếu tháng 2 ở
     đây là **đúng**, không phải lỗi.
-40. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
+43. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
     đó chỉ hiện khi danh sách đang thấy nhiều hơn một đơn vị. Đăng nhập
     `parent-demo` thì nó phải xuất hiện.
-41. Bấm tiêu đề cột **`Kỳ`** ba lần: tăng dần → giảm dần → **về đúng thứ tự ban
+44. Bấm tiêu đề cột **`Kỳ`** ba lần: tăng dần → giảm dần → **về đúng thứ tự ban
     đầu**. Lần thứ ba là phần dễ hỏng nhất; ghi lại thứ tự hàng trước khi bấm để
     có cái đối chiếu.
 
-### 2.13 Màn hình Quản trị
+### 2.14 Màn hình Quản trị
 
 Đăng nhập **`parent-demo`**, mở **`Quản trị`**.
 
-42. Trang phải có ba mục: **`Đơn vị và phân cấp tổ chức`**, **`Người dùng và vai
+45. Trang phải có ba mục: **`Đơn vị và phân cấp tổ chức`**, **`Người dùng và vai
     trò`**, **`Kỳ và lịch làm việc`**, kèm câu nói rõ đây là màn **chỉ xem**.
-43. Kiểm các witness:
+46. Kiểm các witness:
 
     | Chỗ | Giá trị đúng |
     |---|---|
@@ -407,19 +421,19 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
     mới nhất. Dùng ô chọn **`Tháng của lịch`** ngay cạnh tiêu đề lịch để đổi
     tháng; bảng phải tải lại và chỉ còn các ngày của tháng được chọn. Không tự
     điền ngày lễ năm 2027 nếu lịch chưa có dữ liệu năm đó.
-44. **Không được có ô nhập hoặc nút lưu nào trên toàn trang.** Ô chọn
+47. **Không được có ô nhập hoặc nút lưu nào trên toàn trang.** Ô chọn
     **`Tháng của lịch`** là bộ lọc chỉ đọc, không phải control ghi; ngoài bộ lọc
     đó, mọi control ghi xuất hiện đều là finding.
-45. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
+48. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
     đơn vị không đọc được dữ liệu quản trị của toàn tenant.
 
-### 2.14 Bảng theo dõi kỳ — và cái bẫy ngày tháng
+### 2.15 Bảng theo dõi kỳ — và cái bẫy ngày tháng
 
 Màn hình này chưa từng có bước UAT nào, trong khi nó là màn hình duy nhất trả
 lời câu "kỳ này đang đi tới đâu". Vòng D3 giữ `2026-03` làm kỳ so sánh và
 chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_calendar`.
 
-46. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
+49. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
     **`Theo dõi kỳ`**, và ô chọn kỳ mặc định ở kỳ demo kế tiếp
     (**`Tháng 09/2026`** trong lần đo ngày 18/08/2026).
 
@@ -427,7 +441,7 @@ chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_ca
     và số ngày làm việc còn lại là **số dương**. Trong lần đo này hạn thật là
     `09/09/2026 11:00 UTC`.
 
-47. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
+50. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
     số ngày làm việc **âm** — đó là số học đúng trên một kỳ đã qua, không phải
     finding. Kỳ tháng 3 được giữ nguyên có chủ đích.
 
@@ -437,13 +451,13 @@ chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_ca
     định không thể luôn hiện hành; đừng báo đó là lỗi, hãy báo rằng đã tới
     hạn thay kỳ demo.
 
-48. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
+51. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
     của nó bằng 0. Nó chỉ xuất hiện khi thật sự có hồ sơ đang được máy chủ tính.
     Quy tắc: `PROCESSING` không bao giờ là một lựa chọn thường quy, và một hồ sơ
     đang nằm trong nó không bao giờ bị giấu — bảng chi tiết bên dưới và bộ lọc
     `Tất cả` ở hàng đợi vẫn phải hiện hàng đó.
 
-### 2.15 Ai đang đăng nhập — thẻ thông tin tài khoản
+### 2.16 Ai đang đăng nhập — thẻ thông tin tài khoản
 
 Trước vòng UX4 không màn hình nào trả lời câu này, và trong lượt e2e ngày
 2026-08-18 cách duy nhất để biết mình đang là ai là đọc xem hàng đợi trả về
@@ -451,7 +465,7 @@ những dòng nào. Bốn tab trong cùng một hồ sơ trình duyệt **không
 tài khoản — xem §4 — nên bước này là chốt chặn cuối cùng trước khi một buổi
 demo đi sai người.
 
-49. Đăng nhập **`unit-a-demo`**. **Chưa rê chuột, chưa bấm gì**, nhìn nút tròn
+52. Đăng nhập **`unit-a-demo`**. **Chưa rê chuột, chưa bấm gì**, nhìn nút tròn
     góc trên bên phải. Trợ năng của nó phải đọc là
     **`Mở thông tin tài khoản của Trần Thị Bình`**.
 
@@ -460,7 +474,7 @@ demo đi sai người.
     chữ là `T`, mà `T` cũng đúng là chữ dự phòng khi không có tên. Kiểm bằng cái
     tên, không bằng chữ cái.
 
-50. **Rê chuột** vào nút đó. Thẻ mở ra với đủ bốn dòng: `Tên hiển thị`,
+53. **Rê chuột** vào nút đó. Thẻ mở ra với đủ bốn dòng: `Tên hiển thị`,
     `Đơn vị`, `Mã đơn vị`, `Vai trò`. Vai trò phải đọc là
     **`Người duyệt đơn vị`**, không phải `UNIT_APPROVER`.
 
@@ -468,34 +482,34 @@ demo đi sai người.
     một phát ăn ngay — đó là chủ đích, vì một thẻ hiện ra khi rê chuột lên một
     nút đăng xuất là cách kết thúc buổi demo bằng một cú lỡ tay.
 
-51. Bấm **`Tab`** cho tới khi nút tròn nhận focus: thẻ cũng phải mở. Bấm
+54. Bấm **`Tab`** cho tới khi nút tròn nhận focus: thẻ cũng phải mở. Bấm
     **`Esc`**: thẻ đóng, focus quay lại nút, và **phiên đăng nhập còn nguyên**.
     Chỉ rê chuột thì bàn phím và màn cảm ứng không tới được thẻ.
 
-52. Đăng xuất, đăng nhập **`unit-c-demo`**, lặp lại bước 49. Tên và đơn vị phải
+55. Đăng xuất, đăng nhập **`unit-c-demo`**, lặp lại bước 52. Tên và đơn vị phải
     **khác** lượt trước (`Phạm Thị Dung`, `Đơn vị C`). Hai chủ thể khác nhau là
     cả điểm của bước này: một màn hình luôn trả về cùng một người sẽ qua được
     bước 48 nếu chỉ chạy một tài khoản.
 
-### 2.16 Hồ sơ tự cập nhật sau khi máy chủ xử lý
+### 2.17 Hồ sơ tự cập nhật sau khi máy chủ xử lý
 
 Đăng nhập **`unit-b-demo`**, mở một hồ sơ `CASHFLOW_DEMO` ở trạng thái
 **`Bản nháp`**, rồi bấm **`Gửi duyệt`**.
 
-53. Khi hồ sơ ở **`Đang tính toán`**, chi tiết phải tự đọc lại riêng hồ sơ đó
+56. Khi hồ sơ ở **`Đang tính toán`**, chi tiết phải tự đọc lại riêng hồ sơ đó
     mỗi **3 giây**. Dòng thông báo phải nói:
     **`Hồ sơ đang được máy chủ tính toán. Màn hình này sẽ tự cập nhật khi máy
     chủ xử lý xong.`** Không được nhắc người dùng tải lại, và bảng hàng đợi
     không được nhấp nháy theo mỗi lần đọc chi tiết.
 
-54. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
+57. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
     dải lỗi. Khi máy chủ trả về **`Bản nháp`** kèm
     `MIN_CASH_COMMENT_REQUIRED`, ngay trên màn hình chi tiết phải có dải cảnh
     báo trợ năng với tiêu đề **`Hồ sơ đã được trả về bản nháp`** và câu
     **`Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`** — không cần
     mở **`Lịch sử xử lý`**.
 
-55. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
+58. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
     lại cho cùng `eventId` khi chi tiết được cập nhật lại. Nếu hồ sơ vẫn còn
     **`Đang tính toán`** sau 80 lần đọc, phải dừng và đưa ra nút **`Làm mới`**.
 

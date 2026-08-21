@@ -191,8 +191,8 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001078',
     '00000000-0000-4000-8000-000000001079',
   ],
-  forecastFacts: Array.from({ length: 48 }, (_, index) =>
-    `00000000-0000-4000-8000-${String(1020 + index).padStart(12, '0')}`),
+  forecastFacts: Array.from({ length: 120 }, (_, index) =>
+    `00000000-0000-4000-8000-${String(2001 + index).padStart(12, '0')}`),
   debtFacts: [
     '00000000-0000-4000-8000-000000001068',
     '00000000-0000-4000-8000-000000001069',
@@ -231,7 +231,12 @@ const quarterDefinitions = [
 
 
 const monthEnds = ['31', '28', '31', '30', '31', '30', '31', '31', '30', '31', '30', '31'] as const;
-const FORECAST_MONTH_COUNT = 6;
+const DEMO_FORECAST_PERIODS = [
+  // Any derived demo period that the 2026 working calendar permits needs six
+  // months of locked source data. December therefore reaches through May 2027.
+  ...SEED_IDS.months.slice(2).map((periodId) => ({ periodId, fiscalYear: 2026 })),
+  ...SEED_IDS.months2027.slice(0, 5).map((periodId) => ({ periodId, fiscalYear: 2027 })),
+] as const;
 
 function isoDate(dayOfYear: number): string {
   const date = new Date(Date.UTC(2026, 0, dayOfYear));
@@ -633,10 +638,10 @@ async function insertFacts(client: PoolClient): Promise<void> {
          fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
          created_by, submission_id, snapshot_id, reason
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
-                 'VND', TIMESTAMPTZ '2026-11-30 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'VND', $11, 'seed-demo', NULL, NULL,
                  'Số dư cuối kỳ tháng 11 dùng làm số dư đầu kỳ tháng 12 cho bản demo.'),
               ($9, $2, $3, $4, $5, $6, $7, 2026, 'ADJUSTMENT', 'late-closing-adjustment', $10,
-                 'VND', TIMESTAMPTZ '2026-11-30 08:00:00+00', 'seed-demo', NULL, NULL,
+                 'VND', $11, 'seed-demo', NULL, NULL,
                  'Điều chỉnh số dư cuối kỳ tháng 11 trong bản demo.')`,
       [
         derivedFactId,
@@ -649,6 +654,7 @@ async function insertFacts(client: PoolClient): Promise<void> {
         derivedValue,
         adjustmentFactId,
         adjustmentValue,
+        SEEDED_AT,
       ],
     );
   }
@@ -661,9 +667,8 @@ async function insertFacts(client: PoolClient): Promise<void> {
   const bufferBases = ['5500000000', '5000000000', '4800000000', '4600000000'];
   let forecastFactIndex = 0;
   for (let entityIndex = 0; entityIndex < forecastEntities.length; entityIndex += 1) {
-    for (let monthIndex = 0; monthIndex < FORECAST_MONTH_COUNT; monthIndex += 1) {
-      const periodId = SEED_IDS.months[monthIndex + 2];
-      const validFrom = `2026-${String(monthIndex + 2).padStart(2, '0')}-01T08:00:00.000Z`;
+    for (let monthIndex = 0; monthIndex < DEMO_FORECAST_PERIODS.length; monthIndex += 1) {
+      const { periodId, fiscalYear } = DEMO_FORECAST_PERIODS[monthIndex]!;
       const principal = String(Number(principalBases[entityIndex]) + (monthIndex * 1000003) + (entityIndex * 1009));
       const buffer = String(Number(bufferBases[entityIndex]) + (monthIndex * 2000003) + (entityIndex * 1013));
       for (const [indicatorId, componentKey, value, reason] of [
@@ -675,8 +680,8 @@ async function insertFacts(client: PoolClient): Promise<void> {
              fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
              fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
              created_by, submission_id, snapshot_id, reason
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', $8, $9,
-                     'VND', $10, 'seed-demo', NULL, NULL, $11)`,
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'DERIVED', $9, $10,
+                     'VND', $11, 'seed-demo', NULL, NULL, $12)`,
           [
             SEED_IDS.forecastFacts[forecastFactIndex],
             SEED_IDS.tenant,
@@ -685,9 +690,10 @@ async function insertFacts(client: PoolClient): Promise<void> {
             indicatorId,
             SEED_IDS.scenarioPlan,
             SEED_IDS.emptyTuple,
+            fiscalYear,
             componentKey,
             value,
-            validFrom,
+            SEEDED_AT,
             reason,
           ],
         );

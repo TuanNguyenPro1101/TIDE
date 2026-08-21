@@ -246,6 +246,17 @@ describe('deterministic demo seed', () => {
       period_id: SEED_IDS.months[0],
       component_key: 'closing-balance',
     });
+    const { rows: novemberClosingRows } = await pool.query<{ valid_from: Date }>(
+      `SELECT valid_from
+         FROM fact_value
+        WHERE fact_id = ANY($1::uuid[])
+        ORDER BY fact_id`,
+      [SEED_IDS.novemberClosingFacts],
+    );
+    expect(novemberClosingRows).toHaveLength(SEED_IDS.novemberClosingFacts.length);
+    expect(new Set(novemberClosingRows.map((row) => row.valid_from.toISOString()))).toEqual(
+      new Set(['2026-01-31T08:00:00.000Z']),
+    );
     const { rows: otherMoney } = await pool.query<{ value_num: string }>(
       `SELECT value_num::text
          FROM fact_value
@@ -380,13 +391,18 @@ describe('deterministic demo seed', () => {
     expect(closing?.reason).toBe('Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.');
   });
 
-  it('seeds six-month locked source facts with varied native VND values', async () => {
+  it('seeds every supported six-month window with varied native VND source facts', async () => {
+    const supportedForecastPeriods = [
+      ...SEED_IDS.months.slice(2),
+      ...SEED_IDS.months2027.slice(0, 5),
+    ];
     const { rows: [forecast] } = await pool.query<{
       count: string;
       entities: string;
       periods: string;
       indicators: string;
       currencies: string;
+      recording_times: string;
       missing_provenance: string;
     }>(
       `SELECT count(*) AS count,
@@ -394,6 +410,7 @@ describe('deterministic demo seed', () => {
               count(DISTINCT period_id) AS periods,
               count(DISTINCT indicator_id) AS indicators,
               count(DISTINCT currency_code) AS currencies,
+              count(DISTINCT valid_from) AS recording_times,
               count(*) FILTER (WHERE submission_id IS NOT NULL OR snapshot_id IS NOT NULL OR reason IS NULL) AS missing_provenance
          FROM fact_value
         WHERE tenant_id = $1
@@ -403,15 +420,16 @@ describe('deterministic demo seed', () => {
       [
         SEED_IDS.tenant,
         [SEED_IDS.indicators.cashLoanPrincipal, SEED_IDS.indicators.cashMinBuffer],
-        SEED_IDS.months.slice(2, 8),
+        supportedForecastPeriods,
       ],
     );
     expect(forecast).toEqual({
-      count: '48',
+      count: '120',
       entities: '4',
-      periods: '6',
+      periods: '15',
       indicators: '2',
       currencies: '1',
+      recording_times: '1',
       missing_provenance: '0',
     });
 
@@ -421,7 +439,7 @@ describe('deterministic demo seed', () => {
         WHERE tenant_id = $1
           AND indicator_id = $2
           AND period_id = ANY($3::uuid[])`,
-      [SEED_IDS.tenant, SEED_IDS.indicators.cashMinBuffer, SEED_IDS.months.slice(2, 8)],
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashMinBuffer, supportedForecastPeriods],
     );
     // A flat source series would make a wrong LAST/SUM or funding-need result
     // indistinguishable from the intended one.

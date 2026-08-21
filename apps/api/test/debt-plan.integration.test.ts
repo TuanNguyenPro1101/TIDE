@@ -79,6 +79,60 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     while (fixtures.length > 0) await fixtures.pop()!.cleanup();
   });
 
+  it('approves a derived-period cash submission before that period begins', async () => {
+    const fixture = await createTestDatabase();
+    fixtures.push(fixture);
+    const { database } = fixture;
+    const fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(database, fileStore);
+
+    const loadStartedAt = new Date();
+    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-09' });
+    const loadFinishedAt = new Date();
+    const periodId = SEED_IDS.months[8]!;
+    const issuance = new PostgresIssuanceRepository(database);
+    const issued = await issuance.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      tenantId: SEED_IDS.tenant,
+      actor: 'future-period-fixture-issuer',
+    });
+    const cashUnit = issued.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    expect(cashUnit).toBeDefined();
+
+    const submissionRepository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    await submissionRepository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: cashUnit!.submissionId,
+      actor: ACTOR,
+      cells: cashDraftCells(),
+    }));
+    const commit = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
+    await commit.submit(
+      cashUnit!.submissionId,
+      ACTOR,
+      'Future-period approval fixture is below the configured cash buffer.',
+    );
+    await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
+    const approved = await commit.approve(cashUnit!.submissionId, ACTOR);
+
+    expect(approved.event).toMatchObject({ toState: 'APPROVED' });
+    const { rows: [opening] } = await sql<{ valid_from: Date }>`
+      SELECT valid_from
+        FROM fact_value
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND entity_id = ${SEED_IDS.unitA}::uuid
+         AND period_id = ${periodId}::uuid
+         AND indicator_id = ${SEED_IDS.indicators.cashOpening}::uuid
+         AND source_type = 'INPUT'
+         AND component_key = 'opening-balance'
+    `.execute(database);
+    expect(opening?.valid_from.getTime()).toBeGreaterThanOrEqual(loadStartedAt.getTime());
+    expect(opening?.valid_from.getTime()).toBeLessThanOrEqual(loadFinishedAt.getTime());
+    expect(opening?.valid_from.getTime()).toBeLessThan(new Date('2026-09-01T00:00:00.000Z').getTime());
+  }, 120_000);
+
   it('keeps rows 4 and 6 empty before cash approval, then reads all six closing balances', async () => {
     const fixture = await createTestDatabase();
     fixtures.push(fixture);
