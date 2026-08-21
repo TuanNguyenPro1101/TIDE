@@ -1,7 +1,8 @@
 # Brief F22 — a unit's approval makes the liquidity report refuse the figures it just produced
 
-One round, one worktree, one branch. **Part A is confirmation and is mandatory.
-Part B is a fix that needs the founder's decision before it is written.**
+One round, one worktree, one branch. **Part A is confirmation and is mandatory —
+it may refute this brief, and that is a good outcome. Part B is the fix, decided
+on 2026-08-21, and it does not start until Part A has confirmed the mechanism.**
 
 This is the only open item that can break the PoC demonstration during its most
 persuasive moment: unit submits, parent approves.
