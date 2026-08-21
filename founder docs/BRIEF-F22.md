@@ -89,35 +89,62 @@ captured.
 **If the mechanism is not what I described, stop after Part A and say so.** That
 is a good outcome and it is why Part A exists.
 
-## Part B — the fix, and it needs a decision first
+## Part B — the fix, decided on 2026-08-21
 
-**Do not start Part B until the founder has chosen.** It touches the
-template/binding layer and rule #3 (*store native currency plus its code*), which
-is Ask first.
+The founder chose **(a) and (b) together**: repair the demo data *and* add the
+guard that stops the class coming back. Do both. A third option — making the
+report tolerate mixed currencies — was considered and **rejected**, and it is
+named here so nobody proposes it later as the easy fix: the guard is correct,
+two currencies at one coordinate is a real ambiguity, and D24 exists because a
+converted value must never be stored. Hiding it trades a visible refusal for a
+silently wrong figure.
 
-The options, and their consequences:
+### (b) — refuse at publish time
 
-- **(a) Declare the currency on the demo templates' money bindings.** Smallest
-  change, fixes the demonstration. On its own it is a repair to seed data that
-  leaves the class open: any template published without a currency on a
-  money-owning binding does this to a real client, and nothing would say so.
-- **(b) Refuse at publish time**: a fact-owning binding on a money indicator must
-  declare a currency. This is the guard that makes the class impossible, and it
-  is the shape this project keeps landing on. It **implies (a)** — the two demo
-  templates would stop publishing until they declare one, which
-  `pnpm -F api publish:demo` and `demo-up.sh` would surface immediately.
-- **(c) Make the report tolerate mixed currencies.** **Recommended against, and
-  named so nobody proposes it later**: the guard is correct. Two currencies at
-  one coordinate is a real ambiguity, and D24 exists because converted values
-  must never be stored. Hiding it would trade a visible refusal for a silently
-  wrong figure, which is the worst trade this project makes.
+**A binding that owns a fact on a `MONEY` indicator must declare a currency.**
 
-My recommendation is **(a) and (b) together**: repair the data and add the guard
-that stops it coming back.
+Everything this needs is already in the publish path, so do not build new
+machinery:
 
-If (b) is chosen, it needs a negative fixture watched to fail — a money-owning
-binding with no currency must be refused at publish, with the cell named — and
-the two demo templates updated in the same round so the demo still comes up.
+- `indicator.value_type` is `NOT NULL` and one of `MONEY | RATIO | QUANTITY |
+  COUNT` (`0002_master_data.sql`), so `MONEY` is the discriminator — do not
+  invent another.
+- `binding.service.ts:355` already calls `getIndicators(...)` and builds
+  `indicatorById`; `indicator.valueType` is already read at `:247`.
+- The declaration loop from `:368` already has the indicator in hand and already
+  pushes `TemplateIssue`s carrying `sheetName` and `cellRef`, which is what
+  tints the offending cell in the designer.
+- Four neighbouring precedents to copy rather than re-invent: the missing
+  indicator at `:403`, the unimplemented agg method at `:428`, `WRITE` on a
+  parent indicator at `:438`, and `WRITE` on a `DERIVED_ONLY` indicator at
+  `:447`.
+
+So this is a new check inside an existing loop, plus one issue code and one i18n
+key. **It is not a schema change, not a migration, and not a data-layer change.**
+If you find that it is, stop and say so — that would mean this brief is wrong.
+
+Owning a fact is `sourceType !== null`; a non-owning read must **not** be
+refused, and a fixture must prove that, or the rule will block every template
+that merely displays a figure.
+
+### (a) — the two demo templates
+
+`apps/api/src/demo/publish.ts` and `apps/api/src/demo/publish-debt-plan.ts`
+declare no currency anywhere. Once (b) exists they will stop publishing, and
+`pnpm -F api publish:demo` and `./tools/demo-up.sh` will say so loudly — which is
+the point. Give their money bindings the currency the rest of the demo already
+uses, `'VND'`, matching `seed.ts` and `opening-balances.ts:65`.
+
+**Do both in this round.** Shipping (b) without (a) leaves the demo unable to
+come up, and that is not a state to hand back.
+
+### The rows already written
+
+Facts written at approval before this fix carry `NULL` and are `INSERT`-only
+(rule #1) — they cannot be updated or deleted, and this round must not try.
+Report what you think should happen to an existing demo database: whether
+`demo:reset` is sufficient, and whether a real deployment could ever be in this
+state. **Report only. Any answer touching existing facts is Ask first.**
 
 ---
 
@@ -125,7 +152,7 @@ the two demo templates updated in the same round so the demo still comes up.
 
 Part A: the four answers with their evidence, and the screenshots.
 
-Part B, if authorised: fixtures with watched-red controls, `pnpm lint`,
+Part B: fixtures with watched-red controls, `pnpm lint`,
 `pnpm typecheck`, `pnpm -F api test`, `pnpm -F web test`, and a **browser
 witness of the whole flow that failed** — unit submits, parent approves, the
 liquidity report renders the newly approved figure. That last step is the round's
