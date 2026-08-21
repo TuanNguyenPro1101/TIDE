@@ -96,6 +96,7 @@ export const issuedPeriodOptionSchema = z.object({
   code: z.string().min(1),
   scenarioId: scenarioIdSchema,
   issuedAt: z.string().datetime({ offset: true }),
+  hasApprovedData: z.boolean(),
 });
 
 export const issuancePeriodsResponseSchema = z.object({

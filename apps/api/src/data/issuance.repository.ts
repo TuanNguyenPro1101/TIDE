@@ -42,6 +42,7 @@ interface IssuedPeriodRow {
   code: string;
   scenario_id: string;
   issued_at: Date;
+  has_approved_data: boolean;
 }
 
 export class PostgresIssuanceRepository implements IssuanceRepository {
@@ -55,11 +56,66 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
     const entityScope = input.roleCode === 'PARENT_APPROVER'
       ? sql``
       : sql`AND submission.entity_id = ${input.actorEntityId}::uuid`;
+    const approvedEntityScope = input.roleCode === 'PARENT_APPROVER'
+      ? sql`AND approved.entity_id IN (SELECT entity_id FROM report_entities)`
+      : sql`AND approved.entity_id = ${input.actorEntityId}::uuid`;
     const result = await sql<IssuedPeriodRow>`
+      WITH
+        active_hierarchy AS (
+          SELECT hv.hv_id, hv.tenant_id
+            FROM hierarchy_version hv
+           WHERE hv.tenant_id = ${input.tenantId}::uuid
+             AND hv.status = 'ACTIVE'
+           ORDER BY hv.valid_from DESC, hv.hv_id DESC
+           LIMIT 1
+        ),
+        entity_targets AS (
+          SELECT edge.parent_entity_id AS entity_id
+            FROM entity_edge edge
+            JOIN active_hierarchy hierarchy
+              ON hierarchy.hv_id = edge.hv_id
+             AND hierarchy.tenant_id = edge.tenant_id
+           WHERE edge.tenant_id = ${input.tenantId}::uuid
+          UNION
+          SELECT edge.child_entity_id AS entity_id
+            FROM entity_edge edge
+            JOIN active_hierarchy hierarchy
+              ON hierarchy.hv_id = edge.hv_id
+             AND hierarchy.tenant_id = edge.tenant_id
+           WHERE edge.tenant_id = ${input.tenantId}::uuid
+        ),
+        report_entities AS (
+          SELECT entity.entity_id
+            FROM entity
+            JOIN entity_targets target ON target.entity_id = entity.entity_id
+           WHERE entity.tenant_id = ${input.tenantId}::uuid
+        ),
+        approved_report_periods AS (
+          SELECT DISTINCT approved.period_id, approved.scenario_id
+            FROM submission approved
+            JOIN template_version
+              ON template_version.tv_id = approved.tv_id
+             AND template_version.tenant_id = approved.tenant_id
+            JOIN template
+              ON template.template_id = template_version.template_id
+             AND template.tenant_id = template_version.tenant_id
+           WHERE approved.tenant_id = ${input.tenantId}::uuid
+             AND approved.kind = 'UNIT'
+             AND approved.state = 'APPROVED'
+             AND approved.is_current = TRUE
+             AND template.code = 'CASHFLOW_DEMO'
+             ${approvedEntityScope}
+        )
       SELECT period.period_id,
              period.code,
              submission.scenario_id,
-             MIN(event.at) AS issued_at
+             MIN(event.at) AS issued_at,
+             EXISTS (
+               SELECT 1
+                 FROM approved_report_periods approved_period
+                WHERE approved_period.period_id = period.period_id
+                  AND approved_period.scenario_id = submission.scenario_id
+             ) AS has_approved_data
         FROM submission
         JOIN period
           ON period.period_id = submission.period_id
@@ -85,6 +141,7 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
         code: row.code,
         scenarioId: row.scenario_id,
         issuedAt: row.issued_at.toISOString(),
+        hasApprovedData: row.has_approved_data,
       })),
     };
   }

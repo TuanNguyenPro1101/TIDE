@@ -89,6 +89,7 @@ describe('submission API client', () => {
           code: '2026-01',
           scenarioId: '00000000-0000-4000-8000-000000000601',
           issuedAt: '2026-01-05T01:00:00.000Z',
+          hasApprovedData: true,
         }],
       }),
     }));

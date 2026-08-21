@@ -18,6 +18,7 @@ const REPEAT_PERIOD_ID = '00000000-0000-4000-8000-00000000d103';
 const SHAPE_PERIOD_ID = '00000000-0000-4000-8000-00000000d104';
 const UNCOVERED_PERIOD_ID = '00000000-0000-4000-8000-00000000d105';
 const PROGRESS_PERIOD_ID = '00000000-0000-4000-8000-00000000d107';
+const SHAPE_SNAPSHOT_ID = '00000000-0000-4000-8000-00000000d108';
 const DRAFT_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000d106';
 const FOREIGN_TENANT_ID = '00000000-0000-4000-8000-00000000d201';
 const FOREIGN_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d202';
@@ -369,6 +370,64 @@ describe('period issuance against seeded PostgreSQL', () => {
 
     expect(unitA.map((row) => row.templateCode)).toEqual(['CASHFLOW_DEMO', 'DEBT_PLAN']);
     expect(unitA.map((row) => row.templateName)).toEqual(['Dòng tiền Demo', 'Kế hoạch vay – trả nợ']);
+  });
+
+  it('flags only report periods with approved cash-flow data in the caller scope', async () => {
+    const plainRows = await sql<{ submission_id: string }>`
+      SELECT submission_id
+        FROM submission
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND period_id = ${PLAIN_PERIOD_ID}::uuid
+       ORDER BY submission_id
+    `.execute(testDatabase.database);
+    const nonApprovedStates = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'CANCELLED'] as const;
+    expect(plainRows.rows).toHaveLength(nonApprovedStates.length);
+    for (const [index, row] of plainRows.rows.entries()) {
+      await sql`
+        UPDATE submission
+           SET state = ${nonApprovedStates[index]}
+         WHERE submission_id = ${row.submission_id}::uuid
+           AND tenant_id = ${SEED_IDS.tenant}::uuid
+      `.execute(testDatabase.database);
+    }
+
+    const shapeUnitB = await sql<{ submission_id: string }>`
+      SELECT submission_id
+        FROM submission
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND period_id = ${SHAPE_PERIOD_ID}::uuid
+         AND entity_id = ${SEED_IDS.unitB}::uuid
+         AND kind = 'UNIT'
+         AND tv_id = ${SEED_IDS.templateVersion}::uuid
+    `.execute(testDatabase.database);
+    expect(shapeUnitB.rows).toHaveLength(1);
+    await sql`
+      INSERT INTO derivation_snapshot (
+        snapshot_id, tenant_id, submission_id, tv_id, fact_watermark,
+        eval_context, fx_rate_scenario, calendar_version
+      ) VALUES (
+        ${SHAPE_SNAPSHOT_ID}::uuid, ${SEED_IDS.tenant}::uuid,
+        ${shapeUnitB.rows[0]!.submission_id}::uuid, ${SEED_IDS.templateVersion}::uuid,
+        TIMESTAMPTZ '2026-04-30 08:00:00+00',
+        '{"today":"2026-04-30"}'::jsonb, 'PLAN-DEFAULT', '2026-DEMO'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED', snapshot_id = ${SHAPE_SNAPSHOT_ID}::uuid
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND period_id = ${SHAPE_PERIOD_ID}::uuid
+         AND entity_id = ${SEED_IDS.unitB}::uuid
+         AND kind = 'UNIT'
+         AND tv_id = ${SEED_IDS.templateVersion}::uuid
+    `.execute(testDatabase.database);
+
+    const parentPeriods = await service(testDatabase.database).getPeriods();
+    expect(parentPeriods.periods.find((period) => period.periodId === PLAIN_PERIOD_ID)?.hasApprovedData).toBe(false);
+    expect(parentPeriods.periods.find((period) => period.periodId === SHAPE_PERIOD_ID)?.hasApprovedData).toBe(true);
+
+    const unitAPeriods = await service(testDatabase.database, SEED_IDS.tenant, 'UNIT_APPROVER').getPeriods();
+    expect(unitAPeriods.periods.find((period) => period.periodId === SHAPE_PERIOD_ID)?.hasApprovedData).toBe(false);
   });
 
   it('lists only periods with an issuance event, newest first', async () => {
