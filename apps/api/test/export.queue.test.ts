@@ -10,6 +10,7 @@ import type {
   ExportRetentionCandidate,
   ExportRequestRecord,
   ExportGenerator,
+  ExportJob,
   TenantExportRepository,
 } from '../src/export/types';
 import type { SubmissionRepositoryFactory } from '../src/submission/types';
@@ -17,9 +18,14 @@ import { ExportError } from '../src/export/export.errors';
 
 class RecordingLogger extends JsonLogger {
   readonly errors: Array<{ readonly message: unknown; readonly optionalParams: readonly unknown[] }> = [];
+  readonly logs: Array<{ readonly message: unknown; readonly optionalParams: readonly unknown[] }> = [];
 
   override error(message: unknown, ...optionalParams: unknown[]): void {
     this.errors.push({ message, optionalParams });
+  }
+
+  override log(message: unknown, ...optionalParams: unknown[]): void {
+    this.logs.push({ message, optionalParams });
   }
 }
 
@@ -29,6 +35,16 @@ const IDS = {
   exportId: '00000000-0000-0000-0000-000000000003',
   submissionId: '00000000-0000-0000-0000-000000000004',
 } as const;
+
+type ExportJobFixture = Pick<ExportJob, 'exportId' | 'tenantId' | 'submissionId'>;
+
+function exportJob(): ExportJobFixture {
+  return {
+    exportId: IDS.exportId,
+    tenantId: IDS.tenant,
+    submissionId: IDS.submissionId,
+  };
+}
 
 function submissionRepositoryFactory(entityId = 'unit-entity'): SubmissionRepositoryFactory {
   return {
@@ -195,6 +211,69 @@ describe('xlsx export queue boundary', () => {
       && 'event' in entry.message
       && entry.message.event === 'export_failed'
       && (entry.message as { readonly error?: unknown }).error === 'FORMAT_UNSUPPORTED'
+    ))).toBe(true);
+  });
+
+  it('deletes a written object when markDone cannot record the row', async () => {
+    const repository = new FakeExportRepository();
+    repository.markDone = vi.fn().mockRejectedValue(new Error('export row update failed'));
+    const logger = new RecordingLogger();
+    const fileStore = new InMemoryExportFileStore();
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      xlsxOnly({ generate: vi.fn().mockResolvedValue(Buffer.from('fixture export')) }),
+      fileStore,
+      30,
+      logger,
+    );
+
+    await (queue as unknown as {
+      process(jobs: Array<{ readonly data: ExportJobFixture }>): Promise<void>;
+    }).process([{ data: exportJob() }]);
+
+    expect(repository.record).toMatchObject({ state: 'FAILED', fileId: null });
+    await expect(fileStore.open(`${IDS.exportId}.xlsx`)).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    expect(logger.logs.some((entry) => (
+      typeof entry.message === 'object'
+      && entry.message !== null
+      && 'event' in entry.message
+      && entry.message.event === 'export_file_compensated'
+    ))).toBe(true);
+    expect(logger.errors.some((entry) => (
+      typeof entry.message === 'object'
+      && entry.message !== null
+      && 'event' in entry.message
+      && entry.message.event === 'export_failed'
+    ))).toBe(true);
+  });
+
+  it('rethrows and reports a compensating delete failure', async () => {
+    const repository = new FakeExportRepository();
+    repository.markDone = vi.fn().mockRejectedValue(new Error('export row update failed'));
+    const deleteFailure = new Error('object store delete failed');
+    const logger = new RecordingLogger();
+    const fileStore = new InMemoryExportFileStore();
+    fileStore.delete = vi.fn().mockRejectedValue(deleteFailure);
+    const queue = new ExportQueueService(
+      'postgres://unused',
+      { forTenant: () => repository, listTenantIds: async () => [IDS.tenant] },
+      xlsxOnly({ generate: vi.fn().mockResolvedValue(Buffer.from('fixture export')) }),
+      fileStore,
+      30,
+      logger,
+    );
+
+    await expect((queue as unknown as {
+      process(jobs: Array<{ readonly data: ExportJobFixture }>): Promise<void>;
+    }).process([{ data: exportJob() }])).rejects.toBe(deleteFailure);
+
+    expect(repository.record).toMatchObject({ state: 'FAILED', fileId: null });
+    expect(logger.errors.some((entry) => (
+      typeof entry.message === 'object'
+      && entry.message !== null
+      && 'event' in entry.message
+      && entry.message.event === 'export_file_compensation_failed'
     ))).toBe(true);
   });
 
