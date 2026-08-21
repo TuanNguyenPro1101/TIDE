@@ -329,6 +329,145 @@ dump_submit_diagnostics() {
   fi
 }
 
+diagnostics_db_query() {
+  local label="$1"
+  local query="$2"
+
+  echo "--- ${label} ---" >&2
+  kubectl exec --namespace "$NAMESPACE" --request-timeout=20s deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=15000' \
+      psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --pset=pager=off --command="$query" \
+    >&2 || echo "[delivery-test] ${label} unavailable (bounded diagnostic query failed)" >&2
+}
+
+diagnostics_cluster_capacity() {
+  local nodes_file="$TMP_DIR/diagnostics-nodes.json"
+  local pods_file="$TMP_DIR/diagnostics-pods.json"
+
+  echo "--- node allocatable versus pod CPU/memory requests ---" >&2
+  if ! kubectl get nodes --output=json --request-timeout=15s >"$nodes_file" 2>&1; then
+    echo "[delivery-test] node allocatable capture unavailable" >&2
+    cat "$nodes_file" >&2 || true
+    return 0
+  fi
+  if ! kubectl get pods --all-namespaces --output=json --request-timeout=15s >"$pods_file" 2>&1; then
+    echo "[delivery-test] pod request capture unavailable" >&2
+    cat "$pods_file" >&2 || true
+    return 0
+  fi
+
+  node - "$nodes_file" "$pods_file" <<'NODE' >&2
+const fs = require('node:fs');
+
+const nodes = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const pods = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+
+function cpuMillicores(value) {
+  if (!value) return 0;
+  const text = String(value);
+  return text.endsWith('m') ? Number.parseFloat(text) : Number.parseFloat(text) * 1000;
+}
+
+function memoryBytes(value) {
+  if (!value) return 0;
+  const match = /^([0-9.]+)(Ki|Mi|Gi|Ti|K|M|G|T)?$/.exec(String(value));
+  if (!match) return 0;
+  const multipliers = { Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4, K: 1000, M: 1000 ** 2, G: 1000 ** 3, T: 1000 ** 4 };
+  return Number.parseFloat(match[1]) * (multipliers[match[2] ?? ''] ?? 1);
+}
+
+function formatMemory(bytes) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)}Gi`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)}Mi`;
+  return `${Math.round(bytes)}B`;
+}
+
+function requestForPod(pod) {
+  const app = pod.spec?.containers ?? [];
+  const init = pod.spec?.initContainers ?? [];
+  const sum = (containers) => containers.reduce((total, container) => ({
+    cpu: total.cpu + cpuMillicores(container.resources?.requests?.cpu),
+    memory: total.memory + memoryBytes(container.resources?.requests?.memory),
+  }), { cpu: 0, memory: 0 });
+  const appSum = sum(app);
+  const initMax = init.reduce((total, container) => ({
+    cpu: Math.max(total.cpu, cpuMillicores(container.resources?.requests?.cpu)),
+    memory: Math.max(total.memory, memoryBytes(container.resources?.requests?.memory)),
+  }), { cpu: 0, memory: 0 });
+  return {
+    cpu: Math.max(appSum.cpu, initMax.cpu),
+    memory: Math.max(appSum.memory, initMax.memory),
+  };
+}
+
+for (const node of nodes.items ?? []) {
+  const name = node.metadata?.name ?? '<unknown>';
+  const requests = (pods.items ?? [])
+    .filter((pod) => pod.spec?.nodeName === name)
+    .map(requestForPod)
+    .reduce((total, request) => ({
+      cpu: total.cpu + request.cpu,
+      memory: total.memory + request.memory,
+    }), { cpu: 0, memory: 0 });
+  const allocatable = node.status?.allocatable ?? {};
+  console.log(
+    `node=${name}`
+    + ` cpu_allocatable=${cpuMillicores(allocatable.cpu).toFixed(0)}m`
+    + ` cpu_requests=${requests.cpu.toFixed(0)}m`
+    + ` memory_allocatable=${formatMemory(memoryBytes(allocatable.memory))}`
+    + ` memory_requests=${formatMemory(requests.memory)}`,
+  );
+}
+NODE
+}
+
+diagnostics_pod_health() {
+  local label="$1"
+  local selector="$2"
+  local pods_file="$TMP_DIR/diagnostics-${label}-pods.json"
+
+  echo "--- ${label} pod restart and OOM status (${selector}) ---" >&2
+  if ! kubectl get pods --namespace "$NAMESPACE" --selector "$selector" \
+    --output=json --request-timeout=15s >"$pods_file" 2>&1; then
+    echo "[delivery-test] ${label} pod health capture unavailable" >&2
+    cat "$pods_file" >&2 || true
+    return 0
+  fi
+
+  node - "$pods_file" "$label" <<'NODE' >&2
+const fs = require('node:fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const label = process.argv[3];
+
+for (const pod of payload.items ?? []) {
+  const statuses = [
+    ...(pod.status?.initContainerStatuses ?? []),
+    ...(pod.status?.containerStatuses ?? []),
+  ];
+  if (statuses.length === 0) {
+    console.log(`${label} pod=${pod.metadata?.name ?? '<unknown>'} container_status=missing`);
+    continue;
+  }
+  for (const status of statuses) {
+    const currentReason = status.state?.terminated?.reason
+      ?? status.state?.waiting?.reason
+      ?? (status.state?.running ? 'running' : 'unknown');
+    const lastReason = status.lastState?.terminated?.reason ?? 'none';
+    const oomKilled = currentReason === 'OOMKilled' || lastReason === 'OOMKilled';
+    console.log(
+      `${label} pod=${pod.metadata?.name ?? '<unknown>'}`
+      + ` container=${status.name ?? '<unknown>'}`
+      + ` restartCount=${status.restartCount ?? 0}`
+      + ` oomKilled=${oomKilled}`
+      + ` currentReason=${currentReason}`
+      + ` lastReason=${lastReason}`,
+    );
+  }
+}
+NODE
+}
+
 upgrade_submit_timeout() {
   local timeout_ms="$1"
   local old_api_pods=""
@@ -407,10 +546,11 @@ diagnostics() {
   fi
 
   echo "[delivery-test] cluster diagnostics:" >&2
-  kubectl get pods --all-namespaces -o wide >&2 || true
-  kubectl get events --all-namespaces --sort-by=.lastTimestamp >&2 || true
+  kubectl get pods --all-namespaces -o wide --request-timeout=15s >&2 || true
+  kubectl get events --all-namespaces --sort-by=.lastTimestamp --request-timeout=15s >&2 || true
   kubectl describe deployment --namespace "$NAMESPACE" \
-    "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" keycloak >&2 || true
+    "$RELEASE_NAME-tide-api" "$RELEASE_NAME-tide-web" keycloak \
+    --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" \
@@ -423,6 +563,62 @@ diagnostics() {
     --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
+
+  echo "--- metrics-server pod usage ---" >&2
+  kubectl top pod --all-namespaces --containers --request-timeout=15s >&2 \
+    || echo "[delivery-test] metrics-server did not answer for pods" >&2
+  kubectl top node --request-timeout=15s >&2 \
+    || echo "[delivery-test] metrics-server did not answer for nodes" >&2
+  diagnostics_cluster_capacity
+  diagnostics_db_query \
+    'PostgreSQL sessions running longer than 3 seconds' \
+    "SELECT pid, usename, application_name, client_addr, state, wait_event_type, wait_event, query_start, clock_timestamp() - query_start AS elapsed, regexp_replace(query, E'[[:space:]]+', ' ', 'g') AS query_text
+       FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND state <> 'idle'
+        AND query_start IS NOT NULL
+        AND query_start < clock_timestamp() - interval '3 seconds'
+      ORDER BY query_start ASC;"
+  diagnostics_db_query \
+    'PostgreSQL blocked sessions and blockers' \
+    "SELECT blocked.pid AS blocked_pid,
+            blocked.state AS blocked_state,
+            blocked.wait_event_type AS blocked_wait_event_type,
+            blocked.wait_event AS blocked_wait_event,
+            blocked.query_start AS blocked_query_start,
+            regexp_replace(blocked.query, E'[[:space:]]+', ' ', 'g') AS blocked_query,
+            blocked_lock.locktype,
+            blocked_lock.mode AS blocked_mode,
+            blocked_lock.relation::regclass AS relation,
+            blocker.pid AS blocker_pid,
+            blocker.state AS blocker_state,
+            blocker.query_start AS blocker_query_start,
+            regexp_replace(blocker.query, E'[[:space:]]+', ' ', 'g') AS blocker_query
+       FROM pg_locks blocked_lock
+       JOIN pg_stat_activity blocked ON blocked.pid = blocked_lock.pid
+       LEFT JOIN LATERAL unnest(pg_blocking_pids(blocked.pid)) AS blocker_pid(pid) ON TRUE
+       LEFT JOIN pg_stat_activity blocker ON blocker.pid = blocker_pid.pid
+      WHERE blocked_lock.granted = FALSE
+      ORDER BY blocked.query_start ASC NULLS LAST;"
+  diagnostics_db_query \
+    'PostgreSQL connection count against the API pool max of 10 (pg-boss is separate)' \
+    "SELECT 10 AS configured_pool_max,
+            count(*) FILTER (WHERE usename = 'tide_runtime' AND coalesce(application_name, '') <> 'pgboss') AS api_database_pool_connections,
+            count(*) FILTER (WHERE usename = 'tide_runtime' AND application_name = 'pgboss') AS pgboss_pool_connections,
+            count(*) FILTER (WHERE usename = 'tide_runtime') AS runtime_user_connections,
+            count(*) FILTER (WHERE usename = 'tide') AS owner_connections,
+            count(*) AS all_client_connections
+       FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND backend_type = 'client backend';
+     SELECT usename, application_name, client_addr, state, count(*) AS connections
+       FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND backend_type = 'client backend'
+      GROUP BY usename, application_name, client_addr, state
+      ORDER BY connections DESC, usename, application_name;"
+  diagnostics_pod_health api "app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api"
+  diagnostics_pod_health postgres 'app.kubernetes.io/name=tide-delivery-postgresql'
 }
 
 on_error() {
