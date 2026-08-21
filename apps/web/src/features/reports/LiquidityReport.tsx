@@ -120,21 +120,27 @@ export function LiquidityReport() {
   const periods = useIssuancePeriods();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const options = periods.data?.periods ?? [];
+  const defaultOption = options.find((option) => option.hasApprovedData) ?? options[0] ?? null;
   const selected = options.find((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)
-    ?? options[0]
-    ?? null;
-  const { data, loading, error, reload } = useLiquidityReport(selected?.periodId ?? null, selected?.scenarioId ?? null);
+    ?? defaultOption;
+  const visibleSelected = options.length > 0 && options.some((option) => option.hasApprovedData)
+    ? selected
+    : null;
+  const { data, loading, error, reload } = useLiquidityReport(
+    visibleSelected?.periodId ?? null,
+    visibleSelected?.scenarioId ?? null,
+  );
 
   useEffect(() => {
-    if (options.length === 0) {
+    if (defaultOption === null) {
       setSelectedKey(null);
       return;
     }
-    const firstKey = `${options[0]!.periodId}:${options[0]!.scenarioId}`;
+    const defaultKey = `${defaultOption.periodId}:${defaultOption.scenarioId}`;
     if (selectedKey === null || !options.some((option) => `${option.periodId}:${option.scenarioId}` === selectedKey)) {
-      setSelectedKey(firstKey);
+      setSelectedKey(defaultKey);
     }
-  }, [options, selectedKey]);
+  }, [defaultOption, options, selectedKey]);
 
   if (periods.loading && periods.data === null) {
     return <EmptyState title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
@@ -147,7 +153,10 @@ export function LiquidityReport() {
       </section>
     );
   }
-  if (!selected) {
+  if (options.length > 0 && !options.some((option) => option.hasApprovedData)) {
+    return <EmptyState title={t('reports.noApprovedDataTitle')} description={t('reports.noApprovedDataDescription')} />;
+  }
+  if (!visibleSelected) {
     return <EmptyState title={t('reports.emptyTitle')} description={t('reports.emptyDescription')} />;
   }
   if (loading && data === null) {
@@ -172,7 +181,7 @@ export function LiquidityReport() {
             <Select
               id="liquidity-report-period"
               label={t('reports.period')}
-              value={`${selected.periodId}:${selected.scenarioId}`}
+              value={`${visibleSelected.periodId}:${visibleSelected.scenarioId}`}
               onChange={(event) => setSelectedKey(event.target.value)}
             >
               {options.map((option) => (

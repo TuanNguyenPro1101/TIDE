@@ -244,6 +244,7 @@ const issuedPeriodsPayload = {
     code: '2026-01',
     scenarioId: IDs.scenario,
     issuedAt: '2026-01-05T01:00:00.000Z',
+    hasApprovedData: true,
   }],
 };
 
@@ -557,8 +558,8 @@ describe('API-backed submission shell', () => {
       if (url.endsWith('/issuances/periods')) {
         return response({
           periods: [
-            { periodId: IDs.period, code: '2026-02', scenarioId: IDs.scenario, issuedAt: '2026-02-05T01:00:00.000Z' },
-            { periodId: olderPeriodId, code: '2026-01', scenarioId: IDs.scenario, issuedAt: '2026-01-05T01:00:00.000Z' },
+            { periodId: IDs.period, code: '2026-02', scenarioId: IDs.scenario, issuedAt: '2026-02-05T01:00:00.000Z', hasApprovedData: true },
+            { periodId: olderPeriodId, code: '2026-01', scenarioId: IDs.scenario, issuedAt: '2026-01-05T01:00:00.000Z', hasApprovedData: false },
           ],
         });
       }
@@ -585,6 +586,62 @@ describe('API-backed submission shell', () => {
       `/api/issuances/progress?periodId=${olderPeriodId}&scenarioId=${IDs.scenario}`,
       expect.anything(),
     ));
+  });
+
+  it('defaults Báo cáo to the newest issued period that has approved data', async () => {
+    const olderPeriodId = '00000000-0000-4000-8000-000000000320';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/issuances/periods')) {
+        return response({
+          periods: [
+            { periodId: IDs.period, code: '2026-02', scenarioId: IDs.scenario, issuedAt: '2026-02-05T01:00:00.000Z', hasApprovedData: false },
+            { periodId: olderPeriodId, code: '2026-01', scenarioId: IDs.scenario, issuedAt: '2026-01-05T01:00:00.000Z', hasApprovedData: true },
+          ],
+        });
+      }
+      if (url.includes('/reports/liquidity?')) {
+        const query = new URL(url, 'http://test.local').searchParams;
+        return response({ ...liquidityReportPayload, periodId: query.get('periodId') });
+      }
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+
+    const picker = await screen.findByRole('combobox', { name: 'Kỳ' }) as HTMLSelectElement;
+    expect(picker.value).toBe(`${olderPeriodId}:${IDs.scenario}`);
+    expect(screen.getByRole('option', { name: 'Tháng 01/2026' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Tháng 02/2026' })).toBeTruthy();
+  });
+
+  it('explains that the report has no approved data when every issued period is unreported', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/issuances/periods')) {
+        return response({
+          periods: [
+            { periodId: IDs.period, code: '2026-02', scenarioId: IDs.scenario, issuedAt: '2026-02-05T01:00:00.000Z', hasApprovedData: false },
+            { periodId: '00000000-0000-4000-8000-000000000320', code: '2026-01', scenarioId: IDs.scenario, issuedAt: '2026-01-05T01:00:00.000Z', hasApprovedData: false },
+          ],
+        });
+      }
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+
+    expect(await screen.findByRole('heading', { name: 'Chưa có số liệu đã phê duyệt' })).toBeTruthy();
+    expect(screen.getByText('Chưa có kỳ nào có số liệu được phê duyệt để hiển thị.')).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/reports/liquidity?'))).toBe(false);
   });
 
   it('renders the Vietnamese queue and persisted return comment from the API payload', async () => {

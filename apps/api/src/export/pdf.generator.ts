@@ -45,6 +45,8 @@ const DEFAULT_FONT_PATH = path.join(__dirname, 'fonts', 'NotoSans-Regular.ttf');
 // together as one locale table; the identifiers remain implementation data,
 // never visible field names in the evidence document (D29).
 const PDF_PROVENANCE_LABELS = {
+  entity: 'đơn vị',
+  period: 'kỳ',
   submissionId: 'mã hồ sơ',
   versionNo: 'phiên bản',
   snapshotId: 'mã ảnh chụp',
@@ -157,8 +159,8 @@ function rowsForSheet(
 function provenance(detail: SubmissionDetailRecord): readonly PdfProvenanceField[] {
   const approval = detail.latestApproval?.decision === 'APPROVED' ? detail.latestApproval : null;
   return [
-    { label: 'đơn vị', value: `${detail.summary.entityCode} — ${detail.summary.entityName}` },
-    { label: 'kỳ', value: detail.summary.periodCode },
+    { label: PDF_PROVENANCE_LABELS.entity, value: `${detail.summary.entityCode} — ${detail.summary.entityName}` },
+    { label: PDF_PROVENANCE_LABELS.period, value: detail.summary.periodCode },
     { label: PDF_PROVENANCE_LABELS.submissionId, value: detail.summary.submissionId },
     { label: PDF_PROVENANCE_LABELS.versionNo, value: String(detail.summary.versionNo) },
     { label: PDF_PROVENANCE_LABELS.snapshotId, value: detail.snapshot?.snapshotId ?? '' },
