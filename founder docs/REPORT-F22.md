@@ -162,25 +162,25 @@ mixed-currency guard.
 - The unit sees the cash-flow form remain `Đang thẩm định` /
   `UNDER_REVIEW` and the toast `Không xác định được tiền tệ gốc.` after
   approval. See
-  [part-a-approval-failed-currency-unresolved.png](../f22-screenshots/part-a-approval-failed-currency-unresolved.png).
+  [part-a-approval-failed-currency-unresolved.png](f22-screenshots/part-a-approval-failed-currency-unresolved.png).
 - The unit's liquidity report is usable and shows the existing empty state
   `Chưa có số liệu đã phê duyệt` / `Chưa có kỳ nào có số liệu được phê duyệt
   để hiển thị.` because this unit has no approved data. See
-  [part-a-unit-report-no-approved-data.png](../f22-screenshots/part-a-unit-report-no-approved-data.png).
+  [part-a-unit-report-no-approved-data.png](f22-screenshots/part-a-unit-report-no-approved-data.png).
 - The parent's default report is usable and renders the seeded approved
   `UNIT_C` period (`1 / 4`). See
-  [part-a-parent-liquidity-report-seeded-period.png](../f22-screenshots/part-a-parent-liquidity-report-seeded-period.png).
+  [part-a-parent-liquidity-report-seeded-period.png](f22-screenshots/part-a-parent-liquidity-report-seeded-period.png).
 - The parent can select `2026-09`; the report renders `0 / 4` and all units
   as `Chưa báo cáo`, without a currency error. See
-  [part-a-parent-liquidity-report-affected-period.png](../f22-screenshots/part-a-parent-liquidity-report-affected-period.png).
+  [part-a-parent-liquidity-report-affected-period.png](f22-screenshots/part-a-parent-liquidity-report-affected-period.png).
 - `DEBT_PLAN` for `UNIT_A` / `2026-09` loads as a normal `Bản nháp` form;
   it does not show the currency error. See
-  [part-a-unit-debt-plan-loads.png](../f22-screenshots/part-a-unit-debt-plan-loads.png).
+  [part-a-unit-debt-plan-loads.png](f22-screenshots/part-a-unit-debt-plan-loads.png).
 - The requested parent-approval screen could not be reached because the
   existing UI exposes no action for `parent-demo`; the limitation is captured
-  at [part-a-parent-approval-action-unavailable.png](../f22-screenshots/part-a-parent-approval-action-unavailable.png),
+  at [part-a-parent-approval-action-unavailable.png](f22-screenshots/part-a-parent-approval-action-unavailable.png),
   with the missing-step note at
-  [part-a-parent-approval-not-captured.md](../f22-screenshots/part-a-parent-approval-not-captured.md).
+  [part-a-parent-approval-not-captured.md](f22-screenshots/part-a-parent-approval-not-captured.md).
 
 ## Rules relied on
 
