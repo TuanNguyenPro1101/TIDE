@@ -108,11 +108,11 @@ Export-generator label fixture correctly fails linting.
 The browser used the disposable Compose stack on port 8080 and the in-app
 browser. The parent report's actual fresh-demo screen is captured here:
 
-![Fresh demo report showing the existing seeded approval](/Users/zik/TIDE-p8-report-and-strings/p8-screenshots/p8-liquidity-fresh-demo-existing-approval.png)
+![Fresh demo report showing the existing seeded approval](p8-screenshots/p8-liquidity-fresh-demo-existing-approval.png)
 
-- [p8-liquidity-fresh-demo-existing-approval.png](/Users/zik/TIDE-p8-report-and-strings/p8-screenshots/p8-liquidity-fresh-demo-existing-approval.png): actual first screen, `2026-01`, `Đơn vị C · Đã phê duyệt`, `1 / 4`.
-- [p8-liquidity-fresh-demo-empty-not-captured.md](/Users/zik/TIDE-p8-report-and-strings/p8-screenshots/p8-liquidity-fresh-demo-empty-not-captured.md): expected empty state could not be captured because the seed already exposed approved data.
-- [p8-liquidity-after-approval-not-captured.md](/Users/zik/TIDE-p8-report-and-strings/p8-screenshots/p8-liquidity-after-approval-not-captured.md): Unit A submit succeeded, but the approval attempt ended with the visible status `Không xác định được tiền tệ gốc.` (`CURRENCY_UNRESOLVED`).
+- [p8-liquidity-fresh-demo-existing-approval.png](p8-screenshots/p8-liquidity-fresh-demo-existing-approval.png): actual first screen, `2026-01`, `Đơn vị C · Đã phê duyệt`, `1 / 4`.
+- [p8-liquidity-fresh-demo-empty-not-captured.md](p8-screenshots/p8-liquidity-fresh-demo-empty-not-captured.md): expected empty state could not be captured because the seed already exposed approved data.
+- [p8-liquidity-after-approval-not-captured.md](p8-screenshots/p8-liquidity-after-approval-not-captured.md): Unit A submit succeeded, but the approval attempt ended with the visible status `Không xác định được tiền tệ gốc.` (`CURRENCY_UNRESOLVED`).
 
 The demo was torn down with `./tools/demo-down.sh` afterwards.
 
