@@ -274,6 +274,9 @@ export class ExportQueueService {
     const claimed = await repository.claimQueued(input.exportId);
     if (!claimed) return;
 
+    let fileId: string | undefined;
+    let fileWritten = false;
+    let rowRecorded = false;
     try {
       const generator = this.generators.get(claimed.format);
       if (!generator) {
@@ -283,13 +286,36 @@ export class ExportQueueService {
         tenantId: input.tenantId,
         submissionId: input.submissionId,
       });
-      const fileId = `${input.exportId}.${claimed.format.toLowerCase()}`;
+      fileId = `${input.exportId}.${claimed.format.toLowerCase()}`;
       // File first, state second: a DONE row always has a readable file (D18).
       await this.fileStore.write(fileId, contents);
+      fileWritten = true;
       await repository.markDone(input.exportId, fileId);
+      rowRecorded = true;
       this.logger.log({ event: 'export_completed', exportId: input.exportId }, 'ExportQueue');
     } catch (error) {
       const code = error instanceof ExportError ? error.code : 'GENERATION_FAILED';
+      let compensationError: unknown;
+      if (fileWritten && !rowRecorded && fileId !== undefined) {
+        try {
+          await this.fileStore.delete(fileId);
+          this.logger.log(
+            { event: 'export_file_compensated', exportId: input.exportId, fileId },
+            'ExportQueue',
+          );
+        } catch (deleteError) {
+          compensationError = deleteError;
+          this.logger.error(
+            {
+              event: 'export_file_compensation_failed',
+              exportId: input.exportId,
+              fileId,
+              error: deleteError instanceof Error ? deleteError.message : String(deleteError),
+            },
+            'ExportQueue',
+          );
+        }
+      }
       try {
         await repository.markFailed(input.exportId, code);
       } catch (markError) {
@@ -308,6 +334,7 @@ export class ExportQueueService {
         },
         'ExportQueue',
       );
+      if (compensationError) throw compensationError;
     }
   }
 }
