@@ -1064,7 +1064,11 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
 
     await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED'))
       .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
-    const submitted = await service().submit(RETURN_LOOP.submissionId, actor);
+    const submitted = await service().submit(
+      RETURN_LOOP.submissionId,
+      actor,
+      'Return-loop fixture remains below the configured cash buffer.',
+    );
     expect(submitted.event).toMatchObject({ fromState: 'RETURNED', toState: 'SUBMITTED' });
 
     const underReview = await service().transition(

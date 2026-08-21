@@ -257,4 +257,97 @@ describe('period-cycle actor ownership and workflow route', () => {
       `.execute(testDatabase.database);
     }
   });
+
+  it('lets the parent review and return a foreign unit without granting edit or approval', async () => {
+    const unitA = application(testDatabase.database, fileStore, SEED_IDS.unitA, 'UNIT_APPROVER');
+    const unitC = application(testDatabase.database, fileStore, SEED_IDS.unitC, 'UNIT_APPROVER');
+    const parent = application(testDatabase.database, fileStore, SEED_IDS.parent, 'PARENT_APPROVER');
+
+    await unitC.patch({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      cells: [{
+        sheetName: 'Dòng tiền',
+        cellRef: 'B7',
+        rawValue: '300',
+        valueType: 'NUMBER',
+        reason: null,
+      }],
+    });
+    await unitC.submit({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b104',
+      comment: 'Unit C authorization fixture is below the configured cash buffer.',
+    });
+
+    await expect(unitA.transition({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      target: 'UNDER_REVIEW',
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(unitA.patch({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      cells: [{
+        sheetName: 'Dòng tiền',
+        cellRef: 'B7',
+        rawValue: '999',
+        valueType: 'NUMBER',
+        reason: null,
+      }],
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+
+    const underReview = await parent.transition({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      target: 'UNDER_REVIEW',
+    });
+    expect(underReview.submission.state).toBe('UNDER_REVIEW');
+    await expect(parent.patch({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      cells: [{
+        sheetName: 'Dòng tiền',
+        cellRef: 'B7',
+        rawValue: '777',
+        valueType: 'NUMBER',
+        reason: null,
+      }],
+    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(parent.approve({ submissionId: SEED_IDS.submissions.unitCFebruary }))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
+    await expect(parent.transition({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      target: 'RETURNED',
+    })).rejects.toMatchObject({ code: 'COMMENT_REQUIRED' });
+
+    const returned = await parent.transition({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      target: 'RETURNED',
+      comment: 'Bổ sung căn cứ cho dòng thu tháng đầu kỳ.',
+    });
+    expect(returned.submission.state).toBe('RETURNED');
+    expect(returned.event).toMatchObject({
+      fromState: 'UNDER_REVIEW',
+      toState: 'RETURNED',
+      comment: 'Bổ sung căn cứ cho dòng thu tháng đầu kỳ.',
+    });
+
+    const { rows: [unitCValue] } = await sql<{ raw_value: string | null }>`
+      SELECT raw_value
+        FROM submission_cell_value
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND submission_id = ${SEED_IDS.submissions.unitCFebruary}::uuid
+         AND sheet_name = 'Dòng tiền'
+         AND cell_ref = 'B7'
+    `.execute(testDatabase.database);
+    expect(unitCValue?.raw_value).toBe('300');
+
+    await unitC.submit({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      idempotencyKey: '00000000-0000-4000-8000-00000000b105',
+      comment: 'Unit C resubmission remains below the configured cash buffer.',
+    });
+    await unitC.transition({
+      submissionId: SEED_IDS.submissions.unitCFebruary,
+      target: 'UNDER_REVIEW',
+    });
+    const ownApproval = await unitC.approve({ submissionId: SEED_IDS.submissions.unitCFebruary });
+    expect(ownApproval.submission.state).toBe('APPROVED');
+  }, 60_000);
 });

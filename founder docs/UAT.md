@@ -376,28 +376,45 @@ cần lập trình viên.
 - `parent-demo`: đọc được A/B/C và **`Tổng công ty · PARENT`**; hai hàng
   `2026-03` của PARENT tách bằng **`Hồ sơ đơn vị`** và **`Hồ sơ hợp nhất`**.
 
-Parent được đọc rộng để dùng progress board, nhưng chỉ được thao tác trên
-entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` với mã
-`UNAUTHORISED`; thấy được hàng không có nghĩa là được phép đổi trạng thái.
+Parent được đọc rộng để dùng progress board và thực hiện bước rà soát của Ban
+TCKT. Quyền rà soát không phải quyền sở hữu: parent không được sửa ô và không
+được phê duyệt hồ sơ đơn vị.
 
 41. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
-    Màn hình **không được mời parent làm việc**: lưới ở chế độ chỉ xem và
-    **không có nút chuyển trạng thái nào**. Trước đây server vẫn chặn đúng
-    nhưng màn hình vẫn bày nút, nên người dùng bấm rồi ăn lỗi — nếu nút quay
-    lại thì đó là regression.
+    Lưới phải ghi **`Chỉ xem`** và **không có nút chuyển trạng thái nào**. Parent
+    chỉ tham gia sau khi đơn vị đã gửi hồ sơ.
+42. Đăng xuất, đăng nhập **`unit-b-demo`**, mở hồ sơ
+    **`Đơn vị B · Dòng tiền Demo · Tháng 03/2026 · Hồ sơ đơn vị`**, nhập B7
+    **`1000000000`** và gửi duyệt với giải trình ở bước 15. Badge đúng là
+    **`Đã nộp`**.
+43. Đăng xuất, đăng nhập **`parent-demo`**, mở chính hồ sơ Đơn vị B vừa gửi.
+    Lưới vẫn ghi **`Chỉ xem`**; nhóm **`Thao tác khả dụng`** có đúng nút
+    **`Nhận xử lý`** và không có **`Phê duyệt`** hay **`Lưu bản nháp`**.
+44. Bấm **`Nhận xử lý`**. Badge đúng là **`Đang xử lý`**. Sau khi màn hình cập
+    nhật, lưới vẫn **`Chỉ xem`** và thao tác tiến về phía trước chỉ còn
+    **`Trả lại`** — **không có `Phê duyệt`**.
+45. Bấm **`Trả lại`**. Ô **`Nhận xét cho bước chuyển`** phải ghi **`Bắt buộc`**;
+    xác nhận khi trống phải bị chặn. Nhập
+    **`Bổ sung căn cứ cho dòng thu tháng đầu kỳ.`** rồi xác nhận. Badge đúng là
+    **`Đã trả lại`**, và câu đó nằm ở đúng dòng trả lại trong
+    **`Lịch sử xử lý`**.
+46. Đăng xuất, đăng nhập **`unit-a-demo`**. Danh sách không được có hồ sơ của
+    Đơn vị B; Unit A không thể dùng đường màn hình để sửa hoặc chuyển trạng
+    thái hồ sơ hàng xóm. Đăng nhập lại **`unit-b-demo`**: hồ sơ vừa trả phải mở
+    được để sửa, gửi lại và tự đi tiếp tới **`Đã phê duyệt`** như bước 14–17.
 
 ### 2.13 Lọc và sắp xếp hàng đợi
 
 Đăng nhập **`unit-a-demo`**, mở **`Hồ sơ`**.
 
-42. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
+47. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
     **`Tìm kiếm`**. Bộ lọc kỳ phải liệt kê **`Tháng 01/2026`** và
     **`Tháng 03/2026`** — Đơn vị A không có hồ sơ tháng 2, nên thiếu tháng 2 ở
     đây là **đúng**, không phải lỗi.
-43. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
+48. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
     đó chỉ hiện khi danh sách đang thấy nhiều hơn một đơn vị. Đăng nhập
     `parent-demo` thì nó phải xuất hiện.
-44. Bấm tiêu đề cột **`Kỳ`** ba lần: tăng dần → giảm dần → **về đúng thứ tự ban
+49. Bấm tiêu đề cột **`Kỳ`** ba lần: tăng dần → giảm dần → **về đúng thứ tự ban
     đầu**. Lần thứ ba là phần dễ hỏng nhất; ghi lại thứ tự hàng trước khi bấm để
     có cái đối chiếu.
 
@@ -405,9 +422,9 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
 
 Đăng nhập **`parent-demo`**, mở **`Quản trị`**.
 
-45. Trang phải có ba mục: **`Đơn vị và phân cấp tổ chức`**, **`Người dùng và vai
+50. Trang phải có ba mục: **`Đơn vị và phân cấp tổ chức`**, **`Người dùng và vai
     trò`**, **`Kỳ và lịch làm việc`**, kèm câu nói rõ đây là màn **chỉ xem**.
-46. Kiểm các witness:
+51. Kiểm các witness:
 
     | Chỗ | Giá trị đúng |
     |---|---|
@@ -421,10 +438,10 @@ entity `PARENT`. Thử approve hồ sơ UNIT bằng parent phải trả `403` v�
     mới nhất. Dùng ô chọn **`Tháng của lịch`** ngay cạnh tiêu đề lịch để đổi
     tháng; bảng phải tải lại và chỉ còn các ngày của tháng được chọn. Không tự
     điền ngày lễ năm 2027 nếu lịch chưa có dữ liệu năm đó.
-47. **Không được có ô nhập hoặc nút lưu nào trên toàn trang.** Ô chọn
+52. **Không được có ô nhập hoặc nút lưu nào trên toàn trang.** Ô chọn
     **`Tháng của lịch`** là bộ lọc chỉ đọc, không phải control ghi; ngoài bộ lọc
     đó, mọi control ghi xuất hiện đều là finding.
-48. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
+53. Đăng xuất, đăng nhập **`unit-a-demo`**: mục **`Quản trị`** phải từ chối —
     đơn vị không đọc được dữ liệu quản trị của toàn tenant.
 
 ### 2.15 Bảng theo dõi kỳ — và cái bẫy ngày tháng
@@ -433,7 +450,7 @@ Màn hình này chưa từng có bước UAT nào, trong khi nó là màn hình 
 lời câu "kỳ này đang đi tới đâu". Vòng D3 giữ `2026-03` làm kỳ so sánh và
 chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_calendar`.
 
-49. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
+54. Đăng nhập **`parent-demo`**, bấm **`Tổng quan`**. Tiêu đề đúng là
     **`Theo dõi kỳ`**, và ô chọn kỳ mặc định ở kỳ demo kế tiếp
     (**`Tháng 09/2026`** trong lần đo ngày 18/08/2026).
 
@@ -441,7 +458,7 @@ chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_ca
     và số ngày làm việc còn lại là **số dương**. Trong lần đo này hạn thật là
     `09/09/2026 11:00 UTC`.
 
-50. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
+55. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
     số ngày làm việc **âm** — đó là số học đúng trên một kỳ đã qua, không phải
     finding. Kỳ tháng 3 được giữ nguyên có chủ đích.
 
@@ -451,7 +468,7 @@ chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_ca
     định không thể luôn hiện hành; đừng báo đó là lỗi, hãy báo rằng đã tới
     hạn thay kỳ demo.
 
-51. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
+56. Ở **cả hai** kỳ, hàng ô đếm **không được có ô `Đang tính toán`** khi giá trị
     của nó bằng 0. Nó chỉ xuất hiện khi thật sự có hồ sơ đang được máy chủ tính.
     Quy tắc: `PROCESSING` không bao giờ là một lựa chọn thường quy, và một hồ sơ
     đang nằm trong nó không bao giờ bị giấu — bảng chi tiết bên dưới và bộ lọc
@@ -465,7 +482,7 @@ những dòng nào. Bốn tab trong cùng một hồ sơ trình duyệt **không
 tài khoản — xem §4 — nên bước này là chốt chặn cuối cùng trước khi một buổi
 demo đi sai người.
 
-52. Đăng nhập **`unit-a-demo`**. **Chưa rê chuột, chưa bấm gì**, nhìn nút tròn
+57. Đăng nhập **`unit-a-demo`**. **Chưa rê chuột, chưa bấm gì**, nhìn nút tròn
     góc trên bên phải. Trợ năng của nó phải đọc là
     **`Mở thông tin tài khoản của Trần Thị Bình`**.
 
@@ -474,7 +491,7 @@ demo đi sai người.
     chữ là `T`, mà `T` cũng đúng là chữ dự phòng khi không có tên. Kiểm bằng cái
     tên, không bằng chữ cái.
 
-53. **Rê chuột** vào nút đó. Thẻ mở ra với đủ bốn dòng: `Tên hiển thị`,
+58. **Rê chuột** vào nút đó. Thẻ mở ra với đủ bốn dòng: `Tên hiển thị`,
     `Đơn vị`, `Mã đơn vị`, `Vai trò`. Vai trò phải đọc là
     **`Người duyệt đơn vị`**, không phải `UNIT_APPROVER`.
 
@@ -482,34 +499,34 @@ demo đi sai người.
     một phát ăn ngay — đó là chủ đích, vì một thẻ hiện ra khi rê chuột lên một
     nút đăng xuất là cách kết thúc buổi demo bằng một cú lỡ tay.
 
-54. Bấm **`Tab`** cho tới khi nút tròn nhận focus: thẻ cũng phải mở. Bấm
+59. Bấm **`Tab`** cho tới khi nút tròn nhận focus: thẻ cũng phải mở. Bấm
     **`Esc`**: thẻ đóng, focus quay lại nút, và **phiên đăng nhập còn nguyên**.
     Chỉ rê chuột thì bàn phím và màn cảm ứng không tới được thẻ.
 
-55. Đăng xuất, đăng nhập **`unit-c-demo`**, lặp lại bước 52. Tên và đơn vị phải
+60. Đăng xuất, đăng nhập **`unit-c-demo`**, lặp lại bước 57. Tên và đơn vị phải
     **khác** lượt trước (`Phạm Thị Dung`, `Đơn vị C`). Hai chủ thể khác nhau là
     cả điểm của bước này: một màn hình luôn trả về cùng một người sẽ qua được
-    bước 48 nếu chỉ chạy một tài khoản.
+    bước 57 nếu chỉ chạy một tài khoản.
 
 ### 2.17 Hồ sơ tự cập nhật sau khi máy chủ xử lý
 
 Đăng nhập **`unit-b-demo`**, mở một hồ sơ `CASHFLOW_DEMO` ở trạng thái
 **`Bản nháp`**, rồi bấm **`Gửi duyệt`**.
 
-56. Khi hồ sơ ở **`Đang tính toán`**, chi tiết phải tự đọc lại riêng hồ sơ đó
+61. Khi hồ sơ ở **`Đang tính toán`**, chi tiết phải tự đọc lại riêng hồ sơ đó
     mỗi **3 giây**. Dòng thông báo phải nói:
     **`Hồ sơ đang được máy chủ tính toán. Màn hình này sẽ tự cập nhật khi máy
     chủ xử lý xong.`** Không được nhắc người dùng tải lại, và bảng hàng đợi
     không được nhấp nháy theo mỗi lần đọc chi tiết.
 
-57. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
+62. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
     dải lỗi. Khi máy chủ trả về **`Bản nháp`** kèm
     `MIN_CASH_COMMENT_REQUIRED`, ngay trên màn hình chi tiết phải có dải cảnh
     báo trợ năng với tiêu đề **`Hồ sơ đã được trả về bản nháp`** và câu
     **`Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`** — không cần
     mở **`Lịch sử xử lý`**.
 
-58. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
+63. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
     lại cho cùng `eventId` khi chi tiết được cập nhật lại. Nếu hồ sơ vẫn còn
     **`Đang tính toán`** sau 80 lần đọc, phải dừng và đưa ra nút **`Làm mới`**.
 

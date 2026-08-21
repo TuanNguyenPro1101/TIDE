@@ -11,8 +11,8 @@ import { publishDemoWorkbook } from '../src/demo/publish';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
 const DEMO_PERIODS = [
-  { periodId: SEED_IDS.months[2], watermark: '2026-03-02T08:00:00.000Z', today: '2026-03-02' },
-  { periodId: SEED_IDS.months[11], watermark: '2026-12-02T08:00:00.000Z', today: '2026-12-02' },
+  { periodId: SEED_IDS.months[2], today: '2026-03-02' },
+  { periodId: SEED_IDS.months[11], today: '2026-12-02' },
 ] as const;
 const DEMO_ENTITIES = [
   { entityId: SEED_IDS.parent, value: SEED_IDS.demoOpeningBalances.parent },
@@ -47,6 +47,7 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
 
   it('loads both demo periods through the controlled path and reconciles each B31 to its prior B4', async () => {
     const result = await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-12' });
+    const recordedWatermark = new Date();
     expect(result.factIds).toHaveLength(DEMO_ENTITIES.length * DEMO_PERIODS.length);
 
     const { rows: loadedFacts } = await sql<{
@@ -72,14 +73,14 @@ describe('demo opening balance bootstrap against seeded PostgreSQL', () => {
 
     const repository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
     const materialiser = new BindingService(repository.bindingRepository, fileStore);
-    for (const { periodId, watermark, today } of DEMO_PERIODS) {
+    for (const { periodId, today } of DEMO_PERIODS) {
       for (const { entityId, value } of DEMO_ENTITIES) {
         const materialised = await materialiser.materialise({
           tvId: SEED_IDS.templateVersion,
           entityId,
           periodId,
           scenarioId: SEED_IDS.scenarioPlan,
-          watermark: new Date(watermark),
+          watermark: recordedWatermark,
           evalContext: { today },
         });
         const openingBalance = valueAt(materialised.inputs, 30);
