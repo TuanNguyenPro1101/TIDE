@@ -2842,14 +2842,18 @@ prove_cell_history_for() {
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
     const components = response.components ?? [];
-    if (response.submissionId !== '$submission_id'
-      || response.sheetName !== '$sheet_name'
-      || response.cellRef !== '$cell_ref'
-      || components.length !== 1
-      || components[0].sourceType !== '$expected_source_type'
-      || components[0].componentKey !== '$expected_component_key'
-      || components.some((component) => component.rows?.length !== 1)
-      || ('$expected_total' && response.totalValue !== '$expected_total')) process.exit(1);
+    const matches = response.submissionId === '$submission_id'
+      && response.sheetName === '$sheet_name'
+      && response.cellRef === '$cell_ref'
+      && components.length === 1
+      && components[0].sourceType === '$expected_source_type'
+      && components[0].componentKey === '$expected_component_key'
+      && components.every((component) => component.rows?.length === 1)
+      && (!'$expected_total' || response.totalValue === '$expected_total');
+    if (!matches) {
+      console.error('[delivery-test] cell history assertion payload:', JSON.stringify(response));
+      process.exit(1);
+    }
   "
   # Watched-red conditions, both reachable by a one-line change to the read
   # path: drop the component predicate and B31 comes back carrying the
