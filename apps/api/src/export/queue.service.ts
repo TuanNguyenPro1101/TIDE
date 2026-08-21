@@ -3,6 +3,12 @@ import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-b
 
 import { JsonLogger } from '../json.logger';
 import { isLivePgBossJob } from '../queue/job-state';
+import {
+  QUEUE_START_MAX_ATTEMPTS,
+  startWithRetry,
+  toQueueStartStatus,
+  type QueueStartStatus,
+} from '../queue/start-retry';
 import { ExportError } from './export.errors';
 import type { ExportFileStore, ExportGenerator, ExportJob, ExportRepositoryFactory } from './types';
 
@@ -82,6 +88,7 @@ interface BossModule {
 export class ExportQueueService {
   private boss: BossClient | undefined;
   private startPromise: Promise<void> | undefined;
+  private queueStatus: QueueStartStatus = toQueueStartStatus('unavailable', 0, null);
 
   constructor(
     @Inject(EXPORT_QUEUE_DATABASE_URL)
@@ -98,18 +105,58 @@ export class ExportQueueService {
     private readonly logger: JsonLogger,
   ) {}
 
+  getStatus(): QueueStartStatus {
+    return { ...this.queueStatus };
+  }
+
   async start(): Promise<void> {
     if (this.startPromise) return this.startPromise;
-    this.startPromise = this.startInternal().catch((error: unknown) => {
-      this.logger.error(
-        { event: 'export_queue_unavailable', error: error instanceof Error ? error.message : String(error) },
-        'ExportQueue',
-      );
+    this.queueStatus = toQueueStartStatus('starting', 0, null);
+    let tracked!: Promise<void>;
+    tracked = startWithRetry({
+      run: async () => {
+        await this.startInternal();
+        this.queueStatus = toQueueStartStatus('connected', this.queueStatus.attempt, null);
+      },
+      onAttempt: (attempt) => {
+        this.queueStatus = toQueueStartStatus('starting', attempt, this.queueStatus.lastError);
+      },
+      onRetry: ({ attempt, error, backoffMs }) => {
+        this.queueStatus = toQueueStartStatus('starting', attempt, error);
+        this.logger.warn(
+          {
+            event: 'export_queue_retrying',
+            attempt,
+            maxAttempts: QUEUE_START_MAX_ATTEMPTS,
+            backoffMs,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'ExportQueue',
+        );
+      },
+      onExhausted: ({ attempt, error }) => {
+        this.queueStatus = toQueueStartStatus('unavailable', attempt, error);
+        this.logger.error(
+          {
+            event: 'export_queue_unavailable',
+            attempt,
+            maxAttempts: QUEUE_START_MAX_ATTEMPTS,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'ExportQueue',
+        );
+      },
+    }).finally(() => {
+      if (this.startPromise === tracked && this.queueStatus.state === 'unavailable') {
+        this.startPromise = undefined;
+      }
     });
-    return this.startPromise;
+    this.startPromise = tracked;
+    return tracked;
   }
 
   async enqueue(job: ExportJob): Promise<void> {
+    await this.start();
     const boss = this.boss;
     if (!boss) {
       throw new ExportError('QUEUE_UNAVAILABLE', 'The export queue is not available.');
@@ -162,6 +209,7 @@ export class ExportQueueService {
         'ExportQueue',
       );
     } catch (error) {
+      this.boss = undefined;
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
