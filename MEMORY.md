@@ -294,3 +294,31 @@ adjustment cell is untouched, which is the wall the founder hit in UAT.
 the client's: whether a unit approves internally before the parent. That answer
 is the only thing that would reopen it, and reopening needs `kind` on the route
 — a migration, and Ask first.
+
+---
+
+## From P9 — 2026-08-22
+
+**The question left open above is answered by the sales scenario itself.** Bước 9
+gives approval to the *unit* — *"Kế toán trưởng và Giám đốc **đơn vị** phê duyệt"* —
+and the seeded route already matched. What was missing was Bước 8, the parent's
+review-and-return, and P9 added exactly those two transitions and nothing else.
+
+**A "FAILED at line N" line in the delivery test does not mean the run failed.**
+The ERR trap fires on probes the script itself catches and retries, so a healthy
+run prints it and carries on. The only reliable terminal signal is the last line:
+`cleanup completed after failure (exit 1)` versus `completed and cleaned up`. A
+round handed back NO-GO partly on this, and I read a passing run as a failure for
+several minutes before checking whether the process was still alive.
+
+**F21 did not reproduce in three full delivery runs on this laptop** — `main`,
+`feature/p9` and the merge — with all three forced-queue legs passing every time.
+It is a property of the CI runner, not of the code, and the register says so now.
+Do not brief a round to "fix F21" from a local reproduction that will not happen.
+
+**The delivery test only proves the legs it reaches.** F24 — a returned-and-
+resubmitted submission showing no provenance at all — sat on `main` for weeks
+because F21 killed the run two legs earlier on CI and nobody ran the whole thing
+locally. When a gate has been red for one known reason, everything behind that
+reason is unproven, not passing.
+
