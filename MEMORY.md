@@ -322,3 +322,43 @@ because F21 killed the run two legs earlier on CI and nobody ran the whole thing
 locally. When a gate has been red for one known reason, everything behind that
 reason is unproven, not passing.
 
+---
+
+## From F21 → F27 — 2026-08-22
+
+**F27 is the largest open item and it subsumes F21.** `resolveBindings` is
+cancelled by the 30-second `statement_timeout` at roughly a thousand `fact_value`
+rows in one tenant: 159 rows is ~2.4 s, 359 rows ~3.8 s, 1,159 rows times out.
+Measured with noise spread across 4 entities × 12 months × 50 indicators that no
+binding reads, and indicator count was ruled out as a confound (50 extra
+indicators against the same 159 facts changed nothing). So the cost grows with
+the tenant's **total** facts, not with the facts the query needs. It predates
+F26 and F26 does not move it.
+
+**The roadmap already pre-committed what to do about this.** Gate 1's section
+says: *"If cold-load + recalc at pilot workbook size exceeds 2–3 s, D28
+(synchronous submit) must be revisited before any UI work begins."* F25 measured
+submit at 7,089 ms and `GET /submissions/:id` at 6,309 ms at the 19-entity
+shape. **That trigger is met.** It is not a new threshold and must not be
+renegotiated after the fact.
+
+**A probe count is a better acceptance threshold than milliseconds — and it has
+its own blind spot.** Pre-committing `factPartitionLoops` in the F26 brief ended
+three rounds of arguing past each other over timings from different machines,
+Node versions and database states. But a probe count is not data-volume
+independent: it rewards replacing index probes with a full materialisation,
+which is exactly what F26 did. That was fine here, but the next such threshold
+needs a volume axis beside it.
+
+**Never quote `EXPLAIN ANALYZE` execution time as the statement's cost.** On a
+plan with millions of node executions the per-node instrumentation inflates it
+14–55%. F25's report tabulated the inflated number while its own fixture
+measured and logged the honest one, which is why that report contains a handler
+that appears faster than the statement inside it.
+
+**The demo has a shelf life: it stops starting after 30 November 2026.**
+`demo-up.sh` derives the second period as the month after today, and
+`working_calendar` ends 2026-12-31, so from December the derived period is
+2027-01 and the preflight refuses. Extending it means real 2027 holiday and Tet
+dates, not invented ones.
+
