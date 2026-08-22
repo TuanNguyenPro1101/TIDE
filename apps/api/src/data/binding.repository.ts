@@ -631,6 +631,23 @@ export class PostgresBindingRepository implements BindingRepository {
         GROUP BY components.binding_id, components.currency_code
       ),
       coarse_candidates AS (
+        WITH coarse_fact_rows AS MATERIALIZED (
+          SELECT fv.tenant_id,
+                 fv.entity_id,
+                 fv.period_id,
+                 fv.fact_id,
+                 fv.indicator_id,
+                 fv.source_type,
+                 fv.component_key,
+                 fv.currency_code,
+                 fv.valid_from,
+                 fv.is_void,
+                 fv.dim_tuple_id,
+                 fv.snapshot_id
+          FROM fact_value fv
+          WHERE fv.tenant_id = ${input.tenantId}::uuid
+            AND fv.scenario_id = ${input.scenarioId}::uuid
+        )
         SELECT r.binding_id,
                fv.entity_id,
                fv.period_id,
@@ -654,12 +671,11 @@ export class PostgresBindingRepository implements BindingRepository {
          AND ancestor.tenant_id = bp.tenant_id
          AND ancestor.period_id <> bp.period_id
         JOIN entity_scope es ON es.binding_id = r.binding_id
-        JOIN fact_value fv
+        JOIN coarse_fact_rows fv
           ON fv.tenant_id = r.tenant_id
          AND fv.entity_id = es.entity_id
          AND fv.period_id = ancestor.period_id
          AND fv.indicator_id = r.indicator_id
-         AND fv.scenario_id = ${input.scenarioId}::uuid
          AND fv.dim_tuple_id = r.dim_tuple_id
          AND (
            fv.valid_from <= es.fact_watermark

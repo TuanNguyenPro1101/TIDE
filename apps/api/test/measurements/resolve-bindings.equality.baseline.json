@@ -1,0 +1,147 @@
+{
+  "normal": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000818",
+        "currencyCode": "VND",
+        "valueNum": "1000000000.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000818",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "nothing": {
+    "facts": [],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb01",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "self": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb02",
+        "currencyCode": "VND",
+        "valueNum": "1000000000.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb02",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "parent": {
+    "facts": [],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb03",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "children": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000816",
+        "currencyCode": "VND",
+        "valueNum": "475000000.000000000",
+        "reason": "Corrected after reconciliation with the source statement.",
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000816",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "pinnedChildren": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000816",
+        "currencyCode": "VND",
+        "valueNum": "425000000.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-000000000816",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "voidedNewest": {
+    "facts": [],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb04",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "currencyUnconstrained": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb05",
+        "currencyCode": "USD",
+        "valueNum": "200.000000000",
+        "reason": null,
+        "errorDetail": null
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb05",
+        "currencyCode": "VND",
+        "valueNum": "100.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb05",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "currencyUsd": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb06",
+        "currencyCode": "USD",
+        "valueNum": "200.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb06",
+        "periodId": "00000000-0000-4000-8000-000000000401",
+        "fiscalYear": 2026
+      }
+    ]
+  }
+}
