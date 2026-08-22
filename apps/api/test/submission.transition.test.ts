@@ -158,4 +158,17 @@ describe('state-only submission transitions', () => {
       'DRAFT',
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
   });
+
+  it('tells an owner a move is illegal, not that it is unauthorised', async () => {
+    // APPROVED -> CANCELLED is absent from the map entirely, so the owner's
+    // refusal must still come from the state machine. P9 routed every target
+    // through the actor gate first, which answered UNAUTHORISED to the very
+    // actor who owns the submission.
+    const approved = repository('APPROVED');
+    await expect(service(approved.repository).transition(
+      '00000000-0000-4000-8000-00000000c901',
+      actor,
+      'CANCELLED',
+    )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+  });
 });

@@ -79,6 +79,82 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     while (fixtures.length > 0) await fixtures.pop()!.cleanup();
   });
 
+  it('approves a derived-period cash submission before that period begins', async () => {
+    const fixture = await createTestDatabase();
+    fixtures.push(fixture);
+    const { database } = fixture;
+    const fileStore = new InMemoryWorkbookFileStore();
+    await publishDemoWorkbook(database, fileStore);
+
+    // The period must still be in the future when this runs, or the fixture
+    // stops discriminating: a past-dated period is visible to a now-watermark
+    // whichever way the loader dates its row. Pinning a month literal made
+    // this test both blind and self-reddening on 2026-09-01.
+    const { rows: seededMonths } = await sql<{
+      period_id: string;
+      code: string;
+      start_date: Date;
+    }>`
+      SELECT period_id, code, start_date
+        FROM period
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND grain = 'MONTH'
+       ORDER BY start_date
+    `.execute(database);
+    const futurePeriod = seededMonths.find((month) =>
+      month.code !== '2026-03' && month.start_date.getTime() > Date.now());
+    expect(
+      futurePeriod,
+      'no seeded month starts in the future; working_calendar ends 2026-12-31 and the demo refuses to start past it',
+    ).toBeDefined();
+
+    const loadStartedAt = new Date();
+    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: futurePeriod!.code });
+    const loadFinishedAt = new Date();
+    const periodId = futurePeriod!.period_id;
+    const issuance = new PostgresIssuanceRepository(database);
+    const issued = await issuance.issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      tenantId: SEED_IDS.tenant,
+      actor: 'future-period-fixture-issuer',
+    });
+    const cashUnit = issued.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
+    expect(cashUnit).toBeDefined();
+
+    const submissionRepository = new PostgresSubmissionRepository(database, SEED_IDS.tenant);
+    await submissionRepository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: cashUnit!.submissionId,
+      actor: ACTOR,
+      cells: cashDraftCells(),
+    }));
+    const commit = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
+    await commit.submit(
+      cashUnit!.submissionId,
+      ACTOR,
+      'Future-period approval fixture is below the configured cash buffer.',
+    );
+    await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
+    const approved = await commit.approve(cashUnit!.submissionId, ACTOR);
+
+    expect(approved.event).toMatchObject({ toState: 'APPROVED' });
+    const { rows: [opening] } = await sql<{ valid_from: Date }>`
+      SELECT valid_from
+        FROM fact_value
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND entity_id = ${SEED_IDS.unitA}::uuid
+         AND period_id = ${periodId}::uuid
+         AND indicator_id = ${SEED_IDS.indicators.cashOpening}::uuid
+         AND source_type = 'INPUT'
+         AND component_key = 'opening-balance'
+    `.execute(database);
+    expect(opening?.valid_from.getTime()).toBeGreaterThanOrEqual(loadStartedAt.getTime());
+    expect(opening?.valid_from.getTime()).toBeLessThanOrEqual(loadFinishedAt.getTime());
+    expect(opening?.valid_from.getTime()).toBeLessThan(futurePeriod!.start_date.getTime());
+  }, 120_000);
+
   it('keeps rows 4 and 6 empty before cash approval, then reads all six closing balances', async () => {
     const fixture = await createTestDatabase();
     fixtures.push(fixture);

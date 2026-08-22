@@ -31,6 +31,7 @@ import type {
   SubmissionRepository,
   SubmissionTransactionRepository,
 } from './types';
+import { isActorAuthorisedForTransition } from './action-authorization';
 
 export interface CommitResult {
   readonly submissionId: string;
@@ -48,6 +49,10 @@ export interface SubmissionApprovalOptions {
   readonly comment?: string;
   readonly onBehalfOf?: string;
   readonly signatureRef?: string;
+}
+
+export interface SubmissionTransitionAuthorization {
+  readonly roleCode: string;
 }
 
 export class SubmissionCommitError extends Error {
@@ -1096,6 +1101,7 @@ export class SubmissionCommitService {
     actorInput: SubmissionActor,
     target: SubmissionState,
     commentInput?: string,
+    authorization?: SubmissionTransitionAuthorization,
   ): Promise<SubmissionEventRecord> {
     const actor = actorValue(actorInput);
     return this.repository.withTransaction(async (transaction) => {
@@ -1103,7 +1109,16 @@ export class SubmissionCommitService {
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
-      assertActorOwnsSubmission(submission, actor);
+      if (!isActorAuthorisedForTransition(
+        { actor, roleCode: authorization?.roleCode ?? '' },
+        submission,
+        target,
+      )) {
+        throw new SubmissionCommitError(
+          'UNAUTHORISED',
+          'The actor entity cannot apply this submission transition.',
+        );
+      }
       const transition = assertStateOnlyTransition(submission, target);
       const comment = transitionComment(transition, commentInput);
 

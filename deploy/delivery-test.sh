@@ -2232,6 +2232,9 @@ prove_period_cycle() {
   local action_response="$TMP_DIR/period-cycle-action.body"
   local action_error="$TMP_DIR/period-cycle-action.error"
   local action_status=""
+  local detail_response="$TMP_DIR/period-cycle-parent-detail.body"
+  local detail_error="$TMP_DIR/period-cycle-parent-detail.error"
+  local detail_status=""
   local patch_status=""
   local patch_payload=""
   local unit_b_submission_id=""
@@ -2408,11 +2411,13 @@ prove_period_cycle() {
   for transition in submit under-review; do
     local transition_target="SUBMITTED"
     local transition_path="submit"
+    local transition_token="$unit_a_token"
     local expected_status="201"
     local transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"Delivery fixture giải trình các kỳ dưới định mức.\"}"
     if [ "$transition" = "under-review" ]; then
       transition_target="UNDER_REVIEW"
       transition_path="transition"
+      transition_token="$parent_token"
       transition_body="{\"submissionId\":\"${unit_a_submission_id}\",\"target\":\"${transition_target}\"}"
     fi
     if ! action_status="$(curl --silent --show-error \
@@ -2420,7 +2425,7 @@ prove_period_cycle() {
       --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
       --request POST \
       --header 'content-type: application/json' \
-      --header "Authorization: Bearer ${unit_a_token}" \
+      --header "Authorization: Bearer ${transition_token}" \
       --data "$transition_body" \
       --output "$action_response" --write-out '%{http_code}' \
       "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/${transition_path}" 2>"$action_error")"; then
@@ -2438,6 +2443,95 @@ prove_period_cycle() {
     fi
     echo "[delivery-test] ${transition} through ingress: HTTP ${action_status}"
   done
+
+  if ! detail_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$detail_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}" 2>"$detail_error")"; then
+    echo "[delivery-test] parent review detail request could not reach the API" >&2
+    sed -n '1,4p' "$detail_error" >&2 || true
+    return 1
+  fi
+  if [ "$detail_status" != "200" ]; then
+    echo "[delivery-test] parent review detail returned HTTP $detail_status" >&2
+    cat "$detail_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$detail_response', 'utf8'));
+    if (response.submission?.state !== 'UNDER_REVIEW'
+      || response.canEditCells !== false
+      || JSON.stringify(response.legalNextStates) !== JSON.stringify(['RETURNED'])) process.exit(1);
+  "
+  echo "[delivery-test] parent review contract through ingress: state=UNDER_REVIEW canEditCells=false next=RETURNED"
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"target\":\"RETURNED\",\"comment\":\"Bổ sung căn cứ cho dòng thu tháng đầu kỳ.\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/transition" 2>"$action_error")"; then
+    echo "[delivery-test] parent return request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "201" ]; then
+    echo "[delivery-test] parent return returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
+    if (response.submission?.state !== 'RETURNED'
+      || response.event?.toState !== 'RETURNED'
+      || response.event?.comment !== 'Bổ sung căn cứ cho dòng thu tháng đầu kỳ.') process.exit(1);
+  "
+  echo "[delivery-test] parent return through ingress: HTTP 201 state=RETURNED comment persisted"
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_a_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"Delivery fixture resubmission remains below the configured cash buffer.\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/submit" 2>"$action_error")"; then
+    echo "[delivery-test] unit resubmit after parent return could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "201" ]; then
+    echo "[delivery-test] unit resubmit after parent return returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  wait_until_submitted "$unit_a_token" "$unit_a_submission_id" unit-a-demo || return 1
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/transition" 2>"$action_error")"; then
+    echo "[delivery-test] parent second review request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$action_status" != "201" ]; then
+    echo "[delivery-test] parent second review returned HTTP $action_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] unit resubmit and parent second review through ingress: HTTP 201 state=UNDER_REVIEW"
 
   # Watched-red condition: if the entity guard is removed, this wrong-unit
   # call returns HTTP 201 and the proof prints the accepted approval instead
@@ -2462,6 +2556,27 @@ prove_period_cycle() {
     return 1
   fi
   echo "[delivery-test] wrong-entity approval through ingress: HTTP 403 code=UNAUTHORISED"
+
+  if ! action_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${unit_a_submission_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_a_submission_id}/approve" 2>"$action_error")"; then
+    echo "[delivery-test] parent approval refusal request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  local parent_approval_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$action_response")"
+  if [ "$action_status" != "403" ] || [ "$parent_approval_code" != "UNAUTHORISED" ]; then
+    echo "[delivery-test] parent was allowed to approve a unit submission: HTTP $action_status code=$parent_approval_code" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] parent unit approval refused through ingress: HTTP 403 code=UNAUTHORISED"
 
   if ! action_status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -2727,14 +2842,18 @@ prove_cell_history_for() {
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
     const components = response.components ?? [];
-    if (response.submissionId !== '$submission_id'
-      || response.sheetName !== '$sheet_name'
-      || response.cellRef !== '$cell_ref'
-      || components.length !== 1
-      || components[0].sourceType !== '$expected_source_type'
-      || components[0].componentKey !== '$expected_component_key'
-      || components.some((component) => component.rows?.length !== 1)
-      || ('$expected_total' && response.totalValue !== '$expected_total')) process.exit(1);
+    const matches = response.submissionId === '$submission_id'
+      && response.sheetName === '$sheet_name'
+      && response.cellRef === '$cell_ref'
+      && components.length === 1
+      && components[0].sourceType === '$expected_source_type'
+      && components[0].componentKey === '$expected_component_key'
+      && components.every((component) => component.rows?.length === 1)
+      && (!'$expected_total' || response.totalValue === '$expected_total');
+    if (!matches) {
+      console.error('[delivery-test] cell history assertion payload:', JSON.stringify(response));
+      process.exit(1);
+    }
   "
   # Watched-red conditions, both reachable by a one-line change to the read
   # path: drop the component predicate and B31 comes back carrying the

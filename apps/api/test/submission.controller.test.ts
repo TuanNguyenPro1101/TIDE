@@ -147,12 +147,15 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
   };
 }
 
-function requestContext(entityId = summary.entityId): RequestContextProvider {
+function requestContext(
+  entityId = summary.entityId,
+  roleCode = 'UNIT_APPROVER',
+): RequestContextProvider {
   return {
     get: () => ({
       tenantId: summary.tenantId,
       actor: { userId: 'actor', entityId },
-      roleCode: 'UNIT_APPROVER',
+      roleCode,
     }),
   } as RequestContextProvider;
 }
@@ -160,8 +163,12 @@ function requestContext(entityId = summary.entityId): RequestContextProvider {
 function controller(
   service = application(),
   entityId = summary.entityId,
+  roleCode = 'UNIT_APPROVER',
 ) {
-  return new SubmissionController(service as SubmissionApplicationService, requestContext(entityId));
+  return new SubmissionController(
+    service as SubmissionApplicationService,
+    requestContext(entityId, roleCode),
+  );
 }
 
 describe('SubmissionController contract boundary', () => {
@@ -177,6 +184,50 @@ describe('SubmissionController contract boundary', () => {
       canEditCells: false,
       legalNextStates: [],
     });
+  });
+
+  it('offers a parent only the two review transitions and never edit or approval', async () => {
+    const parentEntityId = '00000000-0000-4000-8000-00000000b999';
+    const submittedService = application();
+    const submittedDetail = submittedService.detail as ReturnType<typeof vi.fn>;
+    const submittedResult = await submittedDetail();
+    submittedDetail.mockResolvedValue({
+      ...submittedResult,
+      detail: {
+        ...submittedResult.detail,
+        summary: { ...submittedResult.detail.summary, state: 'SUBMITTED' },
+      },
+    });
+    const submitted = await controller(
+      submittedService,
+      parentEntityId,
+      'PARENT_APPROVER',
+    ).detail(submissionId);
+    expect(submitted).toMatchObject({
+      canEditCells: false,
+      legalNextStates: ['UNDER_REVIEW'],
+    });
+
+    const reviewService = application();
+    const reviewDetail = reviewService.detail as ReturnType<typeof vi.fn>;
+    const reviewResult = await reviewDetail();
+    reviewDetail.mockResolvedValue({
+      ...reviewResult,
+      detail: {
+        ...reviewResult.detail,
+        summary: { ...reviewResult.detail.summary, state: 'UNDER_REVIEW' },
+      },
+    });
+    const review = await controller(
+      reviewService,
+      parentEntityId,
+      'PARENT_APPROVER',
+    ).detail(submissionId);
+    expect(review).toMatchObject({
+      canEditCells: false,
+      legalNextStates: ['RETURNED'],
+    });
+    expect(review.legalNextStates).not.toContain('APPROVED');
   });
 
   it('validates and serialises list, detail, events, patch, submit, approve, and a generic transition', async () => {

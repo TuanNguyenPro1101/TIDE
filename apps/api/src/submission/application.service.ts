@@ -224,7 +224,13 @@ export class SubmissionApplicationService {
       this.fileStore,
       this.engineFactory,
       this.cache,
-    ).transition(input.submissionId, context.actor, input.target, input.comment);
+    ).transition(
+      input.submissionId,
+      context.actor,
+      input.target,
+      input.comment,
+      { roleCode: context.roleCode },
+    );
     return this.action(repository, input.submissionId, event);
   }
 
