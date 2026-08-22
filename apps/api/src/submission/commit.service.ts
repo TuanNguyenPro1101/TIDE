@@ -31,7 +31,7 @@ import type {
   SubmissionRepository,
   SubmissionTransactionRepository,
 } from './types';
-import { canActorTransition } from './action-authorization';
+import { isActorAuthorisedForTransition } from './action-authorization';
 
 export interface CommitResult {
   readonly submissionId: string;
@@ -1109,7 +1109,7 @@ export class SubmissionCommitService {
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
-      if (!canActorTransition(
+      if (!isActorAuthorisedForTransition(
         { actor, roleCode: authorization?.roleCode ?? '' },
         submission,
         target,

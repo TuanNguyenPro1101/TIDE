@@ -370,6 +370,48 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     expect(b13?.text).toBe('—');
   }, 120_000);
 
+  it('keeps a returned-and-resubmitted approval readable in cell history', async () => {
+    // A resubmission leaves a second derivation_snapshot behind. The history
+    // query took whichever row the scan yielded first, so it read the earlier
+    // submit's snapshot: its watermark precedes the approval and its id is not
+    // the one the approval pinned its facts to. Every component then fell
+    // outside both branches and the provenance panel came back empty.
+    const fixture = await createDemoFixture();
+    fixtures.push(fixture.testDatabase);
+    await patchInputs(fixture, { receipts: 200000000, payments: 50000000, adjustment: 0 });
+    const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
+    const service = new SubmissionCommitService(repository, fixture.fileStore, createCalcEngine);
+
+    await service.submit(SEED_IDS.submissions.unitA, ACTOR);
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'RETURNED', 'Bổ sung căn cứ.');
+    await service.submit(SEED_IDS.submissions.unitA, ACTOR);
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
+    await service.approve(SEED_IDS.submissions.unitA, ACTOR);
+
+    const { rows: snapshots } = await sql`
+      SELECT snapshot_id
+        FROM derivation_snapshot
+       WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+    `.execute(fixture.database);
+    // Without two snapshots this fixture proves nothing: it would pass on the
+    // arbitrary-row query it exists to catch.
+    expect(snapshots.length).toBeGreaterThan(1);
+
+    const summary = await repository.getSubmissionSummary(SEED_IDS.submissions.unitA);
+    const history = await repository.getCellHistory({
+      submission: summary!,
+      sheetName: SHEET,
+      cellRef: 'B11',
+    });
+    expect(history.components).toHaveLength(1);
+    expect(history.components[0]).toMatchObject({
+      sourceType: 'ADJUSTMENT',
+      componentKey: 'legacy-coefficient',
+    });
+    expect(history.totalValue).toBe('0.000000000');
+  }, 90_000);
+
   it('approves an empty adjustment without writing an adjustment fact', async () => {
     const fixture = await createDemoFixture();
     fixtures.push(fixture.testDatabase);

@@ -86,10 +86,32 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     const fileStore = new InMemoryWorkbookFileStore();
     await publishDemoWorkbook(database, fileStore);
 
+    // The period must still be in the future when this runs, or the fixture
+    // stops discriminating: a past-dated period is visible to a now-watermark
+    // whichever way the loader dates its row. Pinning a month literal made
+    // this test both blind and self-reddening on 2026-09-01.
+    const { rows: seededMonths } = await sql<{
+      period_id: string;
+      code: string;
+      start_date: Date;
+    }>`
+      SELECT period_id, code, start_date
+        FROM period
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND grain = 'MONTH'
+       ORDER BY start_date
+    `.execute(database);
+    const futurePeriod = seededMonths.find((month) =>
+      month.code !== '2026-03' && month.start_date.getTime() > Date.now());
+    expect(
+      futurePeriod,
+      'no seeded month starts in the future; working_calendar ends 2026-12-31 and the demo refuses to start past it',
+    ).toBeDefined();
+
     const loadStartedAt = new Date();
-    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-09' });
+    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: futurePeriod!.code });
     const loadFinishedAt = new Date();
-    const periodId = SEED_IDS.months[8]!;
+    const periodId = futurePeriod!.period_id;
     const issuance = new PostgresIssuanceRepository(database);
     const issued = await issuance.issue({
       tvId: SEED_IDS.templateVersion,
@@ -130,7 +152,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     `.execute(database);
     expect(opening?.valid_from.getTime()).toBeGreaterThanOrEqual(loadStartedAt.getTime());
     expect(opening?.valid_from.getTime()).toBeLessThanOrEqual(loadFinishedAt.getTime());
-    expect(opening?.valid_from.getTime()).toBeLessThan(new Date('2026-09-01T00:00:00.000Z').getTime());
+    expect(opening?.valid_from.getTime()).toBeLessThan(futurePeriod!.start_date.getTime());
   }, 120_000);
 
   it('keeps rows 4 and 6 empty before cash approval, then reads all six closing balances', async () => {

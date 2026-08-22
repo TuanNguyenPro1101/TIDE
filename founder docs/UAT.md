@@ -262,8 +262,9 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 ### 2.7 Duyệt kỳ chưa bắt đầu
 
 21. Quay lại danh sách bằng **`unit-a-demo`**, mở hồ sơ
-    **`Đơn vị A · Dòng tiền Demo · Tháng 09/2026 · Hồ sơ đơn vị`**. Đây là kỳ
-    dẫn xuất sau ngày chạy UAT, không phải kỳ so sánh tháng 3.
+    **`Đơn vị A · Dòng tiền Demo · <tháng sau ngày chạy> · Hồ sơ đơn vị`**
+    (**`Tháng 09/2026`** nếu chạy trong tháng 08/2026). Đây là kỳ dẫn xuất theo
+    đồng hồ, không phải kỳ so sánh tháng 3.
 22. Nhập B7 **`1000000000`**, bấm **`Gửi duyệt`**, nhập câu giải trình ở bước
     15, rồi bấm **`Nhận xử lý`** và **`Phê duyệt`**. Có thể để trống nhận xét
     phê duyệt.

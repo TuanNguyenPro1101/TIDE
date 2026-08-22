@@ -28,11 +28,18 @@ export function legalTransitionsForActor(
   return [];
 }
 
-export function canActorTransition(
+/**
+ * Authorisation only. An owner stays authorised for every target so the state
+ * machine keeps answering ILLEGAL_TRANSITION for a move that does not exist —
+ * routing the owner through the actor gate told them they lacked a permission
+ * they hold.
+ */
+export function isActorAuthorisedForTransition(
   context: ActionContext,
   submission: ActionSubmission,
   target: SubmissionState,
 ): boolean {
+  if (submission.entityId === context.actor.entityId) return true;
   return legalTransitionsForActor(context, submission).includes(target);
 }
 

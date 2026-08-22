@@ -788,12 +788,28 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
       };
     }
 
-    const snapshot = await this.db
-      .selectFrom('derivation_snapshot')
-      .select(['snapshot_id', 'fact_watermark'])
-      .where('submission_id', '=', input.submission.submissionId)
-      .where('tenant_id', '=', this.tenantId)
-      .executeTakeFirst();
+    // A resubmission after a return leaves an earlier derivation_snapshot in
+    // place, so this must name which one it means. D7: an approved submission
+    // pins exactly one, and that is the snapshot its facts were written under;
+    // anything not yet approved reads its newest. Taking whichever row the
+    // scan yielded first returned the pre-approval snapshot and emptied the
+    // provenance panel for every cell of a returned-then-approved submission.
+    const { rows: [snapshot] } = await sql<{
+      snapshot_id: string;
+      fact_watermark: Date;
+    }>`
+      SELECT snapshot.snapshot_id, snapshot.fact_watermark
+        FROM derivation_snapshot AS snapshot
+        JOIN submission
+          ON submission.submission_id = snapshot.submission_id
+         AND submission.tenant_id = snapshot.tenant_id
+       WHERE snapshot.submission_id = ${uuid(input.submission.submissionId)}
+         AND snapshot.tenant_id = ${uuid(this.tenantId)}
+       ORDER BY COALESCE(submission.snapshot_id = snapshot.snapshot_id, FALSE) DESC,
+                snapshot.created_at DESC,
+                snapshot.snapshot_id DESC
+       LIMIT 1
+    `.execute(this.db);
     const watermark = snapshot?.fact_watermark ?? new Date();
     // Approval writes its server-recalculated facts after the snapshot's
     // clock watermark, but pins those rows to this snapshot_id. Include that
