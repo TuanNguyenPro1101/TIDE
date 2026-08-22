@@ -440,6 +440,110 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     })]);
   });
 
+  it('does not resurrect a coarser coordinate whose newest row is void', async () => {
+    const voidedIndicator = randomUUID();
+    const emptyVoidIndicator = randomUUID();
+    await database.insertInto('indicator').values([
+      {
+        indicator_id: voidedIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_VOIDED_${voidedIndicator.slice(0, 8)}`,
+        name: 'Test voided coordinate',
+        parent_id: null,
+        agg_method: 'SUM',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+      {
+        indicator_id: emptyVoidIndicator,
+        tenant_id: SEED_IDS.tenant,
+        code: `TEST_EMPTY_VOID_${emptyVoidIndicator.slice(0, 8)}`,
+        name: 'Test empty void coordinate',
+        parent_id: null,
+        agg_method: 'SUM',
+        input_mode: 'INPUT_ONLY',
+        value_type: 'MONEY',
+        unit: 'VND',
+        sign_convention: 'NATURAL',
+      },
+    ]).execute();
+
+    const coarseFact = (input: {
+      readonly indicatorId: string;
+      readonly validFrom: string;
+      readonly value: string;
+      readonly isVoid: boolean;
+    }) => ({
+      fact_id: randomUUID(),
+      tenant_id: SEED_IDS.tenant,
+      entity_id: SEED_IDS.unitC,
+      period_id: SEED_IDS.months[0],
+      indicator_id: input.indicatorId,
+      scenario_id: SEED_IDS.scenarioPlan,
+      dim_tuple_id: SEED_IDS.emptyTuple,
+      fiscal_year: 2026,
+      source_type: 'INPUT',
+      component_key: 'voided-coordinate',
+      value_num: input.value,
+      currency_code: 'VND',
+      valid_from: new Date(input.validFrom),
+      is_void: input.isVoid,
+      created_by: 'void-semantics-fixture',
+      submission_id: null,
+      snapshot_id: null,
+      reason: null,
+    });
+
+    await database.insertInto('fact_value').values([
+      coarseFact({
+        indicatorId: voidedIndicator,
+        validFrom: '2026-02-01T08:00:00.000Z',
+        value: '900',
+        isVoid: false,
+      }),
+      coarseFact({
+        indicatorId: voidedIndicator,
+        validFrom: '2026-02-01T09:00:00.000Z',
+        value: '0',
+        isVoid: true,
+      }),
+      coarseFact({
+        indicatorId: emptyVoidIndicator,
+        validFrom: '2026-02-01T09:00:00.000Z',
+        value: '0',
+        isVoid: true,
+      }),
+    ]).execute();
+
+    const voidedBinding = readBinding({
+      bindingId: randomUUID(),
+      indicatorId: voidedIndicator,
+      sourceType: 'INPUT',
+      componentKey: 'voided-coordinate',
+      cellRef: 'A8',
+    });
+    const emptyVoidBinding = readBinding({
+      bindingId: randomUUID(),
+      indicatorId: emptyVoidIndicator,
+      sourceType: 'INPUT',
+      componentKey: 'voided-coordinate',
+      cellRef: 'A9',
+    });
+
+    const rows = await repository.resolveFacts({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.januaryDays[0],
+      bindings: [voidedBinding, emptyVoidBinding],
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-02T09:00:00.000Z'),
+    });
+
+    expect(rows).toEqual([]);
+  });
+
   it('keeps currency-specific live rows at a watermark and selects a declared currency', async () => {
     const componentKey = 'currency-coordinate';
     await database.insertInto('fact_value').values([

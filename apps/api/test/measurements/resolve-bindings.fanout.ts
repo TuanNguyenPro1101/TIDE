@@ -41,6 +41,11 @@ type PlanMetrics = {
   readonly executionMs: number;
   readonly totalNodeExecutions: number;
   readonly factPartitionLoops: number;
+  readonly factPartitionScans: readonly {
+    readonly relation: string;
+    readonly loops: number;
+    readonly rows: number;
+  }[];
   readonly rowsReturned: number;
   readonly cteRows: Readonly<Record<string, number>>;
 };
@@ -52,6 +57,7 @@ type Measurement = {
   readonly periods: number;
   readonly facts: number;
   readonly bindings: number;
+  readonly resolveMs: number;
   readonly plan: PlanMetrics;
 };
 
@@ -110,6 +116,13 @@ function planMetrics(plan: ExplainPlan): PlanMetrics {
     executionMs: plan['Execution Time'] ?? 0,
     totalNodeExecutions: nodes.reduce((sum, node) => sum + (node['Actual Loops'] ?? 0), 0),
     factPartitionLoops,
+    factPartitionScans: nodes
+      .filter((node) => (node['Relation Name'] ?? '').startsWith('fact_value_'))
+      .map((node) => ({
+        relation: node['Relation Name'] as string,
+        loops: node['Actual Loops'] ?? 0,
+        rows: node['Actual Rows'] ?? 0,
+      })),
     rowsReturned: plan.Plan['Actual Rows'] ?? 0,
     cteRows,
   };
@@ -143,7 +156,7 @@ async function explainResolution(
     readonly periodId: string;
     readonly bindings: Awaited<ReturnType<PostgresBindingRepository['getBindings']>>;
   },
-): Promise<PlanMetrics> {
+): Promise<{ readonly resolveMs: number; readonly plan: PlanMetrics }> {
   let compiled: { readonly sql: string; readonly parameters: readonly unknown[] } | undefined;
   const capture: KyselyPlugin = {
     transformQuery({ node, queryId }) {
@@ -182,7 +195,7 @@ async function explainResolution(
     returnedByRepository: resolved.facts.length,
     plan: metrics,
   }));
-  return metrics;
+  return { resolveMs, plan: metrics };
 }
 
 function entityIdFor(index: number): string {
@@ -312,13 +325,14 @@ async function measureScenario(scenario: Scenario): Promise<void> {
 
     for (const statistics of ['unanalysed', 'analysed'] as const) {
       if (statistics === 'analysed') await analyse(database);
-      const plan = await explainResolution(database, base);
+      const resolution = await explainResolution(database, base);
       const measurement: Measurement = {
         scenario: scenario.name,
         statistics,
         ...currentCounts,
         bindings: bindings.length,
-        plan,
+        resolveMs: resolution.resolveMs,
+        plan: resolution.plan,
       };
       console.log(JSON.stringify(measurement));
     }
@@ -378,14 +392,18 @@ async function measureScenario(scenario: Scenario): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const scenarios = process.env.F25_SCENARIO === undefined
+    ? SCENARIOS
+    : SCENARIOS.filter((scenario) => scenario.name === process.env.F25_SCENARIO);
+  if (scenarios.length === 0) throw new Error(`Unknown F25_SCENARIO: ${process.env.F25_SCENARIO}`);
   console.log(JSON.stringify({
     instrument: 'F25 resolveBindings fan-out measurement',
     node: process.version,
     cpuCount: availableParallelism(),
     database: 'private PostgreSQL database created by test-database.ts; database service is Docker Compose postgres',
-    scenarios: SCENARIOS.map((scenario) => scenario.name),
+    scenarios: scenarios.map((scenario) => scenario.name),
   }));
-  for (const scenario of SCENARIOS) await measureScenario(scenario);
+  for (const scenario of scenarios) await measureScenario(scenario);
 }
 
 main().catch((error: unknown) => {
