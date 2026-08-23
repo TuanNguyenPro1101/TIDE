@@ -188,6 +188,45 @@ Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
 round is drift wearing a green tick.
 
+### Run my own review checklist against my own brief, before it goes out
+
+*The scar, 2026-08-23:* two Codex reviews found **eight** faults in two versions
+of one brief, after I had read each version three times. Not one was a matter of
+opinion — every one was checkable with a single `grep` — and I already had the
+data on screen for at least three of them. I review handbacks rigorously and
+then ship briefs unexamined, which is the wrong way round: **a bad handback
+costs one round, a bad brief costs every round that reads it.**
+
+So before a brief goes out, turn the handback questions on it:
+
+- **Is the decoy distinguishable?** I asked for a batch-equality baseline over
+  all 101 bindings while `resolved_values = 11` was in my own measurement — 89%
+  of the baseline would have been empty entries, and two empties swapping keeps
+  it green. I had read that number a dozen times that day.
+- **Was every threshold fixed before the measurement, or after?** I printed the
+  measurements into the brief and *then* chose the guard's number from them.
+  That is a post-hoc threshold wearing a pre-committed label.
+- **Is any acceptance a proxy for the thing it claims?** I required an
+  integration test not to regress, for a candidate that only exists under a
+  temporary patch and is therefore not on that test's code path. A green proxy
+  proves nothing and reads as proof.
+- **Can the round dispose of everything the brief tells it to create?** I told
+  four consecutive rounds to start PostgreSQL from the primary checkout, where
+  `dispose.sh` refuses to run. Copied forward each time, unread each time.
+- **Are the baselines comparable to what the round will measure?** I labelled
+  numbers taken on Node 26 as pre-committed acceptance for rounds mandated to
+  run Node 22.
+- **Does the brief contradict itself?** Mine said "two measurements" in one
+  paragraph and "three ratios" in another.
+- **Does every claim about the source survive opening the file?** I wrote that
+  three joins were inside a recursive CTE when only one was, and built an
+  attribution on it — while my own measurement said the recursion emitted zero
+  rows.
+
+**Send every brief through a second model before handing it to the implementer.**
+It is far cheaper than the round it saves, and this project has now proved that
+my own third reading finds nothing my first two missed.
+
 ## Reviewing a handback
 
 - **The review's own control is the deliverable.** Ask of every fixture: *what
