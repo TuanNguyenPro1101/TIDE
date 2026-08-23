@@ -425,21 +425,57 @@ analysed = twelve measurements, three warm observations each.
 in this round.** They run only on a survivor. A round that measures everything
 about a candidate that dies at the first gate has spent a day proving nothing.
 
+## Step zero — the 159-fact plan nobody has captured
+
+**Do this before measuring any candidate.** Round 2 captured 159 facts only in
+the five-table state; it never captured 159 **+ `entity_edge`**, because its two
+questions did not need it. Round 3's gate does.
+
+Capture it, using Round 2's committed instrument and artefact format. Then
+answer, in one line:
+
+> **At 159 facts, does the plan fingerprint change when `entity_edge` is
+> analysed — yes or no?**
+
+That answer decides how the gate applies, and I have written both branches so
+you do not have to judge:
+
+- **If the fingerprint changes**, 159 is a second plan cliff and the gate applies
+  at both volumes as written.
+- **If it does not change**, then the 7.14× ratio Round 1 froze at 159 is *not* a
+  plan-choice problem — it is per-probe cost inside one plan shape. These two
+  candidates target the join-order flip and cannot be expected to move it.
+  **Report that, and gate on 1,159 only.** Killing a candidate for failing to fix
+  something it was never aimed at would be my error, not the candidate's.
+
+Either way, say which branch you took and why.
+
 ## Kill gate, pre-committed now
 
 A candidate must clear **all three**, not the ratio alone — a stable plan that
-still fires hundreds of thousands of probes will die on a 2-CPU runner:
+still fires hundreds of thousands of probes will die on a 2-CPU runner.
 
-- **wall-clock**: analysed ÷ unanalysed ratio **≤ 1.25×** at both volumes;
-- **structural**: candidate probes in the analysed state **materially below**
-  381,570 — report the number; a candidate that only stabilises the ratio by
-  making the fast state slower is dead;
+At **1,159 facts**, and at 159 only if step zero says the fingerprint changes:
+
+- **wall-clock**: analysed ÷ unanalysed `resolveMs` ratio **≤ 1.25×**;
+- **structural**, three numbers, all anchored to values Round 2 actually
+  observed rather than invented here:
+  - candidate probes, analysed ÷ unanalysed, **≤ 2×**;
+  - candidate probes in the **analysed** state **≤ 7,250** — ten times the 725
+    that Round 2 measured for the good plan at 1,159;
+  - candidate probes in the **unanalysed** state **≤ 1,450** — twice that 725, so
+    a candidate cannot pass by making the fast state worse until the ratio looks
+    flat;
 - **output**: identical to baseline under **Round 1's batch equality**, not only
   the nine per-binding cases.
 
-Fail any one and the candidate is dead. Report the number and stop measuring it.
-Do not tune it, do not combine candidates, do not try a third volume hoping it
-improves.
+Fail any one and the candidate is **dead**. Stop measuring it: do not tune it, do
+not combine candidates, do not try a third volume hoping it improves.
+
+**Report the numbers even when a candidate dies.** A candidate that lands between
+7,250 and 381,570 — the 69,195-probe middle plan is a real observed level — is
+not resurrected by this round, but it is evidence for the next decision and
+throwing it away costs information nobody can recover cheaply.
 
 ## What Round 3 does NOT check, and why
 
