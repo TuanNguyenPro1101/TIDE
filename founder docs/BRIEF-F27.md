@@ -342,8 +342,35 @@ read it. Say the CI side is unproven; that is correct, not a gap.
 
 Branch from `main` as you find it. `main` is **`78b5e1b`** — the U1 brief. **This
 brief is one commit after that**, so `main` is one ahead of the revision this
-line names by the time you read it. Sixteen commits are local and unpushed, so
-**CI has not seen F21, F25 or F26.**
+line names by the time you read it. Only the documentation commits of 2026-08-23
+are unpushed; `origin/main` is at `5847662` and CI has run on it.
+
+**And CI is red in a way that is this round's business.** `validate` was
+**green** on `59d4e44` and is **failing** on `5847662`, with `Gate 1`, `images`
+and `Kubernetes delivery path` all skipped behind it. The signature is F27's:
+
+```text
+{"event":"submit_failed","error":"canceling statement due to statement timeout"}
+```
+
+Four integration tests now exceed their vitest timeouts on the runner — three in
+`apps/api/test/submission.commit.integration.test.ts` at 30 s each (that file
+took 339,522 ms in total) and one in
+`apps/api/test/demo-opening.integration.test.ts` at 60 s. **They pass on a
+laptop.** So the wall F27 describes is already reached by a contended 2-CPU
+runner at demo-seed volume, and F27 is no longer only a pilot-scale concern.
+
+Three merges sit between green and red — F21 Part A, F25 and F26 — and **I have
+not yet measured before and after on one machine, so I am not naming a culprit
+and neither should you.** Do not go looking for it: if Part A clears the wall,
+the question dissolves. If Part A does not clear it, say so and stop, and
+bisecting those three becomes the next round.
+
+**This changes what "done" means for Round 1.** Report whether `pnpm -F api test`
+passes on your branch, and how long
+`apps/api/test/submission.commit.integration.test.ts` takes before and after your
+change. A local pass is not proof the runner recovers — **CI is my leg** — but a
+local regression is proof it will not.
 
 - Ports **8080, 8081, 5432, 9000, 18080 are free.** I started Compose postgres to
   take the measurement above and stopped it again.
