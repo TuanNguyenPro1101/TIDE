@@ -419,6 +419,29 @@ instruction that a catalogue-wide analyse is acceptable and a hand-written table
 list is not. That instruction is what produced the regression. It opened its
 report with the failure and refused to call the round a pass.
 
+**F29 Round 2 settled the attribution, and reframed the demo.** `ANALYZE
+entity_edge` moves the `candidates` branch from *join all four scopes, then
+probe facts* to *join `period_scope` × `request_methods`, then repeatedly join
+`entity_scope` × `binding_period` × `fact_value`*: candidate `entity_scope`
+loops **1 → 3,634**, fact probes **725 → 381,570**. Twelve committed plans,
+three replicates × four states, fingerprints identical within a state and
+different between states — I recomputed them with my own normalisation.
+
+**The non-monotonic run is three different plans, not one plan behaving oddly**:
+159 facts sits on the 381,570-probe side, 359 on a 69,195-probe middle plan,
+1,159 on the 725-probe side. So **demo scale has always run the bad plan**; the
+725-probe plan is an island at 1,159, not the general case, and 159 rows only
+look tolerable because they are few. Any future claim that "the demo is fine"
+has to survive that sentence.
+
+**Read a hash for what it proves.** The artefacts carry one `compiledSqlSha256`
+across all twelve captures and **nine** `canonicalParametersSha256` — one per
+database, shared by the two captures on the 1,159 one. So the hash proves
+repository execution equals `EXPLAIN` execution *on one database*, not
+parameter equality across twelve. It also hands over a control nobody designed:
+parameters vary between replicates while the plan fingerprint does not, which
+rules out parameter ordering as a confound by measurement instead of argument.
+
 **A "measured" number can be narrower than the claim it is used for.**
 `ROADMAP.md:130` said D28 need not be revisited, on 221 ms of cold-load +
 recalc. That 221 ms is the **engine**, isolated — it never included
