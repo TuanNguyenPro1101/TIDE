@@ -5,8 +5,8 @@ one; all were mine and all are corrected here, in the open.** A brief that
 quietly fixes itself teaches nobody, and this file is read by whichever model is
 cheapest that week.
 
-**Round 1 merged as `9386135`. Hand out Round 2 only.** Round 3 stays blocked
-on Round 2's attribution and must not start if it does not hold.
+**Round 1 merged as `9386135`. Round 2 merged as `b58d7f6` and its attribution
+holds, so Round 3 is unblocked. Hand out Round 3 only.**
 
 ---
 
@@ -59,8 +59,19 @@ wrong, but enough to move it inner where it is rescanned **6,363 times**. The
 deeper cause is the planner not seeing the `binding_id` correlation between
 `request_methods`, `binding_period`, `period_scope` and `entity_scope`.
 
-**Nobody has the plan pair that proves which node flips first.** Round 2 gets
-it. Treat the paragraph above as a hypothesis.
+**Round 2 settled it and the hypothesis held.** Twelve committed plans in
+`founder docs/F29-plans/`, three replicates × four states, fingerprints identical
+within a state and different between states. `ANALYZE entity_edge` moves the
+`candidates` branch from *join all four scopes, then probe facts* to *join
+`period_scope` × `request_methods`, then repeatedly join `entity_scope` ×
+`binding_period` × `fact_value`*: candidate `entity_scope` loops **1 → 3,634**,
+fact probes **725 → 381,570**.
+
+**And the non-monotonic run is three different plans, not one plan behaving
+oddly** — 159 on the 381,570-probe side, 359 on a 69,195-probe middle plan,
+1,159 on the 725-probe side, medians 710 / 271 / 72 ms. So **demo scale has
+always run the bad plan**; the 725-probe plan is an island at 1,159, not the
+general case.
 
 ## Structural facts worth having before you start
 
