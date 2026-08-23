@@ -195,8 +195,14 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     lại đủ sáu tháng.
 
 11. Đưa B7 về **`1000000000`** để làm tiếp. Bấm **`Lưu bản nháp`**; toast đúng
-    là **`Đã cập nhật trạng thái hồ sơ.`**. Tải lại trang, mở lại đúng hàng:
-    B7 và B26 phải giữ số.
+    là **`Đã lưu nội dung hồ sơ.`** — *không* phải `Đã cập nhật trạng thái hồ
+    sơ.`, đó là toast của đổi trạng thái và nó xuất hiện ở bước 15 trở đi.
+    Tải lại trang, mở lại đúng hàng: **B7 phải đọc `1.000.000.000` và B26 phải
+    đọc `5.110.998.990`**.
+
+    Ảnh chụp cho bước này phải nhìn thấy hai số đó. Một ảnh có B7 trống và dải
+    cảnh báo đủ sáu tháng là ảnh của bước 7, không phải của bước này — nó không
+    phân biệt được "đã giữ số" với "đã mất số".
 
 12. Sửa B7 rồi quan sát **C4**. C4 phải đổi theo B26, và C26 phải dùng opening
     mới. Đây là chain trong chính workbook — kiểm bằng delta, không phải bằng
@@ -255,9 +261,15 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     bản mới.`**
 
 20. Đăng xuất, đăng nhập **`unit-c-demo`**, duyệt hồ sơ dòng tiền của Unit C
-    theo các bước 14–17, rồi mở khối đó. Tài khoản này **cố tình không có tên
-    hiển thị**: dòng người phê duyệt phải lùi về **mã kỹ thuật**, không được để
-    trống. Một dòng trống ở đây là finding.
+    theo các bước 14–17, rồi mở khối đó. Dòng người phê duyệt phải đọc
+    **`Phạm Thị Dung`** — tài khoản này **có** tên hiển thị, seed ở
+    `packages/db/src/seed.ts`. Một dòng trống, hoặc một UUID, là finding.
+
+    **Nhánh lùi-về-mã-kỹ-thuật không kiểm được ở đây.** Cả bốn tài khoản demo
+    đều có tên hiển thị, nên UAT trình duyệt không tạo ra được trạng thái
+    `actor_name` rỗng. Nhánh đó đang không có witness — nó nằm trong sổ
+    `UX-FINDINGS.md` cùng hai chỗ `NULL::text AS actor_name`, và sẽ đóng bằng
+    một fixture chứ không bằng một bước bấm tay.
 
 ### 2.7 Duyệt kỳ chưa bắt đầu
 
@@ -305,14 +317,24 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 27. Quay về **`Danh sách hồ sơ`**, mở **`Kế hoạch vay – trả nợ · DEBT_PLAN`**
     cùng kỳ **`Tháng 03/2026`**. Sheet là **`Kế hoạch vay – trả nợ`**, sáu cột
     B..G.
-28. **Trước** khi duyệt hồ sơ dòng tiền của một đơn vị, B4 **`Số dư tiền cuối
-    kỳ · từ biểu mẫu dòng tiền`** và B6 **`Nhu cầu vốn bổ sung`** phải trống.
-    B5 `Định mức tồn quỹ tối thiểu` có thể đã có số vì buffer được seed —
-    không xoá fact này để làm màn hình trống.
-29. **Sau** khi hồ sơ dòng tiền của cùng đơn vị đã `Đã phê duyệt`, mở lại
-    `DEBT_PLAN`: B4 phải bằng B26 của biểu mẫu dòng tiền theo từng cột, B6 phải
-    nhận đúng nhu cầu vốn server ghi lúc duyệt. Không seed sẵn closing để bước
-    này “đẹp”: nếu liên kết hỏng, B4 phải vẫn trống.
+28. **Kiểm trạng thái trước-liên-kết trên một đơn vị chưa duyệt dòng tiền.**
+    Đến đây Đơn vị A đã được duyệt ở bước 17, nên **không** dùng Đơn vị A cho
+    bước này — đăng nhập **`unit-b-demo`** và mở `DEBT_PLAN · Tháng 03/2026`
+    của Đơn vị B, hồ sơ dòng tiền của B còn `Bản nháp` cho tới bước 42.
+
+    B4 **`Số dư tiền cuối kỳ · từ biểu mẫu dòng tiền`** và B6 **`Nhu cầu vốn bổ
+    sung`** phải **trống**. B5 `Định mức tồn quỹ tối thiểu` có thể đã có số vì
+    buffer được seed — không xoá fact này để làm màn hình trống.
+
+    *Đừng reset stack để dựng lại điều kiện này trên Đơn vị A.* Hai đơn vị ở hai
+    trạng thái khác nhau, đọc trong cùng một lượt, là bằng chứng mạnh hơn: nếu
+    B4 có số ở **cả hai**, liên kết đang đọc sai nguồn.
+
+29. **Sau** khi hồ sơ dòng tiền của cùng một đơn vị đã `Đã phê duyệt` — dùng
+    Đơn vị A, đã duyệt ở bước 17 — mở lại `DEBT_PLAN` của **Đơn vị A**: B4 phải
+    bằng B26 của biểu mẫu dòng tiền theo từng cột, B6 phải nhận đúng nhu cầu
+    vốn server ghi lúc duyệt. Không seed sẵn closing để bước này “đẹp”: nếu
+    liên kết hỏng, B4 phải vẫn trống.
 30. **Gửi duyệt `DEBT_PLAN` — nó không được đòi giải trình**, dù đang hiển thị
     đúng khoản thiếu hụt vừa duyệt. Biểu mẫu này chỉ *đọc lại* con số nó không
     sở hữu và không sửa được; thu phí giải trình lần thứ hai ở đây là sai.
@@ -409,9 +431,16 @@ TCKT. Quyền rà soát không phải quyền sở hữu: parent không được
 Đăng nhập **`unit-a-demo`**, mở **`Hồ sơ`**.
 
 47. Thanh công cụ phải có **`Lọc theo trạng thái`**, **`Lọc theo kỳ`** và
-    **`Tìm kiếm`**. Bộ lọc kỳ phải liệt kê **`Tháng 01/2026`** và
-    **`Tháng 03/2026`** — Đơn vị A không có hồ sơ tháng 2, nên thiếu tháng 2 ở
-    đây là **đúng**, không phải lỗi.
+    **`Tìm kiếm`**. Bộ lọc kỳ **không** liệt kê mọi kỳ trong lịch: nó lấy đúng
+    các kỳ có trong danh sách hồ sơ tài khoản này nhìn thấy
+    (`SubmissionQueue.tsx`, `periodOptions`). Trên `parent-demo` ở demo sạch,
+    danh sách đúng là **`Tháng 01/2026`**, **`Tháng 02/2026`**,
+    **`Tháng 03/2026`** và **kỳ dẫn xuất** — tháng 1 và 2 đến từ hồ sơ seed,
+    tháng 3 và kỳ dẫn xuất đến từ hai kỳ đã phát hành.
+
+    Danh sách trên một tài khoản đơn vị ngắn hơn, vì nó chỉ thấy hồ sơ của
+    chính mình. Chỗ đáng gọi là finding là một kỳ **có hồ sơ đang hiện trên
+    lưới** mà không có trong bộ lọc, chứ không phải một tháng vắng mặt.
 48. **Không có `Lọc theo đơn vị`** khi đăng nhập bằng tài khoản đơn vị: bộ lọc
     đó chỉ hiện khi danh sách đang thấy nhiều hơn một đơn vị. Đăng nhập
     `parent-demo` thì nó phải xuất hiện.
@@ -521,15 +550,45 @@ demo đi sai người.
     không được nhấp nháy theo mỗi lần đọc chi tiết.
 
 62. Khi máy chủ trả về **`Đã nộp`**, màn hình phải theo kịp và không được hiện
-    dải lỗi. Khi máy chủ trả về **`Bản nháp`** kèm
-    `MIN_CASH_COMMENT_REQUIRED`, ngay trên màn hình chi tiết phải có dải cảnh
-    báo trợ năng với tiêu đề **`Hồ sơ đã được trả về bản nháp`** và câu
-    **`Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`** — không cần
-    mở **`Lịch sử xử lý`**.
+    dải lỗi. Đây là phần **bấm được** của mục này.
+
+    Khi máy chủ trả về **`Bản nháp`** kèm `MIN_CASH_COMMENT_REQUIRED`, ngay
+    trên màn hình chi tiết phải có dải cảnh báo trợ năng với tiêu đề
+    **`Hồ sơ đã được trả về bản nháp`** và câu **`Cần nhận xét khi số dư cuối
+    kỳ thấp hơn mức tối thiểu.`** — không cần mở **`Lịch sử xử lý`**.
+
+    **Cách tới được nhánh đó, vì gửi kèm giải trình sẽ không bao giờ tới.**
+    Chốt chặn ở bước 14 là *chốt chặn của client*: nó bật theo
+    `shortfallOffsets`, do chính lưới tính và đẩy lên
+    (`SubmissionDetail.tsx:531`), và giá trị khởi tạo là mảng rỗng
+    (`:157`). Máy chủ thì luôn tự tính lại (R5). Nhánh này sống đúng ở khe
+    giữa hai bên: **client chưa biết có thiếu hụt, máy chủ biết.**
+
+    Trên stack forced (`SUBMIT_TIMEOUT_MS=1`), mở một hồ sơ `Bản nháp` của
+    Đơn vị B và bấm **`Gửi duyệt`** **ngay khi trang vừa mở, trước khi dải cảnh
+    báo thiếu định mức kịp hiện**. Client không thấy thiếu hụt nên gửi không
+    kèm nhận xét; máy chủ tính lại, từ chối, và trả hồ sơ về `Bản nháp` kèm mã
+    lỗi — đó là dải cần chụp.
+
+    Đã làm được ngày 20/08/2026 trên Chromium; ảnh
+    `founder docs/p3-screenshots/recovered-draft-min-cash-banner.jpg` (Đơn vị B,
+    `Tháng 03/2026`, biểu mẫu còn trống). Nếu bấm đủ nhanh mà **vẫn** không tới
+    được nhánh này, đừng gọi API để ép — hãy báo lại, vì nó có nghĩa là khe
+    giữa client và server đã đóng, và đó là một thay đổi hành vi cần ghi nhận.
+
+    Nhánh này còn được giữ bởi `deploy/delivery-test.sh` →
+    `prove_minimum_cash_comment` (`:2614`),
+    `apps/api/test/minimum-cash-submit.integration.test.ts`, và
+    `apps/web/test/SubmissionDetail.minimum-cash.test.tsx`. Không thấy nó bằng
+    mắt trong một lượt UAT **không** phải là finding; nó chỉ là một khe hẹp.
 
 63. Bấm **`Đóng thông báo`**. Dải cảnh báo phải biến mất và không xuất hiện
     lại cho cùng `eventId` khi chi tiết được cập nhật lại. Nếu hồ sơ vẫn còn
     **`Đang tính toán`** sau 80 lần đọc, phải dừng và đưa ra nút **`Làm mới`**.
+
+    Bước này **phụ thuộc bước 62**: không có dải thì không có gì để đóng. Nếu
+    bước 62 không bắt được khe, ghi bước này là `NOT CAPTURED` kèm lý do — đừng
+    đánh PASS bằng suy luận.
 
 ## 3. Reset giữa các lượt và DB end state
 
@@ -662,6 +721,9 @@ local hoặc output cũ.
 | `Báo cáo` — thanh khoản toàn TCT | 2026-08-14 | `46e115d` | qua ingress, token thật | PASS (API) | parent thấy bốn dòng; sau khi cả bốn duyệt, tổng `3.254.012.136` khớp đúng tổng bốn dòng. Ranh giới quyền: unit-a nhận tổng `889.002.023` = số của chính nó, unit-b nhận `588.004.045` — **không** phải tổng cặp `1.477.006.068` mà bản `4ec5221` từng trả về. Màn hình khi đó chưa ai mở; **đã mở bằng mắt 18/08 — xem dòng `Báo cáo mở bằng mắt` phía dưới** |
 | Chi tiết tự cập nhật khi rời `PROCESSING` | 2026-08-20 | working tree `feature/p3-processing-ui` | test web: 7 fixture tests; in-app Chromium | **PARTIAL** | 3 giây / 80 lần, state-exit, unmount, đổi hồ sơ, non-`PROCESSING`, happy path và ceiling đều xanh. Dải `DRAFT` lỗi đã xem bằng mắt; khung `PROCESSING` không giữ đủ lâu để chụp — xem `p3-screenshots/processing-state-not-captured.md` |
 | Dải lỗi sau queued recovery | 2026-08-20 | working tree `feature/p3-processing-ui` | in-app Chromium, `SUBMIT_TIMEOUT_MS=1`, `unit-b-demo` | **PASS** | submit được nhận qua queue; hồ sơ về `Bản nháp` với câu `Cần nhận xét khi số dư cuối kỳ thấp hơn mức tối thiểu.`; ảnh `p3-screenshots/recovered-draft-min-cash-banner.jpg` |
+| Lượt UAT đầy đủ 63 bước | 2026-08-22 | `5847662` | Codex in-app Browser, `demo-up.sh` + một stack forced + một stack sạch | **PARTIAL** | `UAT-REPORT-2026-08-22.md` và 41 ảnh trong `uat-artifacts/`. Luồng chính đăng nhập → nhập → gửi → duyệt → báo cáo đạt; `4/4` trên báo cáo thanh khoản; vòng trả lại của parent đạt; `Đang tính toán` tự cập nhật có ảnh (`61-processing-auto-poll.png`). **Bốn khoảng trống**: bước 11 nộp nhầm ảnh (xem dòng dưới); bước 24–25 không tải được file qua Browser tích hợp; bước 28 không chạy được vì thứ tự kịch bản sai (**đã sửa**); bước 62–63 không bắt được khe client/server |
+| Bước 11 — lưu và tải lại | 2026-08-22 | `5847662` | Codex in-app Browser | **NOT CAPTURED** | `11b-reloaded-draft-state.png` **giống hệt từng byte** `04-...png` (md5 `3286ed28…`) và hiện B7 **trống** kèm dải cảnh báo đủ sáu tháng — tức trạng thái *trước* khi lưu. Không phân biệt được "giữ số" với "mất số", nên không đánh PASS. Cần chụp lại, thấy rõ `B7 = 1.000.000.000` và `B26 = 5.110.998.990` |
+| Publish chặn sai cặp chỉ tiêu–thành phần | 2026-08-22 | `5847662` | Codex in-app Browser | **PASS** | biểu mẫu tự thiết kế `KE_HOACH_DAU_TU` bị chặn phát hành với `Cặp chỉ tiêu và thành phần không hợp lệ.` (2 lỗi) cho tới khi sửa component thành `investing-flow`; đây là guard `cell_binding_component_registry_fk` làm việc. Ảnh `uat-artifacts/40-publish-validation-issues.png` |
 
 **Hai dòng đó đã xanh — cập nhật 18/08/2026.** Bản PDF đã được mở bằng mắt
 nhiều lần và đọc đúng (`/MEMORY.md`); ba tài khoản còn lại đã đăng nhập bằng
