@@ -65,10 +65,34 @@ rows that matter unanalysed. F21's brief already warned that a developer's
 `seed` and CI's bootstrap must end in the same state; they currently do, and
 they must still do so when you are finished.
 
+4. **The real opening-balance loader.** `apps/api/src/load-opening-balances.ts`,
+   exposed as `pnpm -F api load:opening-balances <file.json>`. **In scope — added
+   2026-08-23 after a round stopped and asked.** It was missing from the first
+   version of this brief, and it is arguably the most important of the four:
+   it is the operator path that loads a pilot unit's **real** opening balances in
+   one go, and the next thing anyone does afterwards is open a form. It goes
+   through the same `PostgresOpeningBalanceRepository` as path 3's demo variant
+   and connects with `DATABASE_URL`, i.e. the owner role, so it carries no extra
+   privilege question.
+
+**And the writer that is deliberately NOT in scope.** `fact_value` is written
+from exactly four places in product code: `packages/db/src/seed.ts`,
+`apps/api/src/data/opening-balance.repository.ts` (both loaders),
+`apps/api/src/data/submission.repository.ts` and
+`apps/api/src/submission/commit.service.ts`. The last two are **freeze-on-approve
+at request time**, running as `tide_app`, which has no `MAINTAIN`. That path
+cannot analyse and must not try. It is the runtime staleness case and it stays
+**diagnose only**.
+
+So the invariant is: **every operator-invoked path that finishes writing facts
+ends analysed. The request-time writer does not, and that is a known gap to be
+written up, not closed.**
+
 Deliverable for Part A, before any change: a written statement of **where each
-of the three paths finishes populating**, and where analysis therefore has to
-happen for all three to end in the same state. If you find a fourth path, say
-so — that changes the round.
+of the four paths finishes populating**, and where analysis therefore has to
+happen for all four to end in the same state. The enumeration above is mine and
+it has already been wrong once — if you find a fifth writer, stop and say so
+again.
 
 ## Part B — the privilege question, and answer it before you design
 
