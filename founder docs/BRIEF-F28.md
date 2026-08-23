@@ -1,4 +1,4 @@
-# Brief F28 — the wall is the planner, and there are three population paths, not one
+# Brief F28 — the wall is the planner, and there are four fact writers, not one
 
 One round, one worktree, one branch. **This round changes `packages/db`, which
 is a danger zone reviewed line by line. The founder authorised it on 2026-08-23
@@ -44,8 +44,8 @@ The scope below is populate-time only.
 
 ## Part A — name the set before writing anything
 
-`fact_value` is populated by **three** paths and my last three briefs each named
-one file where there was a set. Read all three before you change any:
+`fact_value` is populated by **four** paths and my last three briefs each named
+one file where there was a set. Read all four before you change any:
 
 1. **Tests.** `apps/api/test/support/test-database.ts:30` — creates a private
    database, `runMigrations`, then `seedDemo`. Each integration file then
