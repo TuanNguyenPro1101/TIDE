@@ -207,8 +207,27 @@ On **three** freshly created databases. On each one, capture raw
 Four plans per database, twelve in all. Commit them as files, as
 `founder docs/F21-plans/` already does.
 
-`SETTINGS` is required so the three databases are demonstrably compared under
-the same planner configuration.
+**"Five tables analysed" means the state `F27_ANALYZE=1` produces** —
+`tenant, entity, period, indicator, fact_value`, at
+`apps/api/test/measurements/resolve-bindings.volume.ts:98`. The slow state is
+that plus `ANALYZE entity_edge`.
+
+**`SETTINGS` is required**, so the three databases are demonstrably compared
+under the same planner configuration. **The instrument does not emit it today** —
+`resolve-bindings.measurement-support.ts:195` runs
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. That module is shared with Round 1's
+merged guard, so **you are authorised to add `SETTINGS` to it**, on two
+conditions: the guard must still pass unchanged, and you must say in your report
+that you touched a shared instrument. Do not fork a second copy of it.
+
+**Prove the statistics state rather than assuming it.** Round 1's guard already
+asserts `last_analyze` and `last_autoanalyze` are null before and non-null after
+(`apps/api/test/resolve-bindings.characterization.integration.test.ts`). Do the
+same here: for every one of the twelve captures, record `last_analyze` and
+`last_autoanalyze` for `entity_edge` **beside the plan**. A pair of plans whose
+statistics state was not what the filename claims is worse than no plans —
+autovacuum is not expected to touch a 3-row table, but *expected* is not
+*verified*.
 
 ## What to report
 
@@ -230,8 +249,18 @@ the same planner configuration.
    which side of which plan cliff? If the plans do not answer it, **say they do
    not** and record it unresolved rather than reasoning past it.
 
-If the three databases disagree, say so — that is a finding about measurement
-stability and it changes Round 3.
+### What counts as the three databases disagreeing, fixed now
+
+Not a judgement call. They disagree if **either**:
+
+- the **first diverging node** is not the same node on all three; or
+- loops on `entity_scope` in the slow state differ by more than **±10%** across
+  the three.
+
+If they disagree by that definition, **say so and stop** — Round 3's candidates
+were chosen against a stable attribution, and screening them against an unstable
+one wastes the round. That is a finding about measurement, and it is worth more
+than a confident answer built on three results that do not agree.
 
 ## Round 2 — what it may not do
 
