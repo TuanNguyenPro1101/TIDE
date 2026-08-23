@@ -1,7 +1,7 @@
 # Brief F29 — instruments first, then attribution, then a narrow screen
 
-**Fourth version. Codex has reviewed three of them and found faults in every
-one; all were mine and all are corrected here, in the open.** A brief that
+**Fifth version. Codex has reviewed four of them and found faults in every one;
+all were mine and all are corrected here, in the open.** A brief that
 quietly fixes itself teaches nobody, and this file is read by whichever model is
 cheapest that week.
 
@@ -393,120 +393,207 @@ stop.**
 
 # Round 3 — screen two cheap candidates, with a kill gate
 
-**Only if Round 2's attribution holds.** If Round 2 says the flip is not a
-join-order change around `entity_scope`, stop and hand back: these candidates
-were chosen against that reading.
+**Fifth review applied.** Codex returned NO-GO on the previous version with six
+mandatory fixes; all six are below and all were mine. The most important: my
+probe ceiling was gameable, my "same fingerprint" conclusion was stronger than
+the evidence, and the second candidate has been replaced.
+
+**Only if Round 2's attribution holds.** It does — `b58d7f6`.
 
 ## How to prototype — this is locked
 
 **Do not copy the query into a fixture.** ~300 lines of SQL transcribed by hand
 stops being the query you are trying to measure.
 
-Instead: **apply a temporary, uncommitted patch to
-`apps/api/src/data/binding.repository.ts`**, run the measurement, then restore
-and **prove the tree is clean** — paste `git status --short` showing nothing.
-That is the method I used for the F26 A/B and it is the only one that measures
-the real statement.
+Apply a **temporary, uncommitted patch**, run the measurement, restore, and
+**prove the tree is clean** — paste `git status --short` showing nothing.
 
-The patch is never committed. `binding.repository.ts` on your branch must be
-byte-identical to `main` when you hand back.
+The patch may touch **exactly two files**, and only these:
 
-## The two candidates, in order, measured separately
+- `apps/api/src/data/binding.repository.ts` (candidate 1);
+- `apps/api/src/data/period-coordinate.ts` (candidate 2).
 
-1. **`entity_scope AS NOT MATERIALIZED`.** One word. It is referenced twice, so
-   PostgreSQL materialises it and consumer restrictions never reach it;
-   inlining may push `binding_id` into each branch. Risk: the scope computation
-   is then done twice, and one bad plan can become another.
-2. **The four outer `UNION`s of `entity_scope` → `UNION ALL`.** You must prove
-   **two** things, not one: that the branches cannot overlap each other — they
-   filter on mutually exclusive `r.entity_scope` values, and `pinned_children`
-   is guarded by `consolidatedSubmissionId` — **and that no single branch can
-   emit a duplicate on its own**, since the outer `UNION` is currently absorbing
-   both. **Keep `UNION` inside the recursive `subtree`**: that one is cycle
-   protection.
+Both must be byte-identical to `main` when you hand back.
 
-Do not stack them and report one number.
+## The two candidates, measured separately, never stacked
 
-## Matrix, deliberately small
+**1. `entity_scope AS NOT MATERIALIZED`** (`binding.repository.ts:506`).
+Referenced twice — `:566` in `candidates`, `:657` in `coarse_candidates` — so
+PostgreSQL materialises it and consumer restrictions never reach it. Inlining may
+push `binding_id` into each branch. Risk: the scope computation is then done
+twice, and one bad plan can become another.
 
-Two candidates plus baseline × 159 and 1,159 facts × `entity_edge` unanalysed and
-analysed = twelve measurements, three warm observations each.
+**2. `binding_period AS NOT MATERIALIZED`** (`period-coordinate.ts:73`).
+**This replaces the `UNION ALL` candidate**, and the reason is Round 2's answer:
+Q1 named the missing **`binding_id` correlation** as the deeper cause, and
+`binding_period` is the CTE that carries it. It is referenced **four** times —
+`binding.repository.ts:465`, `:558`, `:649`, and `period-coordinate.ts:92` — so
+it is materialised for the same reason `entity_scope` is. This candidate tests
+the named cause directly.
 
-**3,000 facts, 19 entities and multi-version relevant facts are deliberately NOT
-in this round.** They run only on a survivor. A round that measures everything
-about a candidate that dies at the first gate has spent a day proving nothing.
+### Why `UNION ALL` was dropped
+
+Its proof obligation is not achievable cheaply, and the reason is a real property
+of the interface rather than a doubt about the idea. `resolveBindings` takes
+`readonly BindingRecord[]` (`:410`) with **no uniqueness contract** — passing the
+same binding twice is legal, and today's outer `UNION` silently absorbs the
+duplicate scope row. `UNION ALL` would duplicate candidate rows and could double
+an aggregate. The pinned branch has no database uniqueness on consolidated
+submission plus child entity either: `consolidation_input` is unique only by
+child submission (`0009_submission_versions_and_consolidation.sql:72`) and
+`submission.snapshot_id` is not unique (`0006_submission_workflow.sql:27`).
+
+Proving it safe would need a functional-dependency argument per branch, an
+enforced unique-binding input contract, and adversarial duplicate-input cases.
+That is no longer a four-keyword candidate. **Do not attempt it in this round.**
 
 ## Step zero — the 159-fact plan nobody has captured
 
-**Do this before measuring any candidate.** Round 2 captured 159 facts only in
-the five-table state; it never captured 159 **+ `entity_edge`**, because its two
-questions did not need it. Round 3's gate does.
+**Before measuring any candidate.** Round 2 captured 159 facts only in the
+five-table state, correctly — its questions did not need 159 **+ `entity_edge`**.
+Round 3's gate does.
 
-Capture it, using Round 2's committed instrument and artefact format. Then
-answer, in one line:
+Capture it three times, using Round 2's committed instrument and artefact format,
+and require identical full, candidate and coarse fingerprints **and structural
+counters** across the three before drawing any conclusion.
 
-> **At 159 facts, does the plan fingerprint change when `entity_edge` is
-> analysed — yes or no?**
+Then answer in one line: **at 159 facts, does the plan fingerprint change when
+`entity_edge` is analysed?**
 
-That answer decides how the gate applies, and I have written both branches so
-you do not have to judge:
+- **If it changes**, 159 is a second cliff and the gate applies at both volumes.
+- **If it does not change**, say exactly this and no more: **"159 is not a
+  demonstrated join-order flip."** Do **not** conclude the 7.14× gap is
+  per-probe cost — the fingerprint deliberately excludes costs, estimates, actual
+  counters, buffers, timing, sort and hash runtime details, and JIT state, and
+  PostgreSQL's JIT decision itself keys off estimated cost. Identical structure
+  can still differ there.
 
-- **If the fingerprint changes**, 159 is a second plan cliff and the gate applies
-  at both volumes as written.
-- **If it does not change**, then the 7.14× ratio Round 1 froze at 159 is *not* a
-  plan-choice problem — it is per-probe cost inside one plan shape. These two
-  candidates target the join-order flip and cannot be expected to move it.
-  **Report that, and gate on 1,159 only.** Killing a candidate for failing to fix
-  something it was never aimed at would be my error, not the candidate's.
+  In that branch, **still measure 159** and require output equality and no
+  regression, but let **1,159 decide survival**. Label any survivor
+  **"1,159 join-order survivor only; not implementation-ready until the 159
+  sensitivity is explained."**
 
-Either way, say which branch you took and why.
+The previous version said the candidates "cannot be expected to move" 159. That
+was false: changing the SQL can produce a new plan or remove work even when the
+two baseline states share a fingerprint.
+
+## Matrix
+
+**Twelve matrix conditions overall**, not twelve per candidate: baseline plus two
+candidates (3 variants) × 159 and 1,159 facts (2 volumes) × `entity_edge`
+unanalysed and analysed (2 states).
+
+**3,000 facts and 19 entities are deliberately not in this round.** They run only
+on a survivor.
+
+## Execution protocol — one way, no room to improvise
+
+**One private database per `(variant, volume)`** — six databases.
+
+Per database:
+
+1. populate completely;
+2. `ANALYZE` the five tables — `tenant, entity, period, indicator, fact_value`;
+3. **one warm-up execution, excluded from the record**;
+4. **three recorded unanalysed observations**;
+5. `ANALYZE entity_edge` **exactly once**;
+6. **one warm-up execution, excluded**;
+7. **three recorded analysed observations**.
+
+If either state's three observations spread by more than **±20%** on the median,
+that cell is **invalid, not pass and not fail** — report it as invalid and say so.
+An invalid cell is a measurement problem; do not convert it into a verdict.
+
+**Run Round 1's batch equality for each candidate before its performance
+measurement**, not only for survivors. A candidate that changes the answer is
+dead regardless of speed, and finding that out first is cheaper.
+
+**Fail fast.** A dead candidate reports every cell already measured and stops. It
+is not required to complete the rest of the matrix.
 
 ## Kill gate, pre-committed now
 
-A candidate must clear **all three**, not the ratio alone — a stable plan that
-still fires hundreds of thousands of probes will die on a 2-CPU runner.
+At **1,159 facts**, and at 159 only if step zero says the fingerprint changes.
 
-At **1,159 facts**, and at 159 only if step zero says the fingerprint changes:
+**Wall-clock, two legs — the second exists because the first can be satisfied by
+making everything equally slow:**
 
-- **wall-clock**: analysed ÷ unanalysed `resolveMs` ratio **≤ 1.25×**;
-- **structural**, three numbers, all anchored to values Round 2 actually
-  observed rather than invented here:
-  - candidate probes, analysed ÷ unanalysed, **≤ 2×**;
-  - candidate probes in the **analysed** state **≤ 7,250** — ten times the 725
-    that Round 2 measured for the good plan at 1,159;
-  - candidate probes in the **unanalysed** state **≤ 1,450** — twice that 725, so
-    a candidate cannot pass by making the fast state worse until the ratio looks
-    flat;
-- **output**: identical to baseline under **Round 1's batch equality**, not only
-  the nine per-binding cases.
+- ratio: analysed ÷ unanalysed `resolveMs` median **≤ 1.25×**;
+- absolute: `max(candidate unanalysed median, candidate analysed median)` ÷
+  **baseline unanalysed median** **≤ 1.25×**, baseline and candidate measured in
+  the same session and topology.
 
-Fail any one and the candidate is **dead**. Stop measuring it: do not tune it, do
-not combine candidates, do not try a third volume hoping it improves.
+**Structural, three numbers — and read the caveat:**
 
-**Report the numbers even when a candidate dies.** A candidate that lands between
-7,250 and 381,570 — the 69,195-probe middle plan is a real observed level — is
-not resurrected by this round, but it is evidence for the next decision and
-throwing it away costs information nobody can recover cheaply.
+- candidate probes, analysed ÷ unanalysed, **≤ 2×**;
+- candidate probes in the **analysed** state **≤ 7,250**;
+- candidate probes in the **unanalysed** state **≤ 1,450**.
+
+**Output:** identical to baseline under **Round 1's batch equality**, not only the
+nine per-binding cases.
+
+### What these numbers are, honestly
+
+7,250 and 1,450 are **deliberately generous screening ceilings** derived from the
+725-probe good plan Round 2 measured at 1,159 — ten times it and twice it. **`2×`
+is not observation-anchored**; it is a policy allowance for two different but
+cheap plans, and I am calling it that rather than dressing it as measurement.
+
+**None of them is proof of safety on a 2-CPU runner.** They are screen
+thresholds.
+
+**And the probe count alone is gameable.** `factPartitionProbes` is the **sum of
+`Actual Loops`** (`resolve-bindings.measurement-support.ts:302`), and PostgreSQL
+defines loops as **node executions, not rows scanned** — so a plan that replaced
+hundreds of thousands of index probes with a handful of sequential scans would
+report a tiny number and read everything. That is how F26 passed its gate. The
+absolute wall-clock leg is what closes it; neither leg is sufficient alone.
+
+At **159**, if step zero finds no structural flip, these probe numbers are **not
+anchored to any good 159 observation** — do not describe them as such. Use only
+output equality and the absolute no-regression condition there.
+
+Fail any applicable leg and the candidate is **dead**. Do not tune it, do not
+combine candidates, do not try a third volume hoping it improves.
+
+**Report the numbers even when a candidate dies.** The 69,195-probe middle plan
+is a real observed level; a candidate landing between is not resurrected by this
+round, but discarding the measurement costs information nobody can recover
+cheaply.
+
+## Evidence to retain for every measured state
+
+- full, candidate and coarse plan fingerprints;
+- fact scan node types and index types;
+- candidate and coarse `entity_scope` loops, separately;
+- shared hits, reads and temporary blocks at the root and per branch;
+- sort and hash spill details, and JIT state;
+- actual rows × loops for the expensive nodes;
+- SQL and parameter hashes, with **parameter equality required within each
+  pre/post-`ANALYZE` database**.
 
 ## What Round 3 does NOT check, and why
 
-**`submission.commit.integration.test.ts` is not an acceptance for this round.**
-A candidate that exists only under a temporary patch during measurement is not
-on that test's code path in the committed tree, so running it would be a green
-proxy proving nothing. It becomes an acceptance in the implementation round, if
-there is one.
+**`submission.commit.integration.test.ts` is not an acceptance.** A candidate
+that exists only under a temporary patch is not on that test's code path in the
+committed tree, so running it would be a green proxy. Round 1's batch equality is
+the semantic path that matters during a temporary prototype.
 
 ## Round 3 — acceptance
 
-- Per candidate: the twelve-cell table with conditions, all three gate numbers,
-  alive or dead.
-- Batch equality for any survivor.
-- `git status --short` empty, pasted, proving no patch survived.
-- A recommendation, including **"neither works, here is what I would try
-  next"** — that is a good outcome.
+- Step zero's three captures, their fingerprint agreement, and the one-line
+  answer.
+- Per candidate: every cell measured, marked pass, fail or **invalid**, with the
+  conditions beside it; both wall-clock legs; the three structural numbers; batch
+  equality run **before** performance.
+- `git status --short` empty, pasted, proving no patch survived in either file.
+- A recommendation, including **"neither works, here is what I would try next"** —
+  that is a good outcome — and the survivor label if step zero took the
+  no-flip branch.
 
 **Do not implement anything for real, however good the numbers look.** Whether a
 survivor ships is the founder's decision.
+
 
 ---
 
