@@ -379,6 +379,17 @@ fixture F26 wrote (voided-newest cases, the nine-case equality instrument and
 its baseline); those were the round's real value and they verified F27 an hour
 before the revert.
 
+**CI confirmed the F26 revert, 2026-08-23.** On `284f2cc`: `validate`, `Gate 1`
+and `images` all green, restored from the red at `5847662`. Only
+`Kubernetes delivery path` stays red, and it is the old F21 leg — unchanged, not
+a new break. Its log says `failed-submit poll request failed (curl=28)`, which is
+a **timeout on the poll request itself**: `GET /submissions/:id` is exceeding the
+20 s ceiling on the runner, on a bootstrap database that has never been analysed.
+That is F28's case and F28's path 3 is that very bootstrap job, so F28 carries a
+prediction — delivery goes green — which is written into the round and will be
+read against CI. **A prediction recorded before the measurement is worth more
+than the same claim made afterwards**, and this one is cheap to be wrong about.
+
 **A "measured" number can be narrower than the claim it is used for.**
 `ROADMAP.md:130` said D28 need not be revisited, on 221 ms of cold-load +
 recalc. That 221 ms is the **engine**, isolated — it never included
