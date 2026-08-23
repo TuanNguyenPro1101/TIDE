@@ -1,0 +1,1 @@
+NOT CAPTURED — Part C was optional. I did not restart the normal disposable stack with `SUBMIT_TIMEOUT_MS=1` or attempt the timing-sensitive click, because the required Part A and Part B captures were already complete and the optional race was not needed to establish this U1 result. No API, DevTools, or direct database action was used to manufacture the state.
