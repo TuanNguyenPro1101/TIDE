@@ -390,6 +390,35 @@ prediction — delivery goes green — which is written into the round and will 
 read against CI. **A prediction recorded before the measurement is worth more
 than the same claim made afterwards**, and this one is cheap to be wrong about.
 
+**F28 failed, and one three-row table explains it.** Analysing the whole
+catalogue after populate made `resolveBindings` **33× slower** at 1,159 facts —
+2,438 ms and 381,570 probes, against 74 ms and 725 probes with a five-table
+analyse. Bisected on one base in one session: of the eleven tables the query
+touches, **only `entity_edge` flips it** (2,441 / 2,437 / 2,443 ms across three
+runs; every other table stays at 72–75 ms). It is the hierarchy table, three
+rows in the seed, joined three times by the recursive walk at
+`binding.repository.ts:501,:518,:529`. Accurate statistics on it make the
+planner mis-estimate the recursive CTE and explode the fact probes 526×.
+
+Two things follow, and the second is the one that matters. **My 43 ms figure
+from this morning was luck** — it depended on `entity_edge` being unanalysed,
+and I built a whole brief on it. And **the product now carries a landmine**: a
+DBA running a routine `ANALYZE` makes every form 33× slower, and nothing would
+connect the two. PostgreSQL's own autovacuum will not trip it — an 18-row table
+never reaches the default threshold of 50 changes — which is precisely why it
+would sit unnoticed until a human ran maintenance.
+
+So **"the wall is the planner, not the fan-out" was half right.** The planner
+explains the 700× swing; the reason any plan choice *can* swing 700× is the
+381,570 fan-out. Remove the fan-out and the sensitivity stops mattering. The
+Ask-first architecture question F27 diagnosed is the real work, and no amount
+of populate-time analysis substitutes for it.
+
+**And the round did nothing wrong.** It followed the brief exactly, including my
+instruction that a catalogue-wide analyse is acceptable and a hand-written table
+list is not. That instruction is what produced the regression. It opened its
+report with the failure and refused to call the round a pass.
+
 **A "measured" number can be narrower than the claim it is used for.**
 `ROADMAP.md:130` said D28 need not be revisited, on 221 ms of cold-load +
 recalc. That 221 ms is the **engine**, isolated — it never included
