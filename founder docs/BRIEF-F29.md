@@ -1,13 +1,12 @@
 # Brief F29 — instruments first, then attribution, then a narrow screen
 
-**Third version. Codex reviewed the first two and found faults in both; all of
-them were mine and all are corrected here, in the open.** A brief that quietly
-fixes itself teaches nobody, and this file is read by whichever model is
+**Fourth version. Codex has reviewed three of them and found faults in every
+one; all were mine and all are corrected here, in the open.** A brief that
+quietly fixes itself teaches nobody, and this file is read by whichever model is
 cheapest that week.
 
-**Hand out Round 1 only.** Round 2 depends on Round 1's repaired instruments.
-Round 3 must not start if Round 2's attribution does not hold. Do not take all
-three at once.
+**Round 1 merged as `9386135`. Hand out Round 2 only.** Round 3 stays blocked
+on Round 2's attribution and must not start if it does not hold.
 
 ---
 
@@ -189,56 +188,148 @@ is not measuring what it claims.
 
 # Round 2 — attribution, and nothing else
 
-Measurement only. **No prototype, no product change, no optimisation.** Do not
-start until Round 1 is merged.
+Measurement only. **No prototype, no product change, no optimisation.** The
+deliverable is twelve committed raw JSON plans, their manifests, and answers to
+two questions.
+
+## Database topology — nine databases, not three
+
+**This is the fix that matters most.** v3 said "three databases, four plans
+each". That is incompatible with the instrument and, worse, it would not
+reproduce the numbers it exists to explain: `measure()` calls
+`createTestDatabase()` **per volume** (`resolve-bindings.volume.ts:91`), and
+every historical figure — 728 ms at 159, 277 ms at 359, 74 ms at 1,159 — came
+from a database freshly created at that volume. Growing one database 159 → 359
+→ 1,159 adds insertion order, cache state, physical layout and stale-statistics
+differences, so the plans would describe a different experiment from the timings.
+
+So: **three replicate sets, three fresh databases each.**
+
+| per replicate set | database | captures |
+|---|---|---|
+| 1 | fresh, populated to **159** | five-table state → 1 plan |
+| 2 | fresh, populated to **359** | five-table state → 1 plan |
+| 3 | fresh, populated to **1,159** | five-table state → 1 plan, then `ANALYZE entity_edge` → 1 plan |
+
+Nine databases, **twelve plans**, three replicates of four.
+
+**Always re-run the five-table `ANALYZE` after the final population step for
+that database**, so the state is the one the filename claims rather than
+whatever survived an earlier step.
+
+No `entity_edge`-analysed capture is needed at 159 or 359; the two questions do
+not require them.
 
 ## What to capture
 
-On **three** freshly created databases. On each one, capture raw
-`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON)`:
+`EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS, FORMAT JSON)`.
 
-| volume | statistics state | why |
-|---|---|---|
-| 159 | five tables analysed | the cliff question |
-| 359 | five tables analysed | the cliff question |
-| 1,159 | five tables analysed | the fast state |
-| 1,159 | **+ `entity_edge`** | the slow state |
+`VERBOSE` is new in this version: it supplies aliases and qualified output
+identifiers, without which naming a node unambiguously is guesswork.
 
-Four plans per database, twelve in all. Commit them as files, as
+**The instrument does not emit `SETTINGS` or `VERBOSE` today** —
+`resolve-bindings.measurement-support.ts:195` runs
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. That module is **shared with Round
+1's merged guard**, so you are authorised to extend it, on two conditions: the
+guard must still pass unchanged, and you must say in your report that you
+touched a shared instrument. **Do not fork a second copy of it.**
+
+**`SETTINGS` alone is not a configuration manifest.** It reports only
+planner-affecting values that *differ from PostgreSQL's built-in defaults*, so an
+empty `Settings` block proves nothing. Capture a `pg_settings` manifest once per
+database as well: `jit`, `jit_above_cost`, `work_mem`, `effective_cache_size`,
+`random_page_cost`, `seq_page_cost`, `effective_io_concurrency`,
+`join_collapse_limit`, `from_collapse_limit`, `geqo`, `geqo_threshold`,
+`plan_cache_mode`, `max_parallel_workers_per_gather`,
+`recursive_worktable_factor`.
+
+Commit the **full raw plan**, not a reduced node summary, as files, the way
 `founder docs/F21-plans/` already does.
 
-**"Five tables analysed" means the state `F27_ANALYZE=1` produces** —
-`tenant, entity, period, indicator, fact_value`, at
-`apps/api/test/measurements/resolve-bindings.volume.ts:98`. The slow state is
-that plus `ANALYZE entity_edge`.
+### Prove the statistics state, all of it
 
-**`SETTINGS` is required**, so the three databases are demonstrably compared
-under the same planner configuration. **The instrument does not emit it today** —
-`resolve-bindings.measurement-support.ts:195` runs
-`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. That module is shared with Round 1's
-merged guard, so **you are authorised to add `SETTINGS` to it**, on two
-conditions: the guard must still pass unchanged, and you must say in your report
-that you touched a shared instrument. Do not fork a second copy of it.
+v3 recorded `last_analyze` for `entity_edge` only. That proves the trigger
+transition and **not** that the five tables were analysed as claimed. Beside
+every plan, record:
 
-**Prove the statistics state rather than assuming it.** Round 1's guard already
-asserts `last_analyze` and `last_autoanalyze` are null before and non-null after
-(`apps/api/test/resolve-bindings.characterization.integration.test.ts`). Do the
-same here: for every one of the twelve captures, record `last_analyze` and
-`last_autoanalyze` for `entity_edge` **beside the plan**. A pair of plans whose
-statistics state was not what the filename claims is worse than no plans —
-autovacuum is not expected to touch a 3-row table, but *expected* is not
-*verified*.
+- `last_analyze` and `last_autoanalyze` for **all six** named tables — `tenant`,
+  `entity`, `period`, `indicator`, `fact_value`, `entity_edge`;
+- the same for **every `fact_value` partition**. `ANALYZE` on a partitioned
+  parent samples the hierarchy and recurses into partitions; the artefact should
+  show that it happened rather than assume it;
+- whether `pg_stats` rows exist for each relation;
+- `reltuples` and `relpages` for the fact parent **and each partition**, not only
+  `entity_edge`.
 
-## What to report
+Fact-table size and statistics are the variable that changes across 159/359/
+1,159, so for the non-monotonic question these are the evidence, not background.
+
+### Workload manifest, beside every plan
+
+A raw plan is not self-proving. Record:
+
+- PostgreSQL server version;
+- exact fact count and per-partition counts;
+- binding count — expected **101**;
+- resolution result — expected **11** facts, **101** periods, **112** rows;
+- **SHA-256 of the compiled SQL** and **SHA-256 of the canonical parameters**.
+  `measurement-support.ts:170` already captures the exact SQL and parameters the
+  repository executed and reuses them for `EXPLAIN`; hashing them makes that
+  equivalence visible in the artefact instead of asserted in prose;
+- `repositoryExecutionMs`, explicitly labelled as separate from `EXPLAIN`
+  execution time;
+- capture order, and whether this is the first or second execution on that
+  database.
+
+## Comparing two plans — normalised, or it is not reproducible
+
+"The first diverging node" is not yet a reproducible instruction, and that is my
+fault. `entity_scope` is scanned by **both** `candidates` (`:566`) and
+`coarse_candidates` (`:657`), each `fact_value` partition is scanned more than
+once, and "first" depends on traversal direction and JSON child order.
+
+Define it mechanically:
+
+1. **Locate the `candidates` branch** by the fact scan carrying the
+   `fiscal_year` predicate.
+2. **Normalise each node** to a structural signature: `Node Type`, `Join Type`,
+   `Parent Relationship`, `Relation Name`, `Alias`, `Index Name`, `CTE Name`, and
+   the ordered signatures of its children.
+3. **Exclude** costs, estimates, actual rows, loops, timing and buffers from that
+   signature. Those are what you are trying to explain; they cannot be part of
+   the key.
+4. **Walk from the candidate-branch root**, deterministic depth-first in
+   child-array order.
+5. **Report the first mismatching JSON path** and both normalised signatures.
+6. **Separately report the first join whose ordered child anchors differ.** That
+   is the join-order attribution; the two are not the same question.
+
+Report `entity_scope` loops **separately for the candidate and coarse
+branches**. One combined number is ambiguous.
+
+## What else to report
 
 - Estimated against actual rows at `requests`, `request_methods`,
   `binding_period`, `period_scope`, `entity_scope`.
-- **The first node whose join order differs between the 1,159 pair.** This is
-  the headline.
-- Loops on `entity_scope`; loops on each `fact_value` partition.
-- Planning time, execution time, JIT time; shared hits and reads.
-- `pg_class.reltuples` and `relpages` for `entity_edge`, plus its `pg_stats`
-  rows, in both states.
+- Loops on each `fact_value` partition, and the relation and index names used.
+- Planning time, execution time, and the JIT block — or an explicit **"JIT
+  absent"**.
+- Shared hits and reads, at the root and per branch.
+- Rows removed by filter and join filter.
+- Worker counts if any parallel node appears.
+- Normalised plan fingerprint, and the candidate and coarse branch fingerprints
+  separately.
+
+## The execution-order bias, and say it in the report
+
+On the 1,159 database the slow capture **necessarily follows** the fast one, so
+buffers are warm in the slow state's favour. That does not change which plan the
+planner picks, but it does mean **those two execution times are not a clean A/B**.
+
+Use the pair for **plan attribution only**. Round 3 is the performance screen.
+Keep `repositoryExecutionMs` as the honest wall number and keep it distinct from
+`EXPLAIN ANALYZE` execution time, which is instrumented and inflates when
+millions of node operations are measured.
 
 ## The two questions, answered on the first two lines
 
@@ -246,29 +337,48 @@ autovacuum is not expected to touch a 3-row table, but *expected* is not
    `entity_scope`, or something else?**
 2. **The non-monotonic run** — 159 at 728 ms, 359 at 277 ms, 1,159 at 74 ms, all
    with `entity_edge` unanalysed, *faster with more data*. Which volume sits on
-   which side of which plan cliff? If the plans do not answer it, **say they do
+   which side of which plan cliff? **If the plans do not answer it, say they do
    not** and record it unresolved rather than reasoning past it.
 
-### What counts as the three databases disagreeing, fixed now
+If all three volume plans have distinct fingerprints matching their timings, the
+cliff is identified. If the fingerprints match while the timings stay
+728/277/74, the plans do not explain it — and saying so is a good outcome.
 
-Not a judgement call. They disagree if **either**:
+### What counts as the three replicates disagreeing, fixed now
 
-- the **first diverging node** is not the same node on all three; or
-- loops on `entity_scope` in the slow state differ by more than **±10%** across
-  the three.
+v3 said `entity_scope` loops must agree within **±10%**. That was the wrong kind
+of threshold for the quantity: `Actual Loops` is **structural**, not a noisy
+wall-clock measurement, and with deterministic seed data and the same plan it
+should be **identical**. Applying a timing tolerance to an executor count is the
+same category error as F26's — matching the tolerance to the wrong quantity —
+pointing the other way.
 
-If they disagree by that definition, **say so and stop** — Round 3's candidates
-were chosen against a stable attribution, and screening them against an unstable
-one wastes the round. That is a finding about measurement, and it is worth more
-than a confident answer built on three results that do not agree.
+The replicates agree only if, **for each state**, all three are **exactly
+equal** on:
+
+- the normalised plan fingerprint;
+- candidate-branch and coarse-branch `entity_scope` loop counts;
+- candidate fact-partition probe counts.
+
+Any inequality means they disagree: **say so and stop.** Round 3's candidates
+were chosen against a stable attribution and screening them against an unstable
+one wastes the round.
+
+**If a parallel node appears**, record worker counts and define the aggregate
+**before** measuring. Do not introduce a tolerance afterwards to absorb it.
+Percentage tolerances belong to wall-clock numbers, never to executor loops.
 
 ## Round 2 — what it may not do
 
 No change to `binding.repository.ts`. No `NOT MATERIALIZED`, no `UNION ALL`, no
-index, no schema change, no `ANALYZE` in any population path, no dependency. If
-a fix becomes irresistible while reading the plans, **write it down and stop.**
+index, no schema change, no `ANALYZE` in any population path, no dependency, no
+planner GUC. Extending the shared measurement module with `VERBOSE`/`SETTINGS`
+and manifest capture is the **only** code change authorised, and Round 1's guard
+must still pass.
 
----
+If a fix becomes irresistible while reading the plans, **write it down and
+stop.**
+
 
 # Round 3 — screen two cheap candidates, with a kill gate
 
