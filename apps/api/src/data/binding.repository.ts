@@ -568,6 +568,7 @@ export class PostgresBindingRepository implements BindingRepository {
           ON fv.tenant_id = r.tenant_id
          AND fv.entity_id = es.entity_id
          AND fv.period_id = ps.period_id
+         AND fv.fiscal_year = ps.fiscal_year
          AND fv.indicator_id = r.indicator_id
          AND fv.scenario_id = ${input.scenarioId}::uuid
            AND fv.dim_tuple_id = r.dim_tuple_id

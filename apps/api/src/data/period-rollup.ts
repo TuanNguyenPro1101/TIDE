@@ -21,10 +21,11 @@ export function periodScopeCte(requestedPeriods: SqlFragment): SqlFragment {
     requested_periods AS (
       ${requestedPeriods}
     ),
-    period_scope (root_period_id, tenant_id, period_id, start_date, agg_method, depth) AS (
+    period_scope (root_period_id, tenant_id, period_id, fiscal_year, start_date, agg_method, depth) AS (
       SELECT requested.root_period_id,
              requested.tenant_id,
              period.period_id,
+             period.fiscal_year,
              period.start_date,
              requested.agg_method,
              0
@@ -36,6 +37,7 @@ export function periodScopeCte(requestedPeriods: SqlFragment): SqlFragment {
       SELECT scope.root_period_id,
              scope.tenant_id,
              child.period_id,
+             child.fiscal_year,
              child.start_date,
              scope.agg_method,
              scope.depth + 1
