@@ -1,3 +1,8 @@
+> **Superseded by `BRIEF-F27.md` (2026-08-23).** The content below is
+> reproduced there as Round 2, with a sequencing rule: it must not run
+> while F27's measurements are outstanding, because `demo-up.sh` holds
+> 5432 and F27 measures a statement on it. Kept for history.
+
 # Brief U1 — three captures the last UAT could not produce, and one of them may be a defect
 
 One round, one worktree, one branch. **This round changes no product code and
