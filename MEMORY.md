@@ -335,6 +335,28 @@ indicators against the same 159 facts changed nothing). So the cost grows with
 the tenant's **total** facts, not with the facts the query needs. It predates
 F26 and F26 does not move it.
 
+**Why it grows with total facts — measured 2026-08-23.** `fact_value` is
+`PARTITION BY LIST (fiscal_year)`, and `candidates` joins it on six columns
+without `fiscal_year`, so nothing prunes: the baseline plan probes **all five
+partitions 381,570 times each** — 1,907,850 probes to return 112 rows — and
+**four of the five return zero rows every time**. The schema was built for the
+predicate that is missing: `period.fiscal_year` (`0002_master_data.sql:78`), a
+composite FK `(period_id, fiscal_year)` (`0003_fact_store.sql:57`), and a
+comment at `0002:82` saying why the column is duplicated. The break is
+`period_scope` (`period-rollup.ts:24`), which declares six columns and drops
+`fiscal_year` although both recursive branches already join `period`.
+`period_id` is the PRIMARY KEY, so the added predicate is a semantic no-op.
+Briefed as F27; founder authorised the danger zone on 2026-08-23.
+**Pruning is a 5× cut on probe count and does not touch the 381,570 fan-out** —
+the acceptance is the 1,159-row wall, not the probe count.
+
+**A "measured" number can be narrower than the claim it is used for.**
+`ROADMAP.md:130` said D28 need not be revisited, on 221 ms of cold-load +
+recalc. That 221 ms is the **engine**, isolated — it never included
+`resolveBindings`, which is where the cost actually is. The number was right and
+the conclusion drawn from it was wrong for three weeks. Before quoting a
+measurement as clearing a threshold, ask **what the measurement excluded.**
+
 **The roadmap already pre-committed what to do about this.** Gate 1's section
 says: *"If cold-load + recalc at pilot workbook size exceeds 2–3 s, D28
 (synchronous submit) must be revisited before any UI work begins."* F25 measured

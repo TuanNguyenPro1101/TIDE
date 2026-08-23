@@ -131,6 +131,18 @@ Về hiệu năng: 221 ms cold-load + recalc ở cỡ workbook thí điểm, đo
 dev M4. Xa ngưỡng 2–3 s của D28, nên D28 **không phải xem lại**. Con số dùng
 để quyết định thật vẫn phải đến từ hạ tầng giống production.
 
+> **Đính chính 23/08/2026 — câu "D28 không phải xem lại" ở trên đã hết đúng.**
+> 221 ms là thời gian của **engine tính toán**, đo cô lập. Nó không bao gồm
+> `resolveBindings`, tức bước đọc fact từ kho ra trước khi engine có gì để
+> tính — và đó mới là chỗ chi phí nằm. Đo lại ngày 22/08 (F25) ở shape 19 đơn
+> vị: `GET /submissions/:id` **6.309 ms**, submit **7.089 ms**, so với §5b
+> p95 < 2 s và trần cứng < 3 s.
+>
+> **Ngưỡng ở dòng 100 đã chạm, nên D28 phải được xem lại.** Đoạn trên giữ
+> nguyên vì nó ghi đúng những gì đo được ngày 05/08; cái sai không phải con số
+> mà là kết luận rút ra từ một phép đo hẹp hơn điều nó được dùng để khẳng định.
+> Xem F25 và F27 trong `UX-FINDINGS.md`.
+
 ---
 
 ## Pre-week 2 — Data model and conventions lock

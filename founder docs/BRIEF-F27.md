@@ -5,9 +5,13 @@ one that matters. Round 2 is U1, three UAT captures, and it is appended here
 because it must not run at the same time — see *Sequencing*.
 
 **Round 1 changes fact-resolution SQL. That is `apps/api/src/data/` and it is
-normally Ask first.** Scope is fixed below and nothing outside it moves. If the
-work cannot be done inside that boundary, **stop and say so** — that is a good
-outcome and cheaper than a patch nobody can review.
+normally Ask first. The founder authorised this round on 2026-08-23, for the two
+sites named in Part A and nothing else** — `period_scope` in
+`apps/api/src/data/period-rollup.ts:24`, and the `fact_value` join inside
+`candidates` in `apps/api/src/data/binding.repository.ts:546`. Everything outside
+those two stays untouched. If the work cannot be done inside that boundary,
+**stop and say so** — that is a good outcome and cheaper than a patch nobody can
+review.
 
 ---
 
