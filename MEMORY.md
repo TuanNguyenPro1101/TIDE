@@ -350,6 +350,35 @@ Briefed as F27; founder authorised the danger zone on 2026-08-23.
 **Pruning is a 5× cut on probe count and does not touch the 381,570 fan-out** —
 the acceptance is the 1,159-row wall, not the probe count.
 
+**The wall is the planner, not the fan-out — and I forbade the round that
+would have found it.** At 1,159 tenant fact rows `resolveBindings` completes in
+**42.982 ms** once the database has statistics, and **times out at 30,000 ms**
+without them. Same query, same data, reproduced independently on 2026-08-23.
+More than 700×. F21 declared the statistics hypothesis dead on a measurement at
+**159** rows, where un-analysed happened to be faster; F25's brief said out loud
+that this might invert at volume and would be a finding if it did — and then I
+wrote into that same brief *"no `ANALYZE` goes into the seed or the bootstrap,
+and this round must not propose one."* I wrote the warning and the prohibition
+in one document. **A conclusion drawn at one volume is not a law; when a brief
+names the condition under which it would flip, that condition is the next
+measurement, not a footnote.** Where this bites is databases created and used
+immediately — CI, the delivery test, `demo-up.sh`, and the window after a bulk
+issuance before autovacuum catches up. Production at rest is analysed.
+
+**F26 was reverted eight hours after I merged it, and my own acceptance metric
+is why it passed.** It did exactly what its brief asked — coarse-branch probes
+625,695 → 1 — by replacing index probes with `coarse_fact_rows AS MATERIALIZED`,
+and cost **5.1× wall-clock** on the real paths: `submission.commit.integration`
+219,470 ms against 25,441 ms, measured on one machine with that file the only
+difference. It is what turned CI's `validate` red. I had written this exact trap
+into this file the day before — *"a probe count rewards replacing index probes
+with a full materialisation, which is exactly what F26 did"* — and concluded
+*"that was fine here."* **Pair every count-based threshold with a wall-clock one
+on a real test file, and run both sides yourself.** The revert kept every
+fixture F26 wrote (voided-newest cases, the nine-case equality instrument and
+its baseline); those were the round's real value and they verified F27 an hour
+before the revert.
+
 **A "measured" number can be narrower than the claim it is used for.**
 `ROADMAP.md:130` said D28 need not be revisited, on 221 ms of cold-load +
 recalc. That 221 ms is the **engine**, isolated — it never included
