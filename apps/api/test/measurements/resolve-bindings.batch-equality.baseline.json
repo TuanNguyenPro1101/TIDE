@@ -1,0 +1,86 @@
+{
+  "liveMixedScopes": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb07",
+        "currencyCode": "VND",
+        "valueNum": "11.000000000",
+        "reason": null,
+        "errorDetail": null
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb08",
+        "currencyCode": "VND",
+        "valueNum": "22.000000000",
+        "reason": null,
+        "errorDetail": null
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb09",
+        "currencyCode": "VND",
+        "valueNum": "33.000000000",
+        "reason": null,
+        "errorDetail": null
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb10",
+        "currencyCode": "VND",
+        "valueNum": "44.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb07",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb08",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb09",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb10",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "pinnedChildren": {
+    "facts": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb11",
+        "currencyCode": "VND",
+        "valueNum": "55.000000000",
+        "reason": null,
+        "errorDetail": null
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb12",
+        "currencyCode": "VND",
+        "valueNum": "66.000000000",
+        "reason": null,
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb11",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "00000000-0000-4000-8000-00000000fb12",
+        "periodId": "00000000-0000-4000-8000-000000000321",
+        "fiscalYear": 2026
+      }
+    ]
+  }
+}
