@@ -168,8 +168,19 @@ the agent is. Three ways mine have failed:
   needed were ones only I could produce. Handing over *data I measured* cost one
   command and unblocked the round; asking them to try harder would have cost a
   round-trip. **Before writing an acceptance step, ask what it needs that a
-  worktree does not have** — a socket, a port, a credential, a built image — and
-  either supply it or take that leg yourself in the brief, in writing.
+  worktree does not have** — a socket, a port, a credential, a built image, **or
+  git history** — and either supply it or take that leg yourself in the brief, in
+  writing.
+  *And it happened again, 2026-08-24.* S5's brief said to install "the chart at
+  the pinned pre-S5 commit `c6293b6`". The round implemented it faithfully with
+  `git archive`, the delivery test passed on my laptop, and CI went red:
+  `actions/checkout@v4` defaults to a **shallow clone holding only the tip
+  commit**, so that object does not exist there. The environment a guard runs in
+  is part of the guard's specification — and *history* is an environment property
+  I had never once thought to name. The failure also surfaced three lines later
+  as `tar: This does not look like a tar archive`, which reads like a corrupt
+  archive rather than a missing object: **when a guard depends on something the
+  environment may not have, make it say so itself.**
 - **Leaving the sensitivity unstated.** "Make the closing depend on an input"
   was read as "on any cell a human types". Say which *fact* must move the
   number, and say what the probe must vary.
