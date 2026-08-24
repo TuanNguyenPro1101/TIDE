@@ -350,6 +350,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
 | `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted **as the credential the API actually runs with** | #1 — D45 moved it out of prose, and S2 (2026-08-19) moved it out of the test harness. Until then the application connected as the **schema owner**, who bypasses every revocation, while the tests proved them under a manual `SET ROLE` that production did not have. The delivery test now reads the deployed Secret, refuses if it still names the owner, checks `current_user`, and requires the forbidden write to fail |
+| **no privileged credential in the API pod's environment**, enumerated from the running pods and proved by privilege | #1 and D13, from the other side. S2 proved the application does not *use* the owner; S5 (2026-08-24) proved it cannot. The chart no longer carries the owner credential at all, a Pod-template checksum makes an upgrade actually roll the pods, and the guard walks every API pod by selector, treats every `postgres://` value as a credential, and requires **all six** revoked operations — `UPDATE`, `DELETE`, `TRUNCATE` on `fact_value` **and** `audit_log` — to be refused, each in its own transaction. It proves the **container environment** only: a ServiceAccount token is still mounted, and Helm's release history still holds the old credential |
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13, and the same runtime-credential proof as the row above. `INSERT` stays allowed on both tables: the rule is *append-only*, not *no writes*, and a guard that forbade inserts would be wrong in the other direction |
 | entity-scoped export, asserted with two units of **one** tenant | S1 (2026-08-19). Export creation, status and file download filtered by tenant alone, so a unit that knew a neighbour's submission id could download their workbook. The old guards used a *foreign tenant*, which is why they passed for years while the boundary did not exist — the decoy must have something to hide |
 | `PARENT_APPROVER` gate on template authoring and period issuance, with `UNIT_APPROVER` negatives | S1. Every prior fixture built a parent subject, so the suite was green with or without a gate. `POST /issuances` creates submissions for every unit in the hierarchy version |
@@ -394,6 +395,14 @@ then moved into one file for this reason; and a currency hardcoded into **two**
 seeded workbooks where the round was briefed on one. SQL views beside
 hand-built CTEs, and seed documents beside their siblings, are where a rule
 quietly forks.
+
+**A guard that is never run is not a guard, whatever it proves.**
+`apps/api/test/measurements/resolve-bindings.equality.ts` carries the nine scalar
+resolver cases, the batch baseline and — since F30 — a duplicate-binding control.
+It is a standalone script with a `main()`, matched by no vitest include, named by
+no package script and called by no workflow. **It has never run in CI.** The
+Round 1 characterisation guard beside it does run, because it is a `.test.ts`.
+When you add an instrument, check which of those two you have built.
 
 **Watch a guard's margin, not only its colour.** The Gate 2.5 period-chain test
 passed CI at 59,597 ms against a 60,000 ms limit — 0.7% of headroom — for weeks,
