@@ -3522,8 +3522,21 @@ verify_realm_users_and_app_users
 
 echo "[delivery-test] step 3/7: prove upgrade from pinned pre-S5 chart (storage-driver=$EXPORT_STORAGE_DRIVER)"
 PRE_S5_CHART_ROOT="$TMP_DIR/pre-s5-chart"
+PRE_S5_COMMIT="c6293b6"
 mkdir -p "$PRE_S5_CHART_ROOT"
-git -C "$REPOSITORY_ROOT" archive c6293b6 deploy/helm/tide | tar -x -C "$PRE_S5_CHART_ROOT"
+# This leg reads the pinned pre-S5 chart out of git history. A shallow clone
+# does not have that commit, and the failure then surfaces as
+# "tar: This does not look like a tar archive" several lines later, which
+# reads like a corrupt archive rather than a missing object. CI checks out
+# the delivery job with fetch-depth: 0 for this reason; say so plainly here
+# rather than making the next reader work it out from tar's complaint.
+if ! git -C "$REPOSITORY_ROOT" cat-file -e "${PRE_S5_COMMIT}^{commit}" 2>/dev/null; then
+  echo "[delivery-test] pinned pre-S5 commit ${PRE_S5_COMMIT} is not in this clone." >&2
+  echo "[delivery-test] the upgrade proof needs full git history — use fetch-depth: 0" >&2
+  echo "[delivery-test] (checkout defaults to a shallow clone with only the tip commit)" >&2
+  exit 1
+fi
+git -C "$REPOSITORY_ROOT" archive "$PRE_S5_COMMIT" deploy/helm/tide | tar -x -C "$PRE_S5_CHART_ROOT"
 apply_tide_release "$PRE_S5_CHART_ROOT/deploy/helm/tide" no yes
 
 kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s

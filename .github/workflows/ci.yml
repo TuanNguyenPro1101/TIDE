@@ -202,6 +202,12 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          # S5's upgrade proof reads the pinned pre-S5 chart out of git
+          # history with `git archive`. The default shallow clone has only
+          # the tip commit, so that leg failed on CI while passing on a
+          # laptop with full history. Do not restore the default.
+          fetch-depth: 0
 
       - name: Install pinned k3d
         shell: bash
