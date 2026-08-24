@@ -434,6 +434,40 @@ different between states — I recomputed them with my own normalisation.
 look tolerable because they are few. Any future claim that "the demo is fine"
 has to survive that sentence.
 
+**F29 Round 3 screened two planner nudges, and both are dead.**
+`entity_scope AS NOT MATERIALIZED` failed at 159 on every leg. `binding_period
+AS NOT MATERIALIZED` passed the statistics ratio at 1,159 at **1.011** while
+taking the good state from **70.964 ms to 1,765.792 ms** — the absolute
+wall-clock leg is the only thing that caught it, and that leg exists solely
+because Codex showed the probe ceiling was gameable the way F26 gamed it. **The
+gate a review forced in is the gate that fired.**
+
+**The right reading is that candidate 2 relocated the pathology, not that it
+failed to help.** At 159 it went 707.5 ms → 106.6 ms unanalysed and 5,308 ms →
+180 ms analysed, reaching **525 probes — better than the best plan measured
+anywhere in F29** (the good baseline is 725). It loses at 1,159. Since **fact
+counts only ever grow**, a change that wins at 159 and loses at 1,159 wins today
+and loses permanently. Judge every future candidate on that asymmetry, not on
+the volume we happen to sit at.
+
+**A structural counter a candidate can delete is not a gate**, and two failed
+that way in one round. `NOT MATERIALIZED` inlines the CTE, so the `CTE Scan`
+node disappears and candidate 1's `entity_scope` counter reads `nodeCount: 0` in
+both states; candidate 2 moved `fiscal_year` above the fact scans and the legacy
+probe locator read **0**. A zero meaning *unmeasurable* looks exactly like a
+zero meaning *fixed*. Round 3 caught the second and reported it; I found the
+first at merge.
+
+**And the two counters decouple, so Round 2's attribution does not generalise.**
+Candidate 2 at 1,159 holds `entity_scope` loops at **1** in both states while
+still doing **381,570** fact probes. A guard watching loops alone would call
+that cell healthy.
+
+**Next is not another one-word planner nudge.** Explicit materialised coordinate
+relations joining request, binding-period, period-scope and entity-scope before
+entering the fact partitions — that is invasive, it is in a danger zone, and it
+needs its own founder-approved round.
+
 **Read a hash for what it proves.** The artefacts carry one `compiledSqlSha256`
 across all twelve captures and **nine** `canonicalParametersSha256` — one per
 database, shared by the two captures on the 1,159 one. So the hash proves
