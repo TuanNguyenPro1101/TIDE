@@ -91,13 +91,16 @@ Ba số gốc của Unit A, kỳ `2026-03`:
 3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, mẫu biểu
    **`Dòng tiền Demo · CASHFLOW_DEMO`**, **`Kỳ · Tháng 03/2026`**, loại
    **`Hồ sơ đơn vị`**, trạng thái **`Bản nháp`**, hạn **`09/03/2026`**.
-4. Bấm **`Xem chi tiết`**. Trang đúng có **`Chi tiết hồ sơ`**, kỳ **`Kỳ · Tháng
-   03/2026`**, loại **`Hồ sơ đơn vị`** và badge **`Bản nháp`**.
+4. Bấm **`Xem chi tiết`**. Ở `poc-demo-1`, trang đúng dùng tiêu đề chính là
+   **`Đơn vị A`** (không có heading riêng tên `Chi tiết hồ sơ`), kèm tên mẫu
+   **`Dòng tiền Demo`**, kỳ **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`** và
+   badge **`Bản nháp`**.
 
-Thanh điều hướng phải có **`Tổng quan`**, **`Hồ sơ`**, **`Mẫu biểu`**,
-**`Báo cáo`**, và **`Quản trị`** ở chân thanh — và **không có `Đơn vị`**. Mục
-`Đơn vị` đã bị gỡ vì nó không dẫn đi đâu; nếu thấy nó quay lại thì là
-regression. `Quản trị` phải là mục bấm được, không phải nút xám bị vô hiệu.
+Với `unit-a-demo`, thanh điều hướng có **`Tổng quan`**, **`Hồ sơ`** và
+**`Báo cáo`**; **`Mẫu biểu`** và **`Quản trị`** chỉ hiện với
+`parent-demo`. Cả hai vai trò đều không có `Đơn vị`. Mục `Đơn vị` đã bị gỡ vì
+nó không dẫn đi đâu; nếu thấy nó quay lại thì là regression. `Quản trị` phải là
+mục bấm được khi đăng nhập bằng parent, không phải nút xám bị vô hiệu.
 
 Mỗi màn chỉ có **một** tiêu đề chính, không có dòng chữ hoa nhỏ phía trên và
 không có câu mô tả lặp lại chính tiêu đề đó. Nếu một màn nào mở đầu bằng khối
@@ -105,8 +108,11 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 
 ### 2.2 Nhận diện form sáu tháng
 
-5. Mở tab **`Nội dung hồ sơ`**, sheet **`Dòng tiền`**. Phải thấy cột A là nhãn
-   và sáu cột dữ liệu **B, C, D, E, F, G**. Hàng 2 ghi **`Chỉ tiêu`** và
+5. Mở tab **`Nội dung hồ sơ`**, sheet **`Dòng tiền`**. Phải có cột A là nhãn
+   và sáu cột dữ liệu **B, C, D, E, F, G**. Ở viewport 1280×720, B–E là
+   phần nhìn thấy ban đầu; dùng thanh cuộn ngang của lưới để kiểm tra F–G,
+   không coi việc hai cột cuối nằm ngoài viewport là mất cột. Hàng 2 ghi
+   **`Chỉ tiêu`** và
    **tháng lịch thật của kỳ hồ sơ**: **`Tháng 03/2026`**, `Tháng 04/2026`,
    `Tháng 05/2026`, `Tháng 06/2026`, `Tháng 07/2026`, **`Tháng 08/2026`**.
 
@@ -218,7 +224,11 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 
 14. Bấm **`Gửi duyệt`** trong khi dải cảnh báo còn hiện. Hệ thống phải **từ
     chối** và mở ô nhận xét, nêu đúng các tháng dưới định mức. Nộp với ô trống
-    phải tiếp tục bị từ chối.
+    phải tiếp tục bị từ chối. Ở lượt `poc-demo-1`, nút **`Xác nhận`** chặn
+    ngay trên client với câu `Vui lòng nhập nhận xét giải trình trước khi gửi
+    duyệt.`; vì vậy lượt browser này không tự nó chứng minh được mã lỗi server
+    `MIN_CASH_COMMENT_REQUIRED`. Mã lỗi đó vẫn là bằng chứng API/fixture,
+    không ghi nhận như một mã đã nhìn thấy trên màn hình trong bước này.
 
     Đây là chốt chặn thật, không phải chỉ là một nút bị mờ: luật chạy trên số
     **server tự tính lại**, không phải số trình duyệt gửi lên.
@@ -227,10 +237,17 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     **`Thiếu hụt do tiến độ thu hồi công nợ chậm; đã trình phương án vay ngắn hạn.`**
     Bấm xác nhận. Badge đúng: **`Bản nháp → Đã nộp`**.
 16. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
-17. Bấm **`Phê duyệt`**. Một hộp thoại **`Phê duyệt hồ sơ`** phải mở ra với ô
-    **`Nhận xét phê duyệt`** đánh dấu **`Không bắt buộc`**.
+17. Với **`parent-demo`** trên `poc-demo-1`, sau `Nhận xử lý` action rail chỉ
+    có **`Trả lại`**; không có **`Phê duyệt`** cho hồ sơ đơn vị của Đơn vị A.
+    Đây là blocker của kịch bản parent-approves, không được đánh PASS bằng cách
+    suy luận. Nếu cần kiểm phần approval còn lại, đăng nhập chủ sở hữu
+    `unit-a-demo`: tài khoản này có nút **`Phê duyệt`**, và một hộp thoại
+    **`Phê duyệt hồ sơ`** mở ra với ô **`Nhận xét phê duyệt`** đánh dấu
+    **`Không bắt buộc`**. Đó là owner-approval witness, không phải parent
+    approval.
 
-    Kiểm **cả hai chiều**, vì chiều thứ hai mới là yêu cầu:
+    Trên nhánh **owner-approval**, kiểm **cả hai chiều**, vì chiều thứ hai mới
+    là yêu cầu:
     - bấm **`Xác nhận`** khi ô **để trống** → hồ sơ vẫn được duyệt, và bản ghi
       phê duyệt không có dòng nhận xét;
     - làm lại trên một hồ sơ khác có gõ nhận xét → câu đó phải xuất hiện trong
@@ -239,14 +256,16 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     Nếu ô trống bị chặn thì đó là finding: nhận xét ở đây là tuỳ chọn, khác với
     giải trình dưới định mức ở bước 14 vốn bắt buộc.
 
-    Badge đúng: **`Đã phê duyệt`**; cả **bốn** bước trong thanh trạng thái phải
-    hiện dấu hoàn thành, và biểu mẫu chuyển chỉ đọc.
+    Với owner-approval, badge đúng là **`Đã phê duyệt`**; cả **bốn** bước trong
+    thanh trạng thái hiện dấu hoàn thành, và biểu mẫu chuyển chỉ đọc. Nhánh
+    parent-approval được đánh `NOT CAPTURED` trong execution record vì không có
+    nút tương ứng.
 18. Mở tab **`Lịch sử xử lý`**. Câu giải trình ở bước 15 phải hiện ở đúng dòng
     `Đã nộp`.
 
 ### 2.6 Bản ghi phê duyệt
 
-19. Trên trang chi tiết của hồ sơ vừa duyệt, phải có khối **`Bản ghi phê
+19. Trên trang chi tiết của hồ sơ vừa duyệt bằng owner-approval, phải có khối **`Bản ghi phê
     duyệt`** với:
 
     | Nhãn | Giá trị đúng |
@@ -311,6 +330,13 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 26. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
     component `closing-balance`. Chọn B4 để thấy nhiều component; tổng phải đúng
     giá trị B4. Chọn B32 để kiểm component `legacy-coefficient`, lý do và actor.
+
+    **PoC1 witness, 2026-08-24:** sau owner-approval của `unit-a-demo`, B26 là
+    `4.910.998.990 VND`; panel hiển thị component `closing-balance`, cùng giá
+    trị đang dùng và actor kỹ thuật. PDF đã mở bằng mắt trong macOS Preview.
+    Excel đã tải thành công và được kiểm là Microsoft Excel 2007+, nhưng lượt
+    này không có Microsoft Excel hoặc Numbers để mở nó trong một spreadsheet
+    application; ghi `NOT CAPTURED`, không suy diễn thành PASS.
 
 ### 2.9 Mẫu biểu thứ hai: đọc lại số liệu, không sao chép
 
@@ -687,8 +713,8 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 5 | Contract forecast attributes | MISSING | Chưa có contract metadata |
 | 6 | Narratives / warnings | PARTIAL | Adjustment reason có; **warning nghiệp vụ đầu tiên có từ J7** (thiếu hụt so với định mức), kèm giải trình lưu trên `submission_event` và hiện trong bảng lịch sử; narratives dạng tự do vẫn chưa có ô để gõ — `patchDraftCells` chỉ nhận ô có binding ghi được, nên một ô tường thuật là thay đổi mô hình dữ liệu |
 | 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
-| 8 | Review / return / resubmit | PARTIAL | Return loop có. **Mâu thuẫn đã chốt ngày 18/08/2026, theo hướng giữ nguyên sản phẩm**: `RETURNED → SUBMITTED` là `SAME_VERSION` (`packages/shared/src/submission.ts:65`), và `APPROVED → DRAFT` là `NEW_VERSION` duy nhất (dòng 67). Kịch bản minh hoạ Bước 8 đã sửa lại cho khớp. Câu nói trong phòng họp: *hồ sơ bị trả lại sửa tại chỗ, giữ nguyên số phiên bản; phiên bản mới chỉ sinh khi mở lại một hồ sơ đã phê duyệt.* Vẫn PARTIAL vì **ký số chưa có**, không phải vì thiếu v2 |
-| 9 | Unit approval + digital signature | PARTIAL | Approval có; digital signature chưa có |
+| 8 | Review / return / resubmit | PARTIAL | Return loop có. **Mâu thuẫn đã chốt ngày 18/08/2026, theo hướng giữ nguyên sản phẩm**: `RETURNED → SUBMITTED` là `SAME_VERSION` (`packages/shared/src/submission.ts:65`), và `APPROVED → DRAFT` là `NEW_VERSION` duy nhất (dòng 67). Kịch bản minh hoạ Bước 8 đã sửa lại cho khớp. `poc-demo-1` xác nhận parent có thể nhận/trả hồ sơ đơn vị, nhưng không có nút duyệt; owner-approval mới đi tiếp được. Câu nói trong phòng họp: *hồ sơ bị trả lại sửa tại chỗ, giữ nguyên số phiên bản; phiên bản mới chỉ sinh khi mở lại một hồ sơ đã phê duyệt.* Vẫn PARTIAL vì **ký số chưa có** và parent-approval của hồ sơ đơn vị chưa có trên đường UI này |
+| 9 | Unit approval + digital signature | PARTIAL | Owner approval có và đã thấy bằng browser; parent không có action `Phê duyệt` trên hồ sơ đơn vị trong `poc-demo-1`; digital signature chưa có |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; **`Báo cáo` — bảng thanh khoản toàn Tổng công ty — có từ J6**, đọc fact đã duyệt, phân biệt *chưa báo cáo* với 0; reminder chưa có |
 | 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có. **Parent approve/freeze đã chứng minh**: CTO duyệt hồ sơ `CONSOLIDATED` của PARENT end-to-end trên `4ec5221` (submit → UNDER_REVIEW → approve, cả ba 201, state cuối `APPROVED`). Roll-up ba đơn vị **đã xem trên browser 18/08/2026** trong lượt e2e bốn vai: hợp nhất ghim `UNIT_A · phiên bản 1` và `UNIT_B · phiên bản 1`, ghi `UNIT_C · Bản nháp` vào danh sách **còn thiếu**, và báo cáo thanh khoản in `Chờ đủ đơn vị` thay cho tổng. Vẫn PARTIAL: **freeze của parent chưa có dòng UAT riêng kèm commit**, mới là một đoạn trong `UX-FINDINGS.md` |
 | 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
@@ -724,6 +750,7 @@ local hoặc output cũ.
 | Lượt UAT đầy đủ 63 bước | 2026-08-22 | `5847662` | Codex in-app Browser, `demo-up.sh` + một stack forced + một stack sạch | **PARTIAL** | `UAT-REPORT-2026-08-22.md` và 41 ảnh trong `uat-artifacts/`. Luồng chính đăng nhập → nhập → gửi → duyệt → báo cáo đạt; `4/4` trên báo cáo thanh khoản; vòng trả lại của parent đạt; `Đang tính toán` tự cập nhật có ảnh (`61-processing-auto-poll.png`). **Bốn khoảng trống**: bước 11 nộp nhầm ảnh (xem dòng dưới); bước 24–25 không tải được file qua Browser tích hợp; bước 28 không chạy được vì thứ tự kịch bản sai (**đã sửa**); bước 62–63 không bắt được khe client/server |
 | Bước 11 — lưu và tải lại | 2026-08-22 | `5847662` | Codex in-app Browser | **NOT CAPTURED** | `11b-reloaded-draft-state.png` **giống hệt từng byte** `04-...png` (md5 `3286ed28…`) và hiện B7 **trống** kèm dải cảnh báo đủ sáu tháng — tức trạng thái *trước* khi lưu. Không phân biệt được "giữ số" với "mất số", nên không đánh PASS. Cần chụp lại, thấy rõ `B7 = 1.000.000.000` và `B26 = 5.110.998.990` |
 | Publish chặn sai cặp chỉ tiêu–thành phần | 2026-08-22 | `5847662` | Codex in-app Browser | **PASS** | biểu mẫu tự thiết kế `KE_HOACH_DAU_TU` bị chặn phát hành với `Cặp chỉ tiêu và thành phần không hợp lệ.` (2 lỗi) cho tới khi sửa component thành `investing-flow`; đây là guard `cell_binding_component_registry_fk` làm việc. Ảnh `uat-artifacts/40-publish-validation-issues.png` |
+| PoC1 A2.1–A2.9 frozen-demo walk | 2026-08-24 | `poc-demo-1` (`e375657`) | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; macOS Preview | **FAIL** | `poc-demo-1-screenshots/`: unit nhập và cảnh báo, empty-comment refusal, parent return, owner approval workaround, DEBT_PLAN linked figures, provenance, PDF Preview và progress board. Parent-approval witness là `poc1-a2-6-parent-approval-not-captured.*`; Excel application witness là `poc1-a2-8-excel-open-not-captured.md` |
 
 **Hai dòng đó đã xanh — cập nhật 18/08/2026.** Bản PDF đã được mở bằng mắt
 nhiều lần và đọc đúng (`/MEMORY.md`); ba tài khoản còn lại đã đăng nhập bằng
