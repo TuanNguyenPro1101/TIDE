@@ -353,6 +353,11 @@ async function main(): Promise<void> {
       }),
     };
 
+    const duplicateBinding = matrixBinding(MATRIX_BINDINGS.liveSelf, {
+      indicatorId: MATRIX_INDICATOR,
+      componentKey: 'matrix-live-self',
+      entityScope: 'SELF',
+    });
     const batchCases = {
       liveMixedScopes: await resolveBatch([
         matrixBinding(MATRIX_BINDINGS.liveSelf, {
@@ -394,6 +399,13 @@ async function main(): Promise<void> {
         entityId: SEED_IDS.parent,
         periodId: SEED_IDS.months[0],
         consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
+      }),
+      duplicateBinding: await resolveBatch([
+        duplicateBinding,
+        duplicateBinding,
+      ], {
+        entityId: SEED_IDS.unitC,
+        periodId: SEED_IDS.months[0],
       }),
     };
 
