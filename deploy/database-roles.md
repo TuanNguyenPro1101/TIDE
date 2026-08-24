@@ -47,8 +47,9 @@ production did not have.
    which is why expiry and retention need that DML.
 
 4. **Point the API at the runtime credential and migrations at the owner.** Both
-   live in secret management; the Helm chart carries them as two separate
-   values.
+   live in secret management, but only the runtime credential belongs in the
+   Helm release; supply the owner credential directly to the external migration
+   or bootstrap process.
 
 ## What must stay true afterwards
 
