@@ -259,3 +259,63 @@ dirty again.
 - No delivery test, merge, push or CI run was performed.
 - These local arm64 measurements do not prove 2-CPU-runner safety or CI
   behaviour.
+
+---
+
+## Orchestrator verification (added at merge, not by the round)
+
+Every number above was recomputed from the retained artefacts rather than read
+from this report. Medians, spreads, all six gate ratios and all five probe
+counts reproduce exactly; both product files are sha256-identical to `main`; the
+shared Round 1 instrument is untouched; step zero's three analysed replicates
+carry identical fingerprints and differ from the unanalysed one. The verdict
+stands. Four things the round did not state, recorded because the next round
+needs them.
+
+**1 — The pathology relocates; it does not lift.** The summary says candidate 2
+"made both states about 25 times slower", which is true at 1,159 and the
+opposite of what happened at 159:
+
+| candidate 2, 159 facts | baseline | candidate | |
+|---|---:|---:|---|
+| unanalysed | 707.535 ms / 381,570 probes | 106.591 ms / **525** | 6.6× faster |
+| analysed | 5,308.258 ms / 381,570 probes | 180.121 ms / 59,850 | 29× faster |
+
+525 probes is **better than the best plan measured anywhere in F29** — the good
+baseline plan is 725. So candidate 2 does not fail to help at demo scale; it
+moves the bad plan from 159 to 1,159. That strengthens the DEAD verdict rather
+than softening it: **fact counts only ever grow**, so a change that wins at 159
+and loses at 1,159 wins today and loses permanently. Any future candidate must
+be judged on that asymmetry, not on the operating point we happen to sit at.
+
+**2 — A second instrument boundary, of the same class as the one reported.** The
+round found that candidate 2 moved `fiscal_year` above the fact scans, making
+the legacy locator report zero. Candidate 1 has the same problem in a different
+counter: `NOT MATERIALIZED` inlines the CTE, the `CTE Scan` node disappears, and
+`candidateEntityScope` reports `nodeCount: 0` in **both** states. It did not
+affect the verdict — candidate 1 died on wall-clock — but a zero that means
+"unmeasurable" reads exactly like a zero that means "fixed". Two counters have
+now failed this way in one round. **A structural counter that a candidate can
+delete is not a gate.**
+
+**3 — The two structural counters decouple, which limits Round 2's
+attribution.** Candidate 2 at 1,159 holds `entity_scope` loops at **1** in both
+states while still performing **381,570** fact probes. Round 2 read
+"loops 1 → 3,634" and "probes 725 → 381,570" as one phenomenon; they are
+separable. A guard watching loops alone would have called that cell healthy.
+
+**4 — The invalid cell is a warm-up artefact, not instability.** The analysed
+triple was `[228.037, 180.121, 179.018]` — a first-observation outlier, with the
+remaining two 0.6% apart. One excluded warm-up was not enough for that variant.
+The next round should discard the first recorded observation as well, or warm up
+twice, **decided before measuring** — never after seeing a spread.
+
+Two smaller notes. The harness changed mid-round: three artefacts carry the node
+shape `{loops, rows, indexCond, filter}` and two carry the committed shape
+`{actualLoops, actualRows, indexName}`, so the committed instrument does not
+reproduce the fields of the first three. Every count still reconciles under both
+shapes, but the old shape retained `indexCond` and `filter` — showing F27's
+`ps.fiscal_year = fv_7.fiscal_year` in place — which the new one drops; keep
+both. And sequential scans on fact partitions appear in every cell including the
+baseline, up to 9,765 loops, all emitting zero rows: harmless here, and concrete
+evidence that a loop-sum probe metric can be fed by scans rather than probes.
