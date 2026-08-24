@@ -484,6 +484,60 @@ different between states — I recomputed them with my own normalisation.
 look tolerable because they are few. Any future claim that "the demo is fine"
 has to survive that sentence.
 
+**S5 closed the credential hole, 2026-08-24.** Merged `5877504`. The chart no
+longer carries the schema-owner URL at all, a Pod-template checksum makes an
+upgrade actually roll the pods, and the delivery test now walks every API pod and
+requires all **six** revoked operations to be refused. I verified it by running
+the full delivery test myself: exit 0, `pods=1 variables=72 roles=tide_runtime;
+all six forbidden operations refused`, `every old API pod UID has disappeared`,
+and both watched-reds firing — the unexpected-name break going red with
+`credential role tide can UPDATE fact_value`, which is the generic enumeration
+and not a key-name check.
+
+**Two boundaries that are stated, not closed.** Helm keeps every prior revision,
+so `helm rollback` restores the vulnerable manifest and release history still
+holds the credential — purging it is credential rotation, a separate round.
+And `automountServiceAccountToken` is set nowhere, so the pod still receives a
+ServiceAccount token; reported, not fixed. Also worth knowing: the guard ran with
+**one** replica, so its multi-pod path has never been exercised with N>1.
+
+**F30 failed its gate and the shape is still right.** Merged `76a9d41`; product
+source restored byte-identical, only evidence and instruments kept. Two
+materialised coordinate relations. Statistics leg **1.372 / 1.332 / 1.324**
+against a 1.25 bar, and 1,159 unanalysed regressed **71.482 → 121.028 ms**. Not a
+structural survivor, not a ship candidate, threshold not loosened.
+
+**What the verdict hides.** Five of six cells improve enormously. `main`'s worst
+cell — 359 facts, analysed — is **13,295 ms and 49,961,775 shared blocks**; the
+candidate is **88 ms and 3,893 blocks**, twelve thousand times less buffer work.
+That 13,295 ms sits **1.7 s from `SUBMIT_TIMEOUT_MS`** on this laptop, which is
+the CI red, measured rather than argued. The candidate is flat everywhere —
+88–122 ms and 2,996–3,897 blocks in all six cells — and statistics sensitivity
+falls from 7.4 / 48.5 / 34.7 to 1.32–1.37.
+
+**And the residual is a fixed cost, not a wall.** At 1,159 unanalysed the
+candidate reads **fewer** blocks than `main` (3,897 against 7,047) while taking
+longer: it is paying overhead, not doing more work. Planning is 2.3–2.4 ms, so
+the ~88 ms floor is execution. The unanalysed-to-analysed gap is a constant
+~30 ms at all three volumes **with identical buffer counts** — same work,
+different time, which points at join method or sort, not volume. That is the next
+round's question, and it is narrow.
+
+**The duplicate-binding control answered a question nobody had asked.** Passing
+the same binding twice returns **one** fact — the outer `UNION` has been
+collapsing duplicates silently, and `resolveBindings` takes
+`readonly BindingRecord[]` with no uniqueness contract. Now pinned by a committed
+baseline. Whether collapsing is *correct* is a contract question and **Ask
+first**.
+
+**Two more briefs of mine were wrong, and a second model caught both.** F30 v2's
+statistics leg was one-directional — `analysed ÷ unanalysed ≤ 1.25` — so a
+candidate at 800 ms unanalysed and 100 ms analysed scores 0.125 and **passes
+every hard leg while being 8× divergent**. I reproduced it before believing it.
+And S5's probe named `audit_log.audit_id`, a column that does not exist;
+`0007_audit.sql:10` is `seq BIGSERIAL PRIMARY KEY`. I had opened `0008` to count
+the six REVOKEs and never opened `0007` to check the column name.
+
 **F29 Round 3 screened two planner nudges, and both are dead.**
 `entity_scope AS NOT MATERIALIZED` failed at 159 on every leg. `binding_period
 AS NOT MATERIALIZED` passed the statistics ratio at 1,159 at **1.011** while
