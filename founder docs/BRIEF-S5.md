@@ -1,16 +1,15 @@
 # BRIEF-S5 — the schema-owner credential must not be inside the API pod
 
-**Revision.** `main` is `e2231e3`; **`origin/main` is `031ec4e` and three commits
+**Revision.** `main` is `c6293b6`; **`origin/main` is `031ec4e` and four commits
 are local and unpushed.** CI is green on all four jobs for `031ec4e` ([run
 32683703887](https://github.com/TuanNguyenPro1101/TIDE/actions/runs/32683703887)),
-so **CI has not seen the two commits above it**. The single commit adding this
-brief and `BRIEF-F30.md` sits on top of `3cbec02`, so this brief is one commit
-behind itself — not two, which is what v1 said by confusing two briefs with two
-commits.
+so **CI has seen none of the four commits above it**, including this brief.
 
-**This is v2.** v1 was NO-GO on six counts, all mine. The two that changed the
-shape of the round: a Secret with no consumer is not a control, and removing a
-key from a Secret does **not** restart a running pod.
+**This is v3.** v1 and v2 were both NO-GO. What changed in v3: the round can no
+longer claim to remove the credential from the *release*, because Helm keeps
+every prior revision; the privilege proof tests **six** forbidden operations
+rather than two; and the exact-key watched-red no longer references a
+two-Secret topology that only ever existed in v1's design.
 
 **Round type.** Security and delivery. Helm and the delivery test are
 *move-fast* territory under `AGENTS.md`; `packages/db/` and `apps/api/src/data/`
@@ -49,6 +48,24 @@ correct and passes: it reads `DATABASE_URL` from the deployed Secret, refuses if
 the user is `tide`, checks `current_user`, and proves both forbidden writes fail.
 **It proves the application does not use the owner. It cannot prove the
 application could not.** That gap is this round.
+
+## What this round can and cannot claim
+
+**It cannot remove the credential from the Helm release history.** Helm stores
+each revision as its own release Secret, holding that revision's values and
+rendered manifests. After this round, revisions created before it still contain
+the owner URL, and `helm rollback` to one of them restores the vulnerable
+manifest exactly as it was written.
+
+So the property this round proves, and the words the report must use:
+
+> The current rendered release and every current API container environment no
+> longer expose the schema-owner credential.
+
+**Do not write "removed from the release".** If the requirement is to purge the
+credential from cluster and release history, that is credential rotation plus
+historical release-Secret handling plus a rollback policy — a separate
+operator-security round, and mine to open.
 
 ## What I checked before writing this, so you do not have to
 
@@ -129,14 +146,31 @@ role that is not named `tide` would pass a name check while failing the property
 - **Fail closed on parsing.** Treat every value beginning `postgres://` or
   `postgresql://` as a credential. If one cannot be parsed, that is a failure, not
   a skip.
-- For each credential found, connect and attempt
-  `UPDATE fact_value SET value_num = value_num WHERE false` and
-  `DELETE FROM audit_log WHERE false`. **Both must be refused by PostgreSQL.**
+- For each credential found, connect and attempt **all six** operations that
+  `packages/db/migrations/0008_roles_and_grants.sql:42,47` revokes —
+  `REVOKE UPDATE, DELETE, TRUNCATE` on `fact_value` **and** on `audit_log`:
+
+  ```sql
+  UPDATE fact_value SET value_num = value_num WHERE false;
+  DELETE FROM fact_value WHERE false;
+  TRUNCATE fact_value;
+  UPDATE audit_log SET audit_id = audit_id WHERE false;
+  DELETE FROM audit_log WHERE false;
+  TRUNCATE audit_log;
+  ```
+
+  **Every one must be refused by PostgreSQL.** v2 tested two of the six, so a
+  role holding `DELETE` on `fact_value` — the exact privilege rule #1 exists to
+  deny — would have passed. Run each in its **own transaction**: one permission
+  error aborts the transaction and would mask every later probe in the same one.
 - Fail if the exact key `MIGRATIONS_DATABASE_URL` exists at all — keep this as a
   separate, explicitly labelled control so its result is distinguishable from the
   privilege proof.
-- Fail, or handle and say how, if `PGUSER`, `PGPASSWORD`, `PGHOST`, `PGSERVICE`
-  or `PGPASSFILE` are set — a credential can arrive in pieces.
+- **Fail** if any of `PGUSER`, `PGPASSWORD`, `PGHOST`, `PGSERVICE` or
+  `PGPASSFILE` is set. Not "handle it somehow" — the API does not use them today,
+  so the smallest correct rule is that their presence is a failure. v2 left this
+  as implementer's choice, which is a security policy decision I should not be
+  delegating. If a future need appears, the guard is redesigned in its own round.
 - Assert the rendered Pod spec mounts no Secret other than the API one, by `env`,
   `envFrom` or volume.
 - Print the pod count, the number of environment variables inspected and the
@@ -177,8 +211,11 @@ So the mandatory break is:
    naming the role — not because a banned key was present.
 3. `prove_runtime_database_role` must stay green throughout. That contrast is the
    evidence the old guard is blind here.
-4. Separately, restore the old both-Secrets mount and confirm the exact-key
-   control fires.
+4. Separately, inject `MIGRATIONS_DATABASE_URL` **directly into the API
+   Deployment** and confirm the exact-key control fires. **Do not "restore the
+   old both-Secrets mount"** — v2 said that, and it is a topology that never
+   existed in this repository; it was v1's proposed design. The source has always
+   had one Secret.
 5. Restore, re-run, everything passes.
 
 Paste every output verbatim. If a deliberate break produces no red, **suspect the
@@ -193,13 +230,31 @@ guard, and only one of the two is a finding.
   `envFrom` block and the Secret's key list.
 - `deploy/delivery-test.sh` passes end to end, including the new guard.
 - **The upgrade path, proved as a sequence** — a fresh install cannot show this:
-  1. install the pre-S5 revision;
-  2. show the running API pod **does** carry the owner URL, and record its pod UID;
-  3. `helm upgrade` to the S5 revision;
-  4. show the pod UID **changed** — i.e. the rollout actually happened;
-  5. show every new pod carries no owner credential.
-  Paste all five. Without step 4 the round has proved a fresh install and nothing
+  1. install the chart at the **pinned pre-S5 commit `c6293b6`** — not "the
+     pre-S5 revision", which is a moving description;
+  2. show the running API pod **does** carry the owner URL, and record **every**
+     old pod UID, not one;
+  3. `helm upgrade` to the S5 revision — **without `--reuse-values`**, which
+     would carry the deleted value forward; use sanitized values or
+     `--reset-values`;
+  4. show **no old UID still exists**. `kubectl rollout status` can return while a
+     pod from the old ReplicaSet is still `Terminating` and still serving; this
+     repository already waits for old pods to disappear when it changes the
+     submit timeout, for exactly that reason. Enumerate by the API's own
+     label selector so terminating and orphaned-but-labelled pods are included;
+  5. show every pod in that set runs the new template hash and passes the
+     credential guard;
+  6. show `helm get values --all` on the new revision no longer contains
+     `secret.migrationsDatabaseUrl`.
+  Paste all six. Without step 4 the round has proved a fresh install and nothing
   about an existing one.
+- **An operator upgrade note**, in `deploy/README.md` or `database-roles.md`,
+  saying where the migration credential now lives and what an operator who kept
+  it in their values file must do instead. Deleting a chart value is a breaking
+  change to the values interface, and this repository cannot prove no operator
+  outside it was relying on `helm get values` to read that credential.
+  **If a real deployed release exists outside the delivery harness, stop and
+  ask** before changing the values interface.
 - The watched-red evidence above, including the unexpected-name break.
 - `git status --short` empty at the end; paste it.
 

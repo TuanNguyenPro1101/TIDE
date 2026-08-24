@@ -1,27 +1,15 @@
 # BRIEF-F30 — join the coordinates before touching the facts
 
-**Revision.** `main` is `e2231e3`; **`origin/main` is `031ec4e` and three commits
-are local and unpushed.** CI is green on all four jobs for `031ec4e` ([run
-32683703887](https://github.com/TuanNguyenPro1101/TIDE/actions/runs/32683703887)),
-so CI has not seen the two commits above it. The single commit adding this brief
-and `BRIEF-S5.md` sits on top of `3cbec02` — one commit, not the two v1 claimed.
+**Revision.** `main` is `c6293b6`; **`origin/main` is `031ec4e` and four commits
+are local and unpushed**, so CI has seen none of them, including this brief.
 
-**This is v2.** v1 was NO-GO on ten counts, all mine. Three changed the round's
-shape and you should know them before reading further:
-
-- **The gate contradicted itself.** v1 set a root-buffer ceiling of 14,100 *and*
-  anchored its wall-clock bar to the 106.591 ms cell that Round 3's candidate 2
-  reached at 159 facts. That cell used **119,786** root shared hit blocks. The
-  cell demonstrating one leg failed the other by 8.5×. I had the buffer numbers
-  on screen and read only the baseline files.
-- **I named one file when the helper has two callers.**
-  `periodCoordinateCtes()` is imported by `binding.repository.ts:460` **and**
-  `submission.repository.ts:842`, which is `getCellHistory` — a path the delivery
-  test proves through the ingress. v1 declared that file out of scope while
-  authorising a change that would alter it.
-- **The round would have measured the path that did not fail.** The CI failure
-  happened on a cold pod moments after a rollout. v1 discarded the first
-  executions as warm-up.
+**This is v3.** v1 and v2 were both NO-GO. The v2 blocker was arithmetic: the
+statistics-insensitivity leg was written one-directional, `analysed ÷ unanalysed
+≤ 1.25`. A candidate at 800 ms unanalysed and 100 ms analysed scores **0.125**
+and passes — while being **8× divergent**. I checked it against all three of v2's
+hard legs and it passes every one: bounded regression 1.131 and 0.019, ratio
+0.125. It had merely reversed the pathology's direction. The leg is symmetric in
+v3.
 
 **Read `founder docs/REPORT-F29-R3.md` first**, including *"Orchestrator
 verification"* at the end, which I added at merge and which contains three
@@ -91,26 +79,40 @@ The current shape, which you should open rather than take from me:
   named. Referenced at `binding.repository.ts:465`, `:558`, `:649` and
   `period-coordinate.ts:92`.
 
-### Specify the relation before you write it
+### The shape, specified here rather than delegated
 
-`apps/api/src/data/` is a danger zone, and "join the coordinates before the
-facts" is a sentence, not a design. Two competent implementers would produce two
-different queries and both could claim to have followed it. **Write these down in
-your report before you write SQL, and stop if any of them is not decidable from
-the source:**
+v2 told the implementer to "write these down before you write SQL". That is
+handing the design decision to the implementer, not making it — two competent
+people would produce two different queries and both could claim to have followed
+the brief. `apps/api/src/data/` is a danger zone, so the shape is fixed here.
 
-- one coordinate relation, or two — one for `candidates` and one for
-  `coarse_candidates`;
-- the **key** of each relation and its expected **multiplicity** — exactly what
-  one row means, and what guarantees two rows cannot collapse or duplicate;
-- the columns each row carries: `binding_id`, entity, period and `fiscal_year`,
-  `fact_watermark`, `snapshot_id`, `agg_method`, `period_start_date`;
-- how the coarse path's `period_ancestors` roll-up is preserved;
-- whether materialisation is an explicit `AS MATERIALIZED` or an expectation that
-  the planner will do it — **say which, and if it is the latter, say what makes
-  it reliable.**
+**Build two coordinate relations, not one.** The normal path scopes through
+`period_scope`; the coarse path rolls up through `period_ancestors`
+(`period-rollup.ts:50`, consumed at `binding.repository.ts:653`). One relation
+would have to union two different semantics or carry a discriminator, and both
+make the thing harder to review than the query it replaces.
 
-### The helper has two callers, and only one is in scope
+Both relations:
+
+- consume the **existing** `request_methods`, `binding_period` and
+  `entity_scope` CTEs — they do not re-derive them;
+- are keyed `(binding_id, entity_id, period_id)` and must emit **at most one row
+  per key**; say in the report what guarantees that, and what happens when the
+  same binding appears twice in the input;
+- carry `tenant_id`, `binding_id`, `entity_id`, `period_id`, `fiscal_year`,
+  `agg_method`, `fact_watermark`, `snapshot_id`, plus every request predicate the
+  fact join needs — `indicator_id`, `dim_tuple_id`, `currency_code`,
+  `source_type`, `component_key`;
+- the normal relation additionally carries `period_start_date`; the coarse one
+  carries the ancestor period and its depth;
+- are **explicitly `AS MATERIALIZED`**. The whole point is to create a planner
+  boundary with a known row count before the fact partitions are reached. If it
+  is left to the planner to decide, F30 has produced no structural guarantee at
+  all and is just another nudge — and two nudges have already died here.
+
+Then `fact_value` is joined **once** against each relation.
+
+### The shared helper does not change, and does not get copied either
 
 `periodCoordinateCtes()` is imported by **`binding.repository.ts:460` and
 `submission.repository.ts:842`**. The second is `getCellHistory`, whose own
@@ -118,21 +120,26 @@ the source:**
 join, and which the delivery test proves through the ingress
 (`cell history through ingress: HTTP 200 cell=Dòng tiền!B31`).
 
-So changing `period-coordinate.ts` changes cell history. Choose one, and say
-which in your report:
+v2 offered a choice between leaving the helper alone and changing it. **v3 takes
+the choice away**, because "add a new resolver-only helper" invites copying the
+period ordering and offset logic into a second place, and a rule living in two
+places is the single most expensive recurring defect in this repository.
 
-- **(a)** leave `periodCoordinateCtes()` byte-identical and add a new helper used
-  only by the resolver; or
-- **(b)** change the shared helper — in which case `getCellHistory` is **in
-  scope**, needs its own correctness evidence, and needs a before/after
-  measurement in the same session.
+- `periodCoordinateCtes()` stays **byte-identical**.
+- Do **not** create a second `period_order`, `base_period` or `binding_period`,
+  in any form, under any name.
+- Build the coordinate relations inside `binding.repository.ts`, **consuming**
+  the existing CTEs.
+- If a helper is genuinely warranted, it may only *compose* the existing one. It
+  may not restate its SQL.
 
-**Either way the round must prove cell history is unchanged.** Silently altering
-a second endpoint is the failure this project has already paid for three times.
+**If the plan you need cannot be produced under that constraint, stop and say
+so.** Changing the shared helper and bringing `getCellHistory` into scope is a
+separate round with its own thresholds and its own measurement protocol, neither
+of which this brief defines.
 
-**Files that may change:** `binding.repository.ts`, `period-coordinate.ts`, and
-under option (b) `submission.repository.ts`. Nothing else in `apps/api/src/`. If
-the shape needs a fourth, **stop and say so**.
+**Files that may change:** `binding.repository.ts` only, in `apps/api/src/`. If
+you need a second, **stop and say so**.
 
 ## Hard bans
 
@@ -181,7 +188,7 @@ fails, that is the finding: report and stop.
 88.7 ms from Round 3's artefacts; those came from a different session and — worse
 — from a **one warm-up** protocol, while this round uses two. Cross-session
 absolutes are not proof. So the round measures `main` itself, first, in the same
-session, on the same databases and topology, and everything below compares
+session, on separately created databases with identical topology and population protocol, and everything below compares
 against that.
 
 **Baseline pass:** measure unmodified `main` at **159, 359 and 1,159** facts,
@@ -191,10 +198,10 @@ denominators.
 | leg | threshold | kind |
 |---|---|---|
 | scalar + batch equality, including the duplicate-binding control | must pass, run first | hard |
-| cell history unchanged (see option (a)/(b) above) | must pass | hard |
-| **no regression:** each cell's median ≤ **1.25 ×** the same-session `main` median for that exact `(volume, state)` | every one of six cells | hard |
-| **statistics insensitivity:** analysed ÷ unanalysed median ≤ **1.25×** | each of the three volumes | hard |
-| **no buffer regression:** `Shared Hit + Shared Read` blocks ≤ **1.25 ×** the same-session `main` value for that cell | every cell | hard |
+| `getCellHistory` unchanged — `periodCoordinateCtes()` byte-identical and cell history proved through its own test | must pass | hard |
+| **bounded regression:** each cell's median ≤ **1.25 ×** the same-session `main` median for that exact `(volume, state)` | every one of six cells | hard |
+| **statistics insensitivity:** `max(analysed, unanalysed) ÷ min(analysed, unanalysed)` ≤ **1.25×** | each of the three volumes | hard |
+| **bounded buffer regression:** `Shared Hit + Shared Read` blocks ≤ **1.25 ×** the same-session `main` value for that cell | every cell | hard |
 | temp read/written blocks | must stay **0**, as they are on `main` today | hard |
 | `submission.commit.integration.test.ts` | median of **3** runs ≤ **1.25 ×** median of 3 runs on `main`, same machine, same session | hard |
 | **improvement target:** 159 and 359, both states, ≤ **1.25 ×** the same-session `main` **1,159 unanalysed** median | policy, not pass/fail | founder decides |
@@ -211,6 +218,16 @@ grows; a query that wins at 159 and loses at 1,159 wins today and loses
 permanently. That rule exists because Round 3's candidate 2 would otherwise have
 looked attractive.
 
+**Return two verdicts, not one.**
+
+- **Structural survivor** — passes every hard leg. The statistics landmine is
+  gone and the change is safe, even if the improvement target is missed.
+- **Ship candidate** — a structural survivor that also meets the improvement
+  target.
+
+Missing the target is not "done", and it is also not a reason to kill a change
+that removed the statistics sensitivity. Say which verdict applies and why.
+
 **The improvement target is where the round earns its keep**, and it is
 deliberately not a hard leg. The principle behind it: the smaller database must
 not be slower than the larger one on its good plan. On `main` today it is —
@@ -219,7 +236,7 @@ shared hits against 7,047. **Report the number even when it misses.** A change
 that takes 159 from 707 ms to 200 ms fails this target and is still a large win,
 and whether it ships is my call, not something I can decide from the word "fail".
 
-### Buffers are a diagnostic, not an invariant
+### Buffers are gated relatively; the loop counters are evidence only
 
 v1 made root `Shared Hit Blocks` a hard ceiling of 14,100 and that was wrong in
 two ways at once. It contradicted v1's own wall-clock anchor — Round 3's fastest
@@ -231,8 +248,7 @@ So: buffers are gated **relatively, against this session's own `main`**, on
 `Shared Hit + Shared Read` rather than hits alone, with temp blocks pinned at
 zero. And record, per cell, as evidence rather than as gate legs:
 
-- `Workers Planned` and `Workers Launched` — if these change, wall-clock and
-  resource numbers are no longer comparable across cells, and you must say so;
+- `Workers Planned` and `Workers Launched` — see the stop rule below;
 - JIT presence and timings;
 - total `Actual Loops` and total `Actual Rows × Actual Loops` over **every** node
   whose `Relation Name` starts with `fact_value_`, found by walking the tree, not
@@ -241,8 +257,18 @@ zero. And record, per cell, as evidence rather than as gate legs:
 
 **No counter here is claimed to be ungameable.** A loop sum is what F26 gamed;
 `rows × loops` reads **0** in exactly the pathological cells, because the 381,570
-probes emit no rows. That is why wall-clock and the full-suite test are the two
-guards that decide, and everything else is evidence for a human.
+probes emit no rows. That is why they are diagnostics.
+
+**But buffers and temp blocks are hard legs, and they decide like every other
+hard leg.** v2's prose said wall-clock and the suite were "the two guards that
+decide" while the table listed buffers and temp as hard — a contradiction. The
+table is right: **every hard leg decides.** The counters listed immediately above
+are the ones that are evidence only.
+
+**If `Workers Launched` differs between any candidate cell and its `main`
+counterpart, stop and report.** Do not issue a verdict on that cell. Parallelism
+buys wall-clock with CPU, and a candidate that passes because it recruited more
+workers has not been compared to anything.
 
 **If a counter becomes unmeasurable because the shape changed, report it as
 unmeasurable. Never as zero, and never let a zero satisfy a ceiling.** Round 3
@@ -259,27 +285,29 @@ precisely those CTEs, so expect it.
   observations → `ANALYZE entity_edge` **exactly once** → record the first cold
   execution again → two excluded warm-ups → three recorded warm observations.
 
-### The cold execution is not warm-up to be thrown away
+### The first execution after each statistics state is recorded, not discarded
 
-**This is the correction that matters most in the protocol.** The production
-failure this round exists to fix happened on a *cold pod, seconds after a
-rollout* — `statement_timeout` fired on the first real requests, and the green CI
-run still shows two 20-second `curl` timeouts on `GET /api/submissions/:id`
-immediately after `kubectl rollout restart`, absorbed by a 30-attempt retry
-budget. v1 discarded the first executions, which would have measured the one path
-that has never failed.
+**Call it what it is.** v2 called this the "cold execution" and implied it stood
+in for the production cold path. It does not: PostgreSQL is already running, the
+database was just populated and analysed so much of it is in shared and OS cache,
+the Node process and pool are warm, and the execution after `ANALYZE entity_edge`
+follows a whole chain of queries. **The real cold-pod proof is the CI delivery
+leg after a rollout, and this round must not claim to have closed it.**
 
-So:
+What the round does measure is the **first execution after each statistics
+state**, and that is still worth having, because the production failure was a
+first request meeting an unprimed plan.
 
-- **Record the first execution of each state separately** and report it. Never
-  fold it into the warm median.
-- **Stop condition, not a ceiling I can name honestly:** if any candidate cold
-  execution exceeds **10 seconds**, report it prominently and treat the candidate
-  as not shippable regardless of its warm numbers. `statement_timeout` is 30,000
-  ms and `SUBMIT_TIMEOUT_MS` is 15,000 ms in the delivery path; a warm-fast
-  candidate whose first submit blows either of those has not fixed the defect,
-  it has moved it out of the measurement.
-- Report `main`'s cold executions too, so the comparison exists.
+- **Record the first execution of each state separately** and report it, for both
+  `main` and the candidate. Never fold it into the warm median.
+- **Founder policy screen, not an observation:** if a candidate first execution
+  exceeds **10 seconds**, repeat it once on a fresh database. Only **two
+  consecutive** fresh-database first executions above 10 s make the candidate
+  dead; a single sample does not. If it is not repeated, mark it **unresolved**,
+  not failed.
+- The 10 s exists because `SUBMIT_TIMEOUT_MS` is 15,000 ms and `statement_timeout`
+  is 30,000 ms in the delivery path, and I want margin before either. It is a
+  policy number I chose, not one the data handed me.
 
 ### Everything else
 
@@ -310,7 +338,9 @@ danger-zone diff nobody asked for. **If any hard leg fails, restore
 `binding.repository.ts`, `period-coordinate.ts` and `submission.repository.ts`
 byte-identical to `main`** — paste the `sha256` of each before and after, and
 `git status --short` showing nothing — and commit only the report, the plans and
-any instrument change. **Only a candidate that passes every hard leg leaves its
+any instrument change. **The duplicate-binding equality fixture counts as an
+instrument change and is kept**: it is a control this repository did not have
+before, and it stays whether or not the candidate lives. **Only a candidate that passes every hard leg leaves its
 source change on the branch**, and even then it is handed back, not merged.
 
 ## Stop conditions
@@ -342,7 +372,7 @@ the round it saved.
   and 219,470 ms under F26 on my laptop, 44,749 ms on the CI runner.
 - Equality green — including the duplicate-binding control — run before
   performance.
-- Cell history proved unchanged.
+- `getCellHistory` proved unchanged, and `periodCoordinateCtes()` shown byte-identical to `main` by `sha256`.
 - Every gate cell reported as pass / fail / **invalid**, with its conditions, and
   the improvement target reported as a number whether or not it is met.
 - Cold executions reported separately from warm medians.
