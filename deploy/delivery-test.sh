@@ -965,6 +965,322 @@ prove_runtime_database_role() {
   echo "[delivery-test] runtime DELETE on audit_log refused by PostgreSQL"
 }
 
+prove_api_environment_database_credentials() {
+  local selector="app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api"
+  local expected_secret="${RELEASE_NAME}-tide-api-secrets"
+  local pods=""
+  local pod=""
+  local env_file=""
+  local env_count=0
+  local total_env_count=0
+  local variable_name=""
+  local encoded_value=""
+  local variable_value=""
+  local parsed=""
+  local database_user_encoded=""
+  local database_password_encoded=""
+  local database_host_encoded=""
+  local database_port_encoded=""
+  local database_name_encoded=""
+  local database_user=""
+  local database_password=""
+  local database_host=""
+  local database_port=""
+  local database_name=""
+  local operation_label=""
+  local operation_sql=""
+  local operation_error=""
+  local roles_file="$TMP_DIR/api-environment-database-roles"
+  local distinct_roles=""
+  local pod_count=0
+
+  if ! kubectl get deployment "${RELEASE_NAME}-tide-api" \
+    --namespace "$NAMESPACE" \
+    --output json \
+    --request-timeout=15s | node -e '
+      let input = "";
+      process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+        const expected = process.argv[1];
+        const deployment = JSON.parse(input);
+        const spec = deployment.spec?.template?.spec ?? {};
+        const refs = [];
+        for (const container of [...(spec.initContainers ?? []), ...(spec.containers ?? [])]) {
+          for (const entry of container.env ?? []) {
+            if (entry.valueFrom?.secretKeyRef?.name) refs.push(entry.valueFrom.secretKeyRef.name);
+          }
+          for (const entry of container.envFrom ?? []) {
+            if (entry.secretRef?.name) refs.push(entry.secretRef.name);
+          }
+        }
+        for (const volume of spec.volumes ?? []) {
+          if (volume.secret?.secretName) refs.push(volume.secret.secretName);
+          for (const source of volume.projected?.sources ?? []) {
+            if (source.secret?.name) refs.push(source.secret.name);
+          }
+        }
+        const distinct = [...new Set(refs)];
+        if (!distinct.includes(expected) || distinct.some((name) => name !== expected)) {
+          console.error(`[delivery-test] API Pod spec Secret references are not restricted to ${expected}: ${distinct.join(",") || "none"}`);
+          process.exit(1);
+        }
+        console.log(`[delivery-test] API Pod spec Secret references restricted to ${expected}`);
+      });
+    ' "$expected_secret"; then
+    return 1
+  fi
+
+  pods="$(kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "$selector" \
+    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' \
+    --request-timeout=15s)"
+  if [ -z "$pods" ]; then
+    echo "[delivery-test] no API pods found for credential enumeration" >&2
+    return 1
+  fi
+
+  : >"$roles_file"
+  while IFS= read -r pod; do
+    [ -z "$pod" ] && continue
+    pod_count=$((pod_count + 1))
+    env_file="$TMP_DIR/api-environment-${pod}"
+    if ! kubectl exec --namespace "$NAMESPACE" "pod/$pod" \
+      --request-timeout=15s -- node -e '
+        for (const [name, value] of Object.entries(process.env)) {
+          process.stdout.write(`${name}\t${Buffer.from(value, "utf8").toString("base64")}\n`);
+        }
+      ' >"$env_file"; then
+      echo "[delivery-test] could not enumerate environment for API pod ${pod}" >&2
+      return 1
+    fi
+    env_count="$(wc -l <"$env_file" | tr -d '[:space:]')"
+    total_env_count=$((total_env_count + env_count))
+
+    while IFS=$'\t' read -r variable_name encoded_value; do
+      [ -z "$variable_name" ] && continue
+      if [ "$variable_name" = "MIGRATIONS_DATABASE_URL" ]; then
+        echo "[delivery-test] exact-key control: API pod ${pod} exposes MIGRATIONS_DATABASE_URL" >&2
+        return 1
+      fi
+      case "$variable_name" in
+        PGUSER|PGPASSWORD|PGHOST|PGSERVICE|PGPASSFILE)
+          echo "[delivery-test] API pod ${pod} exposes forbidden PostgreSQL environment variable ${variable_name}" >&2
+          return 1
+          ;;
+      esac
+
+      variable_value="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$encoded_value")"
+      case "$variable_value" in
+        postgres://*|postgresql://*)
+          if ! parsed="$(node -e '
+            try {
+              const url = new URL(process.argv[1]);
+              if (!url.username || !url.password || !url.hostname || !url.pathname.slice(1)) process.exit(2);
+              const values = [
+                decodeURIComponent(url.username),
+                decodeURIComponent(url.password),
+                url.hostname,
+                url.port || "5432",
+                decodeURIComponent(url.pathname.slice(1)),
+              ];
+              process.stdout.write(values.map((value) => Buffer.from(value, "utf8").toString("base64")).join("|"));
+            } catch {
+              process.exit(2);
+            }
+          ' "$variable_value")"; then
+            echo "[delivery-test] PostgreSQL credential in ${variable_name} on pod ${pod} could not be parsed" >&2
+            return 1
+          fi
+          IFS='|' read -r database_user_encoded database_password_encoded database_host_encoded database_port_encoded database_name_encoded <<<"$parsed"
+          database_user="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$database_user_encoded")"
+          database_password="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$database_password_encoded")"
+          database_host="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$database_host_encoded")"
+          database_port="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$database_port_encoded")"
+          database_name="$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64").toString("utf8"));' "$database_name_encoded")"
+          printf '%s\n' "$database_user" >>"$roles_file"
+
+          while IFS='|' read -r operation_label operation_sql; do
+            [ -z "$operation_label" ] && continue
+            operation_error="$TMP_DIR/api-environment-${pod}-${variable_name}-${operation_label}.error"
+            if kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+              --request-timeout=15s -- env PGPASSWORD="$database_password" \
+                psql --host="$database_host" --port="$database_port" \
+                  --username="$database_user" --dbname="$database_name" \
+                  --set=ON_ERROR_STOP=1 --command="$operation_sql" \
+                  >/dev/null 2>"$operation_error"; then
+              echo "[delivery-test] credential role ${database_user} can ${operation_label}" >&2
+              return 1
+            fi
+            if ! grep -qi 'permission denied' "$operation_error"; then
+              echo "[delivery-test] ${operation_label} probe for credential role ${database_user} failed for an unexpected reason" >&2
+              sed -n '1,4p' "$operation_error" >&2
+              return 1
+            fi
+          done <<'OPERATIONS'
+UPDATE fact_value|UPDATE fact_value SET value_num = value_num WHERE false;
+DELETE fact_value|DELETE FROM fact_value WHERE false;
+TRUNCATE fact_value|TRUNCATE fact_value;
+UPDATE audit_log|UPDATE audit_log SET seq = seq WHERE false;
+DELETE audit_log|DELETE FROM audit_log WHERE false;
+TRUNCATE audit_log|TRUNCATE audit_log;
+OPERATIONS
+          ;;
+      esac
+    done <"$env_file"
+    echo "[delivery-test] API pod ${pod}: inspected ${env_count} environment variables"
+  done <<<"$pods"
+
+  distinct_roles="$(sort -u "$roles_file" | paste -sd ',' -)"
+  if [ -z "$distinct_roles" ]; then
+    echo "[delivery-test] no PostgreSQL credentials found in API pod environments" >&2
+    return 1
+  fi
+  echo "[delivery-test] API environment credential guard: pods=${pod_count} variables=${total_env_count} roles=${distinct_roles}; all six forbidden operations refused"
+}
+
+api_pod_records() {
+  kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api" \
+    --output jsonpath='{range .items[*]}{.metadata.name}{"|"}{.metadata.uid}{"|"}{.metadata.labels.pod-template-hash}{"\n"}{end}' \
+    --request-timeout=15s
+}
+
+wait_for_old_api_pods_to_disappear() {
+  local old_records="$1"
+  local old_name=""
+  local old_uid=""
+  local old_hash=""
+  local current_uid=""
+  local old_pods_remaining=1
+
+  kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
+  for _ in $(seq 1 180); do
+    old_pods_remaining=0
+    while IFS='|' read -r old_name old_uid old_hash; do
+      [ -z "$old_name" ] && continue
+      current_uid="$(kubectl get pod "$old_name" \
+        --namespace "$NAMESPACE" \
+        --ignore-not-found \
+        --output jsonpath='{.metadata.uid}' \
+        --request-timeout=15s)"
+      if [ "$current_uid" = "$old_uid" ]; then
+        old_pods_remaining=1
+        break
+      fi
+    done <<<"$old_records"
+    [ "$old_pods_remaining" -eq 0 ] && break
+    sleep 1
+  done
+  if [ "$old_pods_remaining" -ne 0 ]; then
+    echo "[delivery-test] old API pod UIDs survived the rollout:" >&2
+    printf '%s\n' "$old_records" >&2
+    return 1
+  fi
+  echo "[delivery-test] every old API pod UID has disappeared"
+}
+
+apply_tide_release() {
+  local chart_path="$1"
+  local reset_values="$2"
+  local include_migrations_credential="$3"
+  local -a optional_arguments=()
+
+  if [ "$reset_values" = "yes" ]; then
+    optional_arguments+=(--reset-values)
+  fi
+  if [ "$include_migrations_credential" = "yes" ]; then
+    optional_arguments+=(--set-string "secret.migrationsDatabaseUrl=${DELIVERY_MIGRATIONS_DATABASE_URL}")
+  fi
+
+  helm upgrade --install "$RELEASE_NAME" "$chart_path" \
+    --namespace "$NAMESPACE" \
+    --create-namespace \
+    "${optional_arguments[@]}" \
+    --set-string api.nodeEnv=${TIDE_NODE_ENV:-production} \
+    --set-string "api.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
+    --set-string api.keycloakAudience=tide-api \
+    --set-string "api.hostAliases[0].ip=${KEYCLOAK_SERVICE_IP}" \
+    --set-string "api.hostAliases[0].hostnames[0]=${KEYCLOAK_HOST}" \
+    --set-string "api.image.repository=${CLUSTER_REGISTRY}/tide-api" \
+    --set-string "api.image.tag=${IMAGE_TAG}" \
+    --set-string api.image.pullPolicy=Always \
+    --set-string "api.exportStorageDriver=${EXPORT_STORAGE_DRIVER}" \
+    --set-string "api.exportS3Endpoint=${DELIVERY_S3_ENDPOINT}" \
+    --set-string "api.exportS3Bucket=${DELIVERY_S3_BUCKET}" \
+    --set-string "api.exportS3Region=${DELIVERY_S3_REGION}" \
+    --set-string "api.workbookStorageDriver=${WORKBOOK_STORAGE_DRIVER}" \
+    --set-string "api.workbookS3Bucket=${DELIVERY_WORKBOOK_BUCKET}" \
+    --set-string "web.image.repository=${CLUSTER_REGISTRY}/tide-web" \
+    --set-string "web.image.tag=${IMAGE_TAG}" \
+    --set-string web.image.pullPolicy=Always \
+    --set-string "web.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
+    --set-string web.keycloakClientId=tide-web \
+    --set-string "secret.runtimeDatabaseUrl=${DELIVERY_RUNTIME_DATABASE_URL}" \
+    --set-string "secret.exportS3AccessKeyId=${DELIVERY_S3_ACCESS_KEY_ID}" \
+    --set-string "secret.exportS3SecretAccessKey=${DELIVERY_S3_SECRET_ACCESS_KEY}" \
+    --set-string "ingress.host=${INGRESS_HOST}" \
+    --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/ssl-redirect=false' \
+    --wait \
+    --timeout 180s
+}
+
+prove_api_credential_guard_controls() {
+  local old_records=""
+  local unexpected_output="$TMP_DIR/api-credential-guard-unexpected-name.output"
+  local exact_key_output="$TMP_DIR/api-credential-guard-exact-key.output"
+
+  old_records="$(api_pod_records)"
+  kubectl set env deployment/"$RELEASE_NAME-tide-api" \
+    --namespace "$NAMESPACE" \
+    "DECOY_OWNER_DATABASE_URL=${DELIVERY_MIGRATIONS_DATABASE_URL}"
+  wait_for_old_api_pods_to_disappear "$old_records"
+  prove_runtime_database_role
+  if prove_api_environment_database_credentials >"$unexpected_output" 2>&1; then
+    echo "[delivery-test] unexpected-name owner credential did not make the new guard fail" >&2
+    return 1
+  fi
+  if ! grep -Fq 'credential role tide can UPDATE fact_value' "$unexpected_output"; then
+    echo "[delivery-test] unexpected-name control failed for the wrong reason:" >&2
+    cat "$unexpected_output" >&2
+    return 1
+  fi
+  echo "[delivery-test] watched red: unexpected-name privileged credential"
+  cat "$unexpected_output"
+
+  old_records="$(api_pod_records)"
+  kubectl set env deployment/"$RELEASE_NAME-tide-api" \
+    --namespace "$NAMESPACE" DECOY_OWNER_DATABASE_URL-
+  wait_for_old_api_pods_to_disappear "$old_records"
+  prove_runtime_database_role
+  prove_api_environment_database_credentials
+
+  old_records="$(api_pod_records)"
+  kubectl set env deployment/"$RELEASE_NAME-tide-api" \
+    --namespace "$NAMESPACE" \
+    "MIGRATIONS_DATABASE_URL=${DELIVERY_MIGRATIONS_DATABASE_URL}"
+  wait_for_old_api_pods_to_disappear "$old_records"
+  prove_runtime_database_role
+  if prove_api_environment_database_credentials >"$exact_key_output" 2>&1; then
+    echo "[delivery-test] exact banned key did not make the new guard fail" >&2
+    return 1
+  fi
+  if ! grep -Fq 'exact-key control:' "$exact_key_output"; then
+    echo "[delivery-test] exact-key control failed for the wrong reason:" >&2
+    cat "$exact_key_output" >&2
+    return 1
+  fi
+  echo "[delivery-test] watched red: exact MIGRATIONS_DATABASE_URL key"
+  cat "$exact_key_output"
+
+  old_records="$(api_pod_records)"
+  kubectl set env deployment/"$RELEASE_NAME-tide-api" \
+    --namespace "$NAMESPACE" MIGRATIONS_DATABASE_URL-
+  wait_for_old_api_pods_to_disappear "$old_records"
+  prove_runtime_database_role
+  prove_api_environment_database_credentials
+}
+
 token_subject() {
   printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(typeof payload.sub === 'string' ? payload.sub : ''); });"
 }
@@ -3204,37 +3520,63 @@ kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
 wait_for_keycloak
 verify_realm_users_and_app_users
 
-echo "[delivery-test] step 3/7: install Helm release (storage-driver=$EXPORT_STORAGE_DRIVER)"
-helm upgrade --install "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
-  --namespace "$NAMESPACE" \
-  --create-namespace \
-  --set-string api.nodeEnv=${TIDE_NODE_ENV:-production} \
-  --set-string "api.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
-  --set-string api.keycloakAudience=tide-api \
-  --set-string "api.hostAliases[0].ip=${KEYCLOAK_SERVICE_IP}" \
-  --set-string "api.hostAliases[0].hostnames[0]=${KEYCLOAK_HOST}" \
-  --set-string "api.image.repository=${CLUSTER_REGISTRY}/tide-api" \
-  --set-string "api.image.tag=${IMAGE_TAG}" \
-  --set-string api.image.pullPolicy=Always \
-  --set-string "api.exportStorageDriver=${EXPORT_STORAGE_DRIVER}" \
-  --set-string "api.exportS3Endpoint=${DELIVERY_S3_ENDPOINT}" \
-  --set-string "api.exportS3Bucket=${DELIVERY_S3_BUCKET}" \
-  --set-string "api.exportS3Region=${DELIVERY_S3_REGION}" \
-  --set-string "api.workbookStorageDriver=${WORKBOOK_STORAGE_DRIVER}" \
-  --set-string "api.workbookS3Bucket=${DELIVERY_WORKBOOK_BUCKET}" \
-  --set-string "web.image.repository=${CLUSTER_REGISTRY}/tide-web" \
-  --set-string "web.image.tag=${IMAGE_TAG}" \
-  --set-string web.image.pullPolicy=Always \
-  --set-string "web.keycloakIssuerUrl=${KEYCLOAK_ISSUER_URL}" \
-  --set-string web.keycloakClientId=tide-web \
-  --set-string "secret.migrationsDatabaseUrl=${DELIVERY_MIGRATIONS_DATABASE_URL}" \
-  --set-string "secret.runtimeDatabaseUrl=${DELIVERY_RUNTIME_DATABASE_URL}" \
-  --set-string "secret.exportS3AccessKeyId=${DELIVERY_S3_ACCESS_KEY_ID}" \
-  --set-string "secret.exportS3SecretAccessKey=${DELIVERY_S3_SECRET_ACCESS_KEY}" \
-  --set-string "ingress.host=${INGRESS_HOST}" \
-  --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/ssl-redirect=false' \
-  --wait \
-  --timeout 180s
+echo "[delivery-test] step 3/7: prove upgrade from pinned pre-S5 chart (storage-driver=$EXPORT_STORAGE_DRIVER)"
+PRE_S5_CHART_ROOT="$TMP_DIR/pre-s5-chart"
+mkdir -p "$PRE_S5_CHART_ROOT"
+git -C "$REPOSITORY_ROOT" archive c6293b6 deploy/helm/tide | tar -x -C "$PRE_S5_CHART_ROOT"
+apply_tide_release "$PRE_S5_CHART_ROOT/deploy/helm/tide" no yes
+
+kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
+OLD_API_POD_RECORDS="$(api_pod_records)"
+if [ -z "$OLD_API_POD_RECORDS" ]; then
+  echo "[delivery-test] pinned pre-S5 release produced no API pods" >&2
+  exit 1
+fi
+echo "[delivery-test] pinned pre-S5 API pod records (name|uid|template-hash):"
+printf '%s\n' "$OLD_API_POD_RECORDS"
+while IFS='|' read -r old_api_pod old_api_uid old_api_hash; do
+  [ -z "$old_api_pod" ] && continue
+  if ! kubectl exec --namespace "$NAMESPACE" "pod/$old_api_pod" \
+    --request-timeout=15s -- node -e '
+      const value = process.env.MIGRATIONS_DATABASE_URL;
+      if (typeof value !== "string" || !/^postgres(?:ql)?:\/\//.test(value)) process.exit(1);
+    '; then
+    echo "[delivery-test] pinned pre-S5 API pod ${old_api_pod} did not carry the owner URL" >&2
+    exit 1
+  fi
+  echo "[delivery-test] pinned pre-S5 API pod ${old_api_pod} carries MIGRATIONS_DATABASE_URL"
+done <<<"$OLD_API_POD_RECORDS"
+
+apply_tide_release "$REPOSITORY_ROOT/deploy/helm/tide" yes no
+wait_for_old_api_pods_to_disappear "$OLD_API_POD_RECORDS"
+NEW_API_POD_RECORDS="$(api_pod_records)"
+if [ -z "$NEW_API_POD_RECORDS" ]; then
+  echo "[delivery-test] S5 release produced no API pods" >&2
+  exit 1
+fi
+NEW_API_HASH_COUNT="$(printf '%s\n' "$NEW_API_POD_RECORDS" | cut -d'|' -f3 | sort -u | wc -l | tr -d '[:space:]')"
+if [ "$NEW_API_HASH_COUNT" -ne 1 ]; then
+  echo "[delivery-test] S5 API pods do not share one current template hash:" >&2
+  printf '%s\n' "$NEW_API_POD_RECORDS" >&2
+  exit 1
+fi
+while IFS='|' read -r new_api_pod new_api_uid new_api_hash; do
+  [ -z "$new_api_pod" ] && continue
+  if printf '%s\n' "$OLD_API_POD_RECORDS" | cut -d'|' -f3 | grep -Fxq "$new_api_hash"; then
+    echo "[delivery-test] S5 API pod ${new_api_pod} still uses the pre-S5 template hash ${new_api_hash}" >&2
+    exit 1
+  fi
+done <<<"$NEW_API_POD_RECORDS"
+echo "[delivery-test] S5 API pod records (name|uid|template-hash):"
+printf '%s\n' "$NEW_API_POD_RECORDS"
+
+HELM_CURRENT_VALUES="$TMP_DIR/helm-current-values.yaml"
+helm get values "$RELEASE_NAME" --namespace "$NAMESPACE" --all --output yaml >"$HELM_CURRENT_VALUES"
+if grep -q 'migrationsDatabaseUrl' "$HELM_CURRENT_VALUES"; then
+  echo "[delivery-test] current Helm values still contain secret.migrationsDatabaseUrl" >&2
+  exit 1
+fi
+echo "[delivery-test] current Helm values contain no secret.migrationsDatabaseUrl"
 
 echo "[delivery-test] step 4/7: wait for API and web deployments"
 kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
@@ -3242,6 +3584,10 @@ kubectl rollout status deployment/"$RELEASE_NAME-tide-web" --namespace "$NAMESPA
 kubectl get pods --namespace "$NAMESPACE" -o wide
 echo "[delivery-test] step 4/7: prove the API database credential is least-privileged"
 prove_runtime_database_role
+echo "[delivery-test] step 4/7: prove every API environment credential is least-privileged"
+prove_api_environment_database_credentials
+echo "[delivery-test] step 4/7: prove both API credential guard controls"
+prove_api_credential_guard_controls
 
 echo "[delivery-test] step 5/7: prove Keycloak issuer and runtime configuration through ingress"
 wait_for_keycloak

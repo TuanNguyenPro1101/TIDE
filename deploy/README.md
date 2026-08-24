@@ -66,6 +66,15 @@ only for its local proof; they are deleted with the test namespace. Compose is t
 development-only alternative and starts MinIO plus its bucket initializer for
 the local demo.
 
+The chart accepts only the API's least-privileged runtime database credential.
+The schema-owner credential belongs in the operator's external migration or
+bootstrap process and must not be copied into Helm values. Operators upgrading
+from a release that set `secret.migrationsDatabaseUrl` must remove that value
+from their values file and pass it directly to that external process instead;
+the S5 upgrade must use sanitized values or `--reset-values`, never
+`--reuse-values`. Helm retains old revision manifests, so rolling back to a
+pre-S5 revision restores the old credential-bearing API environment.
+
 To verify the guard is real, run `TIDE_EXPORT_STORAGE_DRIVER=filesystem bash
 deploy/delivery-test.sh` once: the export step must go red with a failed export
 after the API tries to write on the read-only cluster filesystem. The normal
