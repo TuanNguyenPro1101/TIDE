@@ -391,15 +391,24 @@ never shipped, and delivery went green anyway. **A prediction that comes true
 without its mechanism is not a confirmation of the mechanism**, and treating it
 as one would have credited a change that is not in the tree.
 
-**What actually separated the red run from the green one was runner disk.** The
-red run on `284f2cc` failed at `delivery-test.sh:2653` with *"queued failed
-submit did not return to DRAFT with MIN_CASH_COMMENT_REQUIRED after 385s (30
-polls)"* — the full poll budget, exhausted. That runner was out of disk: 4x
-`ImageGCFailed`, 5x `FreeDiskSpaceFailed` (*"attempted to free 6,887,889,305
-bytes, but only found 0 bytes eligible"*), and 8x `Readiness probe failed` across
-**three different API pod hashes** — pods being killed and restarted underneath
-the test. The green run has **zero** of all three. `MEMORY.md` already said F21
-was "a property of the CI runner, not of the code"; this is which property.
+**Correction, same day: the red run died of `statement_timeout`, not of disk.**
+I read the node warnings, saw 4x `ImageGCFailed`, 5x `FreeDiskSpaceFailed` and 8x
+`Readiness probe failed`, and wrote that runner disk was what separated red from
+green. I had not read the API pod's own log in the same file. It says:
+`DRAFT → PROCESSING` at 11:02:08, the pg-boss job `tide-submit-recalc` **failed**
+with `{"code": "57014"}` at retry 2, four `canceling statement due to statement
+timeout` errors, then `PROCESSING → DRAFT` carrying `failure_code=WORKER_LOST`.
+The test was waiting for `MIN_CASH_COMMENT_REQUIRED` and got `WORKER_LOST`, so it
+polled out at 385s. **The proximate cause was `resolveBindings` exceeding
+`statement_timeout` in the submit worker** — F29's pathology, not the runner's
+disk. The disk pressure was real and concurrent, and I let a grep count stand in
+for a diagnosis. A second model's audit caught it within the hour.
+
+**That reframes F29 from a latency concern to a correctness one.** When the
+recalculation exceeds `statement_timeout` the submission does not merely arrive
+late — it lands in `DRAFT` with `WORKER_LOST`, which is a *different outcome* from
+the business refusal the user should have seen. Slowness at this boundary changes
+the answer, so the p95 budget is not the only thing F29 threatens.
 
 **The green does not mean the slow endpoint is fixed — it is still in the log.**
 Four `curl: (28) Operation timed out after 20002 milliseconds` remain, on
