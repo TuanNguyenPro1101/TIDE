@@ -3,16 +3,37 @@
 **Lập 2026-08-24, trên `819ec72`.** Trạng thái mọi mục dưới đây đến từ đo đạc
 hoặc từ mã nguồn, không từ trí nhớ. Khi một mục dẫn số, số đó có nguồn.
 
-## Một điểm phải chốt trước
+## Phạm vi, đã chốt với founder 2026-08-24
 
-Founder xác định **PoC = 3 đơn vị, Pilot = đủ 18 đơn vị**. Văn bản phạm vi
-`PTSC-Dinh-vi-Pham-vi-GD1.md:283-291` ghi Giai đoạn 1 là **Tổng công ty + 03 đơn
-vị thí điểm, 50–80 người dùng, tối thiểu 02 kỳ chạy thật**. `AGENTS.md` liệt
-"thay đổi điều đã hứa trong `PTSC-Dinh-vi-Pham-vi-GD1.md`" vào **Ask first**.
+- **PoC** = trình diễn cho lãnh đạo PTSC. **Không có người dùng thật**, nên không
+  có hạng mục hiệu năng. Xem mục ngay dưới về lý do bỏ được.
+- **Pilot** = Tổng công ty + **17 đơn vị = 18 thực thể** (chưa tính bản hợp nhất
+  của TCT), **~50 người dùng**, mỗi đơn vị 2–3 người.
 
-Bảng này được lập theo định hướng của founder (18 đơn vị), và **Phần C** liệt kê
-riêng những gì thay đổi *vì* là 18 chứ không phải 3. Việc cập nhật văn bản phạm
-vi với PTSC là quyết định của founder, không phải của tài liệu này.
+Văn bản phạm vi `PTSC-Dinh-vi-Pham-vi-GD1.md:283-291` ghi Giai đoạn 1 là *Tổng
+công ty + 03 đơn vị thí điểm*. Số người dùng (~50) nằm trong khoảng đã ký
+(50–80); **số đơn vị thì không**. `AGENTS.md` xếp việc đổi điều đã hứa trong văn
+bản đó vào **Ask first** — cập nhật với PTSC là quyết định của founder.
+
+## Vì sao PoC không cần hạng mục hiệu năng
+
+Kế hoạch bản đầu của tài liệu này đòi đóng F30 trước khi diễn. **Sai, và đây là
+lý do:** ô 13.295 ms chỉ tồn tại ở trạng thái *đã* `ANALYZE entity_edge`. Trên
+đường demo:
+
+- không có lệnh `ANALYZE` nào trong `tools/demo-up.sh`, `pnpm demo:reset`,
+  package `@tide/db` hay bất kỳ migration nào;
+- `entity_edge` có đúng **3 dòng** (`packages/db/src/seed.ts:796-799`) và không
+  bao giờ thay đổi sau khi seed;
+- ngưỡng autoanalyze của PostgreSQL là ~50 thay đổi, nên autovacuum **không bao
+  giờ** chạm bảng này ở quy mô demo.
+
+Demo do đó luôn chạy ở nhánh chưa analyse: `resolveBindings` ~**711 ms** ở 159
+facts, và mở chi tiết một hồ sơ ~**2,1 giây** đo trên demo sạch. Chậm thấy được,
+không hỏng. **Điều tiết nhịp diễn, đừng bấm liên tục.**
+
+Hiệu năng quay lại thành chặn đường ở pilot, nơi có người dùng thật và dữ liệu
+tăng — xem B1.
 
 ## Trạng thái 12 bước hôm nay
 
@@ -22,20 +43,22 @@ thuộc tính dự báo trên bản ghi hợp đồng).
 
 ---
 
-## Phần A — PoC demo, 3 đơn vị
+## Phần A — PoC demo cho lãnh đạo PTSC
 
-Mục tiêu: kể trọn câu chuyện tài chính trên một máy, thuyết phục Ban TCKT và
-Giám đốc Chuyển đổi số, xin phê duyệt pilot. **Không** tuyên bố sẵn sàng vận
-hành.
+Khán giả là **lãnh đạo PTSC**, không phải người dùng nghiệp vụ. Mục tiêu: kể
+trọn câu chuyện tài chính trên một máy và xin phê duyệt pilot. **Không** tuyên bố
+sẵn sàng vận hành.
 
 ### A1 — Chặn đường: phải xong trước khi diễn
 
-| ID | Việc | Vì sao | Bằng chứng hôm nay |
-|---|---|---|---|
-| **A1.1** | Đóng F30 tới mức không còn timeout ở quy mô demo | Ô tệ nhất của `main` — 359 facts, đã analyse — mất **13.295 ms** và đọc **49.961.775** block, cách `SUBMIT_TIMEOUT_MS` (15.000 ms) đúng **1,7 giây** trên laptop. Đây chính là cú CI đỏ | `F30-plans/main-359.json` |
-| **A1.2** | Freeze một SHA cho buổi demo, rehearsal trên đúng SHA đó | Demo trên nhánh đang phát triển là cách chắc chắn nhất để gặp lỗi lạ trước mặt khách | — |
-| **A1.3** | Chạy `demo:reset` sạch + đi hết kịch bản trên đúng máy/màn chiếu/mạng sẽ dùng | `demo-up.sh` từng ship với đường thành công chưa ai đi, mang theo bảy lỗi | `AGENTS.md` |
-| **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | Tài liệu trôi năm vòng một lần rồi; founder đang test *từ* nó | `UAT.md` |
+| ID | Việc | Vì sao |
+|---|---|---|
+| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | Diễn trên nhánh đang phát triển là cách chắc chắn nhất để gặp lỗi lạ trước mặt khách. Repository **chưa có tag nào** — freeze bằng tag, không bằng trí nhớ |
+| **A1.3** | `demo:reset` sạch rồi **đi hết** kịch bản trên đúng máy, màn chiếu và mạng sẽ dùng | `demo-up.sh` từng ship với đường thành công chưa ai đi, mang theo bảy lỗi — trong đó mọi probe gọi `127.0.0.1:8080` còn script in `localhost:8080`, hai địa chỉ khác nhau trên macOS |
+| **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | Tài liệu từng trôi năm vòng trong khi founder đang test *từ* nó. Kịch bản mô tả sản phẩm hai vòng trước khiến người diễn đi săn lỗi vốn là lỗi tài liệu |
+
+*(A1.1 — đóng F30 trước khi diễn — đã bỏ, xem mục "Vì sao PoC không cần hạng mục
+hiệu năng".)*
 
 ### A2 — Kịch bản demo 25–35 phút
 
@@ -74,18 +97,19 @@ Không diễn hết 63 bước UAT trước mặt khách.
 
 ---
 
-## Phần B — Pilot, Tổng công ty + 18 đơn vị, 3–5 biểu mẫu
+## Phần B — Pilot: Tổng công ty + 17 đơn vị, 3–5 biểu mẫu
 
-Mục tiêu: chạy thật **tối thiểu 2 kỳ liên tiếp**. Đây là vận hành, không phải
-trình diễn.
+**18 thực thể** (TCT + 17 đơn vị, chưa tính bản hợp nhất của TCT), **~50 người
+dùng**, mỗi đơn vị 2–3 người. Chạy thật **tối thiểu 2 kỳ liên tiếp**. Đây là vận
+hành, không phải trình diễn.
 
-### B1 — Hiệu năng ở đúng hình dạng 19 thực thể
+### B1 — Hiệu năng ở đúng hình dạng 18 thực thể
 
 | ID | Việc | Ngưỡng |
 |---|---|---|
 | **B1.1** | Đóng F30/F31 — bỏ ~30 ms hằng số và sàn ~88 ms | Cổng F30 giữ nguyên: lệch statistics ≤ 1,25×, không hồi quy ô nào quá 1,25× |
-| **B1.2** | Đo lại ở **19 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
-| **B1.3** | Capacity test đúng burst chốt kỳ: 18 đơn vị nộp cùng lúc | Worker submit hiện tuần tự; phải biết backlog thật |
+| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
+| **B1.3** | Capacity test đúng burst chốt kỳ: 17 đơn vị nộp cùng lúc | Worker submit hiện tuần tự; phải biết backlog thật |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
 
 ### B2 — Bảo mật và vận hành
@@ -149,25 +173,29 @@ trình diễn.
 
 ---
 
-## Phần C — Cái gì đổi *vì* là 18 đơn vị chứ không phải 3
+## Phần C — Cái gì đổi *vì* là 18 thực thể chứ không phải 4
 
-| ID | Ở 3 đơn vị | Ở 18 đơn vị |
+Phạm vi đã ký là TCT + 3 đơn vị = 4 thực thể. Pilot theo định hướng founder là
+TCT + 17 = **18 thực thể**, nhưng người dùng vẫn ~50 vì mỗi đơn vị chỉ 2–3
+người. Nghĩa là **tải theo cây đơn vị tăng 4,5 lần, tải theo người dùng thì
+không**.
+
+| ID | Ở 4 thực thể | Ở 18 thực thể |
 |---|---|---|
-| **C1** | Hiệu năng là khó chịu | Hiệu năng là **chặn đường**. Số fact và số thực thể đều tăng, mà `fact_value` chỉ có thêm chứ không bớt |
-| **C2** | 50–80 người dùng | Vài trăm. Provision/deprovision thủ công không còn khả thi — B4.7 chuyển từ *nên có* sang *bắt buộc* |
-| **C3** | Burst chốt kỳ 3 hồ sơ | 18 hồ sơ cùng lúc, worker submit tuần tự. B1.3 bắt buộc |
-| **C4** | Một người trực được | Không. B5.4 và B5.5 chuyển thành điều kiện mở pilot |
-| **C5** | Sai sót chạm 3 đơn vị | Chạm 18. Diễn tập phục hồi (B2.5) không còn là thủ tục |
-| **C6** | Đúng phạm vi đã ký | **Lệch phạm vi đã ký** — xem mục đầu |
-
----
+| **C1** | Hiệu năng khó chịu | **Chặn đường.** Cây đơn vị lớn hơn 4,5 lần, mà `entity_scope` và `subtree` chạy theo cây; `fact_value` chỉ có thêm chứ không bớt |
+| **C2** | ~50 người dùng | **Vẫn ~50.** Provision/deprovision thủ công còn khả thi — B4.7 hạ từ *bắt buộc* xuống *nên có trước kỳ hai* |
+| **C3** | Burst 3 hồ sơ | **17 hồ sơ cùng lúc**, worker submit tuần tự. B1.3 bắt buộc |
+| **C4** | Hợp nhất 3 con | **Hợp nhất 17 con.** Đây là chỗ roll-up và `resolveBindings` gặp nhau, và là hình dạng chưa ai đo |
+| **C5** | Một người trực được | Không. B5.4 và B5.5 thành điều kiện mở pilot |
+| **C6** | Sai sót chạm 3 đơn vị | Chạm 17. Diễn tập phục hồi (B2.5) hết là thủ tục |
+| **C7** | Đúng phạm vi đã ký | **Lệch phạm vi đã ký** ở số đơn vị — xem mục đầu |
 
 ## Đường găng
 
-**PoC:** A1.1 → A1.2 → A1.3 → A1.4 → diễn.
+**PoC:** A1.2 → A1.3 → A1.4 → diễn. Không có hạng mục hiệu năng.
 
-**Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** (lead time hàng tuần, và
-chúng đổ ngược yêu cầu vào kiến trúc) ‖ B1.1 → B1.2 → B1.4 → B1.3 →
-B2.5 diễn tập → B3.1 chốt ma trận duyệt → B4.1/B4.2 → hai kỳ chạy thật.
+**Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
+hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
+phục hồi → B3.1 chốt ma trận duyệt → B4.1/B4.2 → hai kỳ chạy thật.
 
 **Không mở pilot khi B1.2, B2.5, B3.1, B5.2 chưa xong.**
