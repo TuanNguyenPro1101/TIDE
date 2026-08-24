@@ -82,10 +82,10 @@ Không diễn hết 63 bước UAT trước mặt khách.
 | **A2.4** | Submit → server tự tính lại; thiếu giải trình thì bị từ chối | Bước 7 | **PASS trên màn hình.** Chốt chặn client chặn trước, nên mã server `MIN_CASH_COMMENT_REQUIRED` không hiện trong browser — người diễn **đừng nói tên mã đó** |
 | **A2.5** | Tổng công ty nhận, **trả lại** kèm ý kiến; đơn vị sửa và nộp lại | Bước 8 | **PASS** |
 | **A2.6** | **Đơn vị tự phê duyệt hồ sơ của mình** — cấp duyệt thứ nhất | Bước 9 | **PASS** (đường owner-approval, đúng mô hình) |
-| **A2.7** | **Tổng công ty mở hồ sơ HỢP NHẤT và phê duyệt** — cấp duyệt thứ hai | Bước 3, 9, 11 | **PASS trên màn hình tại PoC2.** Với `parent-demo`, kỳ `2026-03`, chỉ `UNIT_A` đã `Đã phê duyệt`, parent vẫn bấm `Gửi duyệt` → `Nhận xử lý` → `Phê duyệt` và hồ sơ chuyển `Đã phê duyệt`. Không cần bấm `Làm mới dữ liệu hợp nhất` hay pin đơn vị; màn hình vẫn liệt kê `UNIT_B`/`UNIT_C` là thiếu và chưa có hồ sơ được pin. Vì điều kiện “nếu tất cả đơn vị phải duyệt” **không xảy ra**, thời gian đi bộ `UNIT_B` + `UNIT_C` là **N/A**, không cần pre-approve trước buổi diễn. Đây là approval của hồ sơ hợp nhất, chưa phải tín hiệu báo cáo đã đủ dữ liệu: `Báo cáo` vẫn là `1/4` và tổng hiển thị `Chờ đủ đơn vị`. Điều kiện: Codex in-app Browser, 1280×720, Node `v22.18.0` trong image. Xem `REPORT-POC2-2026-08-24.md`. |
-| **A2.8** | Mở `DEBT_PLAN` — số liệu chảy sang từ biểu mẫu vừa duyệt | Liên kết giữa biểu mẫu | **PASS** — `B4 = 4.910.998.990`, `B6 = 89.002.023`, không phải seed |
-| **A2.9** | Mở provenance một ô; xuất Excel và PDF | Bước 11, 12 | **PASS một phần** — PDF mở bằng Preview đạt; **máy không có Excel/Numbers**, xem A4.4 |
-| **A2.10** | Dashboard tiến độ | Bước 10 | **PASS**, nhưng **phải đổi bộ lọc kỳ sang `2026-03`** — mặc định là kỳ dẫn xuất (`2026-09`), có 10 hồ sơ nháp nhưng chưa có hồ sơ được duyệt nên không phản ánh phần diễn. Đổi bộ lọc bằng một lần mở danh sách và một lần chọn kỳ (2 click theo thao tác người dùng); khi ở `2026-03`, bảng hiện 8 nháp, 2 đã phê duyệt và 8 quá hạn |
+| **A2.7** | **Tổng công ty mở hồ sơ HỢP NHẤT và phê duyệt** — cấp duyệt thứ hai | Bước 3, 9, 11 | **PASS trên màn hình tại PoC2 và E2E.** PoC2 chứng minh parent có thể bấm `Gửi duyệt` → `Nhận xử lý` → `Phê duyệt` khi chỉ `UNIT_A` đã duyệt, không refresh/pin; nhưng đó là approval rỗng và `Báo cáo` vẫn `1/4`/`Chờ đủ đơn vị`. E2E chứng minh đường diễn đầy đủ: sau khi cả ba đơn vị đã duyệt, parent bấm **`Làm mới dữ liệu hợp nhất`**, màn hình pin `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`, không còn đơn vị thiếu, B35 = `7.000.000.000`, rồi parent gửi → nhận xử lý → phê duyệt. Điều kiện: Codex in-app Browser, 1280×720, Node `v22.18.0` trong image. Xem `REPORT-UAT-E2E-2026-08-24.md`. |
+| **A2.8** | Mở `DEBT_PLAN` — số liệu chảy sang từ biểu mẫu vừa duyệt | Liên kết giữa biểu mẫu | **PASS** — `B4 = 4.910.998.990`, `B6 = 89.002.023`, không phải seed; đã lặp lại trong E2E |
+| **A2.9** | Mở provenance một ô; xuất Excel và PDF | Bước 11, 12 | **PASS** — provenance hiển thị `closing-balance`; Excel mở bằng WPS Office và PDF mở bằng Preview, artefact để ngoài repository |
+| **A2.10** | Dashboard tiến độ | Bước 10 | **PASS**, nhưng **phải đổi bộ lọc kỳ sang `2026-03`** — mặc định là kỳ dẫn xuất (`2026-09`), có 10 hồ sơ nháp, 0 đã phê duyệt và 0 quá hạn. Trong E2E, đổi bộ lọc bằng một lần mở danh sách và một lần chọn kỳ (2 click theo thao tác người dùng); `2026-03` hiện 5 nháp, 5 đã phê duyệt và 5 quá hạn |
 
 **Thời gian mở chi tiết hồ sơ: median 292,2 ms** trên năm lượt, `unit-a-demo`,
 `UNIT_A`, `CASHFLOW_DEMO`, kỳ `2026-03`, browser 1280×720. Con số ~2,1 giây tôi
@@ -109,8 +109,8 @@ nói trước đó **sai gấp bảy lần** — đó là lý do brief bắt đo
 | **A4.1** | Video 2–3 phút quay sẵn toàn kịch bản | |
 | **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy | |
 | **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | |
-| **A4.4** | **Cài một ứng dụng bảng tính lên máy demo** (Excel, Numbers hoặc LibreOffice) | A2.9 phải mở file `.xlsx` bằng ứng dụng thật. Máy hiện không có cái nào, nên nhân chứng này chưa lấy được — **đây là nợ của tôi**: tôi viết bước nghiệm thu cần một thứ mà máy không có |
-| **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trong PoC2 (2026-08-24).** Chỉ cần `UNIT_A` được duyệt; parent không phải refresh/pin trước khi gửi, nhận xử lý và phê duyệt hồ sơ hợp nhất. `UNIT_B` và `UNIT_C` vẫn hiện là thiếu; báo cáo thanh khoản vẫn chờ đủ đơn vị. Witness: `founder docs/REPORT-POC2-2026-08-24.md` và `poc2-a2-7-*` |
+| **A4.4** | **Mở Excel/PDF bằng ứng dụng thật trên máy demo** | A2.9 cần witness thật. **ĐÃ XONG trong E2E (2026-08-24):** `.xlsx` mở bằng WPS Office, `.pdf` mở bằng Preview; artefact nằm ngoài repository |
+| **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trong PoC2 và E2E (2026-08-24).** PoC2 cho thấy approval không tự pin; E2E đã làm đúng bước refresh sau khi A/B/C duyệt, đối chiếu B35 = `7.000.000.000`, rồi parent phê duyệt hồ sơ hợp nhất. Witness: `founder docs/REPORT-UAT-E2E-2026-08-24.md` và `e2e-*` |
 
 ---
 
@@ -209,7 +209,7 @@ không**.
 
 ## Đường găng
 
-**PoC:** A1.2 ✅ → A1.3 ✅ → A1.4 ✅ → **A4.5 ✅** (đã diễn thử bước hợp nhất) → **A4.4** (cài bảng tính) → diễn. Không có hạng mục hiệu năng.
+**PoC:** A1.2 ✅ → A1.3 ✅ → A1.4 ✅ → **A4.5 ✅** (đã diễn thử bước hợp nhất) → **A4.4 ✅** (đã mở Excel/PDF bằng ứng dụng thật) → diễn. Không có hạng mục hiệu năng.
 
 **Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
 hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
