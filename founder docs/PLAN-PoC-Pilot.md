@@ -62,19 +62,33 @@ hiệu năng".)*
 
 ### A2 — Kịch bản demo 25–35 phút
 
+**Sửa 2026-08-24 sau lượt đi thật (`REPORT-POC1-2026-08-24.md`).** Bản đầu của
+kịch bản này bắt **Tổng công ty duyệt hồ sơ của đơn vị**. Sản phẩm **cố ý từ
+chối** điều đó: `commit.service.ts:93` đòi thực thể của người thao tác phải *sở
+hữu* hồ sơ, và `deploy/delivery-test.sh` chứng minh cả hai chiều qua ingress kèm
+watched-red — `parent unit approval refused through ingress: HTTP 403` và
+`right-entity approval through ingress: HTTP 201 state=APPROVED`. **Lỗi ở kịch
+bản của tôi, không ở sản phẩm** — và mô hình thật kể ra còn hay hơn, vì nó có
+**hai cấp duyệt** chứ không phải một.
+
 Không diễn hết 63 bước UAT trước mặt khách.
 
-| ID | Bước diễn | Chứng minh điều gì |
-|---|---|---|
-| **A2.1** | Nêu vấn đề Excel: nhiều file, khó truy nguyên, chậm tổng hợp | Bối cảnh |
-| **A2.2** | Đơn vị mở hồ sơ, nhập thu/chi, xem số dư cuối kỳ đổi tức thì | Bước 1, 2 |
-| **A2.3** | Vượt định mức tiền mặt → cảnh báo sống, nhập điều chỉnh kèm lý do | Bước 4, 6 — **đã PASS** |
-| **A2.4** | Submit → server tự tính lại, từ chối nếu thiếu giải trình | Bước 7 — **đã PASS**, và luật chạy trên số server |
-| **A2.5** | Tổng công ty rà soát, **trả lại** kèm ý kiến; đơn vị sửa, nộp lại | Bước 8 |
-| **A2.6** | Phê duyệt trên hệ thống | Bước 9 — **gọi đúng là "phê duyệt", không gọi "ký số"** |
-| **A2.7** | Mở `DEBT_PLAN` — số liệu chảy sang từ biểu mẫu vừa duyệt | Liên kết giữa biểu mẫu, không phải seed |
-| **A2.8** | Mở provenance một ô; xuất Excel và PDF, mở bằng ứng dụng thật | Bước 11, 12 |
-| **A2.9** | Dashboard tiến độ; đề nghị phê duyệt pilot | Bước 10 |
+| ID | Bước diễn | Chứng minh điều gì | Trạng thái |
+|---|---|---|---|
+| **A2.1** | Nêu vấn đề Excel: nhiều file, khó truy nguyên, chậm tổng hợp | Bối cảnh | không có màn hình |
+| **A2.2** | Đơn vị mở hồ sơ, nhập thu/chi, số dư cuối kỳ đổi tức thì | Bước 1, 2 | **PASS** |
+| **A2.3** | Vượt định mức → cảnh báo sống; nhập điều chỉnh kèm lý do | Bước 4, 6 | **PASS** |
+| **A2.4** | Submit → server tự tính lại; thiếu giải trình thì bị từ chối | Bước 7 | **PASS trên màn hình.** Chốt chặn client chặn trước, nên mã server `MIN_CASH_COMMENT_REQUIRED` không hiện trong browser — người diễn **đừng nói tên mã đó** |
+| **A2.5** | Tổng công ty nhận, **trả lại** kèm ý kiến; đơn vị sửa và nộp lại | Bước 8 | **PASS** |
+| **A2.6** | **Đơn vị tự phê duyệt hồ sơ của mình** — cấp duyệt thứ nhất | Bước 9 | **PASS** (đường owner-approval, đúng mô hình) |
+| **A2.7** | **Tổng công ty mở hồ sơ HỢP NHẤT và phê duyệt** — cấp duyệt thứ hai | Bước 3, 9, 11 | ⚠️ **CHƯA XEM TRÊN MÀN HÌNH tại `poc-demo-1`.** `demo-up.sh:430` cho thấy hồ sơ `CONSOLIDATED` thuộc sở hữu của parent nên mô hình cho phép; phải diễn thử trước khi đưa vào kịch bản |
+| **A2.8** | Mở `DEBT_PLAN` — số liệu chảy sang từ biểu mẫu vừa duyệt | Liên kết giữa biểu mẫu | **PASS** — `B4 = 4.910.998.990`, `B6 = 89.002.023`, không phải seed |
+| **A2.9** | Mở provenance một ô; xuất Excel và PDF | Bước 11, 12 | **PASS một phần** — PDF mở bằng Preview đạt; **máy không có Excel/Numbers**, xem A4.4 |
+| **A2.10** | Dashboard tiến độ | Bước 10 | **PASS**, nhưng **phải đổi bộ lọc kỳ sang `2026-03`** — mặc định là kỳ dẫn xuất (`2026-09`) và ở đó bảng trống trơn |
+
+**Thời gian mở chi tiết hồ sơ: median 292,2 ms** trên năm lượt, `unit-a-demo`,
+`UNIT_A`, `CASHFLOW_DEMO`, kỳ `2026-03`, browser 1280×720. Con số ~2,1 giây tôi
+nói trước đó **sai gấp bảy lần** — đó là lý do brief bắt đo lại kèm điều kiện.
 
 ### A3 — Tuyệt đối không tuyên bố đã có
 
@@ -87,13 +101,15 @@ Không diễn hết 63 bước UAT trước mặt khách.
 | **A3.5** | Provenance tổng quát | PARTIAL — mới có cell history |
 | **A3.6** | Phân tách người lập / kiểm soát / kế toán trưởng / giám đốc | Chưa có. `commit.service.ts:983` lấy route bước 1 và **cố ý không khớp `role_code`** — comment trong mã nói rõ |
 
-### A4 — Dự phòng
+### A4 — Dự phòng và việc còn lại trước khi diễn
 
-| ID | Việc |
-|---|---|
-| **A4.1** | Video 2–3 phút quay sẵn toàn kịch bản |
-| **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy |
-| **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn |
+| ID | Việc | Vì sao |
+|---|---|---|
+| **A4.1** | Video 2–3 phút quay sẵn toàn kịch bản | |
+| **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy | |
+| **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | |
+| **A4.4** | **Cài một ứng dụng bảng tính lên máy demo** (Excel, Numbers hoặc LibreOffice) | A2.9 phải mở file `.xlsx` bằng ứng dụng thật. Máy hiện không có cái nào, nên nhân chứng này chưa lấy được — **đây là nợ của tôi**: tôi viết bước nghiệm thu cần một thứ mà máy không có |
+| **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | Bước duy nhất trong kịch bản chưa ai xem trên màn hình tại `poc-demo-1`. Đừng đưa lên sân khấu một bước chưa diễn thử — đó đúng là lỗi vừa mắc ở A2.6 |
 
 ---
 
@@ -192,7 +208,7 @@ không**.
 
 ## Đường găng
 
-**PoC:** A1.2 → A1.3 → A1.4 → diễn. Không có hạng mục hiệu năng.
+**PoC:** A1.2 ✅ → A1.3 ✅ → A1.4 ✅ → **A4.5** (diễn thử bước hợp nhất) → **A4.4** (cài bảng tính) → diễn. Không có hạng mục hiệu năng.
 
 **Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
 hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
