@@ -379,6 +379,47 @@ fixture F26 wrote (voided-newest cases, the nine-case equality instrument and
 its baseline); those were the round's real value and they verified F27 an hour
 before the revert.
 
+**CI went fully green on `031ec4e`, 2026-08-24 — the first green in the visible
+history**, and the reason is not the one the prediction below expected. All four
+jobs passed: `validate` 11m21s, `Kubernetes delivery path` 11m18s, `Gate 1`
+6m27s, `images` 1m58s.
+
+**F28 was never merged, so its prediction was not confirmed — it was overtaken.**
+The entry below records F28 predicting "delivery goes green" via the bootstrap
+analyse path. That round was rejected for making the suite 2.15x slower and
+never shipped, and delivery went green anyway. **A prediction that comes true
+without its mechanism is not a confirmation of the mechanism**, and treating it
+as one would have credited a change that is not in the tree.
+
+**What actually separated the red run from the green one was runner disk.** The
+red run on `284f2cc` failed at `delivery-test.sh:2653` with *"queued failed
+submit did not return to DRAFT with MIN_CASH_COMMENT_REQUIRED after 385s (30
+polls)"* — the full poll budget, exhausted. That runner was out of disk: 4x
+`ImageGCFailed`, 5x `FreeDiskSpaceFailed` (*"attempted to free 6,887,889,305
+bytes, but only found 0 bytes eligible"*), and 8x `Readiness probe failed` across
+**three different API pod hashes** — pods being killed and restarted underneath
+the test. The green run has **zero** of all three. `MEMORY.md` already said F21
+was "a property of the CI runner, not of the code"; this is which property.
+
+**The green does not mean the slow endpoint is fixed — it is still in the log.**
+Four `curl: (28) Operation timed out after 20002 milliseconds` remain, on
+`GET /api/submissions/:id`: two before the failed-submit poll succeeded on
+attempt 3, two before the valid submit poll succeeded on attempt 3. Both bursts
+land straight after a `kubectl rollout restart`, **after** `/healthz` had already
+answered 200 five consecutive times. The job passes because the loop allows 30
+attempts and used 3. So the margin is in attempts, not in latency: the endpoint
+that calls `resolveBindings` still exceeds 20 s on a cold pod at demo scale,
+which is exactly F29's pathology arriving on the delivery path. **A gate that
+retries past a twenty-second hang is green without being evidence** — the hang
+should be made visible rather than absorbed, and that needs its own round.
+
+**Margins, checked because colour is not enough.** The `AGENTS.md` scar about
+Gate 2.5 sitting 0.7% from its limit is resolved: per test, 15,340/60,000 ·
+30,788/120,000 · 31,790/120,000 · 10,081/60,000 · 48,339/180,000 — worst headroom
+**73%**. `submission.commit.integration.test.ts` ran **44,749 ms** in CI, against
+219,470 ms under F26 and 25,441 ms clean on the laptop, so the revert holds where
+it matters. The API suite is 49 files / 570.98 s in CI against 339 s locally.
+
 **CI confirmed the F26 revert, 2026-08-23.** On `284f2cc`: `validate`, `Gate 1`
 and `images` all green, restored from the red at `5847662`. Only
 `Kubernetes delivery path` stays red, and it is the old F21 leg — unchanged, not
