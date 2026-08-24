@@ -429,6 +429,15 @@ Parent được đọc rộng để dùng progress board và thực hiện bư�
 TCKT. Quyền rà soát không phải quyền sở hữu: parent không được sửa ô và không
 được phê duyệt hồ sơ đơn vị.
 
+**Witness PoC2 (2026-08-24):** quy tắc trên chỉ áp cho hồ sơ **đơn vị**. Với hồ
+sơ **`Hồ sơ hợp nhất`** thuộc `Tổng công ty`, `parent-demo` có thể gửi, nhận xử
+lý và phê duyệt khi chỉ `UNIT_A` đã `Đã phê duyệt`; `UNIT_B` và `UNIT_C` vẫn
+`Bản nháp`. Không cần bấm **`Làm mới dữ liệu hợp nhất`** và danh sách vẫn ghi
+**chưa có hồ sơ đơn vị được pin**. Đây là approval của hồ sơ hợp nhất, không
+phải bằng chứng dữ liệu đã đủ: `Báo cáo` vẫn hiển thị `1/4` và dòng tổng là
+**`Chờ đủ đơn vị`**. Điều kiện: Node `v22.18.0` trong image, Codex in-app
+Browser 1280×720, kỳ `2026-03`. Xem các witness `poc2-a2-7-*`.
+
 41. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
     Lưới phải ghi **`Chỉ xem`** và **không có nút chuyển trạng thái nào**. Parent
     chỉ tham gia sau khi đơn vị đã gửi hồ sơ.
@@ -716,7 +725,7 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 8 | Review / return / resubmit | PARTIAL | Return loop có. **Mâu thuẫn đã chốt ngày 18/08/2026, theo hướng giữ nguyên sản phẩm**: `RETURNED → SUBMITTED` là `SAME_VERSION` (`packages/shared/src/submission.ts:65`), và `APPROVED → DRAFT` là `NEW_VERSION` duy nhất (dòng 67). Kịch bản minh hoạ Bước 8 đã sửa lại cho khớp. `poc-demo-1` xác nhận parent có thể nhận/trả hồ sơ đơn vị, nhưng không có nút duyệt; owner-approval mới đi tiếp được. Câu nói trong phòng họp: *hồ sơ bị trả lại sửa tại chỗ, giữ nguyên số phiên bản; phiên bản mới chỉ sinh khi mở lại một hồ sơ đã phê duyệt.* Vẫn PARTIAL vì **ký số chưa có** và parent-approval của hồ sơ đơn vị chưa có trên đường UI này |
 | 9 | Unit approval + digital signature | PARTIAL | Owner approval có và đã thấy bằng browser; parent không có action `Phê duyệt` trên hồ sơ đơn vị trong `poc-demo-1`; digital signature chưa có |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; **`Báo cáo` — bảng thanh khoản toàn Tổng công ty — có từ J6**, đọc fact đã duyệt, phân biệt *chưa báo cáo* với 0; reminder chưa có |
-| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có. **Parent approve/freeze đã chứng minh**: CTO duyệt hồ sơ `CONSOLIDATED` của PARENT end-to-end trên `4ec5221` (submit → UNDER_REVIEW → approve, cả ba 201, state cuối `APPROVED`). Roll-up ba đơn vị **đã xem trên browser 18/08/2026** trong lượt e2e bốn vai: hợp nhất ghim `UNIT_A · phiên bản 1` và `UNIT_B · phiên bản 1`, ghi `UNIT_C · Bản nháp` vào danh sách **còn thiếu**, và báo cáo thanh khoản in `Chờ đủ đơn vị` thay cho tổng. Vẫn PARTIAL: **freeze của parent chưa có dòng UAT riêng kèm commit**, mới là một đoạn trong `UX-FINDINGS.md` |
+| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có. **Parent approve/freeze đã chứng minh**: CTO duyệt hồ sơ `CONSOLIDATED` của PARENT end-to-end trên `4ec5221` (submit → UNDER_REVIEW → approve, cả ba 201, state cuối `APPROVED`). Roll-up ba đơn vị **đã xem trên browser 18/08/2026** trong lượt e2e bốn vai: hợp nhất ghim `UNIT_A · phiên bản 1` và `UNIT_B · phiên bản 1`, ghi `UNIT_C · Bản nháp` vào danh sách **còn thiếu**, và báo cáo thanh khoản in `Chờ đủ đơn vị` thay cho tổng. **PoC2 (2026-08-24) bổ sung witness browser:** parent cũng phê duyệt được hồ sơ hợp nhất khi chỉ `UNIT_A` đã duyệt, không pin/refresh; `UNIT_B`/`UNIT_C` vẫn thiếu và báo cáo vẫn `1/4`. Vẫn PARTIAL: **freeze của parent chưa có dòng UAT riêng kèm commit**, mới là một đoạn trong `UX-FINDINGS.md` |
 | 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
 
 Execution record cho **J1 candidate**: CTO ghi bổ sung ngày, commit, browser,
@@ -751,6 +760,7 @@ local hoặc output cũ.
 | Bước 11 — lưu và tải lại | 2026-08-22 | `5847662` | Codex in-app Browser | **NOT CAPTURED** | `11b-reloaded-draft-state.png` **giống hệt từng byte** `04-...png` (md5 `3286ed28…`) và hiện B7 **trống** kèm dải cảnh báo đủ sáu tháng — tức trạng thái *trước* khi lưu. Không phân biệt được "giữ số" với "mất số", nên không đánh PASS. Cần chụp lại, thấy rõ `B7 = 1.000.000.000` và `B26 = 5.110.998.990` |
 | Publish chặn sai cặp chỉ tiêu–thành phần | 2026-08-22 | `5847662` | Codex in-app Browser | **PASS** | biểu mẫu tự thiết kế `KE_HOACH_DAU_TU` bị chặn phát hành với `Cặp chỉ tiêu và thành phần không hợp lệ.` (2 lỗi) cho tới khi sửa component thành `investing-flow`; đây là guard `cell_binding_component_registry_fk` làm việc. Ảnh `uat-artifacts/40-publish-validation-issues.png` |
 | PoC1 A2.1–A2.9 frozen-demo walk | 2026-08-24 | `poc-demo-1` (`e375657`) | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; macOS Preview | **FAIL** | `poc-demo-1-screenshots/`: unit nhập và cảnh báo, empty-comment refusal, parent return, owner approval workaround, DEBT_PLAN linked figures, provenance, PDF Preview và progress board. Parent-approval witness là `poc1-a2-6-parent-approval-not-captured.*`; Excel application witness là `poc1-a2-8-excel-open-not-captured.md` |
+| PoC2 A2.2–A2.7 + A2.10 consolidated rehearsal | 2026-08-24 | `a952178` (product files same as `poc-demo-1`) | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; `parent-demo` + `unit-a-demo`; kỳ `2026-03` và `2026-09` | **PASS có điều kiện** | `poc2-a2-2-*` đến `poc2-a2-7-*` và `poc2-a2-10-*`: Unit A đi qua return/resubmit/owner approval; parent gửi → nhận → phê duyệt hồ sơ hợp nhất khi B/C còn nháp; báo cáo vẫn `1/4`/`Chờ đủ đơn vị`; board mặc định `2026-09`, đổi sang `2026-03` cho thấy hoạt động. Thời gian đi bộ B/C **N/A** vì điều kiện phải đi bộ không xảy ra; không có witness cho A2.8/A2.9 trong round này |
 
 **Hai dòng đó đã xanh — cập nhật 18/08/2026.** Bản PDF đã được mở bằng mắt
 nhiều lần và đọc đúng (`/MEMORY.md`); ba tài khoản còn lại đã đăng nhập bằng
