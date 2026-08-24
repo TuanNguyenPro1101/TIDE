@@ -1,11 +1,16 @@
 # BRIEF-S5 — the schema-owner credential must not be inside the API pod
 
-**Revision.** `main` is `3cbec02`; `origin/main` is the same and CI is **green on
-all four jobs** for `031ec4e` ([run
-32683703887](https://github.com/TuanNguyenPro1101/TIDE/actions/runs/32683703887)).
-The commit adding this brief and its sibling `BRIEF-F30.md` sits on top of
-`3cbec02`, so this brief is two commits behind itself the moment you read it.
-Nothing else has landed.
+**Revision.** `main` is `e2231e3`; **`origin/main` is `031ec4e` and three commits
+are local and unpushed.** CI is green on all four jobs for `031ec4e` ([run
+32683703887](https://github.com/TuanNguyenPro1101/TIDE/actions/runs/32683703887)),
+so **CI has not seen the two commits above it**. The single commit adding this
+brief and `BRIEF-F30.md` sits on top of `3cbec02`, so this brief is one commit
+behind itself — not two, which is what v1 said by confusing two briefs with two
+commits.
+
+**This is v2.** v1 was NO-GO on six counts, all mine. The two that changed the
+shape of the round: a Secret with no consumer is not a control, and removing a
+key from a Secret does **not** restart a running pod.
 
 **Round type.** Security and delivery. Helm and the delivery test are
 *move-fast* territory under `AGENTS.md`; `packages/db/` and `apps/api/src/data/`
@@ -63,95 +68,153 @@ sites that mention it at all are `secret.yaml:9`, `values.yaml:90`,
 
 **Do this and nothing else.**
 
-1. **Split the Secret.** Keep `{{ include "tide.fullname" . }}-api-secrets` for
-   what the API needs — `DATABASE_URL`, `EXPORT_S3_ACCESS_KEY_ID`,
-   `EXPORT_S3_SECRET_ACCESS_KEY` — and move `MIGRATIONS_DATABASE_URL` into a
-   second Secret, `{{ include "tide.fullname" . }}-migrations-secrets`.
+1. **Remove the owner credential from the release entirely.** Delete
+   `MIGRATIONS_DATABASE_URL` from `secret.yaml`, delete `migrationsDatabaseUrl`
+   from `values.yaml`, and delete the `--set-string` that feeds it at
+   `delivery-test.sh:3230`. The owner credential stays where it already lives —
+   the bootstrap/provisioning path outside the Helm release.
 
-   **Keep both values in `values.yaml`.** The comment at `values.yaml:86-88`
-   states the intent — *"Keeping both URLs explicit prevents a future bootstrap
-   job from quietly reusing the API credential"* — and that intent is right. The
-   defect is the delivery, not the declaration. Do not delete
-   `migrationsDatabaseUrl`.
+   **v1 asked for a second Secret instead, and that was wrong.** A Secret with no
+   consumer still puts the owner credential into the cluster and into the release,
+   and buys nothing. The comment at `values.yaml:86-88` — *"Keeping both URLs
+   explicit prevents a future bootstrap job from quietly reusing the API
+   credential"* — is a **comment, not a control**; a future Job can still reuse
+   the wrong one. When a real migration Job is designed it is *Ask first*, and the
+   credential arrives with the workload that needs it.
 
-2. **Mount only the runtime Secret in the API Deployment.** `api-deployment.yaml`
-   must not reference `-migrations-secrets` in `envFrom`, `env`, or a volume.
+2. **Make the upgrade actually take effect.** Deleting a key from a Secret does
+   **not** change the Pod template, so a running API pod is not restarted and
+   keeps `MIGRATIONS_DATABASE_URL` in its environment from before the upgrade.
+   Kubernetes does not refresh `envFrom` values in a running container, and Helm's
+   own guidance is to trigger a rollout with a checksum annotation. Add a checksum
+   of the rendered API Secret to the API Pod template annotations, or an
+   equivalent rollout trigger.
 
-3. **Before you edit, find the set.** Grep for the Secret's name and for
-   `MIGRATIONS_DATABASE_URL` across `deploy/`, `apps/`, `packages/`, `tools/`
-   and `.github/`. If anything besides the API Deployment mounts
-   `-api-secrets` — the web Deployment, a Job, a test — say so in your report
-   before changing it. **Three times on this project a rule lived in two places
-   and only one was repaired.**
+   **A fresh-install delivery test cannot see this defect**, which is exactly why
+   it needs its own acceptance — see below.
+
+3. **Before you edit, find the set.** Grep for `MIGRATIONS_DATABASE_URL`,
+   `migrationsDatabaseUrl`, and the Secret's name across `deploy/`, `apps/`,
+   `packages/`, `tools/` and `.github/`. Report what you find before changing it.
+   I have already checked and believe the sites are `secret.yaml:9`,
+   `values.yaml:90`, `delivery-test.sh:24` and `delivery-test.sh:3230` — **verify
+   that rather than trusting it**, and note that `:24` feeds the bootstrap Job at
+   `:3192` and must stay.
 
 4. **Update the second copy of the rule.** `deploy/database-roles.md:50` says the
-   chart *"carries them as two separate values"*. After this round that sentence
-   is wrong in the way that matters: make it say two separate **Secrets**, and
-   that the API Deployment mounts only the runtime one. One sentence — do not
-   rewrite the document.
+   chart *"carries them as two separate values"*. After this round the chart
+   carries only the runtime one. One sentence — do not rewrite the document.
 
 5. **Add the guard, beside the existing one, not inside it.** A new function in
-   `deploy/delivery-test.sh`, defined beside `prove_runtime_database_role` (declared
-   at `:902`) and called on the line after its call site at `:3244`. **Do not
-   modify `prove_runtime_database_role`.**
+   `deploy/delivery-test.sh`, defined beside `prove_runtime_database_role`
+   (declared at `:902`) and called on the line after its call site at `:3244`.
+   **Do not modify `prove_runtime_database_role`.**
 
 ## The guard
 
-It must prove, against the **deployed pod**, that no credential reachable from
-the API process authenticates as the schema owner.
+It must prove, against **every live API pod**, that no PostgreSQL credential in
+the container environment has the privileges this project's rules depend on being
+absent.
 
-**Enumerate from the process, never from a list you typed.** A guard that checks
-only the key `MIGRATIONS_DATABASE_URL` tests that key; the first credential that
-arrives under a different name passes in silence. So:
+**Prove the privilege, not the username.** v1 asked you to compare the username
+against the schema owner's. That is a proxy: the property that matters is *this
+credential cannot modify `fact_value` or `audit_log`*, and a second privileged
+role that is not named `tide` would pass a name check while failing the property.
 
-- `kubectl exec` into the API deployment and read **every** environment variable.
-  The image is `node:22.18.0-bookworm-slim` and runs as uid 10001, so `node -e`
-  over `process.env` is available and does not depend on the image keeping a
-  shell or `printenv`.
-- For every value that parses as a PostgreSQL URL, extract the username.
-- **Fail if any of them is the schema owner.** Derive the owner's name from the
-  chart's `-migrations-secrets` Secret rather than hardcoding `tide`, so the
-  guard still works when a deployment renames the role.
-- Fail if the API pod's environment defines `MIGRATIONS_DATABASE_URL` at all.
-- Print what it found — the count of environment variables inspected and the
-  distinct usernames seen — so a future reader can tell the guard looked at
-  something.
+- Enumerate **all** pods of the API deployment by label selector.
+  `kubectl exec deployment/...` picks one pod, and one pod is not the deployment.
+- In each, read every environment variable. The image is
+  `node:22.18.0-bookworm-slim` running as uid 10001, so `node -e` over
+  `process.env` works without depending on a shell or `printenv`.
+- **Fail closed on parsing.** Treat every value beginning `postgres://` or
+  `postgresql://` as a credential. If one cannot be parsed, that is a failure, not
+  a skip.
+- For each credential found, connect and attempt
+  `UPDATE fact_value SET value_num = value_num WHERE false` and
+  `DELETE FROM audit_log WHERE false`. **Both must be refused by PostgreSQL.**
+- Fail if the exact key `MIGRATIONS_DATABASE_URL` exists at all — keep this as a
+  separate, explicitly labelled control so its result is distinguishable from the
+  privilege proof.
+- Fail, or handle and say how, if `PGUSER`, `PGPASSWORD`, `PGHOST`, `PGSERVICE`
+  or `PGPASSFILE` are set — a credential can arrive in pieces.
+- Assert the rendered Pod spec mounts no Secret other than the API one, by `env`,
+  `envFrom` or volume.
+- Print the pod count, the number of environment variables inspected and the
+  distinct roles tested. **Never print a URL or a password.**
 
 Give it a bounded `--request-timeout`, as the neighbouring calls do. **A guard
 that hangs is not reporting.**
 
+## What this guard does and does not prove
+
+Say this in the report, in these terms. It proves **the container environment**
+carries no credential that can modify `fact_value` or `audit_log`. It does **not**
+prove no credential is reachable by other means: a file or projected volume, the
+image itself, or the Kubernetes API via the pod's ServiceAccount token.
+
+**Report, do not fix:** the chart sets `automountServiceAccountToken` nowhere, so
+the API pod receives a ServiceAccount token by default. Whether that token can
+read Secrets depends on RBAC this round is not changing. Put it in your report
+with a recommendation; it is a deployment-posture decision and it is mine to
+take, not this round's.
+
 ## Watched red — the deliverable, not the paperwork
 
 `AGENTS.md`: *every guard ships with a negative fixture that has been watched to
-fail.* Break it on purpose and watch:
+fail.*
 
-1. Temporarily restore `api-deployment.yaml` to mount both Secrets.
-2. Run the delivery test. **The new guard must fail, and
-   `prove_runtime_database_role` must still pass** — that contrast is the whole
-   point, because it demonstrates the old guard could not see this.
-3. Restore, re-run, both pass.
+**v1's break was too weak and would have proved the wrong thing.** Restoring the
+old Secret mount recreates the exact key `MIGRATIONS_DATABASE_URL`, so a guard
+that only checked that key name — the cheap half — would go red and look correct
+while the expensive half, the generic enumeration and privilege test, was never
+exercised.
 
-Paste both outputs verbatim. If the deliberate break produces no red, **suspect
-the break before you suspect the guard** — an inert break reads exactly like a
-blind guard, and only one of the two is a finding.
+So the mandatory break is:
+
+1. Inject the owner credential into the API pod under an **unexpected name**, for
+   example `DECOY_OWNER_DATABASE_URL`, or via `envFrom` with a `prefix`.
+2. The new guard must go red **because that credential can modify `fact_value`**,
+   naming the role — not because a banned key was present.
+3. `prove_runtime_database_role` must stay green throughout. That contrast is the
+   evidence the old guard is blind here.
+4. Separately, restore the old both-Secrets mount and confirm the exact-key
+   control fires.
+5. Restore, re-run, everything passes.
+
+Paste every output verbatim. If a deliberate break produces no red, **suspect the
+break before you suspect the guard** — an inert break reads exactly like a blind
+guard, and only one of the two is a finding.
 
 ## Acceptance
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm licence-check`, `pnpm dep-check` — exit 0.
-- `helm template` renders both Secrets, and the rendered API Deployment
-  references only `-api-secrets`. Paste the rendered `envFrom` block.
+- `helm template` renders one Secret with no `MIGRATIONS_DATABASE_URL`, and the
+  rendered API Deployment references only `-api-secrets`. Paste the rendered
+  `envFrom` block and the Secret's key list.
 - `deploy/delivery-test.sh` passes end to end, including the new guard.
-- The watched-red evidence above.
+- **The upgrade path, proved as a sequence** — a fresh install cannot show this:
+  1. install the pre-S5 revision;
+  2. show the running API pod **does** carry the owner URL, and record its pod UID;
+  3. `helm upgrade` to the S5 revision;
+  4. show the pod UID **changed** — i.e. the rollout actually happened;
+  5. show every new pod carries no owner credential.
+  Paste all five. Without step 4 the round has proved a fresh install and nothing
+  about an existing one.
+- The watched-red evidence above, including the unexpected-name break.
 - `git status --short` empty at the end; paste it.
+
+**Say plainly in the report** that `helm rollback` to a pre-S5 revision restores
+the vulnerable manifest, because that is what the old manifest says. Do not
+claim rollback safety this change does not provide.
 
 ## Not yours
 
-- **Do not change how migrations run.** If the split turns out to need a
-  migration `Job` in the chart, **stop and say so** — a new deployed service is
-  *Ask first* under `AGENTS.md`, and it is my call, not this round's.
+- **Do not change how migrations run**, and do not add a migration `Job`. A new
+  deployed service is *Ask first* under `AGENTS.md` and it is my call.
 - Do not touch `packages/db/`, any migration, or any `GRANT`/`REVOKE`.
 - Do not weaken, rename or restructure `prove_runtime_database_role`.
 - Do not change credential *values*, rotate anything, or add a secret store.
+- Do not set `automountServiceAccountToken` — report it instead, as above.
 - Do not set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
 
 ## Machine state, measured just now
