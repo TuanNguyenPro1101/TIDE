@@ -61,6 +61,9 @@ jobs:
       - name: Check dependency allowlist
         run: pnpm dep-check
 
+      - name: Check handoff documents are English
+        run: pnpm brief-language-check
+
       - name: Check migration symmetry
         run: pnpm migration-check
 

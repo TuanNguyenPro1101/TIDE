@@ -164,6 +164,7 @@ hành, không phải trình diễn.
 | **B4.4** | Thuộc tính dự báo trên bản ghi hợp đồng | 5 |
 | **B4.5** | Ghi ngược Data Platform | 12 |
 | **B4.6** | Ô tường thuật tự do (hiện `patchDraftCells` chỉ nhận ô có binding ghi được) | 6 |
+| **B4.0** | **Chặn hồ sơ hợp nhất khi chưa đủ đơn vị** — chỉ cho tạo/duyệt khi toàn bộ đơn vị con đã nộp và duyệt (**D65**, founder duyệt 24/08/2026) | 3, 11 |
 | **B4.7** | Provision / deprovision người dùng, mapping đơn vị | 10 |
 | **B4.8** | Người của Ban TCKT **tự tạo được ít nhất một biểu mẫu, không cần dev** | 1 — đây là tiêu chí Pass của M5 |
 
@@ -215,4 +216,4 @@ không**.
 hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
 phục hồi → B3.1 chốt ma trận duyệt → B4.1/B4.2 → hai kỳ chạy thật.
 
-**Không mở pilot khi B1.2, B2.5, B3.1, B5.2 chưa xong.**
+**Không mở pilot khi B1.2, B2.5, B3.1, B4.0, B5.2 chưa xong.**
