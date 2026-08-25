@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -16,6 +17,7 @@ type Cell = {
   readonly medianMs: number;
   readonly maxRelativeSpread: number;
   readonly fingerprint: string;
+  readonly rawPlan: JsonObject;
 };
 
 const EXPECTED_COMPILED_SQL_SHA256 =
@@ -75,6 +77,86 @@ function equalNumber(actual: number, expected: number, label: string): void {
   if (actual !== expected) fail(`${label} expected ${expected}, got ${actual}.`);
 }
 
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function optionalString(parent: JsonObject, key: string): string | undefined {
+  const value = parent[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') fail(`${key} must be a string when present.`);
+  return value;
+}
+
+function planChildren(node: JsonObject, label: string): readonly JsonObject[] {
+  const value = node.Plans;
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) fail(`${label}.Plans must be an array.`);
+  return value.map((child, index) => object(child, `${label}.Plans[${index}]`));
+}
+
+function allPlanNodes(root: JsonObject): readonly { readonly node: JsonObject; readonly path: string }[] {
+  const nodes: { node: JsonObject; path: string }[] = [];
+  const visit = (node: JsonObject, nodePath: string): void => {
+    nodes.push({ node, path: nodePath });
+    for (const [index, child] of planChildren(node, nodePath).entries()) {
+      visit(child, `${nodePath}.Plans[${index}]`);
+    }
+  };
+  visit(root, 'Plan');
+  return nodes;
+}
+
+function normaliseStructuralString(value: string): string {
+  return value
+    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/g, '<uuid>::uuid')
+    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>');
+}
+
+const STRUCTURAL_FIELDS = [
+  'Node Type',
+  'Join Type',
+  'Relation Name',
+  'Index Name',
+  'CTE Name',
+  'Subplan Name',
+  'Parent Relationship',
+  'Join Filter',
+  'Hash Cond',
+  'Merge Cond',
+  'Index Cond',
+  'Filter',
+  'Recheck Cond',
+  'Sort Key',
+] as const;
+
+function structuralFields(node: JsonObject): JsonObject {
+  const fields: JsonObject = {};
+  for (const field of STRUCTURAL_FIELDS) {
+    const value = node[field];
+    if (value === undefined) continue;
+    fields[field] = typeof value === 'string' ? normaliseStructuralString(value) : value;
+  }
+  return fields;
+}
+
+function structuralNode(node: JsonObject, label: string): unknown {
+  return {
+    fields: structuralFields(node),
+    children: planChildren(node, label).map((child, index) => structuralNode(child, `${label}.Plans[${index}]`)),
+  };
+}
+
+function structuralFingerprint(root: JsonObject): string {
+  return sha256(JSON.stringify(structuralNode(root, 'Plan')));
+}
+
+function rawNumber(node: JsonObject, field: string, label: string): number {
+  const value = node[field] ?? 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) fail(`${label}.${field} must be numeric.`);
+  return value;
+}
+
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
   return sorted[Math.floor(sorted.length / 2)]!;
@@ -110,6 +192,11 @@ function readCell(directory: string, name: string): Cell {
     fail(`${name}.statisticsState is invalid: ${statisticsState}.`);
   }
   const state = statisticsState as StatisticsState;
+  const fileIdentity = /^candidate-(159|359|1159)-r([123])-(unanalysed|analysed)\.json$/.exec(name);
+  if (!fileIdentity) fail(`${name} does not match the expected filename grammar.`);
+  if (Number(fileIdentity[1]) !== volume || Number(fileIdentity[2]) !== replicate || fileIdentity[3] !== state) {
+    fail(`${name} metadata does not match its filename.`);
+  }
   const orderIndex = numberValue(root, 'orderIndex', name);
   if (orderIndex !== 0 && orderIndex !== 1) fail(`${name}.orderIndex is invalid: ${orderIndex}.`);
   const expectedState = EXPECTED_REPLICATE_ORDERS[replicate - 1]![orderIndex];
@@ -184,6 +271,56 @@ function readCell(directory: string, name: string): Cell {
   equalNumber(numberValue(targetJoin, 'actualRows', `${name}.plan.targetJoin`), 105, `${name}.plan.targetJoin.actualRows`);
   equalNumber(numberValue(targetJoin, 'actualLoops', `${name}.plan.targetJoin`), EXPECTED_TARGET_LOOPS, `${name}.plan.targetJoin.actualLoops`);
 
+  const rawPlan = object(required(root, 'rawPlan', name), `${name}.rawPlan`);
+  const rawRoot = object(required(rawPlan, 'Plan', `${name}.rawPlan`), `${name}.rawPlan.Plan`);
+  const rawNodes = allPlanNodes(rawRoot);
+  const recomputedFingerprint = structuralFingerprint(rawRoot);
+  if (recomputedFingerprint !== fingerprint) {
+    fail(`${name}.plan.fingerprint does not match rawPlan: expected ${recomputedFingerprint}, got ${fingerprint}.`);
+  }
+
+  const rawTargets = rawNodes.filter(({ node }) =>
+    node['Merge Cond'] === '(es_1.binding_id = bp_3.binding_id)'
+    || node['Hash Cond'] === '(es_1.binding_id = bp_3.binding_id)',
+  );
+  if (rawTargets.length !== 1) fail(`${name}.rawPlan expected one target join, got ${rawTargets.length}.`);
+  const rawTarget = rawTargets[0]!;
+  if (rawTarget.path !== EXPECTED_TARGET_PATH) fail(`${name}.rawPlan target path is ${rawTarget.path}.`);
+  if (optionalString(rawTarget.node, 'Node Type') !== expectedNodeType) {
+    fail(`${name}.rawPlan target node type expected ${expectedNodeType}.`);
+  }
+  if (optionalString(rawTarget.node, 'Join Type') !== 'Inner') fail(`${name}.rawPlan target join type expected Inner.`);
+  const rawCondition = optionalString(rawTarget.node, 'Merge Cond') ?? optionalString(rawTarget.node, 'Hash Cond');
+  if (rawCondition !== '(es_1.binding_id = bp_3.binding_id)') fail(`${name}.rawPlan target condition is unexpected.`);
+  equalNumber(rawNumber(rawTarget.node, 'Plan Rows', `${name}.rawPlan.target`), 1, `${name}.rawPlan.target.Plan Rows`);
+  equalNumber(rawNumber(rawTarget.node, 'Actual Rows', `${name}.rawPlan.target`), 105, `${name}.rawPlan.target.Actual Rows`);
+  equalNumber(rawNumber(rawTarget.node, 'Actual Loops', `${name}.rawPlan.target`), EXPECTED_TARGET_LOOPS, `${name}.rawPlan.target.Actual Loops`);
+
+  const subplanRows = (subplanName: string): number => {
+    const matches = rawNodes.filter(({ node }) => node['Subplan Name'] === `CTE ${subplanName}`);
+    if (matches.length !== 1) fail(`${name}.rawPlan expected one ${subplanName} CTE, got ${matches.length}.`);
+    return rawNumber(matches[0]!.node, 'Actual Rows', `${name}.rawPlan.${subplanName}`);
+  };
+  equalNumber(subplanRows('normal_coordinates'), 725, `${name}.rawPlan.normal_coordinates.Actual Rows`);
+  equalNumber(subplanRows('coarse_coordinates'), 202, `${name}.rawPlan.coarse_coordinates.Actual Rows`);
+  const rawFactLoops = rawNodes
+    .filter(({ node }) => (optionalString(node, 'Relation Name') ?? '').startsWith('fact_value_'))
+    .reduce((sum, { node }) => sum + rawNumber(node, 'Actual Loops', `${name}.rawPlan.factPartition`), 0);
+  equalNumber(rawFactLoops, 927, `${name}.rawPlan.factPartitionLoops`);
+  equalNumber(rawNumber(rawRoot, 'Temp Read Blocks', `${name}.rawPlan.Plan`), 0, `${name}.rawPlan.Temp Read Blocks`);
+  equalNumber(rawNumber(rawRoot, 'Temp Written Blocks', `${name}.rawPlan.Plan`), 0, `${name}.rawPlan.Temp Written Blocks`);
+  const rawWorkersPlanned = rawNodes.reduce(
+    (sum, { node }) => sum + rawNumber(node, 'Workers Planned', `${name}.rawPlan.worker`),
+    0,
+  );
+  const rawWorkersLaunched = rawNodes.reduce(
+    (sum, { node }) => sum + rawNumber(node, 'Workers Launched', `${name}.rawPlan.worker`),
+    0,
+  );
+  equalNumber(rawWorkersPlanned, 0, `${name}.rawPlan.workersPlanned`);
+  equalNumber(rawWorkersLaunched, 0, `${name}.rawPlan.workersLaunched`);
+  if ((rawPlan.JIT ?? null) !== null) fail(`${name}.rawPlan.JIT must be absent or null.`);
+
   const manifest = object(required(root, 'statisticsManifest', name), `${name}.statisticsManifest`);
   const relationStatistics = arrayValue(manifest, 'relationStatistics', `${name}.statisticsManifest`);
   const entityEdgeRows = relationStatistics
@@ -211,6 +348,7 @@ function readCell(directory: string, name: string): Cell {
     medianMs,
     maxRelativeSpread,
     fingerprint,
+    rawPlan,
   };
 }
 
@@ -237,6 +375,22 @@ function verifyExecutionOrder(cells: readonly Cell[]): void {
   }
 }
 
+function firstStructuralDivergence(leftPlan: JsonObject, rightPlan: JsonObject): string {
+  const leftRoot = object(required(leftPlan, 'Plan', 'left.rawPlan'), 'left.rawPlan.Plan');
+  const rightRoot = object(required(rightPlan, 'Plan', 'right.rawPlan'), 'right.rawPlan.Plan');
+  const left = allPlanNodes(leftRoot);
+  const right = allPlanNodes(rightRoot);
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const leftShape = left[index] === undefined ? undefined : structuralFields(left[index]!.node);
+    const rightShape = right[index] === undefined ? undefined : structuralFields(right[index]!.node);
+    if (JSON.stringify(leftShape) !== JSON.stringify(rightShape)) {
+      return left[index]?.path ?? right[index]?.path ?? '<missing>';
+    }
+  }
+  return fail('Unanalysed and analysed raw plans have no structural divergence.');
+}
+
 function verifyVerdict(cells: readonly Cell[]): void {
   const summaries = EXPECTED_VOLUMES.map((volume) => {
     const unanalysed = cells.filter((cell) => cell.volume === volume && cell.statisticsState === 'unanalysed');
@@ -247,6 +401,12 @@ function verifyVerdict(cells: readonly Cell[]): void {
       if (fingerprints.size !== 1) fail(`Volume ${volume} has ${fingerprints.size} fingerprints within a state.`);
       const medians = stateCells.map((cell) => cell.medianMs);
       if (Math.max(...medians) / Math.min(...medians) > 1.15) fail(`Volume ${volume} replicate spread exceeds 1.15.`);
+    }
+    const divergencePaths = new Set(unanalysed.flatMap((unanalysedCell) =>
+      analysed.map((analysedCell) => firstStructuralDivergence(unanalysedCell.rawPlan, analysedCell.rawPlan)),
+    ));
+    if (divergencePaths.size !== 1 || !divergencePaths.has('Plan.Plans[8].Plans[1]')) {
+      fail(`Volume ${volume} raw-plan first divergence is inconsistent: ${[...divergencePaths].join(', ')}.`);
     }
     const unanalysedMedians = unanalysed.map((cell) => cell.medianMs);
     const analysedMedians = analysed.map((cell) => cell.medianMs);

@@ -255,7 +255,10 @@ volume/state, one stable fingerprint per state, the compiled SQL SHA, 101/11/101
 workload witnesses, entity-edge statistics state, 725/202 coordinates, 927 fact
 loops, target path/type/5,959 loops, zero temp blocks/JIT/workers, timing shape,
 replicate spread, prescribed execution order, and the recomputed `PERSISTS`
-verdict.
+verdict. The acceptance review strengthened this further: the verifier now
+recomputes the structural fingerprint, coordinate cardinalities, fact loops,
+target join, worker/temp/JIT state and first divergence from each `rawPlan`
+instead of trusting the adjacent summary fields.
 
 The committed-artifact command passed:
 
@@ -290,6 +293,23 @@ Node.js v22.18.0
 ```
 
 The temporary copy was removed. The 18-database sweep was not rerun.
+
+The acceptance review also watched the raw-plan boundary fail independently.
+It left the summary witness at 5,959, changed only the target node's
+`rawPlan.Actual Loops` to 5,958 in another temporary copy, and observed:
+
+```text
+Error: candidate-159-r1-unanalysed.json.rawPlan.target.Actual Loops expected 5959, got 5958.
+```
+
+That proves a truthful-looking summary cannot hide a changed raw plan. The
+temporary acceptance copy was removed. This verifier-only hardening was made
+after the implementer's second handback; no measurement artefact or product
+source changed.
+
+The hardened verifier then passed against the committed artefacts under exact
+Node `22.18.0` in a read-only container and recomputed the same three ratios and
+`PERSISTS` verdict.
 
 ## Temporary source and restoration proof
 
