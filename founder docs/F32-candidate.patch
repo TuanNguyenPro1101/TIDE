@@ -187,4 +187,4 @@ index 8176d9a..1210930 100644
 +           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
           )
        ),
-      coarse_values AS (
+       coarse_values AS (

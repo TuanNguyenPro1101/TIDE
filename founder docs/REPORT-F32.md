@@ -34,10 +34,13 @@ The corrected F30-base Node 22 preflight output was:
 The final F32 candidate was then built exactly on that corrected base. It added
 one `scoped_binding_periods AS MATERIALIZED` relation, carrying the required
 eight columns with `SELECT DISTINCT`, and changed both F30 coordinate
-relations to consume it. The frozen full diff from starting `main` was:
+relations to consume it. During handback formatting, the committed patch lost
+the leading context marker on its final line and no longer applied. Independent
+acceptance repaired that evidence-only context line. The corrected reproducible
+full diff from starting `main` is:
 
 ```text
-2c0e469918f9c31554c6a4aa7b353b2908a3198b1f0d7ceaf7f1310359bff69d  founder docs/F32-candidate.patch
+63a530805ffdc251b8a8e99a51c53f5ecd4abd2bdb095ab28de6e6313940697c  founder docs/F32-candidate.patch
 bbfa8d72c7133e783a1d1309f8515cf8e3cee2801ea7d2f5d91e9522f9f23626  candidate apps/api/src/data/binding.repository.ts
 772620cd814fec1c9dfda2cedd247116d7ae901c6a828e99839269bf676d1331  candidate compiled SQL
 ```
@@ -71,6 +74,38 @@ producer did execute once, but the consumers did not. This is an
 experimental-isolation mismatch, not evidence that the product result is
 wrong. Per the brief, it makes both verdicts `INCONCLUSIVE`. I did not change
 the join type or otherwise tune the failed candidate.
+
+## Independent acceptance rerun
+
+The orchestrator created a separate worktree at commit `238d375`, corrected
+only the broken patch-file context marker, applied that patch cleanly, and ran
+the exact committed F32 cell instrument under Node 22.18.0 against a fresh
+worktree PostgreSQL database. The rerun independently reproduced the candidate
+source and compiled SQL hashes above and returned:
+
+```text
+{"kind":"f32-cell","variant":"candidate","volume":159,"replicate":1,"statisticsState":"unanalysed","orderIndex":0,"medianMs":43.055,"firstExecutionMs":54.416,"compiledSqlSha256":"772620cd814fec1c9dfda2cedd247116d7ae901c6a828e99839269bf676d1331","rawPlanRootRows":112,"planSummary":{"rootActualRows":112,"rootActualLoops":1,"sharedBlocks":3000,"tempReadBlocks":0,"tempWrittenBlocks":0,"workersPlanned":0,"workersLaunched":0,"jit":null,"factPartitionLoops":927}}
+```
+
+Reading the rerun's raw plan, not the summary, reproduced the two decisive CTE
+scans exactly: 105 rows at 3,634 loops and 105 rows at 5,959 loops. The normal
+and coarse producers remained 725/1 and 202/1, and fact-partition loops remained
+927. The candidate source was then reversed to the three starting hashes below.
+This independently confirms the `INCONCLUSIVE` verdict; the failed patch file
+was a handback-evidence defect, not the cause of the structural stop.
+
+Independent acceptance then ran the restored-source gates under Node 22.18.0:
+
+```text
+pnpm lint: PASS
+pnpm typecheck: PASS
+pnpm licence-check: PASS — 301 production packages
+pnpm dep-check: PASS — 7 package.json files
+pnpm -F api test: PASS — 49 files, 271 tests, 334.11 s
+```
+
+No delivery test was run; the brief expressly excludes it and the candidate is
+not a structural survivor.
 
 ## Equality
 
@@ -134,8 +169,9 @@ This is preflight evidence only, not a main-vs-candidate gate.
   integration-duration gates;
 - the 3 main and 3 candidate runs of
   `pnpm exec vitest run test/submission.commit.integration.test.ts --reporter=default`;
-- `pnpm -F api test`, `pnpm licence-check`, and `pnpm dep-check`; these were
-  not run after the mandatory preflight stop;
+- `pnpm -F api test`, `pnpm licence-check`, and `pnpm dep-check` were not run by
+  the implementation after the mandatory preflight stop; independent
+  acceptance later ran all three on restored product source, as recorded above;
 - `deploy/delivery-test.sh`, as expressly prohibited.
 
 Restored-source static hygiene was run under Node 22.18.0:
@@ -167,8 +203,9 @@ candidate structural failure.
 ## Evidence committed
 
 - `founder docs/F32-f30-base.patch` (canonical corrected base)
-- `founder docs/F32-candidate.patch` (frozen full candidate diff, retained even
-  though the candidate is restored)
+- `founder docs/F32-candidate.patch` (reproducible full candidate diff,
+  corrected during independent acceptance and retained although the candidate
+  is restored)
 - `apps/api/test/measurements/resolve-bindings.f32-cell.ts` (per-cell raw
   artifact instrument used for the stopped preflight)
 - this report
