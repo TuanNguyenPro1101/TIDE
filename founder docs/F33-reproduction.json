@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "startCommit": "0576b3c8718d27fce6a5e282bcdb67b622f68c05",
+  "patchSha256": "bff95236001353511ba14399eaffe9e4ed6be955c39959ee39c47ea8db00ffb3",
+  "candidateSourceHash": "571e8200035a730fe221d940a34c66ac99962de831498a4f84c30e6ea90385ae",
+  "compiledSqlSha256": [
+    "a5c4fdfeed320bb03f97da43ff8c1dac3c552fdc7e9b48426ebfb6a7493e8785",
+    "3d41e11995fb663d995fe03cae321fd21f477e7dcc18c70fd2ddb673a9a6c848"
+  ],
+  "restoredSourceHash": "e7d7bc8e92866c28aa251ad6fde4a8ceeb1edec1af8b88b3611dba236fdc4de2",
+  "cellWitness": {
+    "shape": "demo",
+    "volume": 159,
+    "facts": 159,
+    "bindings": 101,
+    "resolvedFacts": 11,
+    "resolvedPeriods": 101,
+    "node": "v22.18.0"
+  }
+}
