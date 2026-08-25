@@ -1,73 +1,157 @@
-STRUCTURAL SURVIVOR: INCONCLUSIVE — stopped at the mandatory F30-base compiled-SQL hash precondition.
-SHIP CANDIDATE: INCONCLUSIVE — no F32 candidate was built or measured; the improvement target is unmeasured.
+STRUCTURAL SURVIVOR: INCONCLUSIVE — the candidate preflight failed the required experimental-isolation control: the two scoped_binding_periods CTE consumers ran 3,634 and 5,959 loops, not one.
+SHIP CANDIDATE: INCONCLUSIVE — the mandatory stop occurred before the 36-cell sweep, integration gate, and improvement target.
 
-# F32 — stop report
+# F32 — scoped binding periods: preflight stop report
 
 Date: 2026-08-25
 Branch: `feature/f32-scoped-period`
-Starting revision: `0372f10` (`merge: brief F32 scoped binding period candidate`)
 Worktree: `/Users/zik/TIDE-f32-scoped-period`
+Starting product revision: local `main` `2478dd3`, merged into this branch as `13ec9f7`
+Database endpoint: `postgresql://tide:***@127.0.0.1:15432/tide`
+Runtime: Node `22.18.0`; PostgreSQL `17.10`; Apple-silicon Compose PostgreSQL; one fresh private database per preflight cell.
 
-## Stop condition
+## Why the round stopped
 
-The brief required the exact committed F30 base patch to reproduce this
-compiled SQL hash before any F32 relation was added:
-
-```text
-6acdf43d7de7b5d6eb15fcc50aa8f4d20bb238bda0139b8935cdd69b3d148dbc
-```
-
-The patch applied cleanly, but the one-cell F30-base preflight produced a
-different compiled SQL hash in both statistics states:
+The corrected F32 base precondition passed. The exact committed F30 base patch had the required SHA-256:
 
 ```text
-8b4bf025309570b86f86fc13485d8be5b5d0a03b48b512a343399e9d2c2b946c
-8b4bf025309570b86f86fc13485d8be5b5d0a03b48b512a343399e9d2c2b946c
+b1c02000139c091e329fba148f37996cf4ed0ed9661b3e60893041ee768d9cbf  founder docs/F32-f30-base.patch
 ```
 
-Per F32, this is a hard stop. I did not diagnose the mismatch, tune the base,
-add `scoped_binding_periods`, or run the 36-database sweep.
-
-## Conditions and preflight evidence
-
-The isolated database endpoint was:
+Applying it reproduced the required source and compiled-query identities:
 
 ```text
-postgresql://tide:***@127.0.0.1:15432/tide
+a40755bd18a450f14be89fc279e5ed7b9e0f88a57590ad1c98f09a85e6c12a6c  apps/api/src/data/binding.repository.ts
+6acdf43d7de7b5d6eb15fcc50aa8f4d20bb238bda0139b8935cdd69b3d148dbc  compiled SQL
 ```
 
-Only the worktree PostgreSQL service was started. The commands used Node
-`22.18.0`; no API process or pg-boss worker was started.
+The corrected F30-base Node 22 preflight output was:
 
-Unmodified-main equality passed:
+```text
+{"kind":"f30-cell","variant":"candidate","volume":159,"outputPath":"/private/tmp/f32-f30-corrected-preflight.json","timing":{"edgeUnanalysed":{"firstExecutionMs":120.095,"observationsMs":[117.636,114.784,118.113],"medianMs":117.636,"maxRelativeSpread":0.024241},"edgeAnalysed":{"firstExecutionMs":85.987,"observationsMs":[87.256,86.585,86.894],"medianMs":86.894,"maxRelativeSpread":0.004166}},"blocks":{"edgeUnanalysed":3000,"edgeAnalysed":2996},"workers":{"edgeUnanalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0},"edgeAnalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0}}}
+```
+
+The final F32 candidate was then built exactly on that corrected base. It added
+one `scoped_binding_periods AS MATERIALIZED` relation, carrying the required
+eight columns with `SELECT DISTINCT`, and changed both F30 coordinate
+relations to consume it. The frozen full diff from starting `main` was:
+
+```text
+2c0e469918f9c31554c6a4aa7b353b2908a3198b1f0d7ceaf7f1310359bff69d  founder docs/F32-candidate.patch
+bbfa8d72c7133e783a1d1309f8515cf8e3cee2801ea7d2f5d91e9522f9f23626  candidate apps/api/src/data/binding.repository.ts
+772620cd814fec1c9dfda2cedd247116d7ae901c6a828e99839269bf676d1331  candidate compiled SQL
+```
+
+The candidate preflight produced correct output and coordinate witnesses, but
+failed the brief's structural experimental-isolation condition:
+
+```text
+{"kind":"f32-cell","variant":"candidate","volume":159,"replicate":1,"statisticsState":"unanalysed","orderIndex":0,"medianMs":43.159,"firstExecutionMs":49.274,"compiledSqlSha256":"772620cd814fec1c9dfda2cedd247116d7ae901c6a828e99839269bf676d1331","canonicalOutputSha256":"c5228820b986f561cecf3abba497c6f830f175dc305cc5c98e2056993fecd0ae","rawPlanRootRows":112,"planSummary":{"rootActualRows":112,"rootActualLoops":1,"sharedBlocks":3000,"tempReadBlocks":0,"tempWrittenBlocks":0,"workersPlanned":0,"workersLaunched":0,"jit":null,"factPartitionLoops":927},"outputPath":"/private/tmp/f32-candidate-preflight.json"}
+```
+
+Raw-plan evidence from that artifact:
+
+```text
+scoped_binding_periods producer: Actual Rows 105, Actual Loops 1
+normal_coordinates producer: Actual Rows 725, Actual Loops 1
+coarse_coordinates producer: Actual Rows 202, Actual Loops 1
+scoped_binding_periods CTE Scan: Plan.Plans[10].Plans[0].Plans[0].Plans[1], Actual Rows 105, Actual Loops 3634
+scoped_binding_periods CTE Scan: Plan.Plans[11].Plans[0].Plans[0].Plans[0].Plans[1], Actual Rows 105, Actual Loops 5959
+fact-partition loops: 927
+root shared blocks: 3000
+temporary blocks: 0 read / 0 written
+workers: 0 planned / 0 launched
+JIT: absent
+resolution witness: 11 facts, 101 periods
+```
+
+The brief requires exactly two scoped CTE-scan consumers, one under each
+coordinate producer, and requires each consumer to execute once. The
+producer did execute once, but the consumers did not. This is an
+experimental-isolation mismatch, not evidence that the product result is
+wrong. Per the brief, it makes both verdicts `INCONCLUSIVE`. I did not change
+the join type or otherwise tune the failed candidate.
+
+## Equality
+
+Unmodified-main equality was run under Node 22 before candidate construction:
 
 ```text
 {"kind":"equality","equal":true,"cases":["normal","nothing","self","parent","children","pinnedChildren","voidedNewest","currencyUnconstrained","currencyUsd"]}
 {"kind":"batch-equality","equal":true,"cases":["liveMixedScopes","pinnedChildren","duplicateBinding"]}
 ```
 
-The current-main one-cell preflight produced the mandated current-main hash
-`659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c`:
+The candidate equality was also run before the preflight and was green for the
+same nine scalar cases and three batch cases. The preflight stopped after a
+construction-only join-order correction to put the scoped relation first; I
+did not rerun equality after that correction because the structural stop had
+already fired. Therefore final-candidate equality is not claimed.
+
+The equality fixture would still accept a wrong implementation that preserves
+the characterised 11-fact/period witnesses while changing an unrepresented
+binding, scope, currency, or duplicate-input case. The matrix is a
+characterisation, not an exhaustive proof.
+
+## Pinned-input constraint review
+
+I inspected the relevant constraints and write path before timing:
+
+- `entity_edge` has primary key `(hv_id, child_entity_id)`, so an active
+  hierarchy contributes at most one parent edge for each child entity.
+- `submission_live_version_idx` permits one current submission for
+  `(tv_id, entity_id, period_id, scenario_id, kind)`.
+- `refreshConsolidationInputs` deletes the consolidated row's inputs and
+  reinserts only current approved unit submissions reached through the active
+  hierarchy.
+- An approved submission's `snapshot_id` is immutable in the consolidation
+  path, and its `derivation_snapshot` supplies the paired
+  `fact_watermark`/snapshot identity.
+
+Together, the repository-produced pinned-input workload has one current child
+submission and therefore one watermark/snapshot for each
+`(binding_id, entity_id, period_id)`. The `consolidation_input` table's own
+primary key is only `(consolidated_submission_id, child_submission_id)`; it
+does not independently enforce one row per child entity. That is an
+application/write-path invariant, not a new database guarantee. I did not
+change it or broaden the candidate semantics.
+
+## Main control preflight
+
+A separate main control cell under Node 22, volume 159, unanalysed, produced:
 
 ```text
-{"kind":"f30-cell","variant":"main","volume":159,"outputPath":"/private/tmp/f32-main-preflight.json","timing":{"edgeUnanalysed":{"firstExecutionMs":710.383,"observationsMs":[703.627,705.804,702.981],"medianMs":703.627,"maxRelativeSpread":0.003095},"edgeAnalysed":{"firstExecutionMs":5495.217,"observationsMs":[5252.648,5343.81,5277.433],"medianMs":5277.433,"maxRelativeSpread":0.012578}},"blocks":{"edgeUnanalysed":726678,"edgeAnalysed":11488110},"workers":{"edgeUnanalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0},"edgeAnalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0}}}
+{"kind":"f32-cell","variant":"main","volume":159,"replicate":1,"statisticsState":"unanalysed","orderIndex":0,"medianMs":710.787,"firstExecutionMs":711.006,"compiledSqlSha256":"659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c","canonicalOutputSha256":"ba2c25214ab036a07b86ee3b02b50cc7679dab9fbbeb5a1ef21f0741483e60cb","rawPlanRootRows":112,"planSummary":{"rootActualRows":112,"rootActualLoops":1,"sharedBlocks":726678,"tempReadBlocks":0,"tempWrittenBlocks":0,"workersPlanned":0,"workersLaunched":0,"jit":null,"factPartitionLoops":384810},"outputPath":"/private/tmp/f32-main-preflight.json"}
 ```
 
-After applying the exact `founder docs/F32-f30-base.patch`, the F30-base
-preflight produced:
+This is preflight evidence only, not a main-vs-candidate gate.
+
+## Not run after the mandatory stop
+
+- the final candidate equality after the construction-only join-order correction;
+- the offline verifier and its four watched-red controls;
+- the exact 36-cell alternating, fresh-database sweep;
+- candidate cold-retry, replicate-spread, fingerprint, buffer, wall-clock, and
+  integration-duration gates;
+- the 3 main and 3 candidate runs of
+  `pnpm exec vitest run test/submission.commit.integration.test.ts --reporter=default`;
+- `pnpm -F api test`, `pnpm licence-check`, and `pnpm dep-check`; these were
+  not run after the mandatory preflight stop;
+- `deploy/delivery-test.sh`, as expressly prohibited.
+
+Restored-source static hygiene was run under Node 22.18.0:
 
 ```text
-{"kind":"f30-cell","variant":"candidate","volume":159,"outputPath":"/private/tmp/f32-f30-preflight.json","timing":{"edgeUnanalysed":{"firstExecutionMs":119.692,"observationsMs":[117.386,115.871,116.518],"medianMs":116.518,"maxRelativeSpread":0.007449},"edgeAnalysed":{"firstExecutionMs":86.374,"observationsMs":[86.815,94.778,85.882],"medianMs":86.815,"maxRelativeSpread":0.091719}},"blocks":{"edgeUnanalysed":3000,"edgeAnalysed":2996},"workers":{"edgeUnanalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0},"edgeAnalysed":{"aggregation":"sum of Workers Planned/Launched over every plan node","planned":0,"launched":0}}}
+pnpm lint: PASS
+pnpm typecheck: PASS
 ```
 
-The F32 base preflight still resolved 101 bindings, 11 facts and 101 periods,
-but its SQL identity was `8b4bf025…`, not the required `6acdf43d…`. Temporary
-preflight JSON files were removed after the stop.
+The Kubernetes delivery path remains unproven by this round. No local result here
+can close the CI-only runner failure.
 
 ## Restoration proof
 
-The exact F30 base patch was restored before handback. SHA-256 before the
-temporary patch and after restoration:
+After reversing the one frozen full candidate patch, all three product files
+match their starting hashes:
 
 ```text
 e7d7bc8e92866c28aa251ad6fde4a8ceeb1edec1af8b88b3611dba236fdc4de2  apps/api/src/data/binding.repository.ts
@@ -75,37 +159,32 @@ e7d7bc8e92866c28aa251ad6fde4a8ceeb1edec1af8b88b3611dba236fdc4de2  apps/api/src/d
 8b77cdf0ede845a722beb44cb7b398a03fab6e24da66b673799ae0ba51ce1104  apps/api/src/data/submission.repository.ts
 ```
 
-`git diff --exit-code HEAD --` for all three product files was empty after
-restoration. No F32 product relation, candidate patch, measurement artifact, or
-new verifier was created.
+The first attempt at F32 stopped correctly because an older canonical-base
+identity did not match. That history is retained here as provenance; the
+corrected base preflight above passed, so the final stop is the independent
+candidate structural failure.
 
-## Not run because the precondition failed
+## Evidence committed
 
-- candidate equality after the F32 relation;
-- the four watched-red offline-verifier controls;
-- the 36 fresh-database alternating measurement cells;
-- candidate raw-plan, buffer, wall, cold-retry, and integration-duration gates;
-- `pnpm lint`, `pnpm typecheck`, `pnpm -F api test`, `pnpm licence-check`, and
-  `pnpm dep-check` for a candidate that does not exist;
-- `deploy/delivery-test.sh`, as expressly prohibited.
-
-The baseline equality and both preflights ran under Node 22.18.0. This report
-does not claim a structural or ship candidate and cannot say anything about the
-Kubernetes delivery path. The mismatch should be resolved in a separately
-reviewed correction to the F32 brief/base identity before another candidate
-measurement.
+- `founder docs/F32-f30-base.patch` (canonical corrected base)
+- `founder docs/F32-candidate.patch` (frozen full candidate diff, retained even
+  though the candidate is restored)
+- `apps/api/test/measurements/resolve-bindings.f32-cell.ts` (per-cell raw
+  artifact instrument used for the stopped preflight)
+- this report
 
 ## Rules relied on
 
 D4/D45/R6 (facts remain INSERT-only), D7 (snapshot and pinned-child semantics),
-D11 (tenant-scoped repository boundaries), and the F32 fixed-gate, equality
-first, raw-plan, restoration, and stop-on-mismatch rules. No threshold, planner
-setting, schema, migration, dependency, timeout, or product contract was
-changed.
+D11 (tenant-scoped repository boundaries), and F32's equality-first,
+experimental-isolation, raw-plan, fixed-threshold, byte-restoration, and
+stop-on-failure rules. No threshold, planner setting, schema, migration,
+dependency, timeout, product contract, or source outside the authorised
+candidate file was changed.
 
 ## Pre-disposal pg-boss check
 
-Run before disposal, while PostgreSQL was still up:
+Run while PostgreSQL was still up, before disposal:
 
 ```text
  client_addr | count

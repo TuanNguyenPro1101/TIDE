@@ -1,0 +1,190 @@
+diff --git a/apps/api/src/data/binding.repository.ts b/apps/api/src/data/binding.repository.ts
+index 8176d9a..1210930 100644
+--- a/apps/api/src/data/binding.repository.ts
++++ b/apps/api/src/data/binding.repository.ts
+@@ -543,43 +543,100 @@ export class PostgresBindingRepository implements BindingRepository {
+                NULL::uuid AS snapshot_id
+         FROM subtree
+       ),
++      scoped_binding_periods AS MATERIALIZED (
++        SELECT DISTINCT bp.binding_id,
++               bp.tenant_id,
++               bp.period_id,
++               bp.fiscal_year,
++               bp.agg_method,
++               es.entity_id,
++               es.fact_watermark,
++               es.snapshot_id
++        FROM binding_period bp
++        JOIN entity_scope es
++          ON es.binding_id = bp.binding_id
++      ),
++      normal_coordinates AS MATERIALIZED (
++        SELECT DISTINCT r.tenant_id,
++               r.binding_id,
++               scoped.entity_id,
++               ps.period_id,
++               ps.fiscal_year,
++               r.agg_method,
++               scoped.fact_watermark,
++               scoped.snapshot_id,
++               r.indicator_id,
++               r.dim_tuple_id,
++               r.currency_code,
++               r.source_type,
++               r.component_key,
++               ps.start_date AS period_start_date
++        FROM scoped_binding_periods scoped
++        JOIN request_methods r
++          ON scoped.binding_id = r.binding_id
++         AND scoped.tenant_id = r.tenant_id
++         AND scoped.agg_method = r.agg_method
++        JOIN period_scope ps
++          ON ps.root_period_id = scoped.period_id
++         AND ps.tenant_id = scoped.tenant_id
++         AND ps.agg_method = scoped.agg_method
++      ),
++      coarse_coordinates AS MATERIALIZED (
++        SELECT DISTINCT r.tenant_id,
++               r.binding_id,
++               scoped.entity_id,
++               ancestor.period_id,
++               ancestor_period.fiscal_year,
++               r.agg_method,
++               scoped.fact_watermark,
++               scoped.snapshot_id,
++               r.indicator_id,
++               r.dim_tuple_id,
++               r.currency_code,
++               r.source_type,
++               r.component_key,
++               ancestor.depth AS ancestor_depth
++        FROM scoped_binding_periods scoped
++        JOIN request_methods r
++          ON scoped.binding_id = r.binding_id
++         AND scoped.tenant_id = r.tenant_id
++         AND scoped.agg_method = r.agg_method
++        JOIN period_ancestors ancestor
++          ON ancestor.root_period_id = scoped.period_id
++         AND ancestor.tenant_id = scoped.tenant_id
++         AND ancestor.period_id <> scoped.period_id
++        JOIN period ancestor_period
++          ON ancestor_period.tenant_id = ancestor.tenant_id
++         AND ancestor_period.period_id = ancestor.period_id
++      ),
+       candidates AS (
+-        SELECT r.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
++        SELECT coordinates.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
+                fv.source_type, fv.component_key, fv.currency_code,
+                fv.value_num, fv.reason, fv.is_void,
+-               ps.start_date AS period_start_date,
+-               r.agg_method,
++               coordinates.period_start_date,
++               coordinates.agg_method,
+                row_number() OVER (
+-                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
++                 PARTITION BY coordinates.binding_id, fv.entity_id, fv.source_type,
+                               fv.component_key, fv.currency_code, fv.period_id
+                  ORDER BY fv.valid_from DESC, fv.fact_id DESC
+                ) AS ordinal
+-        FROM request_methods r
+-        JOIN binding_period bp
+-          ON bp.binding_id = r.binding_id
+-         AND bp.tenant_id = r.tenant_id
+-         AND bp.agg_method = r.agg_method
+-        JOIN period_scope ps
+-          ON ps.root_period_id = bp.period_id
+-         AND ps.tenant_id = bp.tenant_id
+-         AND ps.agg_method = bp.agg_method
+-        JOIN entity_scope es ON es.binding_id = r.binding_id
++        FROM normal_coordinates coordinates
+         JOIN fact_value fv
+-          ON fv.tenant_id = r.tenant_id
+-         AND fv.entity_id = es.entity_id
+-         AND fv.period_id = ps.period_id
+-         AND fv.fiscal_year = ps.fiscal_year
+-         AND fv.indicator_id = r.indicator_id
++          ON fv.tenant_id = coordinates.tenant_id
++         AND fv.entity_id = coordinates.entity_id
++         AND fv.period_id = coordinates.period_id
++         AND fv.fiscal_year = coordinates.fiscal_year
++         AND fv.indicator_id = coordinates.indicator_id
+          AND fv.scenario_id = ${input.scenarioId}::uuid
+-           AND fv.dim_tuple_id = r.dim_tuple_id
+-           AND (
+-             fv.valid_from <= es.fact_watermark
+-             OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
+-           )
+-         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
++         AND fv.dim_tuple_id = coordinates.dim_tuple_id
+          AND (
+-           (r.source_type IS NULL AND r.component_key IS NULL)
+-           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
++           fv.valid_from <= coordinates.fact_watermark
++           OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
++         )
++         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
++         AND (
++           (coordinates.source_type IS NULL AND coordinates.component_key IS NULL)
++           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
+          )
+       ),
+       live_components AS (
+@@ -632,7 +689,7 @@ export class PostgresBindingRepository implements BindingRepository {
+         GROUP BY components.binding_id, components.currency_code
+       ),
+       coarse_candidates AS (
+-        SELECT r.binding_id,
++        SELECT coordinates.binding_id,
+                fv.entity_id,
+                fv.period_id,
+                fv.fact_id,
+@@ -641,35 +698,27 @@ export class PostgresBindingRepository implements BindingRepository {
+                fv.currency_code,
+                fv.is_void,
+                row_number() OVER (
+-                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
++                 PARTITION BY coordinates.binding_id, fv.entity_id, fv.source_type,
+                               fv.component_key, fv.currency_code, fv.period_id
+                  ORDER BY fv.valid_from DESC, fv.fact_id DESC
+                ) AS ordinal
+-        FROM request_methods r
+-        JOIN binding_period bp
+-          ON bp.binding_id = r.binding_id
+-         AND bp.tenant_id = r.tenant_id
+-         AND bp.agg_method = r.agg_method
+-        JOIN period_ancestors ancestor
+-          ON ancestor.root_period_id = bp.period_id
+-         AND ancestor.tenant_id = bp.tenant_id
+-         AND ancestor.period_id <> bp.period_id
+-        JOIN entity_scope es ON es.binding_id = r.binding_id
++        FROM coarse_coordinates coordinates
+         JOIN fact_value fv
+-          ON fv.tenant_id = r.tenant_id
+-         AND fv.entity_id = es.entity_id
+-         AND fv.period_id = ancestor.period_id
+-         AND fv.indicator_id = r.indicator_id
++          ON fv.tenant_id = coordinates.tenant_id
++         AND fv.entity_id = coordinates.entity_id
++         AND fv.period_id = coordinates.period_id
++         AND fv.fiscal_year = coordinates.fiscal_year
++         AND fv.indicator_id = coordinates.indicator_id
+          AND fv.scenario_id = ${input.scenarioId}::uuid
+-         AND fv.dim_tuple_id = r.dim_tuple_id
++         AND fv.dim_tuple_id = coordinates.dim_tuple_id
+          AND (
+-           fv.valid_from <= es.fact_watermark
+-           OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
++           fv.valid_from <= coordinates.fact_watermark
++           OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
+          )
+-         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
++         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
+          AND (
+-           (r.source_type IS NULL AND r.component_key IS NULL)
+-           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
++           (coordinates.source_type IS NULL AND coordinates.component_key IS NULL)
++           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
+          )
+       ),
+      coarse_values AS (
