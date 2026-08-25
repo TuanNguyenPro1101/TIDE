@@ -312,6 +312,7 @@ export async function explainResolution(
   bindings: Awaited<ReturnType<PostgresBindingRepository['getBindings']>>,
 ): Promise<{
   readonly repositoryExecutionMs: number;
+  readonly compiledSql: string;
   readonly workload: {
     readonly bindings: number;
     readonly resolvedFacts: number;
@@ -353,6 +354,7 @@ export async function explainResolution(
   );
   return {
     repositoryExecutionMs,
+    compiledSql: compiled.sql,
     workload: {
       bindings: bindings.length,
       resolvedFacts: resolution.facts.length,
