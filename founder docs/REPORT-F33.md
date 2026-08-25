@@ -29,8 +29,8 @@ Committed evidence/instruments only:
 - `resolve-bindings.f33-reproduce.ts` — clean-start-commit apply/reverse and
   compiled-SQL reproduction.
 - `founder docs/F33-candidate.patch` — the frozen temporary candidate only.
-- `founder docs/F33-plans/*.json`, `F33-integration.json` and
-  `F33-reproduction.json` — raw evidence.
+- `founder docs/F33-plans/*.json`, `F33-snapshot.json`,
+  `F33-integration.json` and `F33-reproduction.json` — raw evidence.
 
 The temporary candidate split the resolver into coordinate resolution and fact
 resolution. Statement 1 produced `NORMAL_COORDINATE`, `COARSE_COORDINATE`,
@@ -91,9 +91,9 @@ transaction sees the inserted value. Therefore the prototype is snapshot-safe
 only under an explicit outer `REPEATABLE READ` transaction. Production
 transaction boundaries and isolation were not changed; that remains Ask first.
 
-The fixture's exact main and control outputs are retained in
-`/private/tmp/f33-snapshot.json` during the run and its committed reproduction
-witness is in `F33-reproduction.json`.
+The fixture's exact main and control outputs are committed in
+`founder docs/F33-snapshot.json`. The verifier reads that committed file by
+default; it does not depend on the run's `/private/tmp` copy.
 
 ## Equality before performance
 
@@ -178,12 +178,14 @@ the sum of both candidate statement root shared-block values.
 | 1,159 | analysed | 2,430.798 | 100.722 | 0.041436 | 9,180,531 | 2,103 | 0.000229 |
 
 The valid 1,159-unanalysed wall cell breaches the fixed 1.25 gate. Candidate
-statistics stability also breaches the fixed 1.25 gate at every volume:
+statistics stability breaches the fixed 1.25 gate in both fully valid volume
+pairs; the 1,159 ratio is diagnostic only because its analysed group contains
+an invalid cell:
 
 ```text
 159: 1.316518
 359: 1.306639
-1159: 1.325232
+1159: 1.325232 (diagnostic; not a hard-gate result)
 ```
 
 One cell was invalid and was not rerun or replaced:
@@ -196,7 +198,7 @@ The fail-closed verifier recomputed the verdict from raw observations and raw
 plans:
 
 ```text
-{"kind":"f33-artifact-verification","valid":false,"files":36,"snapshotSafeUnder":"repeatable read","performanceVerdict":"NO","invalidCells":["demo:1159:candidate:analysed: observation spread=0.641187 > 0.20"],"candidateFirstExecutionBreaches":[],"hardGateBreaches":["demo candidate statistics ratio=1.316517817228122 > 1.25 at 159","demo candidate statistics ratio=1.306639032679482 > 1.25 at 359","demo wall gate=1.892727940760839 > 1.25 at 1159/unanalysed","demo candidate statistics ratio=1.3252318262147296 > 1.25 at 1159"]}
+{"kind":"f33-artifact-verification","valid":false,"files":36,"snapshotSafeUnder":"repeatable read","performanceVerdict":"NO","invalidCells":["demo:1159:candidate:analysed: observation spread=0.6411867297482199 > 0.20"],"candidateFirstExecutionBreaches":[],"hardGateBreaches":["demo candidate statistics ratio=1.316517817228122 > 1.25 at 159","demo candidate statistics ratio=1.306639032679482 > 1.25 at 359","demo wall gate=1.886269854728393 > 1.25 at 1159/unanalysed","integration run did not pass all six exact commands"],"notComparable":["demo:1159:analysed: paired wall/buffer gate skipped because a group is invalid","demo:1159:candidate statistics gate skipped because a group is invalid"]}
 ```
 
 The valid hard-gate breaches independently make the performance verdict `NO`;
@@ -343,6 +345,60 @@ apps/api/src/data/period-coordinate.ts
 apps/api/src/data/submission.repository.ts
   8b77cdf0ede845a722beb44cb7b398a03fab6e24da66b673799ae0ba51ce1104
 ```
+
+## Orchestrator acceptance correction
+
+Independent acceptance did not trust the handback summary. It reran the raw
+artefact verifier and separately recomputed all six aggregate cells directly
+from the 36 JSON files. That audit found six evidence defects while leaving
+the candidate verdict unchanged:
+
+1. paired wall and buffer gates used the first replicate instead of the brief's
+   median of three replicate medians;
+2. per-cell spread trusted `maxRelativeSpread` instead of recomputing it from
+   the five observations;
+3. snapshot evidence existed only under `/private/tmp`, so a later checkout
+   could not run the verifier;
+4. filename/capture order and the five-table statistics state were not checked
+   again by the offline verifier;
+5. the invalid 1,159-analysed group still contributed a statistics hard gate;
+6. a hard `NO` with no invalid cell would have printed `NO` and exited zero,
+   and the committed integration failure was optional unless an environment
+   variable named it.
+
+The orchestrator fixed those evidence-only defects inline after the round had
+already used its two implementation round-trips. The verifier now defaults to
+the committed snapshot and integration artefacts, checks filename/capture/order
+and statistics witnesses, recomputes paired medians and raw spread, checks both
+candidate plan fingerprints, excludes invalid groups from paired hard gates,
+and exits non-zero for a hard `NO` as well as an invalid matrix. No product
+source or threshold changed.
+
+The corrected database-free verifier returned exit 1 with the exact output
+shown in Part B. An additional acceptance watched-red control changed one raw
+observation to `9999` while falsely setting the stored spread summary to zero;
+the corrected verifier rejected the raw/summary mismatch and independently
+recomputed the 74.73164081434804 spread:
+
+```text
+"demo:159:candidate:unanalysed: stored spread does not match raw observations"
+"demo:159:candidate:unanalysed: observation spread=74.73164081434804 > 0.20"
+```
+
+The corrected aggregate calculation reproduces the table above, including the
+decisive 1,159-unanalysed wall ratio `1.886269854728393`. The original verifier's
+first-replicate value was `1.892727940760839`; both fail, but only the former is
+the protocol the brief specified.
+
+After that correction, independent acceptance ran under Node `22.18.0`:
+
+- `pnpm lint`: PASS;
+- `pnpm typecheck`: PASS;
+- `DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:15432/tide pnpm -F api test`:
+  PASS — 49 files, 271 tests, 335.25 s;
+- `pnpm licence-check`: PASS — 301 production packages;
+- `pnpm dep-check`: PASS — 7 package manifests;
+- corrected F33 artefact verifier: expected exit 1, `PERFORMANCE SURVIVOR: NO`.
 
 ## Rules and boundaries
 

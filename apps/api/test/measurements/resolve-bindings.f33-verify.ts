@@ -8,8 +8,10 @@ type Variant = 'main' | 'candidate';
 
 const mode = process.env.F33_VERIFY_MODE ?? 'full';
 const directory = path.resolve(process.env.F33_PLANS_DIR ?? path.resolve(__dirname, '../../../../founder docs/F33-plans'));
-const snapshotPath = process.env.F33_SNAPSHOT_FILE ? path.resolve(process.env.F33_SNAPSHOT_FILE) : null;
-const integrationPath = process.env.F33_INTEGRATION_FILE ? path.resolve(process.env.F33_INTEGRATION_FILE) : null;
+const snapshotPath = path.resolve(process.env.F33_SNAPSHOT_FILE
+  ?? path.resolve(__dirname, '../../../../founder docs/F33-snapshot.json'));
+const integrationPath = path.resolve(process.env.F33_INTEGRATION_FILE
+  ?? path.resolve(__dirname, '../../../../founder docs/F33-integration.json'));
 
 const MAIN_SQL = '659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c';
 const CANDIDATE_SQL = [
@@ -192,12 +194,50 @@ function rowKindCounts(statement: JsonObject): JsonObject {
   return counts;
 }
 
+function expectedOrderIndex(replicate: number, variant: Variant, state: 'unanalysed' | 'analysed'): number {
+  const sequences = {
+    1: ['main:unanalysed', 'candidate:unanalysed', 'main:analysed', 'candidate:analysed'],
+    2: ['candidate:analysed', 'main:analysed', 'candidate:unanalysed', 'main:unanalysed'],
+    3: ['main:unanalysed', 'candidate:unanalysed', 'candidate:analysed', 'main:analysed'],
+  } as const;
+  const sequence: readonly string[] = sequences[replicate as keyof typeof sequences];
+  return sequence.indexOf(`${variant}:${state}`);
+}
+
 function validateArtifact(fileName: string): JsonObject {
   const artifact = readArtifact(fileName);
+  const match = fileName.match(/^(demo)-(main|candidate)-(159|359|1159)-r([123])-(unanalysed|analysed)\.json$/)
+    ?? fileName.match(/^(pilot)-(main|candidate)-r([123])-(unanalysed|analysed)\.json$/);
+  if (!match) fail(fileName + ': filename grammar mismatch');
+  const isDemo = match[1] === 'demo';
+  const expectedVariant = match[2] as Variant;
+  const expectedVolume = isDemo ? Number(match[3]) : 159;
+  const expectedReplicate = Number(match[isDemo ? 4 : 3]);
+  const expectedState = match[isDemo ? 5 : 4] as 'unanalysed' | 'analysed';
   const variant = artifact.capture?.variant as Variant;
   if (variant !== 'main' && variant !== 'candidate') fail(fileName + ': invalid variant');
+  if (artifact.capture?.shape !== match[1] || variant !== expectedVariant
+    || Number(artifact.capture?.volume) !== expectedVolume
+    || Number(artifact.capture?.replicate) !== expectedReplicate
+    || artifact.capture?.statisticsState !== expectedState
+    || Number(artifact.capture?.orderIndex) !== expectedOrderIndex(expectedReplicate, expectedVariant, expectedState)) {
+    fail(fileName + ': filename/capture metadata mismatch');
+  }
+  if (artifact.capture?.node !== 'v22.18.0'
+    || artifact.capture?.databaseTopology !== 'one fresh private database per cell'
+    || artifact.capture?.transactionIsolation !== 'repeatable read') {
+    fail(fileName + ': runtime or database topology witness mismatch');
+  }
   if (artifact.sourceSha256 !== EXPECTED_SOURCE[variant]) fail(fileName + ': source hash mismatch');
-  const stats = artifact.statisticsManifest?.relationStatistics?.find((row: JsonObject) => row.relation === 'entity_edge');
+  const relationStatistics = artifact.statisticsManifest?.relationStatistics as readonly JsonObject[] | undefined;
+  if (!Array.isArray(relationStatistics)) fail(fileName + ': relation statistics missing');
+  for (const relation of ['tenant', 'entity', 'period', 'indicator', 'fact_value']) {
+    const base = relationStatistics.find((row) => row.relation === relation);
+    if (!base || base.lastAnalyze === null || base.lastAutoanalyze !== null) {
+      fail(fileName + ': five-table analysed state is invalid for ' + relation);
+    }
+  }
+  const stats = relationStatistics.find((row) => row.relation === 'entity_edge');
   if (!stats) fail(fileName + ': entity_edge statistics missing');
   const state = artifact.capture.statisticsState;
   if (state === 'unanalysed' && (stats.lastAnalyze !== null || stats.lastAutoanalyze !== null)) fail(fileName + ': unanalysed entity_edge is analysed');
@@ -252,8 +292,13 @@ function artifactMedian(artifact: Artifact): number {
   return median(values);
 }
 
+function artifactSpread(artifact: Artifact): number {
+  const values = artifact.timing.observationsMs as readonly number[];
+  const centre = median(values);
+  return Math.max(...values.map((value) => Math.abs(value - centre) / centre));
+}
+
 function validateSnapshot(): void {
-  if (!snapshotPath) fail('F33_SNAPSHOT_FILE is required');
   const snapshot = JSON.parse(readFileSync(snapshotPath, 'utf8')) as JsonObject;
   if (snapshot.readCommitted.observedValue !== snapshot.readCommitted.insertedValue) fail('snapshot READ COMMITTED witness did not observe inserted value');
   if (snapshot.readCommitted.controlValue !== snapshot.readCommitted.insertedValue) fail('snapshot READ COMMITTED control did not observe inserted value');
@@ -261,6 +306,11 @@ function validateSnapshot(): void {
   if (snapshot.repeatableRead.controlValue !== snapshot.repeatableRead.insertedValue) fail('snapshot REPEATABLE READ control did not observe inserted value');
   if (snapshot.repeatableRead.postTransactionValue !== snapshot.repeatableRead.insertedValue) fail('snapshot post-transaction resolver did not observe inserted value');
   if (snapshot.readCommitted.resolverStatementCount !== 2 || snapshot.repeatableRead.resolverStatementCount !== 2) fail('snapshot candidate statement count mismatch');
+  const expectedEvents = ['statement-1-compiled', 'coordinate-result-committed', 'insert-committed', 'statement-2-compiled'];
+  for (const leg of [snapshot.readCommitted, snapshot.repeatableRead]) {
+    if (JSON.stringify(leg.events) !== JSON.stringify(expectedEvents)) fail('snapshot barrier event order mismatch');
+    if (!(Date.parse(leg.validFrom) < Date.parse(leg.watermark))) fail('snapshot validFrom is not before watermark');
+  }
 }
 
 function validatePreflight(): void {
@@ -287,6 +337,8 @@ function validateFull(): void {
   const artifacts = expectedFiles().map(validateArtifact);
   const groups = new Map<string, Artifact[]>();
   const invalidCells: string[] = [];
+  const invalidGroups = new Set<string>();
+  const notComparable: string[] = [];
   const hardGateBreaches: string[] = [];
   const candidateFirstExecutionBreaches: string[] = [];
   for (const artifact of artifacts) {
@@ -294,7 +346,15 @@ function validateFull(): void {
     const list = groups.get(key) ?? [];
     list.push(artifact);
     groups.set(key, list);
-    if (Number(artifact.timing.maxRelativeSpread) > 0.20) invalidCells.push(key + ': observation spread=' + artifact.timing.maxRelativeSpread + ' > 0.20');
+    const recomputedSpread = artifactSpread(artifact);
+    if (Math.abs(recomputedSpread - Number(artifact.timing.maxRelativeSpread)) > 0.000001) {
+      invalidCells.push(key + ': stored spread does not match raw observations');
+      invalidGroups.add(key);
+    }
+    if (recomputedSpread > 0.20) {
+      invalidCells.push(key + ': observation spread=' + recomputedSpread + ' > 0.20');
+      invalidGroups.add(key);
+    }
     if (artifact.capture.variant === 'candidate' && Number(artifact.timing.firstExecutionMs) >= 10000) {
       candidateFirstExecutionBreaches.push(key + ': first=' + artifact.timing.firstExecutionMs + ' ms >= 10000 ms');
     }
@@ -302,24 +362,45 @@ function validateFull(): void {
   for (const [key, group] of groups) {
     if (group.length !== 3) {
       invalidCells.push(key + ': expected three replicates, got ' + group.length);
+      invalidGroups.add(key);
       continue;
     }
-    const fingerprints = new Set(group.map((artifact) => fingerprint(artifact.statements[0].rawPlan)));
-    if (fingerprints.size !== 1) invalidCells.push(key + ': plan fingerprint changed across replicates');
+    const fingerprints = new Set(group.map((artifact) => sha256(JSON.stringify(
+      artifact.statements.map((statement: JsonObject) => fingerprint(statement.rawPlan)),
+    ))));
+    if (fingerprints.size !== 1) {
+      invalidCells.push(key + ': plan fingerprint changed across replicates');
+      invalidGroups.add(key);
+    }
     const medians = group.map(artifactMedian);
-    if (Math.max(...medians) / Math.min(...medians) > 1.15) invalidCells.push(key + ': replicate wall spread exceeded 1.15');
+    if (Math.max(...medians) / Math.min(...medians) > 1.15) {
+      invalidCells.push(key + ': replicate wall spread exceeded 1.15');
+      invalidGroups.add(key);
+    }
   }
   const comparePair = (shape: 'demo' | 'pilot', volume: number, state: 'unanalysed' | 'analysed'): void => {
-    const main = artifacts.find((a) => a.capture.shape === shape && a.capture.variant === 'main'
-      && a.capture.volume === volume && a.capture.statisticsState === state)!;
-    const candidate = artifacts.find((a) => a.capture.shape === shape && a.capture.variant === 'candidate'
-      && a.capture.volume === volume && a.capture.statisticsState === state)!;
-    const wall = artifactMedian(candidate) / artifactMedian(main);
-    const buffers = rootBlocks(candidate) / rootBlocks(main);
+    const mainKey = `${shape}:${volume}:main:${state}`;
+    const candidateKey = `${shape}:${volume}:candidate:${state}`;
+    if (invalidGroups.has(mainKey) || invalidGroups.has(candidateKey)) {
+      notComparable.push(`${shape}:${volume}:${state}: paired wall/buffer gate skipped because a group is invalid`);
+      return;
+    }
+    const main = artifacts.filter((a) => a.capture.shape === shape && a.capture.variant === 'main'
+      && a.capture.volume === volume && a.capture.statisticsState === state);
+    const candidate = artifacts.filter((a) => a.capture.shape === shape && a.capture.variant === 'candidate'
+      && a.capture.volume === volume && a.capture.statisticsState === state);
+    const wall = median(candidate.map(artifactMedian)) / median(main.map(artifactMedian));
+    const buffers = median(candidate.map(rootBlocks)) / median(main.map(rootBlocks));
     if (wall > 1.25) hardGateBreaches.push(shape + ' wall gate=' + wall + ' > 1.25 at ' + volume + '/' + state);
     if (buffers > 1.25) hardGateBreaches.push(shape + ' buffer gate=' + buffers + ' > 1.25 at ' + volume + '/' + state);
   };
   const compareStatistics = (shape: 'demo' | 'pilot', volume: number): void => {
+    const unanalysedKey = `${shape}:${volume}:candidate:unanalysed`;
+    const analysedKey = `${shape}:${volume}:candidate:analysed`;
+    if (invalidGroups.has(unanalysedKey) || invalidGroups.has(analysedKey)) {
+      notComparable.push(`${shape}:${volume}:candidate statistics gate skipped because a group is invalid`);
+      return;
+    }
     const candidates = artifacts.filter((a) => a.capture.shape === shape && a.capture.variant === 'candidate' && a.capture.volume === volume);
     const u = median(candidates.filter((a) => a.capture.statisticsState === 'unanalysed').map(artifactMedian));
     const a = median(candidates.filter((a) => a.capture.statisticsState === 'analysed').map(artifactMedian));
@@ -333,12 +414,19 @@ function validateFull(): void {
     for (const state of ['unanalysed', 'analysed'] as const) comparePair('pilot', 159, state);
     compareStatistics('pilot', 159);
   }
-  if (integrationPath) {
+  {
     const integration = JSON.parse(readFileSync(integrationPath, 'utf8')) as JsonObject;
-    if (integration.allMainRunsPassed !== true || integration.allCandidateRunsPassed !== true) {
+    if (integration.node !== 'v22.18.0' || integration.mainRuns?.length !== 3 || integration.candidateRuns?.length !== 3) {
+      hardGateBreaches.push('integration manifest shape or Node version is invalid');
+    }
+    const mainMedian = median((integration.mainRuns ?? []).map((run: JsonObject) => Number(run.durationMs)));
+    const candidateMedian = median((integration.candidateRuns ?? []).map((run: JsonObject) => Number(run.durationMs)));
+    if (integration.allMainRunsPassed !== true || integration.allCandidateRunsPassed !== true
+      || !(integration.mainRuns ?? []).every((run: JsonObject) => run.exitCode === 0)
+      || !(integration.candidateRuns ?? []).every((run: JsonObject) => run.exitCode === 0)) {
       hardGateBreaches.push('integration run did not pass all six exact commands');
     }
-    if (integration.candidateMedian / integration.mainMedian > 1.25) hardGateBreaches.push('integration wall ratio=' + (integration.candidateMedian / integration.mainMedian) + ' > 1.25');
+    if (candidateMedian / mainMedian > 1.25) hardGateBreaches.push('integration wall ratio=' + (candidateMedian / mainMedian) + ' > 1.25');
   }
   if (candidateFirstExecutionBreaches.length >= 2) hardGateBreaches.push(...candidateFirstExecutionBreaches);
   const performanceVerdict = hardGateBreaches.length > 0
@@ -355,8 +443,10 @@ function validateFull(): void {
     invalidCells,
     candidateFirstExecutionBreaches,
     hardGateBreaches,
+    notComparable,
   }));
-  if (invalidCells.length > 0 || candidateFirstExecutionBreaches.length > 0) process.exitCode = 2;
+  if (hardGateBreaches.length > 0) process.exitCode = 1;
+  else if (invalidCells.length > 0 || candidateFirstExecutionBreaches.length > 0) process.exitCode = 2;
 }
 
 if (mode === 'preflight') validatePreflight();
