@@ -97,8 +97,8 @@ the sweep:
 compiledSqlSha256=6acdf43d7de7b5d6eb15fcc50aa8f4d20bb238bda0139b8935cdd69b3d148dbc
 ```
 
-The scalar and batch equality control passed before the sweep. Its two control
-lines were:
+The scalar and batch equality control passed once at reconstruction level,
+before the sweep; it did not run 18 times. Its two control lines were:
 
 ```text
 {"kind":"equality","equal":true,"cases":["normal","nothing","self","parent","children","pinnedChildren","voidedNewest","currencyUnconstrained","currencyUsd"]}
@@ -208,10 +208,12 @@ raw JSON artifacts; the abbreviated values above are only for readability.
 | 359 | 117.741 ms | 86.732 ms | 1.357527 | 31.009 ms | 117.667 > 87.518: yes |
 | 1159 | 116.407 ms | 86.433 ms | 1.346789 | 29.974 ms | 116.041 > 87.603: yes |
 
-The compiled SQL hash, equality/cardinality controls, plan shape, and fresh-DB
-state proof all passed. Every symmetric ratio is above 1.25, every signed gap
-is positive, and the replicate ranges do not overlap. Under the fixed F31
-definition, the residual **PERSISTS**.
+The reconstruction-level scalar/batch equality control passed. Separately, each
+of the 18 cells carried its own compiled-SQL SHA, result-count witness,
+canonical output SHA, plan shape, and fresh-DB statistics-state proof. Every
+symmetric ratio is above 1.25, every signed gap is positive, and the replicate
+ranges do not overlap. Under the fixed F31 definition, the residual
+**PERSISTS**.
 
 The exact sweep conclusion line was:
 
@@ -243,6 +245,52 @@ plan fingerprint, and output witnesses are all required together. The equality
 fixture covers the nine scalar cases and three batch cases named above, but no
 finite fixture proves every possible resolver input outside that matrix.
 
+## Follow-up artifact verifier
+
+`apps/api/test/measurements/resolve-bindings.f31.verify.ts` is an offline,
+standalone verifier. It reads exactly the expected 18 JSON filenames from
+`founder docs/F31-plans/`; it does not import the resolver, reconstruct SQL, or
+connect to PostgreSQL. It fail-closes on the filename set, three cells per
+volume/state, one stable fingerprint per state, the compiled SQL SHA, 101/11/101
+workload witnesses, entity-edge statistics state, 725/202 coordinates, 927 fact
+loops, target path/type/5,959 loops, zero temp blocks/JIT/workers, timing shape,
+replicate spread, prescribed execution order, and the recomputed `PERSISTS`
+verdict.
+
+The committed-artifact command passed:
+
+```text
+{"kind":"f31-artifact-verification","valid":true,"files":18,"verdict":"PERSISTS","summaries":[{"volume":159,"U":115.848,"A":86.465,"symmetricRatio":1.339825,"signedGap":29.383,"lowestU":115.22,"highestA":87.52},{"volume":359,"U":117.741,"A":86.732,"symmetricRatio":1.357527,"signedGap":31.009,"lowestU":117.667,"highestA":87.518},{"volume":1159,"U":116.407,"A":86.433,"symmetricRatio":1.346789,"signedGap":29.974,"lowestU":116.041,"highestA":87.603}]}
+```
+
+The per-state fingerprint guard in `resolve-bindings.f31.ts` now checks each
+state's fingerprint set independently before any cross-state comparison. The
+watched-red verifier used a temporary copy outside the repository with only
+`candidate-159-r1-unanalysed.json.plan.targetJoin.actualLoops` changed to 5958.
+Its exact failure was:
+
+```text
+/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:33
+  throw new Error(message);
+        ^
+
+
+Error: candidate-159-r1-unanalysed.json.plan.targetJoin.actualLoops expected 5959, got 5958.
+    at fail (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:33:9)
+    at equalNumber (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:75:28)
+    at readCell (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:185:3)
+    at <anonymous> (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:224:31)
+    at Array.map (<anonymous>)
+    at verifyDirectory (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:224:17)
+    at main (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:276:17)
+    at path (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:281:1)
+    at Object.<anonymous> (/Users/zik/TIDE-f31-state-isolation/apps/api/test/measurements/resolve-bindings.f31.verify.ts:281:6)
+
+Node.js v22.18.0
+```
+
+The temporary copy was removed. The 18-database sweep was not rerun.
+
 ## Temporary source and restoration proof
 
 The only product SQL temporarily changed was the exact F30 reconstruction in
@@ -266,6 +314,8 @@ restoration. The remaining source changes are measurement-only:
 - `apps/api/test/measurements/resolve-bindings.f31.ts` is a standalone script,
   not a Vitest file and not wired into the default suite. It creates the 18
   fresh-DB cells, records raw plans/manifests, and emits the verdict;
+- `apps/api/test/measurements/resolve-bindings.f31.verify.ts` is the offline
+  committed-artifact verifier described above;
 - `founder docs/F31-plans/` contains the 18 raw JSON plans and database-specific
   manifests.
 
@@ -280,7 +330,7 @@ No measurement cell ran during the failed attempt.
 |---|---|
 | `pnpm lint` | PASS. ESLint and all boundary/design/i18n fixtures passed. |
 | `pnpm typecheck` | PASS. All six applicable workspace projects completed. |
-| `pnpm -F api test` | PASS, 49 files / 271 tests, 334.95 s, exit 0. |
+| `pnpm -F api test` | PASS, 49 files / 271 tests, 334.98 s, exit 0. |
 | `pnpm licence-check` | PASS, 301 production packages; allowlist and SPDX fixtures passed. |
 | `pnpm dep-check` | PASS; dependency allowlist passed and banned-dependency fixture correctly failed. |
 
@@ -289,7 +339,7 @@ The API suite's final Vitest summary was:
 ```text
 Test Files  49 passed (49)
 Tests       271 passed (271)
-Duration    334.95s (transform 1.04s, setup 0ms, collect 24.88s, tests 304.93s, environment 3ms, prepare 1.24s)
+Duration    334.98s (transform 1.09s, setup 0ms, collect 24.33s, tests 305.64s, environment 3ms, prepare 1.21s)
 ```
 
 ## What this does not prove

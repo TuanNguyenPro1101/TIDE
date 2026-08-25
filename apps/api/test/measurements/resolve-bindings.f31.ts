@@ -466,8 +466,15 @@ function assertVolume(
   const unanalysed = cells.filter((cell) => cell.statisticsState === 'unanalysed');
   const analysed = cells.filter((cell) => cell.statisticsState === 'analysed');
   if (unanalysed.length !== 3 || analysed.length !== 3) throw new Error(`Volume ${volume} does not have three cells per statistics state.`);
-  const fingerprints = new Set(cells.map((cell) => `${cell.statisticsState}:${cell.plan.fingerprint}`));
-  if (fingerprints.size !== 2) throw new Error(`Volume ${volume} has inconsistent plan fingerprints across replicates.`);
+  const fingerprintsByState: Record<StatisticsState, Set<string>> = {
+    unanalysed: new Set(unanalysed.map((cell) => cell.plan.fingerprint)),
+    analysed: new Set(analysed.map((cell) => cell.plan.fingerprint)),
+  };
+  for (const state of ['unanalysed', 'analysed'] as const) {
+    if (fingerprintsByState[state].size !== 1) {
+      throw new Error(`Volume ${volume} ${state} fingerprint set has ${fingerprintsByState[state].size} values.`);
+    }
+  }
   const unanalysedMedians = unanalysed.map((cell) => cell.timing.medianMs);
   const analysedMedians = analysed.map((cell) => cell.timing.medianMs);
   const allMedians = [...unanalysedMedians, ...analysedMedians];
