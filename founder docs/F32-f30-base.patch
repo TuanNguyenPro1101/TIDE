@@ -1,8 +1,8 @@
 diff --git a/apps/api/src/data/binding.repository.ts b/apps/api/src/data/binding.repository.ts
-index 8176d9a..253c821 100644
+index 8176d9a..84c205c 100644
 --- a/apps/api/src/data/binding.repository.ts
 +++ b/apps/api/src/data/binding.repository.ts
-@@ -543,17 +543,22 @@ export class PostgresBindingRepository implements BindingRepository {
+@@ -543,17 +543,21 @@ export class PostgresBindingRepository implements BindingRepository {
                 NULL::uuid AS snapshot_id
          FROM subtree
        ),
@@ -12,8 +12,7 @@ index 8176d9a..253c821 100644
 -               fv.value_num, fv.reason, fv.is_void,
 -               ps.start_date AS period_start_date,
 +      normal_coordinates AS MATERIALIZED (
-+        SELECT DISTINCT
-+               r.tenant_id,
++        SELECT DISTINCT r.tenant_id,
 +               r.binding_id,
 +               es.entity_id,
 +               ps.period_id,
@@ -35,14 +34,13 @@ index 8176d9a..253c821 100644
          FROM request_methods r
          JOIN binding_period bp
            ON bp.binding_id = r.binding_id
-@@ -564,22 +569,65 @@ export class PostgresBindingRepository implements BindingRepository {
+@@ -564,22 +568,64 @@ export class PostgresBindingRepository implements BindingRepository {
           AND ps.tenant_id = bp.tenant_id
           AND ps.agg_method = bp.agg_method
          JOIN entity_scope es ON es.binding_id = r.binding_id
 +      ),
 +      coarse_coordinates AS MATERIALIZED (
-+        SELECT DISTINCT
-+               r.tenant_id,
++        SELECT DISTINCT r.tenant_id,
 +               r.binding_id,
 +               es.entity_id,
 +               ancestor.period_id,
@@ -65,10 +63,10 @@ index 8176d9a..253c821 100644
 +          ON ancestor.root_period_id = bp.period_id
 +         AND ancestor.tenant_id = bp.tenant_id
 +         AND ancestor.period_id <> bp.period_id
-+        JOIN entity_scope es ON es.binding_id = r.binding_id
 +        JOIN period ancestor_period
-+          ON ancestor_period.period_id = ancestor.period_id
-+         AND ancestor_period.tenant_id = bp.tenant_id
++          ON ancestor_period.tenant_id = ancestor.tenant_id
++         AND ancestor_period.period_id = ancestor.period_id
++        JOIN entity_scope es ON es.binding_id = r.binding_id
 +      ),
 +      candidates AS (
 +        SELECT coordinates.binding_id, fv.entity_id, fv.period_id, fv.fact_id,
@@ -95,24 +93,26 @@ index 8176d9a..253c821 100644
 +         AND fv.indicator_id = coordinates.indicator_id
           AND fv.scenario_id = ${input.scenarioId}::uuid
 -           AND fv.dim_tuple_id = r.dim_tuple_id
-+           AND fv.dim_tuple_id = coordinates.dim_tuple_id
-            AND (
+-           AND (
 -             fv.valid_from <= es.fact_watermark
 -             OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
-+             fv.valid_from <= coordinates.fact_watermark
-+             OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
-            )
+-           )
 -         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
-+         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
++         AND fv.dim_tuple_id = coordinates.dim_tuple_id
           AND (
 -           (r.source_type IS NULL AND r.component_key IS NULL)
 -           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
++           fv.valid_from <= coordinates.fact_watermark
++           OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
++         )
++         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
++         AND (
 +           (coordinates.source_type IS NULL AND coordinates.component_key IS NULL)
 +           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
           )
        ),
        live_components AS (
-@@ -632,7 +680,7 @@ export class PostgresBindingRepository implements BindingRepository {
+@@ -632,7 +678,7 @@ export class PostgresBindingRepository implements BindingRepository {
          GROUP BY components.binding_id, components.currency_code
        ),
        coarse_candidates AS (
@@ -121,7 +121,7 @@ index 8176d9a..253c821 100644
                 fv.entity_id,
                 fv.period_id,
                 fv.fact_id,
-@@ -641,35 +689,27 @@ export class PostgresBindingRepository implements BindingRepository {
+@@ -641,35 +687,27 @@ export class PostgresBindingRepository implements BindingRepository {
                 fv.currency_code,
                 fv.is_void,
                 row_number() OVER (
