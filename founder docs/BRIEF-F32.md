@@ -95,6 +95,20 @@ current main: 659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c
 F30 base:     6acdf43d7de7b5d6eb15fcc50aa8f4d20bb238bda0139b8935cdd69b3d148dbc
 ```
 
+The canonical patch file and its applied product source are also fixed:
+
+```text
+F32-f30-base.patch:             b1c02000139c091e329fba148f37996cf4ed0ed9661b3e60893041ee768d9cbf
+patched binding.repository.ts:  a40755bd18a450f14be89fc279e5ed7b9e0f88a57590ad1c98f09a85e6c12a6c
+```
+
+The first execution of this brief stopped because an earlier patch captured
+F31's initial reconstruction but omitted its two subsequent source-shape
+corrections. The corrected file here includes those corrections: one-line
+`SELECT DISTINCT`, the canonical ancestor join order/predicates, and canonical
+fact-predicate indentation. This provenance is why both source hashes are now
+part of the preflight.
+
 If the patch does not apply cleanly to the starting revision, or either hash
 does not reproduce, stop. A hash is an identity check, not a substitute for the
 committed patch.
