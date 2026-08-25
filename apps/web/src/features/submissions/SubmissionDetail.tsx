@@ -182,6 +182,8 @@ export function SubmissionDetail({
       || (pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0)
     : false;
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
+  const consolidationSubmitBlocked = submission.consolidation !== null
+    && submission.consolidation.readiness !== 'READY';
   const exportPending = exportState === 'QUEUED' || exportState === 'RUNNING';
   // A draft has no derivation snapshot, so an export of one can only fail with
   // SNAPSHOT_MISSING. A button that can only fail is worse than no button.
@@ -199,9 +201,29 @@ export function SubmissionDetail({
   const destructiveTargets = nextStates.filter((target) => target === 'CANCELLED');
 
   const isDisabledTarget = (target: SubmissionState): boolean => (
-    (target === 'SUBMITTED' && submitBlocked)
+    (target === 'SUBMITTED' && (submitBlocked || consolidationSubmitBlocked))
     || isNewVersionTransition(currentState, target)
   );
+
+  const consolidationStatus = submission.consolidation === null
+    ? null
+    : submission.consolidation.readiness === 'WAITING_FOR_UNIT_APPROVALS'
+      ? t('detail.consolidationWaiting', {
+        approved: submission.consolidation.approvedCount,
+        eligible: submission.consolidation.eligibleCount,
+      })
+      : submission.consolidation.readiness === 'READY_TO_REFRESH'
+        ? t('detail.consolidationNeedRefresh', { eligible: submission.consolidation.eligibleCount })
+        : submission.consolidation.readiness === 'READY'
+          ? t('detail.consolidationReady', {
+            pinned: submission.consolidation.pinnedCount,
+            eligible: submission.consolidation.eligibleCount,
+          })
+          : submission.consolidation.readiness === 'INVALID_HIERARCHY'
+            ? t('detail.consolidationInvalid')
+            : currentState === 'APPROVED'
+              ? t('detail.consolidationStaleApprovedNotice')
+              : t('detail.consolidationStaleReviewNotice');
 
   const eventComment = (event: SubmissionEvent): string => event.failureCode === null
     ? event.comment ?? t('common.notAvailable')
@@ -362,9 +384,7 @@ export function SubmissionDetail({
                 <h2 id="consolidation-heading">{t('detail.consolidationTitle')}</h2>
                 <p>{t('detail.consolidationDescription')}</p>
               </div>
-              <strong>{submission.consolidation.stale
-                ? t('detail.consolidationStale')
-                : t('detail.consolidationCurrent')}</strong>
+              <strong>{consolidationStatus}</strong>
             </div>
             <div className="consolidation-card__lists">
               <div>
@@ -411,7 +431,7 @@ export function SubmissionDetail({
               className="button--full"
               disabled={!submission.consolidation.canRefresh || consolidationRefreshing}
               onClick={() => { void onRefreshConsolidation(); }}
-              variant="secondary"
+              variant={submission.consolidation.readiness === 'READY_TO_REFRESH' ? 'primary' : 'secondary'}
             >
               {consolidationRefreshing
                 ? t('detail.consolidationRefreshing')
@@ -591,6 +611,7 @@ export function SubmissionDetail({
             )}
           </div>
           {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
+          {consolidationSubmitBlocked && <InlineError id="consolidation-submit-blocked">{t('detail.consolidationNotReadyNotice')}</InlineError>}
           {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
             <InlineError id="approved-revision-blocked">{t('detail.approvedRevisionUnavailable')}</InlineError>
           )}

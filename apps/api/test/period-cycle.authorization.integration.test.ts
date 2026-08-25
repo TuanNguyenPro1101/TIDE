@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   cellKey,
@@ -191,6 +193,43 @@ describe('period-cycle actor ownership and workflow route', () => {
     await expect(parent.approve({ submissionId: SEED_IDS.submissions.unitA }))
       .rejects.toMatchObject({ code: 'UNAUTHORISED' });
 
+    const unitBSnapshotId = randomUUID();
+    await sql`
+      INSERT INTO derivation_snapshot (
+        snapshot_id, tenant_id, submission_id, tv_id, fact_watermark, eval_context,
+        fx_rate_scenario, calendar_version, created_at
+      ) VALUES (
+        ${unitBSnapshotId}::uuid, ${SEED_IDS.tenant}::uuid, ${SEED_IDS.submissions.unitB}::uuid,
+        ${SEED_IDS.templateVersion}::uuid, TIMESTAMPTZ '2026-01-31 08:00:00+00',
+        '{"today":"2026-01-31"}'::jsonb, 'PLAN-DEFAULT', '2026-DEMO',
+        TIMESTAMPTZ '2026-01-31 08:00:00+00'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED', snapshot_id = ${unitBSnapshotId}::uuid
+       WHERE submission_id = ${SEED_IDS.submissions.unitB}::uuid
+         AND tenant_id = ${SEED_IDS.tenant}::uuid
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO approval (
+        approval_id, submission_id, tenant_id, step_no, actor, decision, comment,
+        signature_ref, at
+      ) VALUES (
+        ${randomUUID()}::uuid, ${SEED_IDS.submissions.unitB}::uuid, ${SEED_IDS.tenant}::uuid,
+        1, 'authorization-fixture', 'APPROVED', 'Authorization fixture approval.',
+        'authorization-fixture-signature', TIMESTAMPTZ '2026-01-31 08:00:00+00'
+      )
+    `.execute(testDatabase.database);
+
+    const refreshed = await parent.refreshConsolidationInputs(SEED_IDS.submissions.consolidated);
+    expect(refreshed.consolidation.included.map((child) => child.childSubmissionId).sort())
+      .toEqual([
+        SEED_IDS.submissions.unitA,
+        SEED_IDS.submissions.unitB,
+        SEED_IDS.submissions.unitC,
+      ].sort());
+
     await parent.submit({
       submissionId: SEED_IDS.submissions.consolidated,
       idempotencyKey: '00000000-0000-4000-8000-00000000b102',
@@ -205,6 +244,15 @@ describe('period-cycle actor ownership and workflow route', () => {
     });
     expect(consolidatedApproval.submission.state).toBe('APPROVED');
     expect(consolidatedApproval.event).toMatchObject({ toState: 'APPROVED' });
+
+    // Keep the shared fixture's later route test independent from this D65
+    // readiness setup; it intentionally starts unit B from RETURNED.
+    await sql`
+      UPDATE submission
+         SET state = 'RETURNED', snapshot_id = NULL
+       WHERE submission_id = ${SEED_IDS.submissions.unitB}::uuid
+         AND tenant_id = ${SEED_IDS.tenant}::uuid
+    `.execute(testDatabase.database);
 
     // The parent role is an exception for reads, not a bypass for actions.
     await expect(parent.approve({ submissionId: SEED_IDS.submissions.unitB }))

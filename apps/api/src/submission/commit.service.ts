@@ -99,6 +99,32 @@ function assertActorOwnsSubmission(submission: SubmissionRecord, actor: Submissi
   }
 }
 
+async function assertConsolidationReady(
+  transaction: SubmissionTransactionRepository,
+  submission: SubmissionRecord,
+): Promise<void> {
+  if (submission.kind !== 'CONSOLIDATED') return;
+  const consolidation = await transaction.getConsolidationReadiness(submission.submissionId);
+  if (!consolidation) {
+    throw new SubmissionCommitError('NOT_FOUND', 'The consolidated submission was not found.', {
+      submissionId: submission.submissionId,
+    });
+  }
+  if (consolidation.readiness !== 'READY') {
+    throw new SubmissionCommitError(
+      'CONSOLIDATION_NOT_READY',
+      'The consolidated submission does not have the exact current approved child set.',
+      {
+        submissionId: submission.submissionId,
+        readiness: consolidation.readiness,
+        eligibleCount: consolidation.eligibleCount,
+        approvedCount: consolidation.approvedCount,
+        pinnedCount: consolidation.pinnedCount,
+      },
+    );
+  }
+}
+
 function assertTransition(submission: SubmissionRecord, target: SubmissionState): void {
   if (!canTransition(submission.state, target)) {
     throw new SubmissionCommitError(
@@ -722,6 +748,7 @@ export class SubmissionCommitService {
         );
       }
 
+      await assertConsolidationReady(transaction, submission);
       await this.recalculateSubmission(transaction, submission, actor, submissionComment);
 
       if (!await transaction.compareAndSetState({
@@ -835,6 +862,7 @@ export class SubmissionCommitService {
         );
       }
 
+      await assertConsolidationReady(transaction, submission);
       // No state is committed until the server validation succeeds. This is
       // the synchronous failure path; shed/timeout requests already have a
       // durable PROCESSING claim and are retried by pg-boss instead.
@@ -1010,6 +1038,7 @@ export class SubmissionCommitService {
         };
       }
 
+      await assertConsolidationReady(transaction, submission);
       if (!await transaction.compareAndSetState({
         submissionId,
         from: submission.state,

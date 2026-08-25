@@ -145,7 +145,7 @@ describe('consolidation inputs', () => {
       isCurrent: false,
       stale: true,
     })]);
-    expect(state?.missing.map((child) => child.entityCode)).toEqual(['UNIT_A', 'UNIT_B']);
+    expect(state?.missing.map((child) => child.entityCode)).toEqual(['UNIT_A', 'UNIT_B', 'UNIT_C']);
 
     const detail = await application().detail(SEED_IDS.submissions.consolidated);
     expect(detail.detail.consolidation?.stale).toBe(true);
@@ -237,6 +237,18 @@ describe('consolidated approval', () => {
        WHERE submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
          AND tenant_id = ${uuid(SEED_IDS.tenant)}
     `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED', snapshot_id = ${uuid(parentSnapshot)}
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND submission_id IN (${uuid(SEED_IDS.submissions.unitA)}, ${uuid(SEED_IDS.submissions.unitB)})
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO consolidation_input (consolidated_submission_id, child_submission_id, tenant_id)
+      VALUES
+        (${uuid(SEED_IDS.submissions.consolidated)}, ${uuid(SEED_IDS.submissions.unitA)}, ${uuid(SEED_IDS.tenant)}),
+        (${uuid(SEED_IDS.submissions.consolidated)}, ${uuid(SEED_IDS.submissions.unitB)}, ${uuid(SEED_IDS.tenant)})
+    `.execute(testDatabase.database);
 
     const repository = new PostgresSubmissionRepositoryFactory(testDatabase.database)
       .forTenant(SEED_IDS.tenant);
@@ -272,7 +284,7 @@ describe('partial input consolidation', () => {
     await testDatabase?.cleanup();
   });
 
-  it('approves a parent with a child partial INPUT set and reads the child value', async () => {
+  it('shows a partial preview but refuses to submit until every child is approved and pinned', async () => {
     const periodId = SEED_IDS.months[2];
     const issuance = await new PostgresIssuanceRepository(testDatabase.database).issue({
       tvId: SEED_IDS.templateVersion,
@@ -322,30 +334,18 @@ describe('partial input consolidation', () => {
       actor: { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent },
     }));
     const parentActor = { userId: 'partial-consolidation-parent', entityId: SEED_IDS.parent } as const;
-    await commit.submit(
+    const state = await repository.getConsolidationState(consolidated.submissionId);
+    expect(state).toMatchObject({
+      readiness: 'WAITING_FOR_UNIT_APPROVALS',
+      eligibleCount: 3,
+      approvedCount: 1,
+      pinnedCount: 1,
+    });
+    await expect(commit.submit(
       consolidated.submissionId,
       parentActor,
       'Partial consolidation fixture is below the configured cash buffer.',
-    );
-    await commit.transition(consolidated.submissionId, parentActor, 'UNDER_REVIEW');
-    const approved = await commit.approve(consolidated.submissionId, parentActor);
-    expect(approved.event?.toState).toBe('APPROVED');
-
-    const detail = await repository.getSubmissionDetail(consolidated.submissionId);
-    expect(detail?.snapshot).not.toBeNull();
-    if (!detail?.snapshot) return;
-    const materialised = await new BindingService(
-      repository.bindingRepository,
-      fileStore,
-    ).materialise({
-      tvId: detail.summary.tvId,
-      entityId: detail.summary.entityId,
-      periodId: detail.summary.periodId,
-      scenarioId: detail.summary.scenarioId,
-      watermark: detail.snapshot.factWatermark,
-      evalContext: detail.snapshot.evalContext,
-      consolidatedSubmissionId: detail.summary.submissionId,
-    });
-    expect(materialised.inputs.get('Dòng tiền!34:1')).toBe(123000000);
+    )).rejects.toMatchObject({ code: 'CONSOLIDATION_NOT_READY' });
+    expect((await repository.getSubmissionSummary(consolidated.submissionId))?.state).toBe('DRAFT');
   }, 120_000);
 });

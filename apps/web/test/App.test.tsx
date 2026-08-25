@@ -362,6 +362,10 @@ function parentConsolidation(stale = false) {
     state: parentSummary.state,
     canRefresh: true,
     stale,
+    readiness: stale ? 'STALE' as const : 'WAITING_FOR_UNIT_APPROVALS' as const,
+    eligibleCount: 3,
+    approvedCount: 1,
+    pinnedCount: 1,
     included: [{
       childSubmissionId: submissionIds[2],
       entityId: IDs.unitC,
@@ -995,14 +999,14 @@ describe('API-backed submission shell', () => {
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
 
-    expect(await screen.findByText('Đang giữ phiên bản đã pin')).toBeTruthy();
+    expect(await screen.findByText('Tạm tính · 1/3 đơn vị đã phê duyệt')).toBeTruthy();
     expect(screen.getByText('UNIT_C · phiên bản 1')).toBeTruthy();
     expect(screen.getByText('UNIT_A · Bản nháp')).toBeTruthy();
     expect(screen.getByText('UNIT_B · Đã trả lại')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Làm mới dữ liệu hợp nhất' }));
 
-    expect(await screen.findByText('Hồ sơ hợp nhất đã cũ')).toBeTruthy();
+    expect(await screen.findByText('Dữ liệu đơn vị đã thay đổi; chưa thể phê duyệt. Hãy trả lại hồ sơ trước khi làm mới dữ liệu hợp nhất.')).toBeTruthy();
     const consolidationCard = screen.getByRole('region', { name: 'Dữ liệu hợp nhất' });
     expect(consolidationCard.textContent).toContain('đã có phiên bản mới hơn');
     expect(consolidationCard.textContent).toContain('UNIT_C · phiên bản 1');
