@@ -1,0 +1,530 @@
+diff --git a/apps/api/src/data/binding.repository.ts b/apps/api/src/data/binding.repository.ts
+index 8176d9a..7c0318c 100644
+--- a/apps/api/src/data/binding.repository.ts
++++ b/apps/api/src/data/binding.repository.ts
+@@ -415,6 +415,525 @@ export class PostgresBindingRepository implements BindingRepository {
+     readonly scenarioId: string;
+     readonly watermark: Date;
+     readonly consolidatedSubmissionId?: string;
++  }): Promise<BindingResolution> {
++    return this.resolveBindingsTwoStatement(input);
++  }
++
++  private async resolveBindingsTwoStatement(input: {
++    readonly tenantId: string;
++    readonly entityId: string;
++    readonly periodId: string;
++    readonly bindings: readonly BindingRecord[];
++    readonly scenarioId: string;
++    readonly watermark: Date;
++    readonly consolidatedSubmissionId?: string;
++  }): Promise<BindingResolution> {
++    if (input.bindings.length === 0) {
++      return { facts: [], periods: [] };
++    }
++
++    const payload = input.bindings.map((binding) => ({
++      binding_id: binding.bindingId,
++      tenant_id: binding.tenantId,
++      indicator_id: binding.indicatorId,
++      dim_tuple_id: binding.dimTupleId,
++      period_offset: binding.periodOffset,
++      entity_scope: binding.entityScope,
++      source_type: binding.sourceType,
++      component_key: binding.componentKey,
++      currency_code: binding.currencyCode,
++    }));
++
++    type CoordinateRow = {
++      readonly row_kind: string;
++      readonly tenant_id: string | null;
++      readonly binding_id: string;
++      readonly entity_id: string | null;
++      readonly period_id: string | null;
++      readonly fiscal_year: number | null;
++      readonly agg_method: string | null;
++      readonly fact_watermark: Date | null;
++      readonly snapshot_id: string | null;
++      readonly indicator_id: string | null;
++      readonly dim_tuple_id: string | null;
++      readonly currency_code: string | null;
++      readonly source_type: string | null;
++      readonly component_key: string | null;
++      readonly period_start_date: string | null;
++      readonly ancestor_depth: number | null;
++      readonly indicator_unit: string | null;
++      readonly period_offset: number | null;
++    };
++
++    const coordinateQuery = sql<CoordinateRow>`
++      WITH RECURSIVE requests AS (
++        SELECT *
++        FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
++          AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,
++              period_offset integer, entity_scope text, source_type text, component_key text,
++              currency_code text)
++      ),
++      request_methods AS (
++        SELECT r.*, i.agg_method, i.unit AS indicator_unit
++        FROM requests r
++        JOIN indicator i
++          ON i.tenant_id = r.tenant_id
++         AND i.indicator_id = r.indicator_id
++      ),
++      ${periodCoordinateCtes({ tenantId: input.tenantId, periodId: input.periodId })},
++      ${periodScopeCte(sql`
++        SELECT DISTINCT bp.period_id AS root_period_id,
++                        bp.tenant_id,
++                        bp.agg_method
++          FROM binding_period bp
++      `)},
++      unsupported_values AS (
++        SELECT DISTINCT r.binding_id, r.indicator_unit, r.agg_method
++        FROM request_methods r
++        WHERE r.agg_method NOT IN ('SUM', 'AVG', 'FIRST', 'LAST', 'NONE')
++      ),
++      active_hierarchy AS (
++        SELECT DISTINCT ON (hv.tenant_id) hv.hv_id, hv.tenant_id
++        FROM hierarchy_version hv
++        WHERE hv.tenant_id = ${input.tenantId}::uuid
++          AND hv.status = 'ACTIVE'
++        ORDER BY hv.tenant_id, hv.valid_from DESC, hv.hv_id DESC
++      ),
++      pinned_children AS (
++        SELECT child.entity_id, child_snapshot.fact_watermark, child_snapshot.snapshot_id
++        FROM consolidation_input input_row
++        JOIN submission child
++          ON child.submission_id = input_row.child_submission_id
++         AND child.tenant_id = input_row.tenant_id
++         AND child.kind = 'UNIT'
++         AND child.state = 'APPROVED'
++        JOIN derivation_snapshot child_snapshot
++          ON child_snapshot.snapshot_id = child.snapshot_id
++         AND child_snapshot.tenant_id = child.tenant_id
++        WHERE input_row.consolidated_submission_id = ${input.consolidatedSubmissionId ?? null}::uuid
++          AND input_row.tenant_id = ${input.tenantId}::uuid
++      ),
++      subtree(binding_id, entity_id) AS (
++        SELECT r.binding_id, ${input.entityId}::uuid
++        FROM request_methods r
++        WHERE r.entity_scope = 'SUBTREE'
++        UNION
++        SELECT s.binding_id, edge.child_entity_id
++        FROM subtree s
++        JOIN active_hierarchy ah ON TRUE
++        JOIN entity_edge edge
++          ON edge.hv_id = ah.hv_id
++         AND edge.tenant_id = ${input.tenantId}::uuid
++         AND edge.parent_entity_id = s.entity_id
++      ),
++      entity_scope AS (
++        SELECT r.binding_id, ${input.entityId}::uuid AS entity_id,
++               ${input.watermark}::timestamptz AS fact_watermark,
++               NULL::uuid AS snapshot_id
++        FROM request_methods r
++        WHERE r.entity_scope = 'SELF'
++        UNION
++        SELECT r.binding_id, edge.parent_entity_id,
++               ${input.watermark}::timestamptz AS fact_watermark,
++               NULL::uuid AS snapshot_id
++        FROM request_methods r
++        JOIN active_hierarchy ah ON TRUE
++        JOIN entity_edge edge
++          ON edge.hv_id = ah.hv_id
++         AND edge.tenant_id = ${input.tenantId}::uuid
++         AND edge.child_entity_id = ${input.entityId}::uuid
++        WHERE r.entity_scope = 'PARENT'
++        UNION
++        SELECT r.binding_id, edge.child_entity_id,
++               ${input.watermark}::timestamptz AS fact_watermark,
++               NULL::uuid AS snapshot_id
++        FROM request_methods r
++        JOIN active_hierarchy ah ON TRUE
++        JOIN entity_edge edge
++          ON edge.hv_id = ah.hv_id
++         AND edge.tenant_id = ${input.tenantId}::uuid
++         AND edge.parent_entity_id = ${input.entityId}::uuid
++        WHERE r.entity_scope = 'CHILDREN'
++          AND ${input.consolidatedSubmissionId ?? null}::uuid IS NULL
++        UNION
++        SELECT r.binding_id, pinned.entity_id, pinned.fact_watermark, pinned.snapshot_id
++        FROM request_methods r
++        JOIN pinned_children pinned ON TRUE
++        WHERE r.entity_scope = 'CHILDREN'
++          AND ${input.consolidatedSubmissionId ?? null}::uuid IS NOT NULL
++        UNION
++        SELECT binding_id, entity_id, ${input.watermark}::timestamptz AS fact_watermark,
++               NULL::uuid AS snapshot_id
++        FROM subtree
++      ),
++      normal_coordinates AS (
++        SELECT DISTINCT r.tenant_id,
++               r.binding_id,
++               es.entity_id,
++               ps.period_id,
++               ps.fiscal_year,
++               r.agg_method,
++               es.fact_watermark,
++               es.snapshot_id,
++               r.indicator_id,
++               r.dim_tuple_id,
++               r.currency_code,
++               r.source_type,
++               r.component_key,
++               ps.start_date AS period_start_date
++        FROM request_methods r
++        JOIN binding_period bp
++          ON bp.binding_id = r.binding_id
++         AND bp.tenant_id = r.tenant_id
++         AND bp.agg_method = r.agg_method
++        JOIN period_scope ps
++          ON ps.root_period_id = bp.period_id
++         AND ps.tenant_id = bp.tenant_id
++         AND ps.agg_method = bp.agg_method
++        JOIN entity_scope es ON es.binding_id = r.binding_id
++      ),
++      coarse_coordinates AS (
++        SELECT DISTINCT r.tenant_id,
++               r.binding_id,
++               es.entity_id,
++               ancestor.period_id,
++               ancestor_period.fiscal_year,
++               r.agg_method,
++               es.fact_watermark,
++               es.snapshot_id,
++               r.indicator_id,
++               r.dim_tuple_id,
++               r.currency_code,
++               r.source_type,
++               r.component_key,
++               ancestor.depth AS ancestor_depth
++        FROM request_methods r
++        JOIN binding_period bp
++          ON bp.binding_id = r.binding_id
++         AND bp.tenant_id = r.tenant_id
++         AND bp.agg_method = r.agg_method
++        JOIN period_ancestors ancestor
++          ON ancestor.root_period_id = bp.period_id
++         AND ancestor.tenant_id = bp.tenant_id
++         AND ancestor.period_id <> bp.period_id
++        JOIN period ancestor_period
++          ON ancestor_period.tenant_id = ancestor.tenant_id
++         AND ancestor_period.period_id = ancestor.period_id
++        JOIN entity_scope es ON es.binding_id = r.binding_id
++      )
++      SELECT 'NORMAL_COORDINATE'::text AS row_kind,
++             normal.tenant_id,
++             normal.binding_id,
++             normal.entity_id,
++             normal.period_id,
++             normal.fiscal_year,
++             normal.agg_method,
++             normal.fact_watermark,
++             normal.snapshot_id,
++             normal.indicator_id,
++             normal.dim_tuple_id,
++             normal.currency_code,
++             normal.source_type,
++             normal.component_key,
++             normal.period_start_date,
++             NULL::integer AS ancestor_depth,
++             NULL::text AS indicator_unit,
++             NULL::integer AS period_offset
++        FROM normal_coordinates normal
++      UNION ALL
++      SELECT 'COARSE_COORDINATE'::text,
++             coarse.tenant_id,
++             coarse.binding_id,
++             coarse.entity_id,
++             coarse.period_id,
++             coarse.fiscal_year,
++             coarse.agg_method,
++             coarse.fact_watermark,
++             coarse.snapshot_id,
++             coarse.indicator_id,
++             coarse.dim_tuple_id,
++             coarse.currency_code,
++             coarse.source_type,
++             coarse.component_key,
++             NULL::date,
++             coarse.ancestor_depth,
++             NULL::text,
++             NULL::integer
++        FROM coarse_coordinates coarse
++      UNION ALL
++      SELECT 'PERIOD'::text,
++             ${input.tenantId}::uuid,
++             resolution.binding_id,
++             NULL::uuid,
++             resolution.period_id,
++             resolution.fiscal_year,
++             NULL::text,
++             NULL::timestamptz,
++             NULL::uuid,
++             NULL::uuid,
++             NULL::uuid,
++             NULL::text,
++             NULL::text,
++             NULL::text,
++             NULL::date,
++             NULL::integer,
++             NULL::text,
++             resolution.period_offset
++        FROM period_resolution resolution
++      UNION ALL
++      SELECT 'UNSUPPORTED'::text,
++             ${input.tenantId}::uuid,
++             unsupported.binding_id,
++             NULL::uuid,
++             NULL::uuid,
++             NULL::integer,
++             unsupported.agg_method,
++             NULL::timestamptz,
++             NULL::uuid,
++             NULL::uuid,
++             NULL::uuid,
++             NULL::text,
++             NULL::text,
++             NULL::text,
++             NULL::date,
++             NULL::integer,
++             unsupported.indicator_unit,
++             NULL::integer
++        FROM unsupported_values unsupported
++    `;
++
++    const coordinateRows = (await coordinateQuery.execute(this.db)).rows;
++    const normalCoordinates = coordinateRows.filter((row) => row.row_kind === 'NORMAL_COORDINATE');
++    const coarseCoordinates = coordinateRows.filter((row) => row.row_kind === 'COARSE_COORDINATE');
++    const normalPayload = JSON.stringify(normalCoordinates);
++    const coarsePayload = JSON.stringify(coarseCoordinates);
++
++    const factQuery = sql<{
++      readonly result_kind: 'RESOLVED' | 'COARSE';
++      readonly binding_id: string;
++      readonly currency_code: string | null;
++      readonly value_num: string | null;
++      readonly reason: string | null;
++      readonly error_code: string | null;
++      readonly error_detail: string | null;
++    }>`
++      WITH normal_coordinates AS (
++        SELECT *
++        FROM jsonb_to_recordset(${normalPayload}::jsonb)
++          AS c(tenant_id uuid, binding_id uuid, entity_id uuid, period_id uuid,
++               fiscal_year integer, agg_method text, fact_watermark timestamptz,
++               snapshot_id uuid, indicator_id uuid, dim_tuple_id uuid, currency_code text,
++               source_type text, component_key text, period_start_date date,
++               ancestor_depth integer)
++      ),
++      coarse_coordinates AS (
++        SELECT *
++        FROM jsonb_to_recordset(${coarsePayload}::jsonb)
++          AS c(tenant_id uuid, binding_id uuid, entity_id uuid, period_id uuid,
++               fiscal_year integer, agg_method text, fact_watermark timestamptz,
++               snapshot_id uuid, indicator_id uuid, dim_tuple_id uuid, currency_code text,
++               source_type text, component_key text, period_start_date date,
++               ancestor_depth integer)
++      ),
++      candidates AS (
++        SELECT coordinates.binding_id,
++               fv.entity_id,
++               fv.period_id,
++               fv.fact_id,
++               fv.source_type,
++               fv.component_key,
++               fv.currency_code,
++               fv.value_num,
++               fv.reason,
++               fv.is_void,
++               coordinates.period_start_date,
++               coordinates.agg_method,
++               row_number() OVER (
++                 PARTITION BY coordinates.binding_id, fv.entity_id, fv.source_type,
++                              fv.component_key, fv.currency_code, fv.period_id
++                 ORDER BY fv.valid_from DESC, fv.fact_id DESC
++               ) AS ordinal
++        FROM normal_coordinates coordinates
++        JOIN fact_value fv
++          ON fv.tenant_id = coordinates.tenant_id
++         AND fv.entity_id = coordinates.entity_id
++         AND fv.period_id = coordinates.period_id
++         AND fv.fiscal_year = coordinates.fiscal_year
++         AND fv.indicator_id = coordinates.indicator_id
++         AND fv.scenario_id = ${input.scenarioId}::uuid
++         AND fv.dim_tuple_id = coordinates.dim_tuple_id
++         AND (
++           fv.valid_from <= coordinates.fact_watermark
++           OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
++         )
++         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
++         AND (
++           (coordinates.source_type IS NULL AND coordinates.component_key IS NULL)
++           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
++         )
++      ),
++      live_components AS (
++        SELECT candidates.*,
++               row_number() OVER (
++                 PARTITION BY candidates.binding_id, candidates.entity_id,
++                              candidates.source_type, candidates.component_key,
++                              candidates.currency_code
++                 ORDER BY candidates.period_start_date, candidates.period_id,
++                          candidates.fact_id
++               ) AS first_ordinal,
++               row_number() OVER (
++                 PARTITION BY candidates.binding_id, candidates.entity_id,
++                              candidates.source_type, candidates.component_key,
++                              candidates.currency_code
++                 ORDER BY candidates.period_start_date DESC, candidates.period_id DESC,
++                          candidates.fact_id DESC
++               ) AS last_ordinal
++        FROM candidates
++        WHERE candidates.ordinal = 1 AND candidates.is_void = FALSE
++      ),
++      component_values AS (
++        SELECT live.binding_id,
++               live.entity_id,
++               live.source_type,
++               live.component_key,
++               live.currency_code,
++               ${periodAggregateSql({
++                 method: sql`live.agg_method`,
++                 value: sql`live.value_num`,
++                 firstOrdinal: sql`live.first_ordinal`,
++                 lastOrdinal: sql`live.last_ordinal`,
++               })} AS value_num,
++               MAX(live.reason) AS reason
++        FROM live_components live
++        GROUP BY live.binding_id,
++                 live.entity_id,
++                 live.source_type,
++                 live.component_key,
++                 live.currency_code,
++                 live.agg_method
++      ),
++      resolved_values AS (
++        SELECT components.binding_id,
++               components.currency_code,
++               SUM(components.value_num)::text AS value_num,
++               MAX(components.reason) AS reason
++        FROM component_values components
++        WHERE components.value_num IS NOT NULL
++        GROUP BY components.binding_id, components.currency_code
++      ),
++      coarse_candidates AS (
++        SELECT coordinates.binding_id,
++               fv.entity_id,
++               fv.period_id,
++               fv.fact_id,
++               fv.source_type,
++               fv.component_key,
++               fv.currency_code,
++               fv.is_void,
++               row_number() OVER (
++                 PARTITION BY coordinates.binding_id, fv.entity_id, fv.source_type,
++                              fv.component_key, fv.currency_code, fv.period_id
++                 ORDER BY fv.valid_from DESC, fv.fact_id DESC
++               ) AS ordinal
++        FROM coarse_coordinates coordinates
++        JOIN fact_value fv
++          ON fv.tenant_id = coordinates.tenant_id
++         AND fv.entity_id = coordinates.entity_id
++         AND fv.period_id = coordinates.period_id
++         AND fv.fiscal_year = coordinates.fiscal_year
++         AND fv.indicator_id = coordinates.indicator_id
++         AND fv.scenario_id = ${input.scenarioId}::uuid
++         AND fv.dim_tuple_id = coordinates.dim_tuple_id
++         AND (
++           fv.valid_from <= coordinates.fact_watermark
++           OR (coordinates.snapshot_id IS NOT NULL AND fv.snapshot_id = coordinates.snapshot_id)
++         )
++         AND (coordinates.currency_code IS NULL OR fv.currency_code = coordinates.currency_code)
++         AND (
++           (coordinates.source_type IS NULL AND coordinates.component_key IS NULL)
++           OR (fv.source_type = coordinates.source_type AND fv.component_key = coordinates.component_key)
++         )
++      ),
++      coarse_values AS (
++        SELECT DISTINCT coarse.binding_id, coarse.currency_code
++        FROM coarse_candidates coarse
++        WHERE coarse.ordinal = 1 AND coarse.is_void = FALSE
++      )
++      SELECT 'RESOLVED'::text AS result_kind,
++             resolved.binding_id,
++             resolved.currency_code,
++             resolved.value_num,
++             resolved.reason,
++             NULL::text AS error_code,
++             NULL::text AS error_detail
++        FROM resolved_values resolved
++      UNION ALL
++      SELECT 'COARSE'::text,
++             coarse.binding_id,
++             coarse.currency_code,
++             NULL::text,
++             NULL::text,
++             '#N/A'::text,
++             NULL::text
++        FROM coarse_values coarse
++       WHERE NOT EXISTS (
++         SELECT 1
++           FROM resolved_values resolved
++          WHERE resolved.binding_id = coarse.binding_id
++       )
++    `;
++
++    const factRows = (await factQuery.execute(this.db)).rows;
++    const resolvedFacts = factRows
++      .filter((row) => row.result_kind === 'RESOLVED')
++      .map((row) => ({
++        bindingId: row.binding_id,
++        currencyCode: row.currency_code ?? '',
++        valueNum: row.value_num ?? '',
++        reason: row.reason,
++        errorCode: undefined,
++        errorDetail: row.error_detail,
++      }));
++    const unsupportedFacts = coordinateRows
++      .filter((row) => row.row_kind === 'UNSUPPORTED')
++      .map((row) => ({
++        bindingId: row.binding_id,
++        currencyCode: row.indicator_unit ?? '',
++        valueNum: '',
++        reason: null,
++        errorCode: 'AGG_METHOD_UNSUPPORTED' as const,
++        errorDetail: row.agg_method,
++      }));
++    const coarseFacts = factRows
++      .filter((row) => row.result_kind === 'COARSE')
++      .map((row) => ({
++        bindingId: row.binding_id,
++        currencyCode: row.currency_code ?? '',
++        valueNum: row.value_num ?? '',
++        reason: row.reason,
++        errorCode: '#N/A' as const,
++        errorDetail: row.error_detail,
++      }));
++    return {
++      facts: [...resolvedFacts, ...unsupportedFacts, ...coarseFacts],
++      periods: coordinateRows
++        .filter((row) => row.row_kind === 'PERIOD')
++        .map((row) => ({
++          bindingId: row.binding_id,
++          periodId: row.period_id,
++          fiscalYear: row.fiscal_year,
++        })),
++    };
++  }
++
++  async resolveBindingsSingleStatement(input: {
++    readonly tenantId: string;
++    readonly entityId: string;
++    readonly periodId: string;
++    readonly bindings: readonly BindingRecord[];
++    readonly scenarioId: string;
++    readonly watermark: Date;
++    readonly consolidatedSubmissionId?: string;
+   }): Promise<BindingResolution> {
+     if (input.bindings.length === 0) {
+       return { facts: [], periods: [] };

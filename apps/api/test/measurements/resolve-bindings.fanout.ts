@@ -15,6 +15,7 @@ import { RequestContextProvider } from '../../src/http/request-context';
 import { SubmissionApplicationService } from '../../src/submission/application.service';
 import { SubmissionController } from '../../src/submission/submission.controller';
 import { createTestDatabase } from '../support/test-database';
+import { addMeasurementEntities } from './resolve-bindings.f33-fixtures';
 
 type ExplainNode = {
   readonly 'Node Type'?: string;
@@ -198,36 +199,12 @@ async function explainResolution(
   return { resolveMs, plan: metrics };
 }
 
-function entityIdFor(index: number): string {
-  return `00000000-0000-4000-8000-00000000d${String(index).padStart(3, '0')}`;
-}
-
 function periodIdFor(index: number): string {
   return `00000000-0000-4000-8000-00000000f${String(index).padStart(3, '0')}`;
 }
 
 async function addEntities(database: TideDatabase, count: number): Promise<void> {
-  if (count === 0) return;
-  const values = Array.from({ length: count }, (_, index) => {
-    const code = `UNIT_${String.fromCharCode('D'.charCodeAt(0) + index)}`;
-    return {
-      entity_id: entityIdFor(index + 1),
-      tenant_id: SEED_IDS.tenant,
-      code,
-      name: code,
-      entity_type: 'MEMBER_UNIT' as const,
-      valid_from: '2026-01-01',
-    };
-  });
-  await database.insertInto('entity').values(values).execute();
-  await database.insertInto('entity_edge').values(values.map((value) => ({
-    hv_id: SEED_IDS.hierarchy,
-    child_entity_id: value.entity_id,
-    parent_entity_id: SEED_IDS.parent,
-    tenant_id: SEED_IDS.tenant,
-    ownership_pct: 100,
-    method: 'FULL',
-  }))).execute();
+  await addMeasurementEntities(database, count);
 }
 
 async function addPeriods(database: TideDatabase, count: number): Promise<void> {
