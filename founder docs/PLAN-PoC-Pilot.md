@@ -164,7 +164,7 @@ hành, không phải trình diễn.
 | **B4.4** | Thuộc tính dự báo trên bản ghi hợp đồng | 5 |
 | **B4.5** | Ghi ngược Data Platform | 12 |
 | **B4.6** | Ô tường thuật tự do (hiện `patchDraftCells` chỉ nhận ô có binding ghi được) | 6 |
-| **B4.0** | **Chặn hồ sơ hợp nhất khi chưa đủ đơn vị** — chỉ cho tạo/duyệt khi toàn bộ đơn vị con đã nộp và duyệt (**D65**, founder duyệt 24/08/2026) | 3, 11 |
+| **B4.0** | **Chặn workflow hợp nhất khi chưa đủ đơn vị** — vẫn phát hành `DRAFT` để theo dõi và xem tạm tính; chỉ cho gửi duyệt/phê duyệt khi pin khớp toàn bộ hồ sơ hiện hành đã duyệt; kiểm tra lại nguyên tử khi phê duyệt; refresh thủ công (**D65**, founder chốt 25/08/2026) | 3, 11 |
 | **B4.7** | Provision / deprovision người dùng, mapping đơn vị | 10 |
 | **B4.8** | Người của Ban TCKT **tự tạo được ít nhất một biểu mẫu, không cần dev** | 1 — đây là tiêu chí Pass của M5 |
 

@@ -142,11 +142,12 @@ Two measurement cautions remain specific to this work:
 
 ## Consolidation and submission policy
 
-**D65 is decided, implementation is not.** At pilot, a consolidated submission
-may be created and approved only after every child unit has submitted and been
-approved. Today an empty consolidated submission can reach `APPROVED`; the
-progress report remains honest, so this is a lying state rather than a wrong
-figure. Where to block and whether to auto-refresh are Ask first.
+**D65 policy was fully ratified by the founder on 2026-08-25; implementation is
+not yet accepted.** Issuance still creates a visible `CONSOLIDATED/DRAFT` work
+item and explicit refresh may show partial figures. Submit and approval are both
+blocked until the pins exactly match every current approved direct child under
+the submission's `hv_id`; approval rechecks atomically. Refresh stays manual,
+and an approved historical consolidation stays frozen after a child revision.
 
 The refresh action is what pins child versions. Approval alone pins nothing.
 The proven demonstration sequence is: approve all units → `Làm mới dữ liệu hợp
