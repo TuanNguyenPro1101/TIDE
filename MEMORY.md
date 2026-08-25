@@ -29,6 +29,13 @@ this curation, product paths under `apps/`, `packages/` and `tools/` were
 byte-identical between that tag and local `main`. Gate 1 and Gate 2 are closed.
 The current critical paths are in `founder docs/PLAN-PoC-Pilot.md`.
 
+**Founder boundary, 2026-08-25:** D65 and every later engineering round must
+leave the frozen demonstration usable and must never move or retag
+`poc-demo-1`. Each brief names the demo surfaces it may not change and requires
+a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
+periods, template values or frozen UAT expectations needs separate founder
+approval; pilot code must not quietly turn the PoC into its acceptance fixture.
+
 **Remote CI is the only open closure before another round starts.** GitHub
 `main` is `b95836b`; run `32735346637` has three green jobs and delivery red at
 S5 step 3/7: the one-commit checkout lacked `c6293b6` for `git archive`. Local
