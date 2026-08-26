@@ -1,8 +1,45 @@
 # D65 handback — consolidation completeness
 
-**PARTIAL (acceptance follow-up from `e409a8b`): the delivery fixture now supplies the missing B/C locked-source facts, but the one required post-fix delivery run stopped at the known F21 forced-queue timeout before the D65 proof.** The D65 delivery path remains unproven; no second delivery run was made and no threshold or product code was changed.
+**ACCEPTED on 2026-08-26.** Independent acceptance passed the package gates and the complete Kubernetes delivery path on `6da981b`; D65 reached `APPROVED` with the exact current A/B/C pins and the script ended `completed and cleaned up`. Browser evidence is Luna's five distinct screenshots, per founder direction; the orchestrator did not repeat that browser run.
 
-## Acceptance follow-up — delivery fixture
+## Orchestrator acceptance
+
+The accepted delivery run used `TIDE_INGRESS_PORT=18080
+./deploy/delivery-test.sh` without either keep flag. Its D65 and final evidence was:
+
+```text
+[delivery-test] D65 partial refresh through ingress: HTTP 201 readiness=WAITING_FOR_UNIT_APPROVALS 2/3 pinned=2
+[delivery-test] D65 partial submit through ingress: HTTP 409 code=CONSOLIDATION_NOT_READY
+[delivery-test] D65 unit-c-demo approved through ingress: HTTP 201 state=APPROVED
+[delivery-test] D65 full refresh through ingress: HTTP 201 readiness=READY exact pins=A/B/C
+[delivery-test] D65 consolidated submit/review/approval through ingress: APPROVED exact current pins A/B/C
+[delivery-test] XLSX export through ingress: HTTP 200 bytes=10750 magic=504b
+[delivery-test] PDF export through ingress: HTTP 200 bytes=17156 magic=2550
+[delivery-test] completed and cleaned up
+```
+
+Acceptance caught three delivery-fixture defects before the green run:
+
+1. `UNIT_B`/`UNIT_C` lacked their six-period `DERIVED_ONLY` B21 and minimum-cash
+   sources. The red was `HTTP 422 VALUE_INVALID ... Dòng tiền!B21`. The fixture
+   now writes 24 distinct B/C facts; demo seed and product code are unchanged.
+2. The refresh proof expected HTTP 200 although the existing NestJS POST returns
+   201. The red showed a correct `WAITING_FOR_UNIT_APPROVALS`, `2/3` body beside
+   `D65 partial consolidation refresh returned HTTP 201`. Both partial and full
+   refresh assertions now require 201.
+3. Running D65 before the old liquidity proof changed that proof's starting
+   state from one approved unit to three. Its unchanged assertion went red.
+   Liquidity now runs before D65, preserving the original `UNIT_A reported / 3
+   not reported` contrast rather than re-baselining it.
+
+Independent Node 22.18.0 results: lint and typecheck passed; shared `16`, web
+`122`, API `281`; licence and dependency checks passed. The D65 API suite
+includes the PostgreSQL child-revision race. All five implementation controls
+were watched red by Luna and then restored; the orchestrator's attempt to
+repeat the lock-removal control was blocked by the danger-zone safety policy,
+so it is not claimed as independently watched red.
+
+## Historical acceptance attempts (superseded)
 
 The follow-up was performed on branch `feature/d65-consolidation-gate` in this
 worktree, from the committed D65 implementation `e409a8b`. The only follow-up
