@@ -570,5 +570,6 @@ made an allegedly canonical baseline unstable. The final baseline uses stable
 aliases only for canonical hashes, while the actual query payload remains
 unchanged.
 
-Implementation commit: `8f9cede`. This report is finalized in the follow-up
-commit immediately after it; the final branch HEAD is reported with handback.
+Implementation commit: `8f9cede`. Acceptance follow-up commit:
+`0e255a8`. This report is finalized in that follow-up commit; no push, merge,
+or main edit was performed.
