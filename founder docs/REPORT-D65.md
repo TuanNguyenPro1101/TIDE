@@ -1,6 +1,86 @@
 # D65 handback — consolidation completeness
 
-**PARTIAL: the D65 implementation, fixtures, browser rehearsal, and package gates pass; the required delivery-path run stopped before the application deployment because the disposable Keycloak image remained `ContainerCreating` for 240 seconds.** The delivery path is therefore unproven, not reported as green.
+**PARTIAL (acceptance follow-up from `e409a8b`): the delivery fixture now supplies the missing B/C locked-source facts, but the one required post-fix delivery run stopped at the known F21 forced-queue timeout before the D65 proof.** The D65 delivery path remains unproven; no second delivery run was made and no threshold or product code was changed.
+
+## Acceptance follow-up — delivery fixture
+
+The follow-up was performed on branch `feature/d65-consolidation-gate` in this
+worktree, from the committed D65 implementation `e409a8b`. The only follow-up
+source change is `deploy/delivery-test.sh`: the period-cycle fixture now writes
+six `loan-principal` and six `min-buffer` `DERIVED` facts for each of `UNIT_B`
+and `UNIT_C`. The witnesses are distinct from `UNIT_A` (principal bands
+`100..150`, `200..250`, `300..350`; buffer bands `1000..1050`, `2000..2050`,
+`3000..3050`). The fixture remains delivery-only; no demo seed, product source,
+migration, schema, state machine or threshold changed. The SQL ran in the
+post-fix delivery attempt and reported `INSERT 0 24` for the new B/C rows.
+
+### Existing watched-red control
+
+The independent acceptance run supplied this control before the follow-up. It
+is reproduced verbatim:
+
+```text
+[delivery-test] D65 unit-b-demo approval returned HTTP 422
+{"error":{"code":"VALUE_INVALID","messageKey":"submission.error.valueInvalid","params":{"bindingId":"3109baa7-91a0-447b-a8c3-2c063dbfff1f","sheetName":"Dòng tiền","cellRef":"B21","cell":"Dòng tiền!B21"}}}
+[delivery-test] FAILED at line 2590: return 1
+...
+[delivery-test] cleanup completed after failure (exit 1)
+```
+
+### Consistency diagnosis
+
+This is a missing-fixture condition, not a separate submit/approval product
+defect. `processSubmit()` routes a `DRAFT` submission through `processDraft()`
+and its queued `PROCESSING` counterpart through `processSubmittedTransition()`;
+both call `recalculateSubmission()` (the submit-specific materialisation,
+adjustment and minimum-cash checks). That path does not call
+`factsFromCalculation()`. Approval does: `approve()` materialises using the
+snapshot and then `factsFromCalculation()` iterates derived bindings; its
+`numericValue()` rejects the missing `DERIVED_ONLY` `Dòng tiền!B21` with
+`VALUE_INVALID`. The client cannot provide B21 because it is not an owning
+input. The approval transaction rolls back on that exception, so a submit that
+has reached `SUBMITTED` has not become `APPROVED`. Adding the complete locked
+source matrix makes the delivery fixture provide the data the approval path
+requires; no product change is indicated.
+
+### Follow-up checks and delivery result
+
+Under Node `v22.18.0`, `bash -n deploy/delivery-test.sh` and
+`node tools/delivery-test-tests/check-delivery-test.mjs` passed:
+
+```text
+v22.18.0
+delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, and refresh failure.
+```
+
+The required single post-fix command was bounded by a 45-minute alarm and ran
+without either keep flag:
+
+```text
+TIDE_INGRESS_PORT=18080 ./deploy/delivery-test.sh
+```
+
+It built the images, created the cluster, completed bootstrap and the earlier
+ingress proofs, then failed in the existing forced-queue failure leg. The API
+logs showed `canceling statement due to statement timeout` in
+`PostgresBindingRepository.resolveBindings`; the poll returned HTTP 500 before
+the script could reach `prove_d65_consolidation()`.
+
+The final delivery lines were:
+
+```text
+[delivery-test] failed-submit poll returned HTTP 500 code=INTERNAL_ERROR
+{"error":{"code":"INTERNAL_ERROR","messageKey":"api.error.internal","params":{}}}[delivery-test] submit diagnostics: forced-queue-failure
+[delivery-test] FAILED at line 3276: return 1
+[delivery-test] cleaning Helm release and namespace
+[delivery-test] removed the images tagged delivery-e409a8b
+[delivery-test] cleanup completed after failure (exit 1)
+```
+
+Because the known F21 failure occurred before D65, the post-fix live proof of
+unit B/C approval, full refresh, consolidated submit and exact-pin approval is
+not claimed. The existing independent run had reached D65 but used the
+pre-fix fixture; it is not evidence for the corrected fixture.
 
 ## Scope and base
 
