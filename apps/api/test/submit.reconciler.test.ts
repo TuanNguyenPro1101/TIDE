@@ -142,6 +142,7 @@ function reconcilerFixture() {
     async insertApprovalAudit() { throw new Error('not used by the reconciler fixture'); },
     async patchDraftCells() { throw new Error('not used by the reconciler fixture'); },
     async refreshConsolidationInputs() { throw new Error('not used by the reconciler fixture'); },
+    async getConsolidationReadiness() { return null; },
   };
 
   const repository = {

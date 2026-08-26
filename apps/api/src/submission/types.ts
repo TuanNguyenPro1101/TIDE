@@ -2,6 +2,7 @@ import type { BindingRepository } from '../binding/types';
 import type {
   CellHistoryRequest,
   CellHistoryResponse,
+  ConsolidationReadiness,
   ListSubmissionsRequest,
   SubmissionCellValueType,
   SubmissionFailureCode,
@@ -128,6 +129,10 @@ export interface ConsolidationStateRecord {
   readonly state: SubmissionState;
   readonly canRefresh: boolean;
   readonly stale: boolean;
+  readonly readiness: ConsolidationReadiness;
+  readonly eligibleCount: number;
+  readonly approvedCount: number;
+  readonly pinnedCount: number;
   readonly included: readonly ConsolidationIncludedRecord[];
   readonly missing: readonly ConsolidationMissingRecord[];
 }
@@ -271,6 +276,8 @@ export interface SubmissionTransactionRepository {
     readonly submissionId: string;
     readonly actor: SubmissionActor;
   }): Promise<void>;
+  /** Re-evaluate and lock the parent plus its exact current direct children. */
+  getConsolidationReadiness(submissionId: string): Promise<ConsolidationStateRecord | null>;
 }
 
 export interface SubmissionRepository {

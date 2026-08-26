@@ -260,7 +260,11 @@ export class SubmissionController {
           updatedBy: cell.updatedBy,
           updatedAt: iso(cell.updatedAt)!,
         })),
-        legalNextStates: legalTransitionsForActor(context, result.detail.summary),
+        legalNextStates: legalTransitionsForActor(
+          context,
+          result.detail.summary,
+          result.detail.consolidation,
+        ),
         canEditCells: canActorEdit(context, result.detail.summary)
           && result.materialised.editable.length > 0,
         latestEvent: eventResponse(result.detail.latestEvent),
@@ -405,6 +409,10 @@ function consolidationResponse(consolidation: {
   readonly state: SubmissionSummary['state'];
   readonly canRefresh: boolean;
   readonly stale: boolean;
+  readonly readiness: 'WAITING_FOR_UNIT_APPROVALS' | 'READY_TO_REFRESH' | 'READY' | 'STALE' | 'INVALID_HIERARCHY';
+  readonly eligibleCount: number;
+  readonly approvedCount: number;
+  readonly pinnedCount: number;
   readonly included: readonly {
     readonly childSubmissionId: string;
     readonly entityId: string;
@@ -430,6 +438,10 @@ function consolidationResponse(consolidation: {
     state: consolidation.state,
     canRefresh: consolidation.canRefresh,
     stale: consolidation.stale,
+    readiness: consolidation.readiness,
+    eligibleCount: consolidation.eligibleCount,
+    approvedCount: consolidation.approvedCount,
+    pinnedCount: consolidation.pinnedCount,
     included: consolidation.included.map((child) => ({ ...child })),
     missing: consolidation.missing.map((child) => ({ ...child })),
   };

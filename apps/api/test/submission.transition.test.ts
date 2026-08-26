@@ -72,6 +72,7 @@ function repository(initialState: SubmissionRecord['state']): {
     async insertApprovalAudit() { throw new Error('not used by state-only transition tests'); },
     async patchDraftCells() { throw new Error('not used by state-only transition tests'); },
     async refreshConsolidationInputs() { throw new Error('not used by state-only transition tests'); },
+    async getConsolidationReadiness() { return null; },
   };
 
   return {

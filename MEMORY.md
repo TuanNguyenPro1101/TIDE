@@ -22,7 +22,7 @@ Read it at the start of a session. Update it before handing the project back.
 
 ---
 
-## Current state — 2026-08-24
+## Current state — 2026-08-26
 
 The PoC delivery is frozen at tag `poc-demo-1` (`e375657`). At the start of
 this curation, product paths under `apps/`, `packages/` and `tools/` were
@@ -36,19 +36,17 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-**Remote CI is the only open closure before another round starts.** GitHub
-`main` is `b95836b`; run `32735346637` has three green jobs and delivery red at
-S5 step 3/7: the one-commit checkout lacked `c6293b6` for `git archive`. Local
-`main` carries `0c2ee28` (`fetch-depth: 0` plus a clear preflight), `3007820`
-and this curation. All await the founder's push. Read all four jobs afterwards
-and replace this paragraph with the result.
+Remote `origin/main` is `851e7db`; run `32820530548` is red and has not seen
+D65. The last green remote run is `32742552955` on `7d09832`. Local `main`
+was `a63736c` before D65 acceptance and remains founder-push-only.
 
-The exact workflow command, `bash deploy/delivery-test.sh`, passed locally on
-`3007820` after this diagnosis and ended `completed and cleaned up`. It crossed
-the old failure point, all S5 controls, forced-queue submit, history, exports
-and SPA. It had four 20-second poll-request retries — exactly the same pattern
-as green CI run `32683703887` on `031ec4e` — so the history fix is strongly
-supported, but the unresolved F29 latency still prevents a guarantee of green.
+D65 is accepted locally. The complete delivery path passed on acceptance
+revision `6da981b`: partial consolidation refused submit at 2/3, full refresh
+pinned exact current A/B/C, approval reached `APPROVED`, both exports and every
+later proof passed, and cleanup completed. Implementation commits begin at
+`e409a8b`; delivery-fixture corrections are `314e2f6`, `4fe63af` and `6da981b`.
+The frozen PoC tag and its demo seed/scripts were not changed. Remote CI remains
+unproven until the founder pushes the local merge.
 
 ### PoC readiness
 

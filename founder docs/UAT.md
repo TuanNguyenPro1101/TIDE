@@ -789,3 +789,33 @@ PASS/FAIL.
 
 Khi một witness fail, giữ đúng label, ô, raw/display value, HTTP status hoặc
 filename. Không đổi expected value chỉ để làm bảng PASS.
+
+## Pilot-only D65 — khóa tính đầy đủ của hồ sơ hợp nhất
+
+Phần này là đường pilot bổ sung, **không thay đổi và không thay thế các bước
+1..63 của PoC đóng băng `poc-demo-1`**. PoC đóng băng vẫn giữ hành vi lịch sử
+của nó; D65 chỉ mô tả màn hình và chốt mới trên nhánh pilot.
+
+Điều kiện chạy: `CASHFLOW_DEMO`, kỳ dẫn xuất `2026-09`, Codex in-app Browser
+mặc định (ảnh full-page rộng 1280px), parent `parent-demo` (màn hình hiển thị
+Nguyễn Văn An), và ba tài khoản chủ sở hữu `unit-a-demo`, `unit-b-demo`,
+`unit-c-demo`. Demo được reset sạch bằng `demo-up.sh`; không sửa số liệu để
+ép đường đi.
+
+| Bước pilot | Thao tác và kết quả đã thấy | Witness |
+|---|---|---|
+| D65.1 | Parent mở hồ sơ hợp nhất bản nháp: `Tạm tính · 0/3 đơn vị đã phê duyệt`; danh sách thiếu `UNIT_A`, `UNIT_B`, `UNIT_C`; chưa có hành động gửi duyệt hợp pháp | `d65-screenshots/d65-step1-parent-consolidated-0-of-3.png` |
+| D65.2 | Sau khi `unit-a-demo` nộp và tự phê duyệt, parent bấm `Làm mới dữ liệu hợp nhất`: `Tạm tính · 1/3`; `UNIT_A · phiên bản 1` được đưa vào, B/C còn thiếu; gửi duyệt vẫn bị chặn | `d65-screenshots/d65-step2-parent-consolidated-1-of-3-blocked.png` |
+| D65.3 | Sau khi B và C cũng được chủ sở hữu tự phê duyệt, parent quay lại: `Đủ 3/3 đơn vị · Cần làm mới dữ liệu hợp nhất`; A đã pin, B/C hiện `Đã phê duyệt` nhưng chưa pin | `d65-screenshots/d65-step3-parent-consolidated-3-of-3-needs-refresh.png` |
+| D65.4 | Parent bấm làm mới: `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt`; ba dòng đúng `UNIT_A`, `UNIT_B`, `UNIT_C`, mỗi dòng phiên bản `1`; danh sách thiếu ghi `Không còn đơn vị thiếu hồ sơ.` | `d65-screenshots/d65-step4-parent-consolidated-ready-3-of-3.png` |
+| D65.5 | Parent `Gửi duyệt` → `Nhận xử lý` → `Phê duyệt`; màn hình cuối là `Đã phê duyệt`, người phê duyệt `Nguyễn Văn An`, và vẫn hiển thị ba pin phiên bản 1 / `3/3` | `d65-screenshots/d65-step5-parent-consolidated-approved-3-of-3.png` |
+
+Kết luận pilot: trạng thái hợp nhất được giữ hiển thị từ `DRAFT`, dữ liệu một
+phần được xem nhưng không thể gửi duyệt; đủ phê duyệt vẫn cần thao tác làm mới
+tường minh; chỉ tập pin hiện hành, đúng `hv_id`, đủ và chính xác mới mở gửi và
+phê duyệt. Chốt approval đã được chạy bằng UI thật ở bước D65.5.
+
+Execution record D65: 2026-08-25, round base `ac68c0c`, runtime Node
+`v22.18.0` trong image, Codex in-app Browser mặc định (full-page witnesses
+1280px wide), PASS cho năm bước; stack disposable của worktree. Không có
+export artefact nào được tạo hoặc commit.

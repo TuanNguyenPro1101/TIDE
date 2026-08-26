@@ -8,6 +8,7 @@ import {
   scenarioIdSchema,
   submissionIdSchema,
   submissionFailureCodeSchema,
+  consolidationReadinessSchema,
   submissionKindSchema,
   submissionStateSchema,
   submissionSummarySchema,
@@ -364,6 +365,10 @@ export const consolidationStateSchema = z.object({
   state: submissionStateSchema,
   canRefresh: z.boolean(),
   stale: z.boolean(),
+  readiness: consolidationReadinessSchema,
+  eligibleCount: z.number().int().nonnegative(),
+  approvedCount: z.number().int().nonnegative(),
+  pinnedCount: z.number().int().nonnegative(),
   included: z.array(consolidationIncludedSchema),
   missing: z.array(consolidationMissingSchema),
 });
