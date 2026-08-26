@@ -24,10 +24,9 @@ Read it at the start of a session. Update it before handing the project back.
 
 ## Current state — 2026-08-26
 
-The PoC delivery is frozen at tag `poc-demo-1` (`e375657`). At the start of
-this curation, product paths under `apps/`, `packages/` and `tools/` were
-byte-identical between that tag and local `main`. Gate 1 and Gate 2 are closed.
-The current critical paths are in `founder docs/PLAN-PoC-Pilot.md`.
+The PoC delivery is frozen at tag `poc-demo-1` (`e375657`). Later pilot and
+measurement commits do not move or retag it. Gate 1 and Gate 2 are closed; the
+current critical paths are in `founder docs/PLAN-PoC-Pilot.md`.
 
 **Founder boundary, 2026-08-25:** D65 and every later engineering round must
 leave the frozen demonstration usable and must never move or retag
@@ -36,13 +35,14 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-Local `main` is `2298138`; remote `origin/main` remains `f8c22a0`. CI run
-`32923549611` on that remote revision proved `validate`, Gate 1 and `images`,
-but `Kubernetes delivery path` is red. The forced-queue business-refusal leg
-ended `DRAFT` with `WORKER_LOST`, not `MIN_CASH_COMMENT_REQUIRED`: both pg-boss
-retries died in `resolveBindings` with PostgreSQL `57014` at the unchanged
-30-second statement timeout. The API pod did not restart or exhaust memory.
-This is F21/F31, not a D65 failure; the delivery job reached it before D65.
+Local `main` is `ec94328`; remote `origin/main` is `ff7d9ae`, so one docs-only
+F35 brief/plan commit is unpushed. CI run `32947390944` on the remote revision
+proved `validate`, Gate 1 and `images`; `Kubernetes delivery path` is red. The
+forced-queue business-refusal leg ended `DRAFT` with `WORKER_LOST`, not
+`MIN_CASH_COMMENT_REQUIRED`: the exact pg-boss job failed after retry 2 with
+PostgreSQL `57014`. API and PostgreSQL did not restart, OOM or block on locks.
+F34 showed the bare runner completes the same plan; F35 now tests whether the
+detail observer itself supplies the load that tips the delivery leg over.
 
 D65 is accepted locally and merged. The complete delivery path passed on
 acceptance revision `6da981b`: partial consolidation refused submit at 2/3,
@@ -75,9 +75,18 @@ Start B3.2 (security classification) and B3.3 (cluster namespace versus
 separate infrastructure) immediately; both can reshape architecture.
 
 Do not open pilot until the blockers named at the end of
-`PLAN-PoC-Pilot.md` are closed. The repository-critical ones are F31
-performance at the 18-entity shape, D65 consolidation completeness, a real
-restore exercise, the approval matrix, and a named data steward.
+`PLAN-PoC-Pilot.md` are closed. D65 consolidation completeness is closed. The
+remaining repository-critical work is F35 followed by performance at the
+18-entity shape, a real restore exercise, the approval matrix, and a named data
+steward.
+
+### Local runtime
+
+On 2026-08-26 the founder's Mac was configured with `fnm 1.39.0`: TIDE and its
+subdirectories select Node `22.18.0` from `.nvmrc`, while directories without a
+version file use the default Node `26.5.0`; pnpm is `11.18.0`. This removes the
+host-engine warning but does not accelerate ARM64-to-amd64 image builds or k3d
+dependency startup.
 
 ---
 
