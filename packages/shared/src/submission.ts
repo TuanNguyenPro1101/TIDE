@@ -28,10 +28,22 @@ export const submissionFailureCodes = [
   'MIN_CASH_COMMENT_REQUIRED',
   'QUEUE_UNAVAILABLE',
   'WORKER_LOST',
+  'CONSOLIDATION_NOT_READY',
 ] as const;
 
 export const submissionFailureCodeSchema = z.enum(submissionFailureCodes);
 export type SubmissionFailureCode = z.infer<typeof submissionFailureCodeSchema>;
+
+export const consolidationReadinessValues = [
+  'WAITING_FOR_UNIT_APPROVALS',
+  'READY_TO_REFRESH',
+  'READY',
+  'STALE',
+  'INVALID_HIERARCHY',
+] as const;
+
+export const consolidationReadinessSchema = z.enum(consolidationReadinessValues);
+export type ConsolidationReadiness = z.infer<typeof consolidationReadinessSchema>;
 
 export const submissionKinds = ['UNIT', 'CONSOLIDATED'] as const;
 export const submissionKindSchema = z.enum(submissionKinds);

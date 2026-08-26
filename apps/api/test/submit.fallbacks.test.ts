@@ -135,6 +135,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
     async insertApprovalAudit() { throw new Error('not used by coordinator fixture'); },
     async patchDraftCells() { throw new Error('not used by coordinator fixture'); },
     async refreshConsolidationInputs() { throw new Error('not used by coordinator fixture'); },
+    async getConsolidationReadiness() { return null; },
   };
   return {
     repository: {

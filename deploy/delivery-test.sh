@@ -2534,6 +2534,283 @@ prove_liquidity_report() {
   echo "[delivery-test] unit neighbour liquidity report refused: HTTP 403 code=UNAUTHORISED"
 }
 
+prove_d65_child_approval() {
+  local parent_token="$1"
+  local unit_token="$2"
+  local submission_id="$3"
+  local username="$4"
+  local response_file="$TMP_DIR/d65-child-${submission_id}.body"
+  local error_file="$TMP_DIR/d65-child-${submission_id}.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/transition" 2>"$error_file")"; then
+    echo "[delivery-test] D65 ${username} review request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 ${username} review returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/approve" 2>"$error_file")"; then
+    echo "[delivery-test] D65 ${username} approval request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 ${username} approval returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
+  "
+  echo "[delivery-test] D65 ${username} approved through ingress: HTTP 201 state=APPROVED"
+}
+
+prove_d65_consolidation() {
+  local parent_token="$1"
+  local unit_a_token="$2"
+  local unit_b_token="$3"
+  local unit_c_token="$4"
+  local unit_a_submission_id="$5"
+  local unit_b_submission_id="$6"
+  local unit_c_submission_id="$7"
+  local consolidated_submission_id="$8"
+  local response_file="$TMP_DIR/d65-consolidation.body"
+  local error_file="$TMP_DIR/d65-consolidation.error"
+  local status=""
+  local patch_payload=""
+
+  # UNIT_A is approved by the existing period cycle. B is already SUBMITTED
+  # after its forced-queue proof; approve it before the deliberate 2/3 gate.
+  prove_d65_child_approval "$parent_token" "$unit_b_token" "$unit_b_submission_id" unit-b-demo
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/consolidation/refresh" 2>"$error_file")"; then
+    echo "[delivery-test] D65 partial consolidation refresh could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] D65 partial consolidation refresh returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const state = response.consolidation;
+    if (state?.readiness !== 'WAITING_FOR_UNIT_APPROVALS'
+      || state.eligibleCount !== 3 || state.approvedCount !== 2 || state.pinnedCount !== 2
+      || state.included?.length !== 2 || state.missing?.length !== 1) process.exit(1);
+  "
+  echo "[delivery-test] D65 partial refresh through ingress: HTTP 200 readiness=WAITING_FOR_UNIT_APPROVALS 2/3 pinned=2"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"D65 partial consolidation must wait for the last unit.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] D65 partial consolidation submit could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  local partial_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$response_file")"
+  if [ "$status" != "409" ] || [ "$partial_code" != "CONSOLIDATION_NOT_READY" ]; then
+    echo "[delivery-test] D65 partial submit was not refused: HTTP $status code=$partial_code" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] D65 partial submit through ingress: HTTP 409 code=CONSOLIDATION_NOT_READY"
+
+  unit_c_token="$(fetch_token_for_user unit-c-demo)"
+  patch_payload="$(build_six_month_input_payload \
+    "$unit_c_submission_id" \
+    '400,410,420,430,440,450' \
+    '0,0,0,0,0,0' \
+    '0,0,0,0,0,0')"
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_c_token}" \
+    --data "$patch_payload" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_c_submission_id}/cells" 2>"$error_file")"; then
+    echo "[delivery-test] D65 unit C patch could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] D65 unit C patch returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_c_token}" \
+    --data "{\"submissionId\":\"${unit_c_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"D65 unit C has completed its distinct witness.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_c_submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] D65 unit C submit could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 unit C submit returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  wait_until_submitted "$unit_c_token" "$unit_c_submission_id" unit-c-demo || return 1
+  prove_d65_child_approval "$parent_token" "$unit_c_token" "$unit_c_submission_id" unit-c-demo
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/consolidation/refresh" 2>"$error_file")"; then
+    echo "[delivery-test] D65 full consolidation refresh could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] D65 full consolidation refresh returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const state = response.consolidation;
+    const ids = new Set(state?.included?.map((child) => child.childSubmissionId));
+    if (state?.readiness !== 'READY' || state.eligibleCount !== 3 || state.approvedCount !== 3
+      || state.pinnedCount !== 3 || ids.size !== 3
+      || !ids.has('$unit_a_submission_id') || !ids.has('$unit_b_submission_id') || !ids.has('$unit_c_submission_id')
+      || state.missing?.length !== 0) process.exit(1);
+  "
+  echo "[delivery-test] D65 full refresh through ingress: HTTP 200 readiness=READY exact pins=A/B/C"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"D65 consolidated witness is ready.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/submit" 2>"$error_file")"; then
+    echo "[delivery-test] D65 consolidated submit could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 consolidated submit returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "const response=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (!['PROCESSING','SUBMITTED'].includes(response.submission?.state)) process.exit(1);"
+  wait_until_submitted "$parent_token" "$consolidated_submission_id" parent-demo || return 1
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/transition" 2>"$error_file")"; then
+    echo "[delivery-test] D65 consolidated review request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 consolidated review returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${consolidated_submission_id}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}/approve" 2>"$error_file")"; then
+    echo "[delivery-test] D65 consolidated approval request could not reach the API" >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] D65 consolidated approval returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "const response=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (response.submission?.state !== 'APPROVED') process.exit(1);"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}")"; then
+    echo "[delivery-test] D65 approved consolidated detail could not reach the API" >&2
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] D65 approved consolidated detail returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const state = response.consolidation;
+    const ids = new Set(state?.included?.map((child) => child.childSubmissionId));
+    const versions = state?.included?.map((child) => child.versionNo) ?? [];
+    if (response.submission?.state !== 'APPROVED' || state?.readiness !== 'READY'
+      || state.pinnedCount !== 3 || ids.size !== 3 || versions.some((version) => version !== 1)
+      || !ids.has('$unit_a_submission_id') || !ids.has('$unit_b_submission_id') || !ids.has('$unit_c_submission_id')) process.exit(1);
+  "
+  echo "[delivery-test] D65 consolidated submit/review/approval through ingress: APPROVED exact current pins A/B/C"
+}
+
 prove_period_cycle() {
   local parent_token="$1"
   local unit_a_token=""
@@ -2554,6 +2831,8 @@ prove_period_cycle() {
   local patch_status=""
   local patch_payload=""
   local unit_b_submission_id=""
+  local unit_c_submission_id=""
+  local consolidated_submission_id=""
 
   # Use six short, deterministic MONTH periods so this proof exercises both
   # issuance and future-offset owners without colliding with the seeded month
@@ -2661,6 +2940,18 @@ prove_period_cycle() {
     const unit = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000103' && row.kind === 'UNIT');
     if (!unit?.submissionId) process.exit(1);
     process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  unit_c_submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const unit = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000104' && row.kind === 'UNIT');
+    if (!unit?.submissionId) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$issue_response")"
+  consolidated_submission_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const consolidated = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000101' && row.kind === 'CONSOLIDATED');
+    if (!consolidated?.submissionId) process.exit(1);
+    process.stdout.write(consolidated.submissionId);
   " < "$issue_response")"
   echo "[delivery-test] period issued through ingress: HTTP 201 submissions=5 unitA=${unit_a_submission_id}"
 
@@ -2918,7 +3209,37 @@ prove_period_cycle() {
   "
   echo "[delivery-test] right-entity approval through ingress: HTTP 201 state=APPROVED"
 
+  # Keep the three child witnesses distinct. B still remains below the
+  # configured buffer, so the existing minimum-cash refusal and forced queue
+  # proof remain valid after this patch.
+  patch_payload="$(build_six_month_input_payload \
+    "$unit_b_submission_id" \
+    '200,210,220,230,240,250' \
+    '0,0,0,0,0,0' \
+    '0,0,0,0,0,0')"
+  if ! patch_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_b_token}" \
+    --data "$patch_payload" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${unit_b_submission_id}/cells" 2>"$action_error")"; then
+    echo "[delivery-test] D65 unit B patch request could not reach the API" >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$patch_status" != "200" ]; then
+    echo "[delivery-test] D65 unit B patch returned HTTP $patch_status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] D65 distinct unit B witness through ingress: HTTP 200"
+
   prove_minimum_cash_comment "$unit_b_token" "$unit_b_submission_id"
+  prove_d65_consolidation "$parent_token" "$unit_a_token" "$unit_b_token" "" \
+    "$unit_a_submission_id" "$unit_b_submission_id" "$unit_c_submission_id" "$consolidated_submission_id"
 
   # The valid cycle above provides the two-component history fixture. Keep the
   # refusal proof on a separate seeded submission so a blank DERIVED cell is

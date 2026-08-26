@@ -1,4 +1,4 @@
-import { legalNextStates, type SubmissionState } from '@tide/shared';
+import { legalNextStates, type ConsolidationReadiness, type SubmissionState } from '@tide/shared';
 
 import type { RequestContext } from '../http/request-context';
 import type { SubmissionRecord, SubmissionSummaryRecord } from './types';
@@ -9,6 +9,10 @@ type ActionSubmission = Pick<
   'entityId' | 'kind' | 'state'
 >;
 
+type ConsolidationActionState = {
+  readonly readiness: ConsolidationReadiness;
+};
+
 /**
  * P9: ownership still grants the state map. A parent reviewing a foreign unit
  * receives only the two Bước 8 transitions, never the map's approval/cancel paths.
@@ -16,16 +20,33 @@ type ActionSubmission = Pick<
 export function legalTransitionsForActor(
   context: ActionContext,
   submission: ActionSubmission,
+  consolidation?: ConsolidationActionState | null,
 ): readonly SubmissionState[] {
+  let transitions: readonly SubmissionState[];
   if (submission.entityId === context.actor.entityId) {
-    return legalNextStates(submission.state);
+    transitions = legalNextStates(submission.state);
+  } else {
+    if (context.roleCode !== 'PARENT_APPROVER' || submission.kind !== 'UNIT') {
+      return [];
+    }
+    if (submission.state === 'SUBMITTED') transitions = ['UNDER_REVIEW'];
+    else if (submission.state === 'UNDER_REVIEW') transitions = ['RETURNED'];
+    else transitions = [];
   }
-  if (context.roleCode !== 'PARENT_APPROVER' || submission.kind !== 'UNIT') {
-    return [];
+  if (submission.kind !== 'CONSOLIDATED' || consolidation === undefined || consolidation === null) {
+    return transitions;
   }
-  if (submission.state === 'SUBMITTED') return ['UNDER_REVIEW'];
-  if (submission.state === 'UNDER_REVIEW') return ['RETURNED'];
-  return [];
+  if (submission.state === 'UNDER_REVIEW') {
+    return consolidation.readiness === 'READY'
+      ? transitions
+      : transitions.filter((target) => target !== 'APPROVED');
+  }
+  if (submission.state === 'DRAFT' || submission.state === 'RETURNED') {
+    return consolidation.readiness === 'READY'
+      ? transitions
+      : transitions.filter((target) => target !== 'PROCESSING' && target !== 'SUBMITTED');
+  }
+  return transitions;
 }
 
 /**
