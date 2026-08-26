@@ -197,6 +197,51 @@ worktree Compose PostgreSQL service used for the API suite was disposed after
 the gates; the delivery script disposed both disposable k3d runs. No stray
 `tsx.*src/main.ts` or `node.*apps/api` process was left running.
 
+## Acceptance follow-up — one restored attempt at `fa66a55`
+
+The existing worktree was clean at `fa66a55` before this attempt. The host
+shell did not select `.nvmrc` automatically (`node --version` was
+`v24.15.0`), so the required command was executed through the verified
+`fnm exec --using 22.18.0` runtime; both `node --version` and `pnpm --version`
+reported `v22.18.0` and `11.18.0`.
+
+Exactly one restored/default attempt was run, with no control override:
+
+```text
+TIDE_INGRESS_PORT=18080 deploy/delivery-test.sh
+```
+
+Operationally it was invoked as
+`fnm exec --using 22.18.0 -- env TIDE_INGRESS_PORT=18080 ./deploy/delivery-test.sh`
+and bounded to 1,800 seconds. It reached the API amd64 image, web amd64
+image, API ARM64 compatibility image, and then stopped while building the web
+ARM64 compatibility image. The build's Node 22 process reported the external
+registry connection termination:
+
+```text
+TypeError: terminated
+    at Fetch.onAborted (node:internal/deps/undici/undici:11132:53)
+    ...
+    [cause]: SocketError: other side closed
+      code: 'UND_ERR_SOCKET'
+...
+Node.js v22.18.0
+ERROR: failed to build: failed to solve: process "/bin/sh -c corepack enable   && corepack prepare pnpm@11.18.0 --activate   && pnpm install --frozen-lockfile   && pnpm --filter web build" did not complete successfully: exit code: 1
+[delivery-test] FAILED at line 4632: docker build --platform linux/arm64 --build-arg "TIDE_REVISION=$BUILD_REVISION" --file "$REPOSITORY_ROOT/apps/web/Dockerfile" --tag "$WEB_ARM64_IMAGE" "$REPOSITORY_ROOT"
+[delivery-test] cleaning Helm release and namespace
+[delivery-test] removed the images tagged delivery-fa66a55
+[delivery-test] cleanup completed after failure (exit 1)
+F35_FOLLOWUP_EXIT=1 F35_FOLLOWUP_WALL_SECONDS=912
+```
+
+No `F35_SUMMARY` was emitted because the run never created the disposable
+cluster or deployed the API. This is a web-image build/network blocker, not an
+F35 `BUSINESS_REFUSAL_OBSERVED`, `JOB_FAILED_57014`, or `INVALID` observation.
+Per the acceptance instruction, no second restored attempt was made. The
+normal F35 observer path and later delivery proofs therefore remain unproven
+locally. The attempt's delivery log is outside the repository at
+`/private/tmp/f35-delivery-followup.log`.
+
 ## Acceptance follow-up — summary serialization is fail-closed
 
 The acceptance reproduction identified that the previous fallback printed an
