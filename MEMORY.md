@@ -35,8 +35,8 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-Local `main` is `ec94328`; remote `origin/main` is `ff7d9ae`, so one docs-only
-F35 brief/plan commit is unpushed. CI run `32947390944` on the remote revision
+Remote `origin/main` is `ff7d9ae`; local `main` is ahead only with the F35
+brief/plan and this status curation. CI run `32947390944` on the remote revision
 proved `validate`, Gate 1 and `images`; `Kubernetes delivery path` is red. The
 forced-queue business-refusal leg ended `DRAFT` with `WORKER_LOST`, not
 `MIN_CASH_COMMENT_REQUIRED`: the exact pg-boss job failed after retry 2 with
@@ -149,6 +149,18 @@ F21. Delivery still failed: forced timeout created abandoned inline, queue-worke
 and detail-poll resolver calls together; all hit `57014` under the 500m
 PostgreSQL cap and the reconciler returned `WORKER_LOST`. F35 must distinguish
 observer amplification from inline/worker contention before any more SQL work.
+
+F35 implementation is committed but **not merged** on
+`feature/f35-observer` at `fa66a55`. The real watched-red control reached the
+exact completed job with two resolver sessions, zero detail polls and only the
+deliberate expected-code mismatch. Acceptance then caught and fixed a
+serialization path that printed `INVALID` while returning success. The fixed
+emitter returns nonzero, resets the internal outcome to `INVALID` and records
+only `SUMMARY_SERIALIZATION_FAILED`. Two restored local delivery attempts never
+reached F35 because Keycloak remained `ContainerCreating`; the default
+`BUSINESS_REFUSAL_OBSERVED` path and later delivery proofs remain unrun. Do not
+merge until one restored delivery run walks that success path or a new brief
+explicitly changes the evidence contract.
 
 The roadmap's trigger has already fired: F25 measured 6,309 ms for detail and
 7,089 ms for submit at 19 entities, over the 2–3 s boundary. The old 221 ms
