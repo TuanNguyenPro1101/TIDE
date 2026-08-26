@@ -61,6 +61,7 @@ F35_EXPECTED_FAILURE_CODE="${F35_EXPECTED_FAILURE_CODE:-MIN_CASH_COMMENT_REQUIRE
 F35_DELIVERY_TENANT_ID='00000000-0000-4000-8000-000000000001'
 F35_FORCED_FAILURE=0
 F35_SUMMARY_EMITTED=0
+F35_SUMMARY_SERIALIZATION_FAILED=0
 F35_FORCED_INVALID_REASONS=()
 
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
@@ -279,7 +280,9 @@ f35_initialize_observer_state() {
   F35_FORCED_CGROUP_AFTER_REASON=''
   F35_FORCED_CGROUP_DELTA_REASON=''
   F35_FORCED_INVALID_REASONS=()
+  F35_FORCED_FAILURE=0
   F35_SUMMARY_EMITTED=0
+  F35_SUMMARY_SERIALIZATION_FAILED=0
 }
 
 f35_add_invalid_reason() {
@@ -519,18 +522,34 @@ f35_sample_fields() {
   '
 }
 
+f35_fail_summary_serialization() {
+  F35_SUMMARY_SERIALIZATION_FAILED=1
+  F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+  F35_FORCED_INVALID_REASONS=('SUMMARY_SERIALIZATION_FAILED')
+  F35_FORCED_FAILURE=1
+  F35_SUMMARY_EMITTED=1
+  printf 'F35_SUMMARY {"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}\n'
+  return 1
+}
+
 f35_emit_summary() {
   if [ "$F35_SUMMARY_EMITTED" -eq 1 ]; then
+    if [ "$F35_SUMMARY_SERIALIZATION_FAILED" -eq 1 ]; then
+      return 1
+    fi
     return 0
   fi
   local invalid_json=''
   local summary=''
-  invalid_json="$(printf '%s\n' "${F35_FORCED_INVALID_REASONS[@]-}" | node -e '
+  if ! invalid_json="$(printf '%s\n' "${F35_FORCED_INVALID_REASONS[@]-}" | node -e '
     let input = "";
     process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
       process.stdout.write(JSON.stringify(input.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)));
     });
-  ')"
+  ')"; then
+    f35_fail_summary_serialization
+    return 1
+  fi
   if ! summary="$(F35_SUMMARY_INVALID_REASONS="$invalid_json" \
     F35_SUMMARY_PODS_AFTER_ROLLOUT="$F35_FORCED_POD_AFTER_ROLLOUT_JSON" \
     F35_SUMMARY_PODS_BEFORE_POST="$F35_FORCED_POD_BEFORE_POST_JSON" \
@@ -600,7 +619,8 @@ f35_emit_summary() {
       };
       process.stdout.write(JSON.stringify(summary));
     ' 2>/dev/null)"; then
-    summary='{"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}'
+    f35_fail_summary_serialization
+    return 1
   fi
   F35_SUMMARY_EMITTED=1
   printf 'F35_SUMMARY %s\n' "$summary"
@@ -931,7 +951,9 @@ f35_observe_forced_failure() {
       return 1
     fi
     F35_FORCED_OBSERVATION_OUTCOME='BUSINESS_REFUSAL_OBSERVED'
-    f35_emit_summary
+    if ! f35_emit_summary; then
+      return 1
+    fi
     return 0
   done
 
@@ -4492,7 +4514,42 @@ prove_noncomputing_approval() {
   echo "[delivery-test] non-computing approval through ingress: HTTP 422 code=VALUE_INVALID cell=Probe!A1"
 }
 
+f35_summary_serialization_probe() {
+  f35_initialize_observer_state \
+    '00000000-0000-4000-8000-00000000f350' \
+    '00000000-0000-4000-8000-00000000f351' \
+    'MIN_CASH_COMMENT_REQUIRED'
+  F35_FORCED_OBSERVATION_OUTCOME='BUSINESS_REFUSAL_OBSERVED'
+  F35_FORCED_POD_AFTER_TERMINAL_JSON='{"corrupt":'
+
+  if f35_emit_summary; then
+    printf 'F35_SERIALIZATION_PROBE_EXIT=0\n'
+    printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+    echo '[delivery-test] F35 summary serialization probe expected a nonzero emitter result' >&2
+    return 1
+  fi
+  if [ "$F35_FORCED_OBSERVATION_OUTCOME" != 'INVALID' ] \
+    || [ "${#F35_FORCED_INVALID_REASONS[@]}" -ne 1 ] \
+    || [ "${F35_FORCED_INVALID_REASONS[0]}" != 'SUMMARY_SERIALIZATION_FAILED' ] \
+    || [ "$F35_FORCED_FAILURE" -ne 1 ]; then
+    printf 'F35_SERIALIZATION_PROBE_EXIT=1\n'
+    printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+    printf 'F35_INTERNAL_REASONS=%s\n' "${F35_FORCED_INVALID_REASONS[*]-}"
+    echo '[delivery-test] F35 summary serialization probe observed an invalid fail-closed state' >&2
+    return 1
+  fi
+  printf 'F35_SERIALIZATION_PROBE_EXIT=1\n'
+  printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+  printf 'F35_INTERNAL_REASONS=%s\n' "${F35_FORCED_INVALID_REASONS[*]}"
+  return 0
+}
+
 if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "$0" ]]; then
+  if [[ "${TIDE_F35_SUMMARY_SERIALIZATION_PROBE:-0}" == '1' ]]; then
+    if ! f35_summary_serialization_probe; then
+      return 1
+    fi
+  fi
   return 0
 fi
 

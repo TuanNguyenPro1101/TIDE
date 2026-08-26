@@ -196,3 +196,52 @@ The branch commit and final cleanup receipt are supplied in the handback. The
 worktree Compose PostgreSQL service used for the API suite was disposed after
 the gates; the delivery script disposed both disposable k3d runs. No stray
 `tsx.*src/main.ts` or `node.*apps/api` process was left running.
+
+## Acceptance follow-up — summary serialization is fail-closed
+
+The acceptance reproduction identified that the previous fallback printed an
+`INVALID` summary but returned zero and left the internal outcome as
+`BUSINESS_REFUSAL_OBSERVED`. The fix adds `F35_SUMMARY_SERIALIZATION_FAILED`
+state, resets the internal outcome to `INVALID`, replaces all prior invalid
+reasons with only `SUMMARY_SERIALIZATION_FAILED`, sets `F35_FORCED_FAILURE=1`,
+marks the summary emitted, and returns nonzero. A repeated call after this
+failure also returns nonzero. The business-success path now checks and
+propagates the emitter result, so it cannot continue to the later delivery
+proofs after summary serialization fails.
+
+The focused control is available through the existing sourced-library mode:
+`TIDE_DELIVERY_TEST_LIBRARY_ONLY=1 TIDE_F35_SUMMARY_SERIALIZATION_PROBE=1`.
+It deliberately corrupts one retained JSON witness. The fixed source produced
+this exact output and exit 0 for the probe command:
+
+```text
+F35_SUMMARY {"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}
+F35_SERIALIZATION_PROBE_EXIT=1
+F35_INTERNAL_OUTCOME=INVALID
+F35_INTERNAL_REASONS=SUMMARY_SERIALIZATION_FAILED
+```
+
+The watched-red control used the same library probe but overrode the sourced
+emitter with the pre-fix behavior: it printed the invalid fallback and returned
+zero. The probe caught that and made the command fail with this exact output:
+
+```text
+F35_SUMMARY {"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}
+F35_SERIALIZATION_PROBE_EXIT=0
+F35_INTERNAL_OUTCOME=BUSINESS_REFUSAL_OBSERVED
+[delivery-test] F35 summary serialization probe expected a nonzero emitter result
+F35_BROKEN_CONTROL_EXIT=1
+```
+
+No product/API or delivery run was repeated for this isolated shell-control
+correction. Final focused checks were run with Node `v22.18.0`:
+
+```text
+delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, and refresh failure.
+$ node tools/brief-language-check.mjs
+Brief language check passed: 46 handoff documents, 2 exempted.
+```
+
+`bash -n deploy/delivery-test.sh`, `git diff --check`, and the focused library
+control all passed after the correction; the full API and delivery results
+remain the ones recorded above.
