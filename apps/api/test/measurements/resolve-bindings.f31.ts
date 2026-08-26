@@ -16,8 +16,8 @@ import {
   canonicalResolution,
   explainResolution,
   sha256,
-  structuralFields,
-  structuralFingerprint,
+  structuralFieldsV1,
+  structuralFingerprintV1,
   type ExplainNode,
   type ExplainPlan,
 } from './resolve-bindings.measurement-support';
@@ -339,7 +339,7 @@ async function measureCell(
       },
       statisticsManifest,
       plan: {
-        fingerprint: structuralFingerprint(explained.plan.Plan),
+        fingerprint: structuralFingerprintV1(explained.plan.Plan),
         planningTimeMs: explained.plan['Planning Time'] ?? null,
         explainExecutionTimeMs: explained.plan['Execution Time'] ?? null,
         sharedBlocks: analysis.sharedBlocks,
@@ -385,8 +385,8 @@ function firstStructuralDivergence(
   const right = allPlanNodes(analysed.Plan);
   const length = Math.max(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
-    const leftShape = left[index] === undefined ? undefined : structuralFields(left[index]!.node);
-    const rightShape = right[index] === undefined ? undefined : structuralFields(right[index]!.node);
+    const leftShape = left[index] === undefined ? undefined : structuralFieldsV1(left[index]!.node);
+    const rightShape = right[index] === undefined ? undefined : structuralFieldsV1(right[index]!.node);
     if (JSON.stringify(leftShape) !== JSON.stringify(rightShape)) {
       return {
         path: left[index]?.path ?? right[index]?.path ?? '<missing>',

@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
-  structuralFields,
-  structuralFingerprint,
+  structuralFieldsV1,
+  structuralFingerprintV1,
   type ExplainNode,
 } from './resolve-bindings.measurement-support';
 
@@ -231,7 +231,7 @@ function readCell(directory: string, name: string): Cell {
   const rawPlan = object(required(root, 'rawPlan', name), `${name}.rawPlan`);
   const rawRoot = object(required(rawPlan, 'Plan', `${name}.rawPlan`), `${name}.rawPlan.Plan`);
   const rawNodes = allPlanNodes(rawRoot);
-  const recomputedFingerprint = structuralFingerprint(rawRoot as ExplainNode);
+  const recomputedFingerprint = structuralFingerprintV1(rawRoot as ExplainNode);
   if (recomputedFingerprint !== fingerprint) {
     fail(`${name}.plan.fingerprint does not match rawPlan: expected ${recomputedFingerprint}, got ${fingerprint}.`);
   }
@@ -339,8 +339,8 @@ function firstStructuralDivergence(leftPlan: JsonObject, rightPlan: JsonObject):
   const right = allPlanNodes(rightRoot);
   const length = Math.max(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
-    const leftShape = left[index] === undefined ? undefined : structuralFields(left[index]!.node as ExplainNode);
-    const rightShape = right[index] === undefined ? undefined : structuralFields(right[index]!.node as ExplainNode);
+    const leftShape = left[index] === undefined ? undefined : structuralFieldsV1(left[index]!.node as ExplainNode);
+    const rightShape = right[index] === undefined ? undefined : structuralFieldsV1(right[index]!.node as ExplainNode);
     if (JSON.stringify(leftShape) !== JSON.stringify(rightShape)) {
       return left[index]?.path ?? right[index]?.path ?? '<missing>';
     }

@@ -207,7 +207,8 @@ export const STRUCTURAL_FIELDS = [
   'Sort Key',
 ] as const;
 
-export function structuralFields(node: ExplainNode): Record<string, unknown> {
+/** The F31 artifact contract. Keep this algorithm byte-for-byte stable. */
+export function structuralFieldsV1(node: ExplainNode): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   for (const field of STRUCTURAL_FIELDS) {
     const value = node[field];
@@ -217,15 +218,59 @@ export function structuralFields(node: ExplainNode): Record<string, unknown> {
   return fields;
 }
 
-function structuralNode(node: ExplainNode): unknown {
+function structuralNodeV1(node: ExplainNode): unknown {
   return {
-    fields: structuralFields(node),
-    children: (node.Plans ?? []).map((child) => structuralNode(child)),
+    fields: structuralFieldsV1(node),
+    children: (node.Plans ?? []).map((child) => structuralNodeV1(child)),
   };
 }
 
-export function structuralFingerprint(root: ExplainNode): string {
-  return sha256(JSON.stringify(structuralNode(root)));
+export function structuralFingerprintV1(root: ExplainNode): string {
+  return sha256(JSON.stringify(structuralNodeV1(root)));
+}
+
+function normaliseStructuralStringV2(value: string): string {
+  return value
+    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/gi, '<uuid>::uuid')
+    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>')
+    .replace(/'(?:''|[^'])*'/g, '<string>')
+    .replace(/(?<![A-Za-z_])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?![A-Za-z_])/g, '<number>');
+}
+
+function normaliseStructuralValueV2(value: unknown): unknown {
+  if (typeof value === 'string') return normaliseStructuralStringV2(value);
+  if (Array.isArray(value)) return value.map(normaliseStructuralValueV2);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+      key,
+      normaliseStructuralValueV2(child),
+    ]));
+  }
+  return value;
+}
+
+/** F34's structural contract: V1's retained fields, with nested literals normalized. */
+export function structuralFieldsV2(node: ExplainNode): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const field of STRUCTURAL_FIELDS) {
+    const value = node[field];
+    if (value === undefined) continue;
+    fields[field] = typeof value === 'string'
+      ? normaliseStructuralString(value)
+      : normaliseStructuralValueV2(value);
+  }
+  return fields;
+}
+
+function structuralNodeV2(node: ExplainNode): unknown {
+  return {
+    fields: structuralFieldsV2(node),
+    children: (node.Plans ?? []).map((child) => structuralNodeV2(child)),
+  };
+}
+
+export function structuralFingerprintV2(root: ExplainNode): string {
+  return sha256(JSON.stringify(structuralNodeV2(root)));
 }
 
 export async function captureDatabaseMeasurementManifest(

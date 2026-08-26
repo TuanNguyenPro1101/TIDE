@@ -39,6 +39,7 @@
   "hashes": {
     "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
     "canonicalBindingPayloadSha256": "8d5508204eb9a68d5b9881ec1336c5f595d4380564a1ccead0e0d34cf64bfb21",
-    "canonicalResolverOutputSha256": "661a22f83eb530e467fe1b6bfa3064ff2057b4c0be3615d5bb0f8ffca4423ed7"
+    "canonicalResolverOutputSha256": "661a22f83eb530e467fe1b6bfa3064ff2057b4c0be3615d5bb0f8ffca4423ed7",
+    "planFingerprintV2": "f5fdc88f360ff1195a974aa3eb5372ac559014cce99557c89d4a4e219c999754"
   }
 }

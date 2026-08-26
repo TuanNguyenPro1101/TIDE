@@ -82,7 +82,7 @@ jobs:
           echo "GITHUB_JOB=${GITHUB_JOB:-unknown}"
           timeout 45s env F34_OUTPUT_PATH="$RUNNER_TEMP/f34-runner-attribution.json" pnpm -F api measure:f34
           test -s "$RUNNER_TEMP/f34-runner-attribution.json"
-          node -e "const fs=require('node:fs'); const file=process.env.RUNNER_TEMP+'/f34-runner-attribution.json'; const value=JSON.parse(fs.readFileSync(file,'utf8')); const statuses=new Set(['COMPLETED','TIMED_OUT','INVALID_STATISTICS_STATE','UNPROVED_WALL_BUDGET']); if (!value || value.diagnostic !== 'F34' || !statuses.has(value.executionStatus)) { throw new Error('malformed F34 artifact'); } if (value.executionStatus === 'TIMED_OUT' && value.sqlState !== '57014') { throw new Error('F34 timeout artifact is missing SQLSTATE 57014'); }"
+          pnpm -F api exec tsx test/measurements/resolve-bindings.f34-artifact.ts "$RUNNER_TEMP/f34-runner-attribution.json"
 
       - name: Check licences
         run: pnpm licence-check

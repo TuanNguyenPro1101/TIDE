@@ -20,8 +20,8 @@ import {
   explainCompiledResolution,
   resolverBindingPayload,
   sha256,
-  structuralFields,
-  structuralFingerprint,
+  structuralFieldsV2,
+  structuralFingerprintV2,
   type DatabaseMeasurementManifest,
   type ExplainNode,
   type ExplainPlan,
@@ -75,6 +75,7 @@ type Baseline = {
     readonly compiledSqlSha256: string;
     readonly canonicalBindingPayloadSha256: string;
     readonly canonicalResolverOutputSha256: string;
+    readonly planFingerprintV2: string;
   };
 };
 
@@ -117,7 +118,8 @@ type MeasurementArtifact = {
   readonly statisticsManifest: DatabaseMeasurementManifest;
   readonly offendingStatisticsRelations?: readonly string[];
   readonly plan: {
-    readonly fingerprint: string;
+    readonly fingerprintV2: string;
+    readonly baselineFingerprintV2Match: boolean | null;
     readonly rawPlanSha256: string;
     readonly redactedProjection: readonly RedactedProjectionNode[];
     readonly rawPlan: ExplainPlan;
@@ -162,6 +164,12 @@ function baseline(): Baseline | null {
   const value = parsed as Record<string, unknown>;
   if (value.schemaVersion !== 1 || value.sourceRevision !== EXPECTED_SOURCE_REVISION) {
     throw new Error('Committed F34 baseline has an unexpected schema or source revision.');
+  }
+  const hashes = value.hashes;
+  if (typeof hashes !== 'object' || hashes === null || Array.isArray(hashes)
+    || typeof (hashes as Record<string, unknown>).planFingerprintV2 !== 'string'
+    || !/^[0-9a-f]{64}$/i.test((hashes as Record<string, unknown>).planFingerprintV2 as string)) {
+    throw new Error('Committed F34 baseline is missing a valid V2 plan fingerprint.');
   }
   return parsed as Baseline;
 }
@@ -281,7 +289,7 @@ function redactedProjection(
     path: nodePath,
     depth: (nodePath.match(/\.Plans\[/g) ?? []).length,
     planRows: typeof node['Plan Rows'] === 'number' ? node['Plan Rows'] : null,
-    fields: redactValue(structuralFields(node)) as Record<string, unknown>,
+    fields: redactValue(structuralFieldsV2(node)) as Record<string, unknown>,
   }));
   const serialized = JSON.stringify(projection);
   const payloadStrings = new Set<string>();
@@ -384,7 +392,8 @@ function printResult(artifact: MeasurementArtifact): void {
     canonicalBindingPayloadSha256: artifact.workload.canonicalBindingPayloadSha256,
     canonicalResolverOutputSha256: artifact.workload.canonicalResolverOutputSha256,
     rawPlanSha256: artifact.plan?.rawPlanSha256 ?? null,
-    planFingerprint: artifact.plan?.fingerprint ?? null,
+    planFingerprintV2: artifact.plan?.fingerprintV2 ?? null,
+    baselineFingerprintV2Match: artifact.plan?.baselineFingerprintV2Match ?? null,
     offendingStatisticsRelations: artifact.offendingStatisticsRelations ?? [],
   };
   console.log(`F34_SUMMARY ${JSON.stringify(summary)}`);
@@ -583,13 +592,16 @@ async function main(): Promise<void> {
       workload: baseWorkload,
       statisticsManifest: manifest,
       plan: {
-        fingerprint: structuralFingerprint(plan.Plan),
+        fingerprintV2: structuralFingerprintV2(plan.Plan),
+        baselineFingerprintV2Match: committedBaseline
+          ? structuralFingerprintV2(plan.Plan) === committedBaseline.hashes.planFingerprintV2
+          : null,
         rawPlanSha256,
         redactedProjection: projection,
         rawPlan: plan,
       },
       resolverElapsedMs,
-      ...(sqlState === undefined ? {} : { sqlState }),
+      ...(sqlState === undefined ? {} : { sqlState, timeoutPhase: 'resolver' }),
     });
     // The committed baseline is created only from this completed, unmodified cell.
     if (process.env.F34_WRITE_BASELINE === '1') {
@@ -624,6 +636,7 @@ async function main(): Promise<void> {
           compiledSqlSha256,
           canonicalBindingPayloadSha256,
           canonicalResolverOutputSha256: baseWorkload.canonicalResolverOutputSha256,
+          planFingerprintV2: structuralFingerprintV2(plan.Plan),
         },
       } satisfies Baseline);
     }
