@@ -376,4 +376,5 @@ made an allegedly canonical baseline unstable. The final baseline uses stable
 aliases only for canonical hashes, while the actual query payload remains
 unchanged.
 
-Final branch commit: to be filled after the report is committed and amended.
+Implementation commit: `8f9cede`. This report is finalized in the follow-up
+commit immediately after it; the final branch HEAD is reported with handback.
