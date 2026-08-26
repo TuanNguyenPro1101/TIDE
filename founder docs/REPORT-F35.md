@@ -1,12 +1,13 @@
-CI_UNPROVED — the restored local delivery run did not reach the F35 observer; it stopped at the disposable Keycloak rollout. The local watched control reached F35 and produced `observationOutcome=INVALID` only for its deliberate expected-code mismatch.
-F35_LOCAL_NORMAL_OBSERVATION=UNPROVEN_INFRASTRUCTURE — no local `BUSINESS_REFUSAL_OBSERVED` result was emitted because both restored attempts ended before API deployment.
+CI_UNPROVED_FOR_F35_FOLLOWUP — CI run `32982199413` on `a5a9f91` exposed a diagnostic gap after the first forced leg; this follow-up adds the missing redacted valid-submit/replay evidence, but no post-fix CI run has occurred.
+F35_LOCAL_NORMAL_OBSERVATION=UNPROVEN_INFRASTRUCTURE — the prior restored local attempts ended before API deployment; this follow-up did not rerun delivery by instruction.
 
 # F35 — distinguish observer amplification from a failing queue fallback
 
 ## Scope and branch
 
 This round is on `feature/f35-observer`, worktree `/Users/zik/TIDE-f35-observer`,
-based at `ec94328a36166357559b965821778e5918f369b5` (`ec94328`). It changes only
+with the original round based at `ec94328a36166357559b965821778e5918f369b5`
+(`ec94328`) and this acceptance follow-up starting from `a5a9f91`. It changes only
 `deploy/delivery-test.sh` and adds this report. No application, package, Helm,
 CI, migration, seed, demo, UAT, resolver, queue implementation, resource,
 threshold, retry, grace, or timeout source was changed. No merge, push, or
@@ -178,6 +179,145 @@ Banned dependencies found:
 - tools/dep-check-fixtures/banned-package.json: devDependencies.next
 Brief language check passed: 46 handoff documents, 2 exempted.
 ```
+
+## Acceptance follow-up — forced valid-submit and replay attribution
+
+### CI receipt that required this follow-up
+
+The founder supplied this exact evidence from CI run `32982199413`, on SHA
+`a5a9f91`: `validate`, `images`, and `Gate 1` were green; the Kubernetes
+delivery job was red. The first forced minimum-cash leg was genuinely
+successful: `F35_SUMMARY` classified `BUSINESS_REFUSAL_OBSERVED`, the exact
+pg-boss job was `completed`, terminal and final ingress were
+`DRAFT/MIN_CASH_COMMENT_REQUIRED`, `detailPollsBeforeTerminal=0`,
+`finalDetailGetCount=1`, `maxActiveResolverSessions=2`, API/PostgreSQL pod UIDs
+were stable with `restartCount=0`, and elapsed time was `44,654 ms`.
+
+The next `forced-queue-valid-submit` POST reached the existing HTTP
+`201/PROCESSING` assertion. Four detail GETs then timed out at 20 seconds, and
+the next readable response was `DRAFT`, not `SUBMITTED`. The script emitted
+the following old diagnostic message and cleaned up with exit 1:
+
+```text
+[delivery-test] F35 forced-leg follow-up failed: forced-queue-valid-submit; the redacted F35_SUMMARY is the only forced-leg diagnostic
+```
+
+That message was false as a diagnostic contract: the preceding
+`F35_SUMMARY` described only the minimum-cash leg and contained no valid-submit
+job or submission-event evidence. It could not distinguish an exact failed
+pg-boss job with PostgreSQL `57014` from `WORKER_LOST`, another named failure,
+or missing evidence. The post-fix CI result remains unproven until the founder
+runs the next delivery job.
+
+### What changed
+
+Only `deploy/delivery-test.sh` and this report changed. The forced valid-submit
+and replay legs now record their exact submission id and idempotency key/job id,
+POST HTTP status and claim shape when available, elapsed milliseconds, and a
+single redacted `F35_FOLLOWUP_SUMMARY` built from exact rows:
+
+- `pgboss.job` is selected by the exact `name='tide-submit-recalc'` and UUID
+  id; its `data` tenant/submission identity, state, and output code are
+  checked.
+- `submission_event` is checked for the exact `DRAFT -> PROCESSING` claim and
+  the exact post-claim `SUBMITTED` or `DRAFT` terminal event. The latest event's
+  failure code is carried separately.
+- The new observer does not use `data::text LIKE`, archive guesses, detail
+  GETs, raw pg-boss output, full response bodies, query text, bearer tokens,
+  URLs, passwords, workbook JSON, or cell values. The existing raw diagnostic
+  helper remains available to unrelated callers; forced valid-submit/replay
+  failures do not call it. The forced valid-submit polling call uses the same
+  poll budget but suppresses its old response-body dump.
+
+The classifier is fail-closed. It reports `VALID_SUBMITTED`,
+`JOB_FAILED_57014`, `DRAFT_WORKER_LOST`, `DRAFT_FAILURE`, `REPLAY_FAILURE`,
+`JOB_NOT_TERMINAL`, or `INVALID` with a structured `reasons`/
+`invalidReasons` list. A failed job is accepted as `JOB_FAILED_57014` only when
+its exact output code is `57014`; an active/created/retry row is not treated as
+ownership completion. Missing, ambiguous, mismatched, malformed, or
+serialization-failed evidence stays invalid. The existing first-leg
+`F35_SUMMARY` serialization contract and probe remain unchanged.
+
+### Watched-red and restored library control
+
+The committed sourced-library control was run with Node `v22.18.0`. It uses
+distinguishable synthetic records for an exact failed `57014` job, a completed
+successful job, a replay POST failure, a missing job, and mismatched job/data /
+claim identity. The deliberate break was an expected-outcome override, not a
+source edit: `TIDE_F35_FOLLOWUP_PROBE_EXPECTED_FAILED_OUTCOME=VALID_SUBMITTED`.
+The exact red output was:
+
+```text
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f352","elapsedMs":25,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":1,"jobState":"failed","jobOutputCode":"57014","submissionState":"PROCESSING","claimEventCount":1,"claimEventId":"00000000-0000-4000-8000-00000000f352","terminalEventCount":0,"terminalEventId":null,"terminalEventFromState":null,"terminalEventToState":null,"terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f352","latestEventFailureCode":null,"observationOutcome":"JOB_FAILED_57014","reasons":[],"invalidReasons":[]}
+[delivery-test] F35 follow-up classifier probe mismatch case=failed-57014 expected=VALID_SUBMITTED observed=JOB_FAILED_57014
+BROKEN_CONTROL_EXIT=1
+```
+
+After restoring the default expectation, the exact focused classifier output
+was:
+
+```text
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f352","elapsedMs":25,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":1,"jobState":"failed","jobOutputCode":"57014","submissionState":"PROCESSING","claimEventCount":1,"claimEventId":"00000000-0000-4000-8000-00000000f352","terminalEventCount":0,"terminalEventId":null,"terminalEventFromState":null,"terminalEventToState":null,"terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f352","latestEventFailureCode":null,"observationOutcome":"JOB_FAILED_57014","reasons":[],"invalidReasons":[]}
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f353","elapsedMs":25,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":1,"jobState":"completed","jobOutputCode":null,"submissionState":"SUBMITTED","claimEventCount":1,"claimEventId":"00000000-0000-4000-8000-00000000f353","terminalEventCount":1,"terminalEventId":"00000000-0000-4000-8000-00000000f356","terminalEventFromState":"PROCESSING","terminalEventToState":"SUBMITTED","terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f356","latestEventFailureCode":null,"observationOutcome":"VALID_SUBMITTED","reasons":[],"invalidReasons":[]}
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f354","elapsedMs":25,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":0,"jobState":null,"jobOutputCode":null,"submissionState":null,"claimEventCount":0,"claimEventId":null,"terminalEventCount":0,"terminalEventId":null,"terminalEventFromState":null,"terminalEventToState":null,"terminalEventFailureCode":null,"latestEventId":null,"latestEventFailureCode":null,"observationOutcome":"INVALID","reasons":["JOB_ROW_MISSING_OR_AMBIGUOUS"],"invalidReasons":["JOB_ROW_MISSING_OR_AMBIGUOUS"]}
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f355","elapsedMs":25,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":1,"jobState":"completed","jobOutputCode":null,"submissionState":"SUBMITTED","claimEventCount":1,"claimEventId":"00000000-0000-4000-8000-00000000f358","terminalEventCount":1,"terminalEventId":"00000000-0000-4000-8000-00000000f359","terminalEventFromState":"PROCESSING","terminalEventToState":"SUBMITTED","terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f359","latestEventFailureCode":null,"observationOutcome":"INVALID","reasons":["JOB_DATA_IDENTITY_MISMATCH","CLAIM_EVENT_MISMATCH"],"invalidReasons":["JOB_DATA_IDENTITY_MISMATCH","CLAIM_EVENT_MISMATCH"]}
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"replay","observer":"database","submissionId":"00000000-0000-4000-8000-00000000f350","jobId":"00000000-0000-4000-8000-00000000f353","elapsedMs":25,"postHttpStatus":500,"postClaimShape":"INVALID","jobRowCount":1,"jobState":"completed","jobOutputCode":null,"submissionState":"SUBMITTED","claimEventCount":1,"claimEventId":"00000000-0000-4000-8000-00000000f353","terminalEventCount":1,"terminalEventId":"00000000-0000-4000-8000-00000000f356","terminalEventFromState":"PROCESSING","terminalEventToState":"SUBMITTED","terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f356","latestEventFailureCode":null,"observationOutcome":"REPLAY_FAILURE","reasons":["POST_STATUS_NOT_201","POST_CLAIM_MISMATCH"],"invalidReasons":[]}
+[delivery-test] F35 follow-up classifier probe passed: failed 57014, completed success, replay failure, missing job, and mismatched identity are distinct.
+FOLLOWUP_EXIT=0
+```
+
+The separate existing serialization probe still passed after this change:
+
+```text
+F35_SUMMARY {"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}
+F35_SERIALIZATION_PROBE_EXIT=1
+F35_INTERNAL_OUTCOME=INVALID
+F35_INTERNAL_REASONS=SUMMARY_SERIALIZATION_FAILED
+F35_SERIALIZATION_COMMAND_EXIT=0
+```
+
+The probe verifies the primary identity, outcome, POST witness, state, output
+code, submission state, and expected reason list for each decoy. It would still
+accept a defect in an unasserted secondary field such as a terminal event's
+timestamp or `terminalEventFromState`; those fields are emitted by the
+classifier and are validated by the production evidence path, but the pure
+probe's gate is intentionally focused on the identity/outcome witnesses. It
+would not accept a changed job id, submission id, POST witness, state, output
+code, or reason list without going red.
+
+Per fixture, the remaining blind spot is:
+
+| fixture | wrong answer it would still accept |
+|---|---|
+| exact failed `57014` | The correct `JOB_FAILED_57014` outcome with a wrong unasserted terminal-event detail. |
+| completed success | The correct `VALID_SUBMITTED` outcome with a wrong terminal-event timestamp or `fromState`. |
+| replay failure | The correct `REPLAY_FAILURE` outcome with an incorrect unasserted successful-job terminal-event detail. |
+| missing job | The correct `INVALID` outcome and reason with an unasserted null-row field changed. |
+| mismatched identity | The two expected identity reasons while an unasserted mismatched field is wrong. |
+
+Those are probe coverage limits, not accepted production evidence: the emitted
+summary carries the additional fields so a CI artifact can expose them.
+
+### Follow-up gates and boundary
+
+| command | result |
+|---|---|
+| `bash -n deploy/delivery-test.sh` | exit 0 |
+| `node tools/delivery-test-tests/check-delivery-test.mjs` | exit 0 — export-poll/file-GET and token-refresh fixtures passed |
+| `TIDE_DELIVERY_TEST_LIBRARY_ONLY=1 TIDE_F35_SUMMARY_SERIALIZATION_PROBE=1 source deploy/delivery-test.sh` | exit 0; fail-closed serialization output above |
+| `TIDE_DELIVERY_TEST_LIBRARY_ONLY=1 TIDE_F35_FOLLOWUP_CLASSIFIER_PROBE=1 source deploy/delivery-test.sh` | exit 0; five classifier decoys passed |
+| deliberate classifier expected-outcome override | exit 1; exact red output above |
+| `pnpm brief-language-check` | exit 0 — 46 handoff documents, 2 exempted; closest to threshold 14.1% |
+| `pnpm lint` | exit 0 |
+| `pnpm typecheck` | exit 0 |
+
+All follow-up commands used the pinned Node `v22.18.0` and a bounded alarm.
+The full delivery test was deliberately not rerun in this follow-up, exactly as
+instructed; the next cluster run must be the founder's single push. The new
+diagnostic's live classification, the post-fix CI behavior, and whether the
+runner's valid-submit failure is `JOB_FAILED_57014`, `WORKER_LOST`, another
+named failure, or invalid evidence remain CI-unproven. No product behavior was
+diagnosed or changed.
 
 The banned dependency lines are the committed negative fixture's expected
 diagnostic; the enclosing command exited 0.
