@@ -36,13 +36,13 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-Local and remote `main` are `f8c22a0` after the founder pushed D65. CI run
-`32923549611` proved `validate`, Gate 1 and `images`, but `Kubernetes delivery
-path` is red. The forced-queue business-refusal leg ended `DRAFT` with
-`WORKER_LOST`, not `MIN_CASH_COMMENT_REQUIRED`: both pg-boss retries died in
-`resolveBindings` with PostgreSQL `57014` at the unchanged 30-second statement
-timeout. The API pod did not restart or exhaust memory. This is F21/F31, not a
-D65 failure; the delivery job reached it before the D65 proof.
+Local `main` is `2298138`; remote `origin/main` remains `f8c22a0`. CI run
+`32923549611` on that remote revision proved `validate`, Gate 1 and `images`,
+but `Kubernetes delivery path` is red. The forced-queue business-refusal leg
+ended `DRAFT` with `WORKER_LOST`, not `MIN_CASH_COMMENT_REQUIRED`: both pg-boss
+retries died in `resolveBindings` with PostgreSQL `57014` at the unchanged
+30-second statement timeout. The API pod did not restart or exhaust memory.
+This is F21/F31, not a D65 failure; the delivery job reached it before D65.
 
 D65 is accepted locally and merged. The complete delivery path passed on
 acceptance revision `6da981b`: partial consolidation refused submit at 2/3,
@@ -133,9 +133,11 @@ F32's scoped materialised relation did not isolate its two consumers: they ran
 under an explicit `REPEATABLE READ` transaction and failed the unchanged
 performance gates. Both product candidates were restored; neither shipped.
 
-F34 is runner attribution, not another SQL candidate. It measures the exact
-fresh 159-fact workload in the existing GitHub `validate` job before deciding
-whether bare runner cost or k3d resource contention is the missing condition.
+F34 is accepted locally and merged as `2298138`; it is runner attribution, not
+another SQL candidate. The existing GitHub `validate` job now measures the
+exact fresh 159-fact F21 workload, validates its raw plan and stable V2
+fingerprint, and distinguishes resolver `57014` from an invalid probe. Its two
+runner questions remain unproved until the founder pushes and the log is read.
 
 The roadmap's trigger has already fired: F25 measured 6,309 ms for detail and
 7,089 ms for submit at 19 entities, over the 2–3 s boundary. The old 221 ms
