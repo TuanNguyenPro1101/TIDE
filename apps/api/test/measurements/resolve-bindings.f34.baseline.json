@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "f8c22a0",
+  "workload": {
+    "entityId": "00000000-0000-4000-8000-000000000103",
+    "periodId": "00000000-0000-4000-8000-000000000323",
+    "scenarioId": "00000000-0000-4000-8000-000000000601",
+    "templateVersionId": "00000000-0000-4000-8000-000000000802",
+    "bindings": 101,
+    "resolvedFacts": 14,
+    "resolvedPeriods": 101,
+    "resolvedRows": 115
+  },
+  "factCounts": {
+    "total": 159,
+    "byPartition": [
+      {
+        "relation": "fact_value_2025",
+        "count": 2
+      },
+      {
+        "relation": "fact_value_2026",
+        "count": 117
+      },
+      {
+        "relation": "fact_value_2027",
+        "count": 40
+      },
+      {
+        "relation": "fact_value_2028",
+        "count": 0
+      },
+      {
+        "relation": "fact_value_default",
+        "count": 0
+      }
+    ]
+  },
+  "hashes": {
+    "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+    "canonicalBindingPayloadSha256": "8d5508204eb9a68d5b9881ec1336c5f595d4380564a1ccead0e0d34cf64bfb21",
+    "canonicalResolverOutputSha256": "661a22f83eb530e467fe1b6bfa3064ff2057b4c0be3615d5bb0f8ffca4423ed7"
+  }
+}

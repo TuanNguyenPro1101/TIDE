@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -12,8 +11,13 @@ import { publishDemoWorkbook } from '../../src/demo/publish';
 import { PostgresBindingRepository } from '../../src/data/binding.repository';
 import { createTestDatabase } from '../support/test-database';
 import {
+  allPlanNodes,
   captureDatabaseMeasurementManifest,
+  canonicalResolution,
   explainResolution,
+  sha256,
+  structuralFields,
+  structuralFingerprint,
   type ExplainNode,
   type ExplainPlan,
 } from './resolve-bindings.measurement-support';
@@ -148,17 +152,6 @@ async function insertNoise(database: TideDatabase, extraFacts: number): Promise<
   })).execute();
 }
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-function canonicalResolution(result: Awaited<ReturnType<PostgresBindingRepository['resolveBindings']>>): string {
-  return JSON.stringify({
-    facts: [...result.facts].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
-    periods: [...result.periods].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
-  });
-}
-
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
   return sorted[Math.floor(sorted.length / 2)]!;
@@ -169,22 +162,12 @@ function relativeSpread(values: readonly number[]): number {
   return Math.max(...values.map((value) => Math.abs(value - centre) / centre));
 }
 
-function allNodes(root: ExplainNode): readonly { readonly node: ExplainNode; readonly path: string }[] {
-  const nodes: { node: ExplainNode; path: string }[] = [];
-  const visit = (node: ExplainNode, nodePath: string): void => {
-    nodes.push({ node, path: nodePath });
-    for (const [index, child] of (node.Plans ?? []).entries()) visit(child, `${nodePath}.Plans[${index}]`);
-  };
-  visit(root, 'Plan');
-  return nodes;
-}
-
 function numeric(node: ExplainNode, field: string): number {
   return Number(node[field] ?? 0);
 }
 
 function planAnalysis(plan: ExplainPlan) {
-  const nodes = allNodes(plan.Plan).map(({ node }) => node);
+  const nodes = allPlanNodes(plan.Plan).map(({ node }) => node);
   const factNodes = nodes.filter((node) => (node['Relation Name'] ?? '').startsWith('fact_value_'));
   return {
     sharedBlocks: numeric(plan.Plan, 'Shared Hit Blocks') + numeric(plan.Plan, 'Shared Read Blocks'),
@@ -197,58 +180,14 @@ function planAnalysis(plan: ExplainPlan) {
   };
 }
 
-function normaliseStructuralString(value: string): string {
-  return value
-    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/g, '<uuid>::uuid')
-    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>');
-}
-
-const STRUCTURAL_FIELDS = [
-  'Node Type',
-  'Join Type',
-  'Relation Name',
-  'Index Name',
-  'CTE Name',
-  'Subplan Name',
-  'Parent Relationship',
-  'Join Filter',
-  'Hash Cond',
-  'Merge Cond',
-  'Index Cond',
-  'Filter',
-  'Recheck Cond',
-  'Sort Key',
-] as const;
-
-function structuralFields(node: ExplainNode): Record<string, unknown> {
-  const fields: Record<string, unknown> = {};
-  for (const field of STRUCTURAL_FIELDS) {
-    const value = node[field];
-    if (value === undefined) continue;
-    fields[field] = typeof value === 'string' ? normaliseStructuralString(value) : value;
-  }
-  return fields;
-}
-
-function structuralNode(node: ExplainNode): unknown {
-  return {
-    fields: structuralFields(node),
-    children: (node.Plans ?? []).map((child) => structuralNode(child)),
-  };
-}
-
-function structuralFingerprint(plan: ExplainPlan): string {
-  return sha256(JSON.stringify(structuralNode(plan.Plan)));
-}
-
 function findSubplan(plan: ExplainPlan, name: string): ExplainNode {
-  const match = allNodes(plan.Plan).find(({ node }) => node['Subplan Name'] === `CTE ${name}`);
+  const match = allPlanNodes(plan.Plan).find(({ node }) => node['Subplan Name'] === `CTE ${name}`);
   if (!match) throw new Error(`Missing ${name} CTE plan.`);
   return match.node;
 }
 
 function findTargetJoin(plan: ExplainPlan): { readonly node: ExplainNode; readonly path: string } {
-  const matches = allNodes(plan.Plan).filter(({ node }) =>
+  const matches = allPlanNodes(plan.Plan).filter(({ node }) =>
     node['Merge Cond'] === '(es_1.binding_id = bp_3.binding_id)'
     || node['Hash Cond'] === '(es_1.binding_id = bp_3.binding_id)',
   );
@@ -400,7 +339,7 @@ async function measureCell(
       },
       statisticsManifest,
       plan: {
-        fingerprint: structuralFingerprint(explained.plan),
+        fingerprint: structuralFingerprint(explained.plan.Plan),
         planningTimeMs: explained.plan['Planning Time'] ?? null,
         explainExecutionTimeMs: explained.plan['Execution Time'] ?? null,
         sharedBlocks: analysis.sharedBlocks,
@@ -442,8 +381,8 @@ function firstStructuralDivergence(
   unanalysed: ExplainPlan,
   analysed: ExplainPlan,
 ): { readonly path: string; readonly unanalysed: unknown; readonly analysed: unknown } {
-  const left = allNodes(unanalysed.Plan);
-  const right = allNodes(analysed.Plan);
+  const left = allPlanNodes(unanalysed.Plan);
+  const right = allPlanNodes(analysed.Plan);
   const length = Math.max(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
     const leftShape = left[index] === undefined ? undefined : structuralFields(left[index]!.node);
