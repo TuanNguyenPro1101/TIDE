@@ -133,11 +133,13 @@ F32's scoped materialised relation did not isolate its two consumers: they ran
 under an explicit `REPEATABLE READ` transaction and failed the unchanged
 performance gates. Both product candidates were restored; neither shipped.
 
-F34 is accepted locally and merged as `2298138`; it is runner attribution, not
-another SQL candidate. The existing GitHub `validate` job now measures the
-exact fresh 159-fact F21 workload, validates its raw plan and stable V2
-fingerprint, and distinguishes resolver `57014` from an invalid probe. Its two
-runner questions remain unproved until the founder pushes and the log is read.
+F34 is accepted and merged as `2298138`. CI run `32947390944` measured the
+fresh 159-fact resolver on the bare GitHub runner at 5,095 ms with the same V2
+fingerprint as local, so neither the runner class alone nor a plan flip explains
+F21. Delivery still failed: forced timeout created abandoned inline, queue-worker
+and detail-poll resolver calls together; all hit `57014` under the 500m
+PostgreSQL cap and the reconciler returned `WORKER_LOST`. F35 must distinguish
+observer amplification from inline/worker contention before any more SQL work.
 
 The roadmap's trigger has already fired: F25 measured 6,309 ms for detail and
 7,089 ms for submit at 19 entities, over the 2–3 s boundary. The old 221 ms

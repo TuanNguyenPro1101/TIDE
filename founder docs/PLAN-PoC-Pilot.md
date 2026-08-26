@@ -126,7 +126,7 @@ hành, không phải trình diễn.
 |---|---|---|
 | **B1.1** | Đóng F30/F31 — bỏ ~30 ms hằng số và sàn ~88 ms | Cổng F30 giữ nguyên: lệch statistics ≤ 1,25×, không hồi quy ô nào quá 1,25× |
 | **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
-| **B1.3** | Capacity test đúng burst chốt kỳ: 17 đơn vị nộp cùng lúc | Worker submit hiện tuần tự; phải biết backlog thật |
+| **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
 
 ### B2 — Bảo mật và vận hành
@@ -202,7 +202,7 @@ không**.
 |---|---|---|
 | **C1** | Hiệu năng khó chịu | **Chặn đường.** Cây đơn vị lớn hơn 4,5 lần, mà `entity_scope` và `subtree` chạy theo cây; `fact_value` chỉ có thêm chứ không bớt |
 | **C2** | ~50 người dùng | **Vẫn ~50.** Provision/deprovision thủ công còn khả thi — B4.7 hạ từ *bắt buộc* xuống *nên có trước kỳ hai* |
-| **C3** | Burst 3 hồ sơ | **17 hồ sơ cùng lúc**, worker submit tuần tự. B1.3 bắt buộc |
+| **C3** | Burst 3 hồ sơ | **5 hồ sơ cùng lúc** là cổng pilot; 17 hồ sơ là stress/recovery characterization. Worker submit hiện tuần tự, nên vẫn phải đo backlog thật |
 | **C4** | Hợp nhất 3 con | **Hợp nhất 17 con.** Đây là chỗ roll-up và `resolveBindings` gặp nhau, và là hình dạng chưa ai đo |
 | **C5** | Một người trực được | Không. B5.4 và B5.5 thành điều kiện mở pilot |
 | **C6** | Sai sót chạm 3 đơn vị | Chạm 17. Diễn tập phục hồi (B2.5) hết là thủ tục |
