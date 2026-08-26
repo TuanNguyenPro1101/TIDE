@@ -9,6 +9,7 @@
     "load:demo-opening-balances": "tsx src/load-demo-opening-balances.ts",
     "load:opening-balances": "tsx src/load-opening-balances.ts",
     "register:components": "tsx src/register-indicator-components.ts",
+    "measure:f34": "tsx test/measurements/resolve-bindings.f34.ts",
     "start": "node dist/main.js",
     "start:dev": "tsx src/main.ts",
     "test": "vitest run",

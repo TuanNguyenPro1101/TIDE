@@ -1,6 +1,11 @@
-import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+
+import {
+  structuralFieldsV1,
+  structuralFingerprintV1,
+  type ExplainNode,
+} from './resolve-bindings.measurement-support';
 
 type StatisticsState = 'unanalysed' | 'analysed';
 type Volume = 159 | 359 | 1159;
@@ -77,10 +82,6 @@ function equalNumber(actual: number, expected: number, label: string): void {
   if (actual !== expected) fail(`${label} expected ${expected}, got ${actual}.`);
 }
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
 function optionalString(parent: JsonObject, key: string): string | undefined {
   const value = parent[key];
   if (value === undefined) return undefined;
@@ -105,50 +106,6 @@ function allPlanNodes(root: JsonObject): readonly { readonly node: JsonObject; r
   };
   visit(root, 'Plan');
   return nodes;
-}
-
-function normaliseStructuralString(value: string): string {
-  return value
-    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/g, '<uuid>::uuid')
-    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>');
-}
-
-const STRUCTURAL_FIELDS = [
-  'Node Type',
-  'Join Type',
-  'Relation Name',
-  'Index Name',
-  'CTE Name',
-  'Subplan Name',
-  'Parent Relationship',
-  'Join Filter',
-  'Hash Cond',
-  'Merge Cond',
-  'Index Cond',
-  'Filter',
-  'Recheck Cond',
-  'Sort Key',
-] as const;
-
-function structuralFields(node: JsonObject): JsonObject {
-  const fields: JsonObject = {};
-  for (const field of STRUCTURAL_FIELDS) {
-    const value = node[field];
-    if (value === undefined) continue;
-    fields[field] = typeof value === 'string' ? normaliseStructuralString(value) : value;
-  }
-  return fields;
-}
-
-function structuralNode(node: JsonObject, label: string): unknown {
-  return {
-    fields: structuralFields(node),
-    children: planChildren(node, label).map((child, index) => structuralNode(child, `${label}.Plans[${index}]`)),
-  };
-}
-
-function structuralFingerprint(root: JsonObject): string {
-  return sha256(JSON.stringify(structuralNode(root, 'Plan')));
 }
 
 function rawNumber(node: JsonObject, field: string, label: string): number {
@@ -274,7 +231,7 @@ function readCell(directory: string, name: string): Cell {
   const rawPlan = object(required(root, 'rawPlan', name), `${name}.rawPlan`);
   const rawRoot = object(required(rawPlan, 'Plan', `${name}.rawPlan`), `${name}.rawPlan.Plan`);
   const rawNodes = allPlanNodes(rawRoot);
-  const recomputedFingerprint = structuralFingerprint(rawRoot);
+  const recomputedFingerprint = structuralFingerprintV1(rawRoot as ExplainNode);
   if (recomputedFingerprint !== fingerprint) {
     fail(`${name}.plan.fingerprint does not match rawPlan: expected ${recomputedFingerprint}, got ${fingerprint}.`);
   }
@@ -382,8 +339,8 @@ function firstStructuralDivergence(leftPlan: JsonObject, rightPlan: JsonObject):
   const right = allPlanNodes(rightRoot);
   const length = Math.max(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
-    const leftShape = left[index] === undefined ? undefined : structuralFields(left[index]!.node);
-    const rightShape = right[index] === undefined ? undefined : structuralFields(right[index]!.node);
+    const leftShape = left[index] === undefined ? undefined : structuralFieldsV1(left[index]!.node as ExplainNode);
+    const rightShape = right[index] === undefined ? undefined : structuralFieldsV1(right[index]!.node as ExplainNode);
     if (JSON.stringify(leftShape) !== JSON.stringify(rightShape)) {
       return left[index]?.path ?? right[index]?.path ?? '<missing>';
     }

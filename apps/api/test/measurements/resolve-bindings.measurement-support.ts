@@ -5,6 +5,7 @@ import { CompiledQuery, sql, type KyselyPlugin } from 'kysely';
 import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import { PostgresBindingRepository } from '../../src/data/binding.repository';
+import type { BindingRecord } from '../../src/binding/types';
 
 export type ExplainNode = {
   readonly 'Node Type'?: string;
@@ -31,6 +32,8 @@ export type ExplainPlan = {
   readonly [key: string]: unknown;
 };
 
+export type ResolveBindingsInput = Parameters<PostgresBindingRepository['resolveBindings']>[0];
+
 export const FACT_PARTITIONS = [
   'fact_value_2025',
   'fact_value_2026',
@@ -44,6 +47,7 @@ const STATISTIC_RELATIONS = [
   'entity',
   'period',
   'indicator',
+  'cell_binding',
   'fact_value',
   'entity_edge',
   ...FACT_PARTITIONS,
@@ -91,7 +95,7 @@ export type DatabaseMeasurementManifest = {
   };
 };
 
-function canonicalise(value: unknown): unknown {
+export function canonicalise(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalise);
   if (value instanceof Date) return value.toISOString();
   if (typeof value === 'bigint') return value.toString();
@@ -101,8 +105,172 @@ function canonicalise(value: unknown): unknown {
     .map(([key, child]) => [key, canonicalise(child)]));
 }
 
-function sha256(value: string): string {
+export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalise(value));
+}
+
+export function canonicalSha256(value: unknown): string {
+  return sha256(canonicalJson(value));
+}
+
+export function canonicalResolution(result: {
+  readonly facts: readonly unknown[];
+  readonly periods: readonly unknown[];
+}, bindingAliases?: ReadonlyMap<string, string>): string {
+  const normaliseBindingIds = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(normaliseBindingIds);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+      key,
+      key === 'bindingId' && typeof child === 'string' && bindingAliases?.has(child)
+        ? bindingAliases.get(child)
+        : normaliseBindingIds(child),
+    ]));
+  };
+  return JSON.stringify({
+    facts: result.facts.map(normaliseBindingIds)
+      .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
+    periods: result.periods.map(normaliseBindingIds)
+      .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
+  });
+}
+
+export function resolverBindingPayload(bindings: readonly BindingRecord[]): readonly Record<string, unknown>[] {
+  return bindings.map((binding) => ({
+    binding_id: binding.bindingId,
+    tenant_id: binding.tenantId,
+    indicator_id: binding.indicatorId,
+    dim_tuple_id: binding.dimTupleId,
+    period_offset: binding.periodOffset,
+    entity_scope: binding.entityScope,
+    source_type: binding.sourceType,
+    component_key: binding.componentKey,
+    currency_code: binding.currencyCode,
+  })).sort((left, right) => String(left.binding_id).localeCompare(String(right.binding_id)));
+}
+
+function stableBindingPayloadKey(payload: Record<string, unknown>): string {
+  const { binding_id: _bindingId, ...stableFields } = payload;
+  return canonicalJson(stableFields);
+}
+
+export function canonicalResolverBindingPayload(
+  bindings: readonly BindingRecord[],
+): readonly Record<string, unknown>[] {
+  return resolverBindingPayload(bindings)
+    .slice()
+    .sort((left, right) => {
+      const stableComparison = stableBindingPayloadKey(left).localeCompare(stableBindingPayloadKey(right));
+      return stableComparison !== 0
+        ? stableComparison
+        : String(left.binding_id).localeCompare(String(right.binding_id));
+    })
+    .map((payload, index) => ({ ...payload, binding_id: `binding-${index + 1}` }));
+}
+
+export function canonicalBindingIdAliases(bindings: readonly BindingRecord[]): ReadonlyMap<string, string> {
+  const payload = resolverBindingPayload(bindings)
+    .slice()
+    .sort((left, right) => {
+      const stableComparison = stableBindingPayloadKey(left).localeCompare(stableBindingPayloadKey(right));
+      return stableComparison !== 0
+        ? stableComparison
+        : String(left.binding_id).localeCompare(String(right.binding_id));
+    });
+  return new Map(payload.map((value, index) => [String(value.binding_id), `binding-${index + 1}`]));
+}
+
+export function normaliseStructuralString(value: string): string {
+  return value
+    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/g, '<uuid>::uuid')
+    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>');
+}
+
+export const STRUCTURAL_FIELDS = [
+  'Node Type',
+  'Join Type',
+  'Relation Name',
+  'Index Name',
+  'CTE Name',
+  'Subplan Name',
+  'Parent Relationship',
+  'Join Filter',
+  'Hash Cond',
+  'Merge Cond',
+  'Index Cond',
+  'Filter',
+  'Recheck Cond',
+  'Sort Key',
+] as const;
+
+/** The F31 artifact contract. Keep this algorithm byte-for-byte stable. */
+export function structuralFieldsV1(node: ExplainNode): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const field of STRUCTURAL_FIELDS) {
+    const value = node[field];
+    if (value === undefined) continue;
+    fields[field] = typeof value === 'string' ? normaliseStructuralString(value) : value;
+  }
+  return fields;
+}
+
+function structuralNodeV1(node: ExplainNode): unknown {
+  return {
+    fields: structuralFieldsV1(node),
+    children: (node.Plans ?? []).map((child) => structuralNodeV1(child)),
+  };
+}
+
+export function structuralFingerprintV1(root: ExplainNode): string {
+  return sha256(JSON.stringify(structuralNodeV1(root)));
+}
+
+function normaliseStructuralStringV2(value: string): string {
+  return value
+    .replace(/'[0-9a-f]{8}-[0-9a-f-]{27}'::uuid/gi, '<uuid>::uuid')
+    .replace(/'\d{4}-\d{2}-\d{2}[^']*'/g, '<date>')
+    .replace(/'(?:''|[^'])*'/g, '<string>')
+    .replace(/(?<![A-Za-z_])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?![A-Za-z_])/g, '<number>');
+}
+
+function normaliseStructuralValueV2(value: unknown): unknown {
+  if (typeof value === 'string') return normaliseStructuralStringV2(value);
+  if (Array.isArray(value)) return value.map(normaliseStructuralValueV2);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+      key,
+      normaliseStructuralValueV2(child),
+    ]));
+  }
+  return value;
+}
+
+/** F34's structural contract: V1's retained fields, with nested literals normalized. */
+export function structuralFieldsV2(node: ExplainNode): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const field of STRUCTURAL_FIELDS) {
+    const value = node[field];
+    if (value === undefined) continue;
+    fields[field] = typeof value === 'string'
+      ? normaliseStructuralString(value)
+      : normaliseStructuralValueV2(value);
+  }
+  return fields;
+}
+
+function structuralNodeV2(node: ExplainNode): unknown {
+  return {
+    fields: structuralFieldsV2(node),
+    children: (node.Plans ?? []).map((child) => structuralNodeV2(child)),
+  };
+}
+
+export function structuralFingerprintV2(root: ExplainNode): string {
+  return sha256(JSON.stringify(structuralNodeV2(root)));
 }
 
 export async function captureDatabaseMeasurementManifest(
@@ -189,13 +357,15 @@ function assertPlanValue(value: unknown): ExplainPlan {
   throw new Error('EXPLAIN did not return a JSON plan.');
 }
 
-function allNodes(root: ExplainNode): readonly ExplainNode[] {
-  const nodes: ExplainNode[] = [];
-  const visit = (node: ExplainNode): void => {
-    nodes.push(node);
-    for (const child of node.Plans ?? []) visit(child);
+export function allPlanNodes(root: ExplainNode): readonly { readonly node: ExplainNode; readonly path: string }[] {
+  const nodes: { node: ExplainNode; path: string }[] = [];
+  const visit = (node: ExplainNode, nodePath: string): void => {
+    nodes.push({ node, path: nodePath });
+    for (const [index, child] of (node.Plans ?? []).entries()) {
+      visit(child, `${nodePath}.Plans[${index}]`);
+    }
   };
-  visit(root);
+  visit(root, 'Plan');
   return nodes;
 }
 
@@ -251,7 +421,7 @@ export function partitionMetrics(plan: ExplainPlan): {
   }[];
   readonly rowsReturned: number;
 } {
-  const nodes = allNodes(plan.Plan);
+  const nodes = allPlanNodes(plan.Plan).map(({ node }) => node);
   const candidateNodes = nodes.filter((node) => [node['Index Cond'], node.Filter, node['Join Filter']]
     .some((condition) => typeof condition === 'string' && condition.includes('fiscal_year')));
   const factPartitionNodes = nodes
@@ -365,4 +535,50 @@ export async function explainResolution(
     },
     plan: assertPlanValue(explainResult.rows[0]?.['QUERY PLAN']),
   };
+}
+
+class ResolutionCompilationSentinel extends Error {
+  constructor() {
+    super('resolution compilation captured');
+    this.name = 'ResolutionCompilationSentinel';
+  }
+}
+
+/** Compile the resolver query and stop before PostgreSQL can execute it. */
+export async function captureCompiledResolution(
+  database: TideDatabase,
+  input: ResolveBindingsInput,
+): Promise<CompiledQuery<unknown>> {
+  let compiled: CompiledQuery<unknown> | undefined;
+  const capture: KyselyPlugin = {
+    transformQuery({ node, queryId }) {
+      compiled = database.getExecutor().compileQuery(node, queryId) as CompiledQuery<unknown>;
+      throw new ResolutionCompilationSentinel();
+    },
+    async transformResult({ result }) {
+      return result;
+    },
+  };
+  const plannedDatabase = database.withPlugin(capture) as TideDatabase;
+  const repository = PostgresBindingRepository.fromDatabase(plannedDatabase, input.tenantId);
+  try {
+    await repository.resolveBindings(input);
+  } catch (error) {
+    if (!(error instanceof ResolutionCompilationSentinel)) throw error;
+  }
+  if (!compiled) throw new Error('The resolution query was not captured before execution.');
+  return compiled;
+}
+
+export async function explainCompiledResolution(
+  database: TideDatabase,
+  compiled: CompiledQuery<unknown>,
+): Promise<ExplainPlan> {
+  const explainResult = await database.executeQuery<{ readonly 'QUERY PLAN': unknown }>(
+    CompiledQuery.raw(
+      `EXPLAIN (VERBOSE, SETTINGS, FORMAT JSON) ${compiled.sql}`,
+      [...compiled.parameters],
+    ),
+  );
+  return assertPlanValue(explainResult.rows[0]?.['QUERY PLAN']);
 }

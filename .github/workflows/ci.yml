@@ -55,6 +55,35 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Measure F34 runner-class resolver attribution
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          uname -a
+          uname -m
+          nproc
+          if [ -r /sys/fs/cgroup/cpu.max ]; then
+            echo "cgroup cpu.max"
+            cat /sys/fs/cgroup/cpu.max
+          else
+            echo "cgroup cpu.max unavailable"
+          fi
+          if [ -r /sys/fs/cgroup/memory.max ]; then
+            echo "cgroup memory.max"
+            cat /sys/fs/cgroup/memory.max
+          else
+            echo "cgroup memory.max unavailable"
+          fi
+          grep '^MemTotal:' /proc/meminfo
+          echo "RUNNER_NAME=${RUNNER_NAME:-unknown}"
+          echo "RUNNER_ARCH=${RUNNER_ARCH:-unknown}"
+          echo "GITHUB_RUN_ID=${GITHUB_RUN_ID:-unknown}"
+          echo "GITHUB_JOB=${GITHUB_JOB:-unknown}"
+          timeout 45s env F34_OUTPUT_PATH="$RUNNER_TEMP/f34-runner-attribution.json" pnpm -F api measure:f34
+          test -s "$RUNNER_TEMP/f34-runner-attribution.json"
+          pnpm -F api exec tsx test/measurements/resolve-bindings.f34-artifact.ts "$RUNNER_TEMP/f34-runner-attribution.json"
+
       - name: Check licences
         run: pnpm licence-check
 
