@@ -3234,6 +3234,12 @@ prove_period_cycle() {
   "
   echo "[delivery-test] right-entity approval through ingress: HTTP 201 state=APPROVED"
 
+  # Preserve the liquidity fixture's original state contrast: exactly UNIT_A
+  # is reported while the other three rows are not. D65 approves UNIT_B and
+  # UNIT_C later in this same period cycle, so running this proof afterwards
+  # would make its decoy indistinguishable by changing the state it measures.
+  prove_liquidity_report "$parent_token"
+
   # Keep the three child witnesses distinct. B still remains below the
   # configured buffer, so the existing minimum-cash refusal and forced queue
   # proof remain valid after this patch.
@@ -3976,7 +3982,6 @@ prove_me "$PUBLISH_TOKEN" PARENT 'Tổng công ty'
 prove_catalogue "$ACCESS_TOKEN"
 prove_demo_approval "$PUBLISH_TOKEN"
 prove_period_cycle "$PUBLISH_TOKEN"
-prove_liquidity_report "$PUBLISH_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"
 # Watched-red condition: remove the PUT or make it point at a non-DRAFT row;
