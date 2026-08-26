@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import {
+  structuralFingerprintV2,
+  type ExplainNode,
+} from './resolve-bindings.measurement-support';
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/i;
+const BASELINE_PATH = path.resolve(__dirname, 'resolve-bindings.f34.baseline.json');
 const REQUIRED_STATISTICS_RELATIONS = [
   'period',
   'indicator',
@@ -64,6 +71,13 @@ function hashValue(value: unknown, name: string): string {
 
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+function baselineFingerprintV2(): string {
+  const parsed = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as unknown;
+  const baseline = object(parsed, 'baseline');
+  const hashes = object(required(baseline, 'hashes', 'baseline'), 'baseline.hashes');
+  return hashValue(required(hashes, 'planFingerprintV2', 'baseline.hashes'), 'baseline.hashes.planFingerprintV2');
 }
 
 function nullableHash(value: unknown, name: string): void {
@@ -179,7 +193,7 @@ function validateOrdering(root: JsonObject, phases: readonly JsonObject[]): void
 
 function validatePlan(value: unknown): JsonObject {
   const plan = object(value, 'plan');
-  hashValue(required(plan, 'fingerprintV2', 'plan'), 'plan.fingerprintV2');
+  const fingerprint = hashValue(required(plan, 'fingerprintV2', 'plan'), 'plan.fingerprintV2');
   const baselineMatch = required(plan, 'baselineFingerprintV2Match', 'plan');
   if (baselineMatch !== null && typeof baselineMatch !== 'boolean') {
     invalid('plan.baselineFingerprintV2Match must be boolean or null.');
@@ -187,9 +201,19 @@ function validatePlan(value: unknown): JsonObject {
   hashValue(required(plan, 'rawPlanSha256', 'plan'), 'plan.rawPlanSha256');
   if (!Array.isArray(required(plan, 'redactedProjection', 'plan'))) invalid('plan.redactedProjection must be an array.');
   const rawPlan = object(required(plan, 'rawPlan', 'plan'), 'plan.rawPlan');
-  object(required(rawPlan, 'Plan', 'plan.rawPlan'), 'plan.rawPlan.Plan');
+  const rawRoot = object(required(rawPlan, 'Plan', 'plan.rawPlan'), 'plan.rawPlan.Plan');
   const rawPlanSha256 = hashValue(plan.rawPlanSha256, 'plan.rawPlanSha256');
   if (sha256(JSON.stringify(rawPlan)) !== rawPlanSha256) invalid('plan.rawPlanSha256 does not match rawPlan.');
+  const recomputedFingerprint = structuralFingerprintV2(rawRoot as ExplainNode);
+  if (fingerprint !== recomputedFingerprint) {
+    invalid(`plan.fingerprintV2 does not match rawPlan: expected ${recomputedFingerprint}, got ${fingerprint}.`);
+  }
+  if (baselineMatch !== null) {
+    const recomputedBaselineMatch = recomputedFingerprint === baselineFingerprintV2();
+    if (baselineMatch !== recomputedBaselineMatch) {
+      invalid(`plan.baselineFingerprintV2Match must be ${recomputedBaselineMatch}.`);
+    }
+  }
   return plan;
 }
 

@@ -573,3 +573,56 @@ unchanged.
 Implementation commit: `8f9cede`. Acceptance follow-up commit:
 `0e255a8`. This report is finalized in that follow-up commit; no push, merge,
 or main edit was performed.
+
+## CTO final acceptance — fail-closed fingerprint witness
+
+Independent acceptance confirmed the two requested follow-up fixes, then found
+one remaining false-green in the new artifact validator. Replacing a completed
+artifact's `fingerprintV2` with 64 `b` characters while leaving its raw plan
+unchanged still returned:
+
+```text
+F34_ARTIFACT_VALID executionStatus=COMPLETED
+```
+
+That accepted a generated claim instead of recomputing the witness. After the
+two allowed implementer round-trips, the CTO corrected this inline in the
+measurement-only validator: it now recomputes V2 from `rawPlan.Plan`, compares
+the stored fingerprint, and recomputes `baselineFingerprintV2Match` against the
+committed baseline. The pure fixture carries both negative cases.
+
+The same tampered artifact then failed with exit 1:
+
+```text
+F34_ARTIFACT_INVALID F34 artifact invalid: plan.fingerprintV2 does not match rawPlan: expected f5fdc88f360ff1195a974aa3eb5372ac559014cce99557c89d4a4e219c999754, got bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.
+```
+
+The independently constructed timeout contrast also held: removing
+`timeoutPhase` failed with
+`TIMED_OUT requires timeoutPhase=resolver`, while the otherwise identical
+artifact with `timeoutPhase: "resolver"` returned
+`F34_ARTIFACT_VALID executionStatus=TIMED_OUT`.
+
+Two new private-database cells on the final source independently returned
+`COMPLETED`. They were 2,464.446 ms and 2,411.798 ms total and agreed on:
+
+```text
+fingerprintV2=f5fdc88f360ff1195a974aa3eb5372ac559014cce99557c89d4a4e219c999754
+baselineFingerprintV2Match=true
+redactedProjection=true
+compiledSqlSha256=true
+canonicalBindingPayloadSha256=true
+canonicalResolverOutputSha256=true
+bindings/facts/resolvedFacts/resolvedPeriods/resolvedRows=101/159/14/101/115
+```
+
+Both full artifacts passed the final pure validator. The final Node 22.18.0
+gates passed on the inline correction: lint; typecheck; API 54 files / 287
+tests in 378.11 seconds; licence check over 301 production packages; dependency
+check; and brief-language check. The final scope diff from `f8c22a0` remained
+empty for `apps/api/src`, `apps/web`, `packages`, demo scripts, and `deploy`.
+
+This closes local acceptance of the diagnostic only. Q1 and Q2 remain
+`UNPROVED` until the founder pushes the merged local main and the exact
+GitHub-runner `validate` log is read. The final branch HEAD is reported in the
+CTO handback; it is not pushed from this round.

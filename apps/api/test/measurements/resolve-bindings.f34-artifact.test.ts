@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { validateF34Artifact } from './resolve-bindings.f34-artifact';
+import { structuralFingerprintV2, type ExplainNode } from './resolve-bindings.measurement-support';
 
 const HASH = 'a'.repeat(64);
 
@@ -60,8 +61,8 @@ function workload(): Record<string, unknown> {
 function plan(): Record<string, unknown> {
   const rawPlan = { Plan: { 'Node Type': 'Result' } };
   return {
-    fingerprintV2: HASH,
-    baselineFingerprintV2Match: true,
+    fingerprintV2: structuralFingerprintV2(rawPlan.Plan as ExplainNode),
+    baselineFingerprintV2Match: false,
     rawPlanSha256: createHash('sha256').update(JSON.stringify(rawPlan)).digest('hex'),
     redactedProjection: [{ path: 'Plan', depth: 0, planRows: 1, fields: {} }],
     rawPlan,
@@ -145,6 +146,20 @@ describe('F34 artifact validator', () => {
     unproved.totalWallMs = 40_000;
     expect(() => validateF34Artifact(unproved)).toThrow(
       'F34 artifact invalid: UNPROVED_WALL_BUDGET requires totalWallMs > 40000.',
+    );
+  });
+
+  it('recomputes the plan fingerprint and its baseline comparison', () => {
+    const wrongFingerprint = artifact('COMPLETED');
+    (wrongFingerprint.plan as Record<string, unknown>).fingerprintV2 = 'b'.repeat(64);
+    expect(() => validateF34Artifact(wrongFingerprint)).toThrow(
+      'F34 artifact invalid: plan.fingerprintV2 does not match rawPlan',
+    );
+
+    const wrongBaselineResult = artifact('COMPLETED');
+    (wrongBaselineResult.plan as Record<string, unknown>).baselineFingerprintV2Match = true;
+    expect(() => validateF34Artifact(wrongBaselineResult)).toThrow(
+      'F34 artifact invalid: plan.baselineFingerprintV2Match must be false.',
     );
   });
 });
