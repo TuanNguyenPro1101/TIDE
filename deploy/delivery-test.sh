@@ -2618,7 +2618,7 @@ prove_d65_consolidation() {
     sed -n '1,4p' "$error_file" >&2 || true
     return 1
   fi
-  if [ "$status" != "200" ]; then
+  if [ "$status" != "201" ]; then
     echo "[delivery-test] D65 partial consolidation refresh returned HTTP $status" >&2
     cat "$response_file" >&2
     return 1
@@ -2630,7 +2630,7 @@ prove_d65_consolidation() {
       || state.eligibleCount !== 3 || state.approvedCount !== 2 || state.pinnedCount !== 2
       || state.included?.length !== 2 || state.missing?.length !== 1) process.exit(1);
   "
-  echo "[delivery-test] D65 partial refresh through ingress: HTTP 200 readiness=WAITING_FOR_UNIT_APPROVALS 2/3 pinned=2"
+  echo "[delivery-test] D65 partial refresh through ingress: HTTP 201 readiness=WAITING_FOR_UNIT_APPROVALS 2/3 pinned=2"
 
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -2711,7 +2711,7 @@ prove_d65_consolidation() {
     sed -n '1,4p' "$error_file" >&2 || true
     return 1
   fi
-  if [ "$status" != "200" ]; then
+  if [ "$status" != "201" ]; then
     echo "[delivery-test] D65 full consolidation refresh returned HTTP $status" >&2
     cat "$response_file" >&2
     return 1
@@ -2725,7 +2725,7 @@ prove_d65_consolidation() {
       || !ids.has('$unit_a_submission_id') || !ids.has('$unit_b_submission_id') || !ids.has('$unit_c_submission_id')
       || state.missing?.length !== 0) process.exit(1);
   "
-  echo "[delivery-test] D65 full refresh through ingress: HTTP 200 readiness=READY exact pins=A/B/C"
+  echo "[delivery-test] D65 full refresh through ingress: HTTP 201 readiness=READY exact pins=A/B/C"
 
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
