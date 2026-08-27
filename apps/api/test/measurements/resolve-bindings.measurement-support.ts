@@ -42,7 +42,7 @@ export const FACT_PARTITIONS = [
   'fact_value_default',
 ] as const;
 
-const STATISTIC_RELATIONS = [
+export const STATISTIC_RELATIONS = [
   'tenant',
   'entity',
   'period',

@@ -1,0 +1,1145 @@
+{
+  "schemaVersion": 2,
+  "diagnostic": "F37-R2",
+  "cell": "c2-single-submit",
+  "statisticsState": "five-tables-plus-edge-analysed",
+  "status": "FAIL",
+  "environment": {
+    "node": "v22.18.0",
+    "architecture": "arm64",
+    "cpuCount": 10,
+    "postgresVersion": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "composeResourceLimits": "worktree Compose PostgreSQL only; no CPU or memory limit; API and measurement run on the host.",
+    "databaseIdentity": "tide_api_3510c6fb6fb24a0dbbc4fb3f1b5f23e2",
+    "entityCount": 18,
+    "directEdgeCount": 17,
+    "periodCount": 66,
+    "factCount": 499,
+    "submissionCount": 38,
+    "templateVersionIds": {
+      "cashflow": "00000000-0000-4000-8000-000000000802",
+      "debtPlan": "00000000-0000-4000-8000-000000000804"
+    },
+    "bindingCounts": {
+      "cashflow": 101,
+      "debtPlan": 37
+    }
+  },
+  "fixtureManifest": {
+    "entityCount": 18,
+    "parentCount": 1,
+    "memberUnitCount": 17,
+    "directEdgeCount": 17,
+    "periodCount": 66,
+    "selectedPeriods": [
+      {
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "code": "2026-03",
+        "grain": "MONTH"
+      },
+      {
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "code": "2026-04",
+        "grain": "MONTH"
+      }
+    ],
+    "entityIdentitySha256": "c27d1bfb019f0c3875e34192258f8f720f1092e4b972598e0c561dd852268215",
+    "edgeIdentitySha256": "716e1b2c6be42535b2857fb3353f524d5a10967aed89b270209516db623b444d",
+    "periodIdentitySha256": "6491a5b0bce7cbc5cca8c38c4860919499487095f867a8df9052ed6e316c5fc1",
+    "templateVersionIds": {
+      "cashflow": "00000000-0000-4000-8000-000000000802",
+      "debtPlan": "00000000-0000-4000-8000-000000000804"
+    },
+    "bindingCounts": {
+      "cashflow": 101,
+      "debtPlan": 37
+    },
+    "submissionCount": 38,
+    "submissionCoordinateSha256": "198a7debd8ba7c98ffa0207176c2a8d68cb80a6390e5146dac7cb9ff0bcd3ff8"
+  },
+  "sourceManifest": {
+    "lockedCoordinateCount": 360,
+    "openingCoordinateCount": 36,
+    "receiptCoordinateCount": 0,
+    "liveRowCount": 436,
+    "expectedComponentSetSha256": "37013065aaa6c7f735bc0fa12c2c4a16546618e1dd0a5e2fba609d3489a2d8bf",
+    "coordinateSha256": "bf4e016ee0ee6fd9d55214dbc5d318487aa357b6362e98b486e581eeb4bd4f8c",
+    "valueWitnessSha256": "ecec7572e724fc474514fc866ea068839fe241f7ff8f72aa2113fba9b6a75bd6",
+    "directInsertCount": 312,
+    "openingLoadCount": 36,
+    "reconciliationCoordinateCount": 36
+  },
+  "statisticsManifest": {
+    "serverVersion": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "plannerSettings": [
+      {
+        "name": "effective_cache_size",
+        "setting": "524288",
+        "unit": "8kB",
+        "source": "default"
+      },
+      {
+        "name": "effective_io_concurrency",
+        "setting": "1",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "from_collapse_limit",
+        "setting": "8",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "geqo",
+        "setting": "on",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "geqo_threshold",
+        "setting": "12",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "jit",
+        "setting": "on",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "jit_above_cost",
+        "setting": "100000",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "join_collapse_limit",
+        "setting": "8",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "max_parallel_workers_per_gather",
+        "setting": "2",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "plan_cache_mode",
+        "setting": "auto",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "random_page_cost",
+        "setting": "4",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "recursive_worktable_factor",
+        "setting": "10",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "seq_page_cost",
+        "setting": "1",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "work_mem",
+        "setting": "4096",
+        "unit": "kB",
+        "source": "default"
+      }
+    ],
+    "relationStatistics": [
+      {
+        "relation": "cell_binding",
+        "lastAnalyze": null,
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": -1,
+        "relpages": 0
+      },
+      {
+        "relation": "entity",
+        "lastAnalyze": "2026-08-27T15:30:52.492Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 8,
+        "reltuples": 18,
+        "relpages": 1
+      },
+      {
+        "relation": "entity_edge",
+        "lastAnalyze": "2026-08-27T15:30:52.498Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 6,
+        "reltuples": 17,
+        "relpages": 1
+      },
+      {
+        "relation": "fact_value",
+        "lastAnalyze": "2026-08-27T15:30:52.496Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 499,
+        "relpages": -1
+      },
+      {
+        "relation": "fact_value_2025",
+        "lastAnalyze": "2026-08-27T15:30:52.496Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 2,
+        "relpages": 1
+      },
+      {
+        "relation": "fact_value_2026",
+        "lastAnalyze": "2026-08-27T15:30:52.497Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 457,
+        "relpages": 16
+      },
+      {
+        "relation": "fact_value_2027",
+        "lastAnalyze": "2026-08-27T15:30:52.497Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 40,
+        "relpages": 2
+      },
+      {
+        "relation": "fact_value_2028",
+        "lastAnalyze": "2026-08-27T15:30:52.498Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": 0,
+        "relpages": 0
+      },
+      {
+        "relation": "fact_value_default",
+        "lastAnalyze": "2026-08-27T15:30:52.498Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": 0,
+        "relpages": 0
+      },
+      {
+        "relation": "indicator",
+        "lastAnalyze": "2026-08-27T15:30:52.494Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 10,
+        "reltuples": 20,
+        "relpages": 1
+      },
+      {
+        "relation": "period",
+        "lastAnalyze": "2026-08-27T15:30:52.493Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 9,
+        "reltuples": 66,
+        "relpages": 1
+      },
+      {
+        "relation": "tenant",
+        "lastAnalyze": "2026-08-27T15:30:52.492Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 4,
+        "reltuples": 1,
+        "relpages": 1
+      }
+    ],
+    "entityEdgeColumnStatistics": [
+      {
+        "attname": "child_entity_id",
+        "null_frac": 0,
+        "n_distinct": -1,
+        "most_common_vals": null,
+        "most_common_freqs": null,
+        "histogram_bounds": "{00000000-0000-4000-8000-000000000102,00000000-0000-4000-8000-000000000103,00000000-0000-4000-8000-000000000104,00000000-0000-4000-8000-00000000d001,00000000-0000-4000-8000-00000000d002,00000000-0000-4000-8000-00000000d003,00000000-0000-4000-8000-00000000d004,00000000-0000-4000-8000-00000000d005,00000000-0000-4000-8000-00000000d006,00000000-0000-4000-8000-00000000d007,00000000-0000-4000-8000-00000000d008,00000000-0000-4000-8000-00000000d009,00000000-0000-4000-8000-00000000d010,00000000-0000-4000-8000-00000000d011,00000000-0000-4000-8000-00000000d012,00000000-0000-4000-8000-00000000d013,00000000-0000-4000-8000-00000000d014}",
+        "correlation": 1
+      },
+      {
+        "attname": "hv_id",
+        "null_frac": 0,
+        "n_distinct": 1,
+        "most_common_vals": "{00000000-0000-4000-8000-000000000201}",
+        "most_common_freqs": "{1}",
+        "histogram_bounds": null,
+        "correlation": 1
+      },
+      {
+        "attname": "method",
+        "null_frac": 0,
+        "n_distinct": 1,
+        "most_common_vals": "{FULL}",
+        "most_common_freqs": "{1}",
+        "histogram_bounds": null,
+        "correlation": 1
+      },
+      {
+        "attname": "ownership_pct",
+        "null_frac": 0,
+        "n_distinct": 1,
+        "most_common_vals": "{100.000000}",
+        "most_common_freqs": "{1}",
+        "histogram_bounds": null,
+        "correlation": 1
+      },
+      {
+        "attname": "parent_entity_id",
+        "null_frac": 0,
+        "n_distinct": 1,
+        "most_common_vals": "{00000000-0000-4000-8000-000000000101}",
+        "most_common_freqs": "{1}",
+        "histogram_bounds": null,
+        "correlation": 1
+      },
+      {
+        "attname": "tenant_id",
+        "null_frac": 0,
+        "n_distinct": 1,
+        "most_common_vals": "{00000000-0000-4000-8000-000000000001}",
+        "most_common_freqs": "{1}",
+        "histogram_bounds": null,
+        "correlation": 1
+      }
+    ],
+    "factCounts": {
+      "total": 499,
+      "byPartition": [
+        {
+          "relation": "fact_value_2025",
+          "count": 2
+        },
+        {
+          "relation": "fact_value_2026",
+          "count": 457
+        },
+        {
+          "relation": "fact_value_2027",
+          "count": 40
+        },
+        {
+          "relation": "fact_value_2028",
+          "count": 0
+        },
+        {
+          "relation": "fact_value_default",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "runtimeIdentity": {
+    "runtimeCurrentUser": "tide_runtime",
+    "runtimeDatabase": "tide_api_3510c6fb6fb24a0dbbc4fb3f1b5f23e2",
+    "runtimeApplicationName": "f37-r2-app-c2-single-submit",
+    "runtimeRoleIsMemberOfTideApp": true,
+    "pgBossVersion": 37,
+    "submitQueueExists": true,
+    "observerForeignDatabaseSessions": 0,
+    "observerForeignRoleSessions": 0,
+    "idleActiveResolverSessions": 0
+  },
+  "planWitness": {
+    "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+    "planFingerprintV2": "3fe37a609921e8d5b2a263229f24ebf2c52e287846826df41f9b16f8dcb7bd8b",
+    "rootNodeType": "Append",
+    "parameterCount": 22
+  },
+  "workload": {
+    "expectedCount": 22,
+    "rows": [
+      {
+        "submissionId": "10ff334a-9b2d-4959-8a31-195ace59b272",
+        "entityId": "00000000-0000-4000-8000-00000000d001",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d001|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "4eea7e57-ad8f-460b-b243-4889a0856e63",
+        "entityId": "00000000-0000-4000-8000-00000000d007",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d007|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "54551d18-dd97-4da4-b7a9-7f983ad606cb",
+        "entityId": "00000000-0000-4000-8000-00000000d011",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d011|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "6edebade-3cf8-4027-b4b0-5f0a34da105b",
+        "entityId": "00000000-0000-4000-8000-00000000d004",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d004|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "7122aef9-bed1-46df-b440-ac8a5ffdcc24",
+        "entityId": "00000000-0000-4000-8000-00000000d003",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d003|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "7aa4defc-8ec4-4d9e-8524-89c40da12ff8",
+        "entityId": "00000000-0000-4000-8000-00000000d002",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d002|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "7fca1225-7b2e-432e-98c0-7354d7c23e56",
+        "entityId": "00000000-0000-4000-8000-00000000d004",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d004|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "88fe580d-b0ac-4ef9-a645-bc1cf5665221",
+        "entityId": "00000000-0000-4000-8000-00000000d009",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d009|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "8dcad85a-9e6a-4571-a9d3-e1576fd1f04f",
+        "entityId": "00000000-0000-4000-8000-00000000d008",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d008|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "9605ae41-67d6-4ebe-8a2f-3e61fe627467",
+        "entityId": "00000000-0000-4000-8000-00000000d010",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d010|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "98c7e946-36fb-4db1-9191-961f494176e8",
+        "entityId": "00000000-0000-4000-8000-00000000d006",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d006|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "a951db34-0bb1-4e0e-a6f8-12f185a0b42c",
+        "entityId": "00000000-0000-4000-8000-00000000d002",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d002|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "b6e3d558-11c7-416b-acc1-f422aebc317e",
+        "entityId": "00000000-0000-4000-8000-00000000d011",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d011|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "b7d7bdaf-a666-4325-bfc4-6505abeb46fe",
+        "entityId": "00000000-0000-4000-8000-00000000d005",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d005|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "b8296ed6-e1b9-4a04-9cf9-8bfa1b8cec98",
+        "entityId": "00000000-0000-4000-8000-00000000d008",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d008|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "c88d5c10-2b82-4572-8f3b-291b07139bbd",
+        "entityId": "00000000-0000-4000-8000-00000000d007",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d007|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "d9fee6cc-aeca-4e85-ad4d-7d4b61e949f2",
+        "entityId": "00000000-0000-4000-8000-00000000d009",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d009|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "da8a5717-2851-4a7d-b29c-315e99ed75e8",
+        "entityId": "00000000-0000-4000-8000-00000000d005",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d005|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "eadbb5b9-5ddc-4797-838d-9426c384f587",
+        "entityId": "00000000-0000-4000-8000-00000000d006",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d006|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "f3f315b3-bf04-4b48-a3f3-e1c7e8f37eb4",
+        "entityId": "00000000-0000-4000-8000-00000000d010",
+        "periodId": "00000000-0000-4000-8000-000000000324",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d010|00000000-0000-4000-8000-000000000324|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "f6d28894-e938-46db-b42a-7e4afd0be691",
+        "entityId": "00000000-0000-4000-8000-00000000d003",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d003|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "fb5c3780-725c-41dc-829d-94e1ce3c6919",
+        "entityId": "00000000-0000-4000-8000-00000000d001",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "SUBMITTED",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-00000000d001|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      }
+    ],
+    "coordinateSha256": "c6ed133ff4c5952cc67ba726786fc863a2b7c90b292e01ae26843f52deb02a72"
+  },
+  "detailWorkload": null,
+  "measurementProtocol": {
+    "detailWarmups": 2,
+    "detailObservations": 20,
+    "submitWarmups": 2,
+    "submitObservations": 20,
+    "fiveWayWaves": 5,
+    "fiveWayWidth": 5,
+    "stressWidth": null,
+    "limiterCeiling": 2,
+    "submitTimeoutMs": 15000,
+    "monitorIntervalMs": 25,
+    "terminalWaitMs": 180000,
+    "stressBoundMs": null,
+    "transactionPath": "SubmissionApplicationService.patch -> SubmissionSubmitCoordinatorService -> SubmissionSubmitProcessorService -> SubmissionCommitService; pg-boss tide-submit-recalc for queued work; SubmissionApplicationService.detail for materialisation",
+    "browserAndNetworkExcluded": true
+  },
+  "c1": {
+    "cashflow": null,
+    "debtPlan": null
+  },
+  "c2": {
+    "warmups": [
+      {
+        "submissionId": "fb5c3780-725c-41dc-829d-94e1ce3c6919",
+        "idempotencyKey": "409afce1-2896-4fd5-afae-ccadb3544a9b",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 148362.631,
+        "submitStartedAtMs": 148363.081,
+        "responseElapsedMs": 6587.261,
+        "durableTerminalElapsedMs": 6587.261,
+        "responseSinceWaveMs": 6587.711,
+        "durableTerminalSinceWaveMs": 6587.711,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "a951db34-0bb1-4e0e-a6f8-12f185a0b42c",
+        "idempotencyKey": "89d5849b-0453-4af1-b428-633d5fcd0471",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 154971.148,
+        "submitStartedAtMs": 154971.21,
+        "responseElapsedMs": 6678.617,
+        "durableTerminalElapsedMs": 6678.617,
+        "responseSinceWaveMs": 6678.679,
+        "durableTerminalSinceWaveMs": 6678.679,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      }
+    ],
+    "observations": [
+      {
+        "submissionId": "f6d28894-e938-46db-b42a-7e4afd0be691",
+        "idempotencyKey": "9ef8bafd-1a37-4875-88df-29e24da92af1",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 161654.145,
+        "submitStartedAtMs": 161654.196,
+        "responseElapsedMs": 6589.549,
+        "durableTerminalElapsedMs": 6589.549,
+        "responseSinceWaveMs": 6589.6,
+        "durableTerminalSinceWaveMs": 6589.6,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "7fca1225-7b2e-432e-98c0-7354d7c23e56",
+        "idempotencyKey": "0b73bab2-02b8-464f-af1c-92491ab91c63",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 168247.524,
+        "submitStartedAtMs": 168247.573,
+        "responseElapsedMs": 6598.91,
+        "durableTerminalElapsedMs": 6598.91,
+        "responseSinceWaveMs": 6598.959,
+        "durableTerminalSinceWaveMs": 6598.959,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "da8a5717-2851-4a7d-b29c-315e99ed75e8",
+        "idempotencyKey": "1fe0e1d5-6748-4303-bcdc-d6ea1637ff3c",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 174852.391,
+        "submitStartedAtMs": 174852.472,
+        "responseElapsedMs": 6649.051,
+        "durableTerminalElapsedMs": 6649.051,
+        "responseSinceWaveMs": 6649.132,
+        "durableTerminalSinceWaveMs": 6649.132,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "98c7e946-36fb-4db1-9191-961f494176e8",
+        "idempotencyKey": "01b1d176-32a0-4218-8d87-b8729fca3851",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 181504.615,
+        "submitStartedAtMs": 181504.68,
+        "responseElapsedMs": 6591.265,
+        "durableTerminalElapsedMs": 6591.265,
+        "responseSinceWaveMs": 6591.329,
+        "durableTerminalSinceWaveMs": 6591.33,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "4eea7e57-ad8f-460b-b243-4889a0856e63",
+        "idempotencyKey": "ce8043ac-59e8-405a-b774-75e4700d8682",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 188100.911,
+        "submitStartedAtMs": 188100.982,
+        "responseElapsedMs": 6595.121,
+        "durableTerminalElapsedMs": 6595.121,
+        "responseSinceWaveMs": 6595.191,
+        "durableTerminalSinceWaveMs": 6595.191,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "8dcad85a-9e6a-4571-a9d3-e1576fd1f04f",
+        "idempotencyKey": "13dedd31-6614-4fb0-a693-7abc61990aa6",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 194699.888,
+        "submitStartedAtMs": 194699.939,
+        "responseElapsedMs": 6513.199,
+        "durableTerminalElapsedMs": 6513.199,
+        "responseSinceWaveMs": 6513.25,
+        "durableTerminalSinceWaveMs": 6513.25,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "88fe580d-b0ac-4ef9-a645-bc1cf5665221",
+        "idempotencyKey": "6739f195-105b-4474-9873-513fcc2c76ec",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 201217.104,
+        "submitStartedAtMs": 201217.162,
+        "responseElapsedMs": 6594.059,
+        "durableTerminalElapsedMs": 6594.059,
+        "responseSinceWaveMs": 6594.118,
+        "durableTerminalSinceWaveMs": 6594.117,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "9605ae41-67d6-4ebe-8a2f-3e61fe627467",
+        "idempotencyKey": "6e155bed-b56a-4014-b72b-02b7cf3ca30d",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 207815.786,
+        "submitStartedAtMs": 207815.855,
+        "responseElapsedMs": 6716.307,
+        "durableTerminalElapsedMs": 6716.307,
+        "responseSinceWaveMs": 6716.376,
+        "durableTerminalSinceWaveMs": 6716.376,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "54551d18-dd97-4da4-b7a9-7f983ad606cb",
+        "idempotencyKey": "89a11d6a-2033-4214-a5c7-c8c7c2350f3f",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 214536.955,
+        "submitStartedAtMs": 214536.992,
+        "responseElapsedMs": 6482.238,
+        "durableTerminalElapsedMs": 6482.238,
+        "responseSinceWaveMs": 6482.275,
+        "durableTerminalSinceWaveMs": 6482.275,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "10ff334a-9b2d-4959-8a31-195ace59b272",
+        "idempotencyKey": "5047c759-4c2d-4352-8499-36806437cef5",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 221023.301,
+        "submitStartedAtMs": 221023.338,
+        "responseElapsedMs": 6615.128,
+        "durableTerminalElapsedMs": 6615.128,
+        "responseSinceWaveMs": 6615.164,
+        "durableTerminalSinceWaveMs": 6615.165,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "7aa4defc-8ec4-4d9e-8524-89c40da12ff8",
+        "idempotencyKey": "5990d087-7e53-4925-b6f9-a38815c9e304",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 227644.379,
+        "submitStartedAtMs": 227644.422,
+        "responseElapsedMs": 6986.617,
+        "durableTerminalElapsedMs": 6986.617,
+        "responseSinceWaveMs": 6986.659,
+        "durableTerminalSinceWaveMs": 6986.66,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "7122aef9-bed1-46df-b440-ac8a5ffdcc24",
+        "idempotencyKey": "8bcd34b8-96b0-45ee-b048-996b2fb37bbc",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 234634.211,
+        "submitStartedAtMs": 234634.23,
+        "responseElapsedMs": 9534.095,
+        "durableTerminalElapsedMs": 9534.095,
+        "responseSinceWaveMs": 9534.114,
+        "durableTerminalSinceWaveMs": 9534.114,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "6edebade-3cf8-4027-b4b0-5f0a34da105b",
+        "idempotencyKey": "2e57fa46-c954-4a25-ba4d-76e9b5c21a69",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 244171.34,
+        "submitStartedAtMs": 244171.358,
+        "responseElapsedMs": 9284.972,
+        "durableTerminalElapsedMs": 9284.972,
+        "responseSinceWaveMs": 9284.99,
+        "durableTerminalSinceWaveMs": 9284.99,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "b7d7bdaf-a666-4325-bfc4-6505abeb46fe",
+        "idempotencyKey": "af885242-24a9-490f-bfc3-33d3468e4011",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 253460.675,
+        "submitStartedAtMs": 253460.709,
+        "responseElapsedMs": 6936.563,
+        "durableTerminalElapsedMs": 6936.563,
+        "responseSinceWaveMs": 6936.597,
+        "durableTerminalSinceWaveMs": 6936.597,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "eadbb5b9-5ddc-4797-838d-9426c384f587",
+        "idempotencyKey": "1ce3dd8b-3b21-4e4a-9e2f-864c62378cfb",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 260400.866,
+        "submitStartedAtMs": 260400.904,
+        "responseElapsedMs": 7887.732,
+        "durableTerminalElapsedMs": 7887.732,
+        "responseSinceWaveMs": 7887.77,
+        "durableTerminalSinceWaveMs": 7887.77,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "c88d5c10-2b82-4572-8f3b-291b07139bbd",
+        "idempotencyKey": "a3b8d538-6342-4003-a2e5-929a96e3f637",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 268292.626,
+        "submitStartedAtMs": 268292.657,
+        "responseElapsedMs": 7347.106,
+        "durableTerminalElapsedMs": 7347.106,
+        "responseSinceWaveMs": 7347.137,
+        "durableTerminalSinceWaveMs": 7347.137,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "b8296ed6-e1b9-4a04-9cf9-8bfa1b8cec98",
+        "idempotencyKey": "6da1911d-ac42-4ac9-9199-9f599bd7168f",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 275646.166,
+        "submitStartedAtMs": 275646.216,
+        "responseElapsedMs": 7420.239,
+        "durableTerminalElapsedMs": 7420.239,
+        "responseSinceWaveMs": 7420.29,
+        "durableTerminalSinceWaveMs": 7420.29,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "d9fee6cc-aeca-4e85-ad4d-7d4b61e949f2",
+        "idempotencyKey": "b6153e06-f9af-41eb-810d-a2be6d42be00",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 283070.535,
+        "submitStartedAtMs": 283070.57,
+        "responseElapsedMs": 7724.7,
+        "durableTerminalElapsedMs": 7724.7,
+        "responseSinceWaveMs": 7724.735,
+        "durableTerminalSinceWaveMs": 7724.736,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "f3f315b3-bf04-4b48-a3f3-e1c7e8f37eb4",
+        "idempotencyKey": "438b6473-e855-47a5-9155-e94f8e6e7256",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 290799.087,
+        "submitStartedAtMs": 290799.118,
+        "responseElapsedMs": 7728.907,
+        "durableTerminalElapsedMs": 7728.907,
+        "responseSinceWaveMs": 7728.938,
+        "durableTerminalSinceWaveMs": 7728.938,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      },
+      {
+        "submissionId": "b6e3d558-11c7-416b-acc1-f422aebc317e",
+        "idempotencyKey": "0420cd74-2805-4993-9210-f5a8545623bf",
+        "barrierParticipants": 1,
+        "barrierReleasedAtMs": 298533.231,
+        "submitStartedAtMs": 298533.271,
+        "responseElapsedMs": 12481.263,
+        "durableTerminalElapsedMs": 12481.263,
+        "responseSinceWaveMs": 12481.303,
+        "durableTerminalSinceWaveMs": 12481.303,
+        "responseState": "SUBMITTED",
+        "path": "synchronous",
+        "job": {
+          "exists": false,
+          "state": null,
+          "outputCode": null
+        },
+        "finalState": "SUBMITTED",
+        "failureCode": null,
+        "unfinished": false
+      }
+    ],
+    "summary": {
+      "count": 20,
+      "medianMs": 6716.307,
+      "p95Ms": 9534.095,
+      "maxMs": 12481.263,
+      "p95Rank": 19,
+      "acknowledgementP95Ms": 9534.095
+    },
+    "statusCounts": {
+      "SUBMITTED": 20
+    },
+    "valid": true,
+    "invalidReasons": []
+  },
+  "c3": null,
+  "c4": null,
+  "reconciliationWitness": {
+    "checked": 22,
+    "zero": 22
+  },
+  "screenCriteria": {
+    "c1Cashflow": null,
+    "c1DebtPlan": null,
+    "c2": false,
+    "c3": null,
+    "failures": [
+      "C2_SINGLE_SUBMIT_SCREEN_BUDGET"
+    ]
+  },
+  "warnings": []
+}
