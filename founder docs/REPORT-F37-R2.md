@@ -266,6 +266,14 @@ The required pg-boss hygiene query was run while the owned C4 worker was held li
 
 After the worker shutdown, the same query returned no rows and exit 0. The instrument’s own live witness was `addressPresent:true,count:2`, followed by an empty after-shutdown witness.
 
+The F37-R2 Compose project was disposed successfully. The final host check
+found a separate primary-checkout Compose project named `tide` running
+`tide-api-1`, `tide-postgres-1`, `tide-keycloak-1` and `tide-minio-1`; the
+primary checkout also had unrelated modified web/tool files. I did not stop or
+alter that user-owned stack. Consequently the global demo ports were not free
+at handback, but no F37-R2 container, private database, or API process
+remained.
+
 ## Rules and files
 
 This instrument relies on D4/D45 (INSERT-only fact evidence), D11 (tenant-scoped access), D16 (hierarchy identity), D24 (native currency), D28 (the real coordinator/pg-boss handoff), D65 (the existing submission/consolidation boundary), R5 (server recalculation) and R6 (approved-data immutability). It invoked those existing boundaries and did not change product behavior, resolver SQL, consolidation, queues, state transitions, schema, seed data, thresholds or delivery.
