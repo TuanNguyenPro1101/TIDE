@@ -1,7 +1,41 @@
-F36_READY_FOR_FOUNDER_PUSH=YES — the delivery observer and all local controls are ready for the one founder CI push; the live runner result is still unproven.
+F36_CI_ACCEPTED=YES — GitHub Actions run `33036028687` passed all four jobs on exact SHA `3ec662906548f69852a6dec746f1afc2f688e175`; the runner-side zero-detail valid-submit observer returned `VALID_SUBMITTED`.
 F36_PRODUCT_PATH_CHANGED=NO — only `deploy/delivery-test.sh` and this report changed; no application, package, product, Helm, workflow, demo, or threshold path changed.
 
 # F36 — observe the valid queued submit without loading the API that is doing it
+
+## CI acceptance — 2026-08-27
+
+Founder push run [`33036028687`](https://github.com/TuanNguyenPro1101/TIDE/actions/runs/33036028687)
+tested exact feature SHA `3ec662906548f69852a6dec746f1afc2f688e175`.
+`validate`, `images`, `Gate 1 fixture and browser parity`, and `Kubernetes
+delivery path` all completed successfully. The delivery job ran from
+2026-08-27 03:33:20Z to 03:46:04Z and ended with the authoritative line
+`[delivery-test] completed and cleaned up`.
+
+The runner produced these acceptance witnesses:
+
+- The F35 minimum-cash control used zero pre-terminal detail GETs, observed the
+  exact job `completed`, reached `DRAFT / MIN_CASH_COMMENT_REQUIRED`, sampled a
+  maximum of two active resolver sessions, retained stable API/PostgreSQL pod
+  UIDs with zero restarts, and classified `BUSINESS_REFUSAL_OBSERVED` with no
+  invalid reasons.
+- The F36 valid-submit leg used zero pre-terminal detail GETs and classified
+  `VALID_SUBMITTED` after 33,197 ms. Its exact pg-boss job completed with no
+  output failure code; the exact terminal event was `PROCESSING -> SUBMITTED`;
+  maximum active resolver sessions was two; pod UIDs and restart counts were
+  stable; and only then did one final detail GET return HTTP 200 / `SUBMITTED`.
+  The summary carried `round: "F36"` and no invalid reasons.
+- The forced idempotent replay passed immediately after the valid submit. Every
+  later delivery proof ran: D65 partial refusal and exact A/B/C consolidation,
+  provenance for B31/B32, non-computing approval refusal, template paths, both
+  XLSX and PDF exports, production-header rejection, and the SPA bundle.
+
+This run supports observer amplification as a plausible contributor under the
+measured runner conditions: the prior run failed the valid job with `57014`
+while four detail GETs overlapped it; this exact run removed those reads and the
+job completed. It does not establish necessity or causality, prove that the
+reads were the sole cause, or establish a general capacity limit from one green
+run. No product performance change shipped in F36.
 
 ## Round identity and scope
 

@@ -22,7 +22,7 @@ Read it at the start of a session. Update it before handing the project back.
 
 ---
 
-## Current state — 2026-08-26
+## Current state — 2026-08-27
 
 The PoC delivery is frozen at tag `poc-demo-1` (`e375657`). Later pilot and
 measurement commits do not move or retag it. Gate 1 and Gate 2 are closed; the
@@ -35,15 +35,14 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-Remote `origin/main` is `ff7d9ae`; local `main` includes the accepted F35
-diagnostic and is not pushed. CI run `33024265612` on feature SHA `07d65e0`
-proved `validate`, Gate 1 and `images`; delivery stayed red but is now
-attributed. The no-detail minimum-cash observer completed the exact job and
-returned `DRAFT / MIN_CASH_COMMENT_REQUIRED`. The following valid-submit leg
-kept detail-GET polling: four GETs timed out, its exact job failed with
-PostgreSQL `57014`, and the reconciler wrote `PROCESSING -> DRAFT / WORKER_LOST`.
-F36 removes those pre-terminal GETs from that leg to determine whether they are
-necessary for the failure; it does not change product code or a threshold.
+F36 is accepted and merged locally. CI run `33036028687` on exact feature SHA
+`3ec6629` passed all four jobs. With zero pre-terminal detail GETs, the exact
+valid-submit job completed in 33.2 s, reached `SUBMITTED`, sampled the required
+two resolver sessions, retained stable pods and allowed one final HTTP 200
+detail read. Replay and every later delivery proof passed; cleanup completed.
+This supports observer amplification under that runner condition but does not
+prove a sole cause or clear pilot capacity. F36 changed only the delivery
+instrument, not product performance or thresholds.
 
 D65 is accepted locally and merged. The complete delivery path passed on
 acceptance revision `6da981b`: partial consolidation refused submit at 2/3,
@@ -77,9 +76,8 @@ separate infrastructure) immediately; both can reshape architecture.
 
 Do not open pilot until the blockers named at the end of
 `PLAN-PoC-Pilot.md` are closed. D65 consolidation completeness is closed. The
-remaining repository-critical work is F36 followed by performance at the
-18-entity shape, a real restore exercise, the approval matrix, and a named data
-steward.
+remaining repository-critical work is performance at the 18-entity shape, a
+real restore exercise, the approval matrix, and a named data steward.
 
 ### Local runtime
 
