@@ -44,6 +44,13 @@ This supports observer amplification under that runner condition but does not
 prove a sole cause or clear pilot capacity. F36 changed only the delivery
 instrument, not product performance or thresholds.
 
+F37 Round 1 is **INVALID and not merged** (`feature/f37-pilot-capacity` at
+`2b207b2`). Its burst recycled non-current versions over only three logical
+coordinates, so C2–C4 are not pilot capacity evidence. The founder authorised
+R2 to insert distinguishable neutral source facts in private test databases so
+five/17 different current unit submissions can be measured honestly; product,
+schema, seed, demo and thresholds remain out of scope.
+
 D65 is accepted locally and merged. The complete delivery path passed on
 acceptance revision `6da981b`: partial consolidation refused submit at 2/3,
 full refresh pinned exact current A/B/C, approval reached `APPROVED`, both

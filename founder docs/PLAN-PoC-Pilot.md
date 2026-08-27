@@ -125,7 +125,7 @@ hành, không phải trình diễn.
 | ID | Việc | Ngưỡng |
 |---|---|---|
 | **B1.1** | Đóng F35/F36 — phân biệt worker thật sự hỏng với observer tự khuếch đại tải | **ĐÃ XONG 27/08/2026.** Run `33036028687` trên exact SHA `3ec6629` xanh cả bốn job. Minimum-cash trả đúng `MIN_CASH_COMMENT_REQUIRED`; valid queued submit không còn detail GET trước terminal, hoàn tất `SUBMITTED` sau 33,2 giây; replay và toàn bộ proof phía sau đều chạy. Đây là bằng chứng observer là tác nhân khả dĩ trong điều kiện runner, không phải bằng chứng đã đạt năng lực pilot |
-| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
+| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **ĐANG LÀM.** F37-R1 bị nghiệm thu `INVALID`: burst 5 hồ sơ dùng nhiều version non-current trên chỉ 3 entity, nên số đo không đại diện tải pilot. Founder đã duyệt R2 dùng source facts trung tính trong private test DB để đo đúng 5/17 đơn vị khác nhau. Ngưỡng giữ nguyên: p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
 | **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
 
