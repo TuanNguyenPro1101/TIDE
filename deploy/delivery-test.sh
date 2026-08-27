@@ -1151,7 +1151,7 @@ f36_observe_valid_submit() {
     FROM (SELECT 1) anchor
     LEFT JOIN exact_job j ON TRUE;"
 
-  if ! [[ "$started_ms" =~ ^[0-9]+$ ]]; then
+  if [ -z "$base_reason" ] && ! [[ "$started_ms" =~ ^[0-9]+$ ]]; then
     base_reason='OBSERVER_CLOCK_INVALID'
   fi
 
@@ -1712,6 +1712,289 @@ f36_observer_contract_probe() {
   echo '[delivery-test] F36 observer-contract probe passed: zero-detail success and eight distinct fail-closed decoys.'
   return 0
 }
+
+f36_observer_actual_flow_probe() (
+  set +e
+  local submission='00000000-0000-4000-8000-00000000f370'
+  local terminal_event='00000000-0000-4000-8000-00000000f375'
+  local stable_pod='{"api":[{"name":"api-1","uid":"00000000-0000-4000-8000-00000000f376","restartCount":0}],"postgres":[{"name":"pg-1","uid":"00000000-0000-4000-8000-00000000f377","restartCount":0}]}'
+  local changed_uid_pod='{"api":[{"name":"api-1","uid":"00000000-0000-4000-8000-00000000f378","restartCount":0}],"postgres":[{"name":"pg-1","uid":"00000000-0000-4000-8000-00000000f377","restartCount":0}]}'
+  local changed_restart_pod='{"api":[{"name":"api-1","uid":"00000000-0000-4000-8000-00000000f376","restartCount":1}],"postgres":[{"name":"pg-1","uid":"00000000-0000-4000-8000-00000000f377","restartCount":0}]}'
+  local before_cgroup='{"nrThrottled":10,"throttledUsec":20}'
+  local after_cgroup='{"nrThrottled":11,"throttledUsec":23}'
+  local success_template='{"jobRowCount":1,"jobId":"%JOB%","name":"tide-submit-recalc","jobState":"%STATE%","retryCount":0,"startedOn":"2026-08-27T00:00:00.000Z","completedOn":"2026-08-27T00:00:01.000Z","dataType":"object","dataTenantId":"00000000-0000-4000-8000-000000000001","dataSubmissionId":"00000000-0000-4000-8000-00000000f370","outputType":null,"outputCode":null,"claimEventCount":1,"claimEventId":"%JOB%","submissionRowCount":1,"submissionState":"SUBMITTED","terminalEventCount":1,"terminalEventId":"00000000-0000-4000-8000-00000000f375","terminalEventFromState":"PROCESSING","terminalEventToState":"SUBMITTED","terminalEventFailureCode":null,"latestEventId":"00000000-0000-4000-8000-00000000f375","latestEventFailureCode":null,"activeResolverSessions":%SESSIONS%}'
+  local failed_template='{"jobRowCount":1,"jobId":"%JOB%","name":"tide-submit-recalc","jobState":"failed","retryCount":2,"startedOn":"2026-08-27T00:00:00.000Z","completedOn":"2026-08-27T00:00:31.000Z","dataType":"object","dataTenantId":"00000000-0000-4000-8000-000000000001","dataSubmissionId":"00000000-0000-4000-8000-00000000f370","outputType":"object","outputCode":"57014","claimEventCount":1,"claimEventId":"%JOB%","submissionRowCount":1,"submissionState":"PROCESSING","terminalEventCount":0,"terminalEventId":null,"terminalEventFromState":null,"terminalEventToState":null,"terminalEventFailureCode":null,"latestEventId":"%JOB%","latestEventFailureCode":null,"activeResolverSessions":%SESSIONS%}'
+  local case_name=''
+  local job_id=''
+  local expected_rc=0
+  local expected_outcome=''
+  local expected_reasons=''
+  local expected_curl_count=0
+  local expected_order=''
+  local expected_sessions=0
+  local expected_before=''
+  local expected_after=''
+  local record=''
+  local actual=''
+  local actual_outcome=''
+  local actual_reasons=''
+  local actual_final_count=''
+  local actual_final_status=''
+  local actual_final_state=''
+  local case_rc=0
+  local case_output=''
+
+  f35_now_ms() {
+    local clock_index="$(cat "$F36_FLOW_CLOCK_FILE" 2>/dev/null || printf '0')"
+    local value="${F36_FLOW_CLOCK_VALUES[$clock_index]-}"
+    if [ -z "$value" ]; then
+      printf '%s' 'CLOCK_SEQUENCE_EXHAUSTED' >"$F36_FLOW_BREAK_FILE"
+      return 1
+    fi
+    printf '%s' "$((clock_index + 1))" >"$F36_FLOW_CLOCK_FILE"
+    printf '%s' "$value"
+  }
+
+  f35_run_observer_query() {
+    local request_timeout="$2"
+    local statement_timeout_ms="$3"
+    local query_index="$F36_FLOW_QUERY_INDEX"
+    if [ "$request_timeout" != '5000ms' ] || [ "$statement_timeout_ms" != '1000' ]; then
+      printf '%s' 'OBSERVER_TIMEOUT_ARGUMENT_INVALID' >"$F36_FLOW_BREAK_FILE"
+      return 1
+    fi
+    record="${F36_FLOW_QUERY_RECORDS[$query_index]-}"
+    if [ -z "$record" ]; then
+      printf '%s' 'QUERY_SEQUENCE_EXHAUSTED' >"$F36_FLOW_BREAK_FILE"
+      return 1
+    fi
+    printf '%s\n' "query:${F36_FLOW_QUERY_STATES[$query_index]}" >>"$F36_FLOW_CALLS_FILE"
+    F36_FLOW_LAST_QUERY_STATE="${F36_FLOW_QUERY_STATES[$query_index]}"
+    F36_FLOW_QUERY_INDEX=$((F36_FLOW_QUERY_INDEX + 1))
+    F35_OBSERVER_QUERY_OUTPUT="$record"
+    return 0
+  }
+
+  f35_capture_pod_witness() {
+    printf '%s\n' 'pod' >>"$F36_FLOW_CALLS_FILE"
+    F35_CAPTURED_POD_WITNESS_JSON="$F36_FLOW_POD_AFTER_JSON"
+    return 0
+  }
+
+  f35_capture_postgres_cgroup() {
+    printf '%s\n' 'cgroup' >>"$F36_FLOW_CALLS_FILE"
+    F35_CAPTURED_CGROUP_JSON="$F36_FLOW_CGROUP_AFTER_JSON"
+    return 0
+  }
+
+  sleep() {
+    printf '%s\n' "sleep:$1" >>"$F36_FLOW_CALLS_FILE"
+    return 0
+  }
+
+  curl() {
+    local output=''
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --output) output="${2:-}"; shift 2; continue ;;
+        --write-out) shift 2; continue ;;
+      esac
+      shift
+    done
+    if [ "$F36_FLOW_LAST_QUERY_STATE" != 'completed' ]; then
+      printf '%s' 'DETAIL_GET_BEFORE_TERMINAL' >"$F36_FLOW_BREAK_FILE"
+      printf '%s\n' 'curl:before-terminal' >>"$F36_FLOW_CALLS_FILE"
+      return 1
+    fi
+    local curl_count="$(cat "$F36_FLOW_CURL_FILE" 2>/dev/null || printf '0')"
+    curl_count=$((curl_count + 1))
+    printf '%s' "$curl_count" >"$F36_FLOW_CURL_FILE"
+    if [ "$curl_count" -ne 1 ]; then
+      printf '%s' 'FINAL_DETAIL_GET_COUNT_INVALID' >"$F36_FLOW_BREAK_FILE"
+      printf '%s\n' 'curl:duplicate-final' >>"$F36_FLOW_CALLS_FILE"
+      return 1
+    fi
+    if [ -z "$output" ]; then
+      printf '%s' 'FINAL_DETAIL_OUTPUT_PATH_MISSING' >"$F36_FLOW_BREAK_FILE"
+      return 1
+    fi
+    printf '%s\n' 'curl:final' >>"$F36_FLOW_CALLS_FILE"
+    printf '%s\n' '{"submission":{"state":"SUBMITTED"},"latestEvent":{"failureCode":null}}' >"$output"
+    printf '200'
+  }
+
+  f36_actual_make_success_record() {
+    local result="${success_template//%JOB%/$1}"
+    result="${result//%STATE%/$2}"
+    result="${result//%SESSIONS%/$3}"
+    printf '%s' "$result"
+  }
+
+  f36_actual_make_failed_record() {
+    local result="${failed_template//%JOB%/$1}"
+    result="${result//%SESSIONS%/$2}"
+    printf '%s' "$result"
+  }
+
+  f36_actual_flow_run_case() {
+    local name="$1"
+    local expected_final_required=0
+    F36_FLOW_QUERY_INDEX=0
+    F36_FLOW_LAST_QUERY_STATE=''
+    F36_FLOW_POD_AFTER_JSON="$stable_pod"
+    F36_FLOW_CGROUP_AFTER_JSON="$after_cgroup"
+    F36_FLOW_CLOCK_FILE="$TMP_DIR/f36-actual-flow-${name}.clock"
+    F36_FLOW_CALLS_FILE="$TMP_DIR/f36-actual-flow-${name}.calls"
+    F36_FLOW_CURL_FILE="$TMP_DIR/f36-actual-flow-${name}.curl"
+    F36_FLOW_BREAK_FILE="$TMP_DIR/f36-actual-flow-${name}.break"
+    : >"$F36_FLOW_CALLS_FILE"
+    : >"$F36_FLOW_BREAK_FILE"
+    printf '%s' '0' >"$F36_FLOW_CLOCK_FILE"
+    printf '%s' '0' >"$F36_FLOW_CURL_FILE"
+    expected_before="$stable_pod"
+    expected_after="$stable_pod"
+    expected_sessions=2
+    case "$name" in
+      live-no-detail)
+        job_id='00000000-0000-4000-8000-00000000f371'
+        F36_FLOW_QUERY_STATES=(created retry active completed)
+        F36_FLOW_QUERY_RECORDS=(
+          "$(f36_actual_make_success_record "$job_id" created 2)"
+          "$(f36_actual_make_success_record "$job_id" retry 2)"
+          "$(f36_actual_make_success_record "$job_id" active 2)"
+          "$(f36_actual_make_success_record "$job_id" completed 2)"
+        )
+        F36_FLOW_CLOCK_VALUES=(0 10 2010 2020 4020 4030 6030 6040)
+        expected_rc=0; expected_outcome='VALID_SUBMITTED'; expected_reasons=''
+        expected_curl_count=1; expected_final_required=1
+        expected_order='query:created,sleep:2,query:retry,sleep:2,query:active,sleep:2,query:completed,pod,cgroup,curl:final'
+        ;;
+      deadline-terminal)
+        job_id='00000000-0000-4000-8000-00000000f372'
+        F36_FLOW_QUERY_STATES=(completed)
+        F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_success_record "$job_id" completed 2)")
+        F36_FLOW_CLOCK_VALUES=(0 120000)
+        expected_after='null'
+        expected_sessions=0
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='OBSERVER_DEADLINE_EXCEEDED,POD_WITNESS_INVALID,RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_curl_count=0; expected_order='query:completed'
+        ;;
+      failed-concurrency-one)
+        job_id='00000000-0000-4000-8000-00000000f373'
+        F36_FLOW_QUERY_STATES=(failed)
+        F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_failed_record "$job_id" 1)")
+        F36_FLOW_CLOCK_VALUES=(0 10)
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_curl_count=0; expected_sessions=1; expected_order='query:failed,pod,cgroup'
+        ;;
+      pod-uid-changed)
+        job_id='00000000-0000-4000-8000-00000000f374'
+        F36_FLOW_QUERY_STATES=(completed)
+        F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_success_record "$job_id" completed 2)")
+        F36_FLOW_CLOCK_VALUES=(0 10)
+        F36_FLOW_POD_AFTER_JSON="$changed_uid_pod"
+        expected_after="$changed_uid_pod"
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='POD_UID_OR_RESTART_CHANGED'
+        expected_curl_count=0; expected_order='query:completed,pod,cgroup'
+        ;;
+      pod-restart-changed)
+        job_id='00000000-0000-4000-8000-00000000f379'
+        F36_FLOW_QUERY_STATES=(completed)
+        F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_success_record "$job_id" completed 2)")
+        F36_FLOW_CLOCK_VALUES=(0 10)
+        F36_FLOW_POD_AFTER_JSON="$changed_restart_pod"
+        expected_after="$changed_restart_pod"
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='POD_UID_OR_RESTART_CHANGED'
+        expected_curl_count=0; expected_order='query:completed,pod,cgroup'
+        ;;
+      *)
+        echo "[delivery-test] F36 actual-flow probe has unknown case=$name" >&2
+        return 1
+        ;;
+    esac
+    f36_initialize_followup_context "$expected_before" "$before_cgroup" ''
+    F35_FORCED_FAILURE=0
+    case_output="$TMP_DIR/f36-actual-flow-${name}.log"
+    f36_observe_valid_submit 'f36-probe-token' "$submission" "$job_id" 0 201 PROCESSING_CLAIM >"$case_output" 2>&1
+    case_rc=$?
+    if ! actual="$(F36_FLOW_SUMMARY_JSON="$F35_FOLLOWUP_SUMMARY_JSON" node -e '
+      const summary = JSON.parse(process.env.F36_FLOW_SUMMARY_JSON);
+      process.stdout.write(JSON.stringify({
+        outcome: summary.observationOutcome,
+        reasons: summary.reasons,
+        finalCount: summary.finalDetailGetCount,
+        finalStatus: summary.finalIngressHttpStatus,
+        finalState: summary.finalIngressState,
+        before: summary.podWitness?.beforeValidPost ?? null,
+        after: summary.podWitness?.afterTerminal ?? null,
+        sessions: summary.maxActiveResolverSessions,
+      }));
+    ' 2>/dev/null)"; then
+      actual='{}'
+    fi
+    actual_outcome="$(F36_FLOW_JSON="$actual" node -e 'process.stdout.write(JSON.parse(process.env.F36_FLOW_JSON).outcome ?? "")' 2>/dev/null || true)"
+    actual_reasons="$(F36_FLOW_JSON="$actual" node -e 'process.stdout.write((JSON.parse(process.env.F36_FLOW_JSON).reasons ?? []).join(","))' 2>/dev/null || true)"
+    actual_final_count="$(F36_FLOW_JSON="$actual" node -e 'process.stdout.write(String(JSON.parse(process.env.F36_FLOW_JSON).finalCount ?? ""))' 2>/dev/null || true)"
+    actual_final_status="$(F36_FLOW_JSON="$actual" node -e 'process.stdout.write(String(JSON.parse(process.env.F36_FLOW_JSON).finalStatus ?? ""))' 2>/dev/null || true)"
+    actual_final_state="$(F36_FLOW_JSON="$actual" node -e 'process.stdout.write(String(JSON.parse(process.env.F36_FLOW_JSON).finalState ?? ""))' 2>/dev/null || true)"
+    local call_order="$(paste -sd, "$F36_FLOW_CALLS_FILE")"
+    local curl_count="$(cat "$F36_FLOW_CURL_FILE")"
+    local break_reason="$(cat "$F36_FLOW_BREAK_FILE")"
+    if [ "$case_rc" -ne "$expected_rc" ] || [ "$actual_outcome" != "$expected_outcome" ] \
+      || [ "$actual_reasons" != "$expected_reasons" ] || [ "$curl_count" -ne "$expected_curl_count" ] \
+      || [ "$call_order" != "$expected_order" ] || [ "$actual_final_count" != "$expected_curl_count" ] \
+      || { [ "$name" = 'live-no-detail' ] && { [ "$actual_final_status" != '200' ] || [ "$actual_final_state" != 'SUBMITTED' ]; }; } \
+      || [ -n "$break_reason" ]; then
+      echo "[delivery-test] F36 actual-flow probe mismatch case=$name rc=$case_rc outcome=$actual_outcome reasons=$actual_reasons callOrder=$call_order curlCount=$curl_count break=${break_reason:-none}" >&2
+      return 1
+    fi
+    if ! F36_FLOW_SUMMARY_JSON="$F35_FOLLOWUP_SUMMARY_JSON" \
+      F36_FLOW_EXPECTED_BEFORE="$expected_before" \
+      F36_FLOW_EXPECTED_AFTER="$expected_after" \
+      F36_FLOW_EXPECTED_SESSIONS="$expected_sessions" node -e '
+        const summary = JSON.parse(process.env.F36_FLOW_SUMMARY_JSON);
+        if (JSON.stringify(summary.podWitness?.beforeValidPost ?? null) !== process.env.F36_FLOW_EXPECTED_BEFORE
+          || JSON.stringify(summary.podWitness?.afterTerminal ?? null) !== process.env.F36_FLOW_EXPECTED_AFTER
+          || summary.maxActiveResolverSessions !== Number(process.env.F36_FLOW_EXPECTED_SESSIONS)) process.exit(1);
+      ' 2>/dev/null; then
+      echo "[delivery-test] F36 actual-flow probe witness mismatch case=$name" >&2
+      return 1
+    fi
+    return 0
+  }
+
+  for case_name in live-no-detail deadline-terminal failed-concurrency-one pod-uid-changed pod-restart-changed; do
+    if ! f36_actual_flow_run_case "$case_name"; then
+      return 1
+    fi
+  done
+
+  F36_FLOW_QUERY_INDEX=0
+  F36_FLOW_LAST_QUERY_STATE=''
+  F36_FLOW_CLOCK_VALUES=(0)
+  F36_FLOW_CLOCK_FILE="$TMP_DIR/f36-actual-flow-reason.clock"
+  F36_FLOW_CALLS_FILE="$TMP_DIR/f36-actual-flow-reason.calls"
+  F36_FLOW_CURL_FILE="$TMP_DIR/f36-actual-flow-reason.curl"
+  F36_FLOW_BREAK_FILE="$TMP_DIR/f36-actual-flow-reason.break"
+  : >"$F36_FLOW_CALLS_FILE"
+  : >"$F36_FLOW_BREAK_FILE"
+  printf '%s' '0' >"$F36_FLOW_CLOCK_FILE"
+  printf '%s' '0' >"$F36_FLOW_CURL_FILE"
+  f36_initialize_followup_context 'null' "$before_cgroup" 'PRECONDITION_CAPTURE_FAILED'
+  case_output="$TMP_DIR/f36-actual-flow-reason.log"
+  f36_observe_valid_submit 'f36-probe-token' "$submission" '' '' 201 PROCESSING_CLAIM >"$case_output" 2>&1
+  case_rc=$?
+  actual_reasons="$(F36_FLOW_SUMMARY_JSON="$F35_FOLLOWUP_SUMMARY_JSON" node -e 'process.stdout.write(JSON.parse(process.env.F36_FLOW_SUMMARY_JSON).reasons.join(","))' 2>/dev/null || true)"
+  local reason_call_order="$(paste -sd, "$F36_FLOW_CALLS_FILE")"
+  local reason_curl_count="$(cat "$F36_FLOW_CURL_FILE")"
+  if [ "$case_rc" -eq 0 ] || [ -n "$reason_call_order" ] || [ "$reason_curl_count" -ne 0 ] \
+    || [[ ",$actual_reasons," != *',PRECONDITION_CAPTURE_FAILED,'* ]]; then
+    echo "[delivery-test] F36 actual-flow probe reason-preservation mismatch rc=$case_rc reasons=$actual_reasons callOrder=$reason_call_order" >&2
+    return 1
+  fi
+  echo '[delivery-test] F36 actual-flow probe passed: live-state ordering, final-read ordering, deadline, failed-job gates, pod brackets, and precondition reason preservation.'
+  return 0
+)
 
 f35_observe_forced_failure() {
   local token="$1"
@@ -5689,6 +5972,11 @@ if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "
   fi
   if [[ "${TIDE_F36_OBSERVER_CONTRACT_PROBE:-0}" == '1' ]]; then
     if ! f36_observer_contract_probe; then
+      return 1
+    fi
+  fi
+  if [[ "${TIDE_F36_OBSERVER_ACTUAL_FLOW_PROBE:-0}" == '1' ]]; then
+    if ! f36_observer_actual_flow_probe; then
       return 1
     fi
   fi
