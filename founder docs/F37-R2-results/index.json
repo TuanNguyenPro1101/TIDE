@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "diagnostic": "F37-R2",
+  "expectedFiles": [
+    "c1-edge-unanalysed.json",
+    "c1-edge-analysed.json",
+    "c2-edge-unanalysed.json",
+    "c2-edge-analysed.json",
+    "c3-edge-unanalysed.json",
+    "c3-edge-analysed.json",
+    "c4-edge-unanalysed.json"
+  ],
+  "cells": [
+    {
+      "filename": "c1-edge-unanalysed.json",
+      "database": "tide_api_1fbcc627b3c342558ad0891ce4bfbbd8",
+      "cell": "c1-detail",
+      "statisticsState": "five-tables-analysed-edge-unanalysed",
+      "status": "PASS",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "9567ab6e7a20ab3828bdbf693fe4b8f764d27ae32c1c79a8579b5e3e6acff078"
+    },
+    {
+      "filename": "c1-edge-analysed.json",
+      "database": "tide_api_c9de70382f964bb88dab9f76699baa83",
+      "cell": "c1-detail",
+      "statisticsState": "five-tables-plus-edge-analysed",
+      "status": "FAIL",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "3fe37a609921e8d5b2a263229f24ebf2c52e287846826df41f9b16f8dcb7bd8b"
+    },
+    {
+      "filename": "c2-edge-unanalysed.json",
+      "database": "tide_api_21d36d5c5ee142bd9f44d7e80d7ebcff",
+      "cell": "c2-single-submit",
+      "statisticsState": "five-tables-analysed-edge-unanalysed",
+      "status": "PASS",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "9567ab6e7a20ab3828bdbf693fe4b8f764d27ae32c1c79a8579b5e3e6acff078"
+    },
+    {
+      "filename": "c2-edge-analysed.json",
+      "database": "tide_api_914a6b07922e4b35af97f9110150e155",
+      "cell": "c2-single-submit",
+      "statisticsState": "five-tables-plus-edge-analysed",
+      "status": "FAIL",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "3fe37a609921e8d5b2a263229f24ebf2c52e287846826df41f9b16f8dcb7bd8b"
+    },
+    {
+      "filename": "c3-edge-unanalysed.json",
+      "database": "tide_api_8cdc35e68e784ea19afe6246153357de",
+      "cell": "c3-five-way",
+      "statisticsState": "five-tables-analysed-edge-unanalysed",
+      "status": "FAIL",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "9567ab6e7a20ab3828bdbf693fe4b8f764d27ae32c1c79a8579b5e3e6acff078"
+    },
+    {
+      "filename": "c3-edge-analysed.json",
+      "database": "tide_api_5e6dc857daed4ce1a16d92e8566a178f",
+      "cell": "c3-five-way",
+      "statisticsState": "five-tables-plus-edge-analysed",
+      "status": "FAIL",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "3fe37a609921e8d5b2a263229f24ebf2c52e287846826df41f9b16f8dcb7bd8b"
+    },
+    {
+      "filename": "c4-edge-unanalysed.json",
+      "database": "tide_api_71b6cf67163b4b538a5dfc7e7194d0c3",
+      "cell": "c4-stress",
+      "statisticsState": "five-tables-analysed-edge-unanalysed",
+      "status": "PASS",
+      "errors": [],
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "planFingerprintV2": "0e823038d8960c2dd519c425eb1e3f1b61cde54f4f6feed01219d3b3c92c60fb"
+    }
+  ],
+  "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+  "fixturePairsEqual": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "localScreen": "FAIL",
+  "pilotGateClosed": "NO"
+}
