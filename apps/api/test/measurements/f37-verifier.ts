@@ -58,6 +58,14 @@ export type F37WorkloadValidity = {
   readonly reasons: readonly string[];
 };
 
+export type F37DetailWorkloadExpectation = {
+  readonly cashflowTemplateVersionId: string;
+  readonly debtPlanTemplateVersionId: string;
+  readonly parentEntityId: string;
+  readonly memberEntityId: string;
+  readonly marchPeriodId: string;
+};
+
 export function verifyFixtureShape(observed: number, expected: number): F37WorkloadValidity {
   return observed === expected
     ? { valid: true, reasons: [] }
@@ -76,12 +84,40 @@ export function verifyCurrentSubmissionWorkload(rows: readonly F37WorkloadRow[],
   const reasons = new Set<string>();
   if (rows.length !== expectedCount) reasons.add('SUBMIT_WORKLOAD_COUNT_MISMATCH');
   const coordinates = new Set<string>();
+  const submissionIds = new Set<string>();
   for (const row of rows) {
     if (!row.isCurrent || row.state !== 'DRAFT' || row.versionNo !== 1 || row.supersedesId !== null) reasons.add('NON_CURRENT_SUBMISSION_SAMPLE');
     if (row.kind !== 'UNIT') reasons.add('SUBMISSION_KIND_INVALID');
+    if (submissionIds.has(row.submissionId)) reasons.add('DUPLICATE_SUBMISSION_ID');
+    submissionIds.add(row.submissionId);
     if (coordinates.has(row.coordinate)) reasons.add('DUPLICATE_SUBMISSION_COORDINATE');
     coordinates.add(row.coordinate);
   }
+  return { valid: reasons.size === 0, reasons: [...reasons] };
+}
+
+export function verifyDetailSubmissionWorkload(
+  rows: readonly F37WorkloadRow[],
+  expected: F37DetailWorkloadExpectation,
+): F37WorkloadValidity {
+  const reasons = new Set<string>();
+  const cashflowRows = rows.filter((row) => row.templateVersionId === expected.cashflowTemplateVersionId);
+  const debtPlanRows = rows.filter((row) => row.templateVersionId === expected.debtPlanTemplateVersionId);
+  const matchesShape = (row: F37WorkloadRow | undefined, templateVersionId: string, entityId: string): boolean => row !== undefined
+    && row.templateVersionId === templateVersionId
+    && row.entityId === entityId
+    && row.periodId === expected.marchPeriodId
+    && row.kind === 'UNIT'
+    && row.state === 'DRAFT'
+    && row.isCurrent
+    && row.versionNo === 1
+    && row.supersedesId === null;
+  if (rows.length !== 2 || cashflowRows.length !== 1 || !matchesShape(cashflowRows[0], expected.cashflowTemplateVersionId, expected.parentEntityId)) reasons.add('C1_CASHFLOW_DETAIL_SHAPE_INVALID');
+  if (rows.length !== 2 || debtPlanRows.length !== 1 || !matchesShape(debtPlanRows[0], expected.debtPlanTemplateVersionId, expected.memberEntityId)) reasons.add('C1_DEBT_PLAN_DETAIL_SHAPE_INVALID');
+  const submissionIds = rows.map((row) => row.submissionId);
+  if (new Set(submissionIds).size !== submissionIds.length) reasons.add('C1_DETAIL_SUBMISSION_ID_DUPLICATE');
+  const coordinates = rows.map((row) => row.coordinate);
+  if (new Set(coordinates).size !== coordinates.length) reasons.add('C1_DETAIL_COORDINATE_DUPLICATE');
   return { valid: reasons.size === 0, reasons: [...reasons] };
 }
 
@@ -200,7 +236,13 @@ export function verifySubmitObservations(
   observations: readonly F37SubmitObservation[],
 ): F37SubmitValidity {
   const reasons = new Set<string>();
+  const submissionIds = new Set<string>();
+  const idempotencyKeys = new Set<string>();
   for (const observation of observations) {
+    if (submissionIds.has(observation.submissionId)) reasons.add('DUPLICATE_SUBMISSION_ID');
+    submissionIds.add(observation.submissionId);
+    if (idempotencyKeys.has(observation.idempotencyKey)) reasons.add('DUPLICATE_IDEMPOTENCY_KEY');
+    idempotencyKeys.add(observation.idempotencyKey);
     for (const reason of verifySubmitObservation(observation).reasons) reasons.add(reason);
   }
   return { valid: reasons.size === 0, reasons: [...reasons] };
@@ -236,6 +278,18 @@ export function verifyFiveWayResults(
   if (observations.some((observation) => observation.unfinished)) {
     reasons.add('FIVE_WAY_TERMINAL_SAMPLE_MISSING');
   }
+  for (const reason of verifySubmitObservations(observations).reasons) reasons.add(reason);
+  return { valid: reasons.size === 0, reasons: [...reasons] };
+}
+
+export function verifyStressResults(
+  observations: readonly F37SubmitObservation[],
+  expectedWidth = 17,
+): F37FiveWayVerification {
+  const reasons = new Set<string>();
+  if (observations.length !== expectedWidth || observations.some((observation) => observation.barrierParticipants !== expectedWidth || observation.submitStartedAtMs < observation.barrierReleasedAtMs)) reasons.add('STRESS_START_BARRIER_NOT_PROVEN');
+  if (!observations.some((observation) => observation.path === 'queued' && observation.responseState === 'PROCESSING' && observation.job.exists)) reasons.add('INVALID_CONCURRENCY_NOT_EXERCISED');
+  if (observations.some((observation) => observation.unfinished)) reasons.add('STRESS_TERMINAL_SAMPLE_MISSING');
   for (const reason of verifySubmitObservations(observations).reasons) reasons.add(reason);
   return { valid: reasons.size === 0, reasons: [...reasons] };
 }

@@ -10,7 +10,7 @@
     "cpuCount": 10,
     "postgresVersion": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
     "composeResourceLimits": "worktree Compose PostgreSQL only; no CPU or memory limit; API and measurement run on the host.",
-    "databaseIdentity": "tide_api_1fbcc627b3c342558ad0891ce4bfbbd8",
+    "databaseIdentity": "tide_api_a193e4ea8e694810bdb0e2cca473b774",
     "entityCount": 18,
     "directEdgeCount": 17,
     "periodCount": 66,
@@ -156,14 +156,14 @@
       {
         "relation": "cell_binding",
         "lastAnalyze": null,
-        "lastAutoanalyze": "2026-08-27T13:32:05.792Z",
-        "pgStatsRows": 15,
-        "reltuples": 138,
-        "relpages": 4
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": -1,
+        "relpages": 0
       },
       {
         "relation": "entity",
-        "lastAnalyze": "2026-08-27T13:32:11.113Z",
+        "lastAnalyze": "2026-08-27T15:24:16.144Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 8,
         "reltuples": 18,
@@ -179,7 +179,7 @@
       },
       {
         "relation": "fact_value",
-        "lastAnalyze": "2026-08-27T13:32:11.117Z",
+        "lastAnalyze": "2026-08-27T15:24:16.149Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 18,
         "reltuples": 577,
@@ -187,7 +187,7 @@
       },
       {
         "relation": "fact_value_2025",
-        "lastAnalyze": "2026-08-27T13:32:11.118Z",
+        "lastAnalyze": "2026-08-27T15:24:16.149Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 18,
         "reltuples": 2,
@@ -195,15 +195,15 @@
       },
       {
         "relation": "fact_value_2026",
-        "lastAnalyze": "2026-08-27T13:32:11.120Z",
-        "lastAutoanalyze": "2026-08-27T13:32:05.786Z",
+        "lastAnalyze": "2026-08-27T15:24:16.151Z",
+        "lastAutoanalyze": "2026-08-27T15:24:13.383Z",
         "pgStatsRows": 18,
         "reltuples": 535,
         "relpages": 18
       },
       {
         "relation": "fact_value_2027",
-        "lastAnalyze": "2026-08-27T13:32:11.120Z",
+        "lastAnalyze": "2026-08-27T15:24:16.152Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 18,
         "reltuples": 40,
@@ -211,7 +211,7 @@
       },
       {
         "relation": "fact_value_2028",
-        "lastAnalyze": "2026-08-27T13:32:11.121Z",
+        "lastAnalyze": "2026-08-27T15:24:16.153Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 0,
         "reltuples": 0,
@@ -219,7 +219,7 @@
       },
       {
         "relation": "fact_value_default",
-        "lastAnalyze": "2026-08-27T13:32:11.121Z",
+        "lastAnalyze": "2026-08-27T15:24:16.153Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 0,
         "reltuples": 0,
@@ -227,7 +227,7 @@
       },
       {
         "relation": "indicator",
-        "lastAnalyze": "2026-08-27T13:32:11.115Z",
+        "lastAnalyze": "2026-08-27T15:24:16.146Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 10,
         "reltuples": 20,
@@ -235,15 +235,15 @@
       },
       {
         "relation": "period",
-        "lastAnalyze": "2026-08-27T13:32:11.114Z",
-        "lastAutoanalyze": "2026-08-27T13:32:05.499Z",
+        "lastAnalyze": "2026-08-27T15:24:16.145Z",
+        "lastAutoanalyze": "2026-08-27T15:24:13.330Z",
         "pgStatsRows": 9,
         "reltuples": 66,
         "relpages": 1
       },
       {
         "relation": "tenant",
-        "lastAnalyze": "2026-08-27T13:32:11.112Z",
+        "lastAnalyze": "2026-08-27T15:24:16.142Z",
         "lastAutoanalyze": null,
         "pgStatsRows": 4,
         "reltuples": 1,
@@ -279,7 +279,7 @@
   },
   "runtimeIdentity": {
     "runtimeCurrentUser": "tide_runtime",
-    "runtimeDatabase": "tide_api_1fbcc627b3c342558ad0891ce4bfbbd8",
+    "runtimeDatabase": "tide_api_a193e4ea8e694810bdb0e2cca473b774",
     "runtimeApplicationName": "f37-r2-app-c1-detail",
     "runtimeRoleIsMemberOfTideApp": true,
     "pgBossVersion": 37,
@@ -298,6 +298,35 @@
     "expectedCount": 0,
     "rows": [],
     "coordinateSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "detailWorkload": {
+    "rows": [
+      {
+        "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
+        "entityId": "00000000-0000-4000-8000-000000000101",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "DRAFT",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-000000000101|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
+        "entityId": "00000000-0000-4000-8000-000000000102",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000804",
+        "state": "DRAFT",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000804|00000000-0000-4000-8000-000000000102|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      }
+    ],
+    "coordinateSha256": "16b632e40f64cc65458e6772cbe4b105174fea199d811bdef4a11e99bc14d619"
   },
   "measurementProtocol": {
     "detailWarmups": 2,
@@ -318,240 +347,240 @@
   "c1": {
     "cashflow": {
       "template": "CASHFLOW_DEMO",
-      "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+      "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
       "warmupsMs": [
-        68.377,
-        68.406
+        67.942,
+        71.364
       ],
       "observations": [
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 68.362
+          "elapsedMs": 76.341
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 68.249
+          "elapsedMs": 77.359
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 68.587
+          "elapsedMs": 68.297
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 69.816
+          "elapsedMs": 66.647
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 72.43
+          "elapsedMs": 66.065
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 70.656
+          "elapsedMs": 70.901
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 71.612
+          "elapsedMs": 66.943
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 74.031
+          "elapsedMs": 71.099
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 73.49
+          "elapsedMs": 69.892
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 72.501
+          "elapsedMs": 67.267
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 72.213
+          "elapsedMs": 66.186
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 72.366
+          "elapsedMs": 67.154
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 73.544
+          "elapsedMs": 66.526
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 75.637
+          "elapsedMs": 67.038
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 75.978
+          "elapsedMs": 66.63
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 85.024
+          "elapsedMs": 65.843
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 78.33
+          "elapsedMs": 66.676
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 85.91
+          "elapsedMs": 65.545
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 89.661
+          "elapsedMs": 66.063
         },
         {
-          "submissionId": "baf9d3dd-c693-4089-9db0-5f21219795e2",
+          "submissionId": "3dfc4378-eb37-42f3-9c87-7c4bf7f690a9",
           "template": "CASHFLOW_DEMO",
-          "elapsedMs": 113.716
+          "elapsedMs": 65.868
         }
       ],
       "summary": {
         "count": 20,
-        "medianMs": 72.501,
-        "p95Ms": 89.661,
-        "maxMs": 113.716,
+        "medianMs": 66.676,
+        "p95Ms": 76.341,
+        "maxMs": 77.359,
         "p95Rank": 19,
-        "acknowledgementP95Ms": 89.661
+        "acknowledgementP95Ms": 76.341
       },
       "linkedValueWitness": false,
       "childrenReceiptWitness": true
     },
     "debtPlan": {
       "template": "DEBT_PLAN",
-      "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+      "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
       "warmupsMs": [
-        28.482,
-        27.476
+        16.815,
+        17.292
       ],
       "observations": [
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 30.497
+          "elapsedMs": 16.527
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 34.281
+          "elapsedMs": 16.663
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 34.75
+          "elapsedMs": 17.301
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 131.611
+          "elapsedMs": 17.52
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 113.653
+          "elapsedMs": 16.861
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 132.877
+          "elapsedMs": 16.989
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 89.575
+          "elapsedMs": 17.33
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 83.164
+          "elapsedMs": 16.756
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 63.083
+          "elapsedMs": 16.333
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 67.062
+          "elapsedMs": 16.755
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 83.153
+          "elapsedMs": 16.471
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 99.513
+          "elapsedMs": 24.524
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 200.757
+          "elapsedMs": 18.073
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 140.184
+          "elapsedMs": 17.133
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 186.972
+          "elapsedMs": 16.862
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 138.598
+          "elapsedMs": 16.398
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 94.041
+          "elapsedMs": 15.538
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 99.591
+          "elapsedMs": 16.642
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 86.691
+          "elapsedMs": 16.299
         },
         {
-          "submissionId": "8f6639c3-62b9-4e48-9d3e-7e6e820b48d6",
+          "submissionId": "41d4b580-5e3f-4362-8b1c-e706420f4f7e",
           "template": "DEBT_PLAN",
-          "elapsedMs": 153.143
+          "elapsedMs": 16.075
         }
       ],
       "summary": {
         "count": 20,
-        "medianMs": 94.041,
-        "p95Ms": 186.972,
-        "maxMs": 200.757,
+        "medianMs": 16.755,
+        "p95Ms": 18.073,
+        "maxMs": 24.524,
         "p95Rank": 19,
-        "acknowledgementP95Ms": 186.972
+        "acknowledgementP95Ms": 18.073
       },
       "linkedValueWitness": true,
       "childrenReceiptWitness": false

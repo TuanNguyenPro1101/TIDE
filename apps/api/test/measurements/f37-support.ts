@@ -30,6 +30,7 @@ import {
   type DatabaseMeasurementManifest,
 } from './resolve-bindings.measurement-support';
 import { addMeasurementEntities, measurementEntityId } from './resolve-bindings.f33-fixtures';
+import { verifyDetailSubmissionWorkload, type F37DetailWorkloadExpectation, type F37WorkloadRow } from './f37-verifier';
 
 const execFileAsync = promisify(execFile);
 
@@ -252,6 +253,64 @@ function deterministicValue(entityId: string, periodId: string, kind: 'principal
   return String(bases[kind] + index * 100_000_003 + month * 1_000_003 + kindOffset[kind]);
 }
 
+const SEEDED_SOURCE_ENTITIES = [SEED_IDS.parent, SEED_IDS.unitA, SEED_IDS.unitB, SEED_IDS.unitC] as const;
+const SEEDED_PRINCIPAL_BASES = ['101000001', '111000001', '121000001', '131000001'] as const;
+const SEEDED_BUFFER_BASES = ['5500000000', '5000000000', '4800000000', '4600000000'] as const;
+const SEEDED_FEBRUARY_CLOSINGS = ['4100000000', '4200000000', '4300000000', '4400000000'] as const;
+const SEEDED_FEBRUARY_ADJUSTMENTS = ['11000000', '22000000', '33000000', '44000000'] as const;
+
+function seededSourceEntityIndex(entityId: string): number {
+  return (SEEDED_SOURCE_ENTITIES as readonly string[]).indexOf(entityId);
+}
+
+function expectedForecastValue(entityId: string, periodId: string, kind: 'principal' | 'buffer'): string {
+  const sourceEntityIndex = seededSourceEntityIndex(entityId);
+  if (sourceEntityIndex < 0) return deterministicValue(entityId, periodId, kind);
+  const monthIndex = (F37_FORECAST_PERIODS as readonly string[]).indexOf(periodId);
+  if (monthIndex < 0) throw new Error(`F37-R2 forecast period is outside the source contract: ${periodId}`);
+  const base = Number(kind === 'principal' ? SEEDED_PRINCIPAL_BASES[sourceEntityIndex] : SEEDED_BUFFER_BASES[sourceEntityIndex]);
+  const monthStep = kind === 'principal' ? 1_000_003 : 2_000_003;
+  const entityStep = kind === 'principal' ? 1_009 : 1_013;
+  return String(base + (monthIndex * monthStep) + (sourceEntityIndex * entityStep));
+}
+
+function expectedClosingDerivedValue(entityId: string, periodId: string): string {
+  const sourceEntityIndex = seededSourceEntityIndex(entityId);
+  if (periodId === SEED_IDS.months[1] && sourceEntityIndex >= 0) return SEEDED_FEBRUARY_CLOSINGS[sourceEntityIndex]!;
+  return deterministicValue(entityId, periodId, 'closing');
+}
+
+function expectedClosingAdjustmentValue(entityId: string, periodId: string): string | null {
+  const sourceEntityIndex = seededSourceEntityIndex(entityId);
+  if (periodId !== SEED_IDS.months[1] || sourceEntityIndex < 0) return null;
+  return SEEDED_FEBRUARY_ADJUSTMENTS[sourceEntityIndex]!;
+}
+
+function expectedClosingWholeCellValue(entityId: string, periodId: string): string {
+  const derived = Number(expectedClosingDerivedValue(entityId, periodId));
+  const adjustment = Number(expectedClosingAdjustmentValue(entityId, periodId) ?? 0);
+  return String(derived + adjustment);
+}
+
+function expectedSourceValues(entityIds: readonly string[], basePeriods: readonly string[]): Map<string, string> {
+  const expected = new Map<string, string>();
+  for (const entityId of entityIds) {
+    for (const periodId of F37_FORECAST_PERIODS) {
+      expected.set(factCoordinateKey(entityId, periodId, SEED_IDS.indicators.cashLoanPrincipal, 'DERIVED', 'loan-principal', 'VND'), expectedForecastValue(entityId, periodId, 'principal'));
+      expected.set(factCoordinateKey(entityId, periodId, SEED_IDS.indicators.cashMinBuffer, 'DERIVED', 'min-buffer', 'VND'), expectedForecastValue(entityId, periodId, 'buffer'));
+    }
+    for (const basePeriodId of basePeriods) {
+      const priorPeriodId = priorPeriod(basePeriodId);
+      expected.set(factCoordinateKey(entityId, priorPeriodId, SEED_IDS.indicators.cashClosing, 'DERIVED', 'closing-balance', 'VND'), expectedClosingDerivedValue(entityId, priorPeriodId));
+      const adjustment = expectedClosingAdjustmentValue(entityId, priorPeriodId);
+      if (adjustment !== null) expected.set(factCoordinateKey(entityId, priorPeriodId, SEED_IDS.indicators.cashClosing, 'ADJUSTMENT', 'late-closing-adjustment', 'VND'), adjustment);
+      expected.set(factCoordinateKey(entityId, basePeriodId, SEED_IDS.indicators.cashOpening, 'INPUT', 'opening-balance', 'VND'), expectedClosingWholeCellValue(entityId, priorPeriodId));
+      if (entityId === SEED_IDS.unitA && basePeriodId === SEED_IDS.months[MARCH_INDEX]) expected.set(factCoordinateKey(entityId, basePeriodId, SEED_IDS.indicators.cashOpening, 'ADJUSTMENT', 'legacy-coefficient', 'VND'), '0');
+    }
+  }
+  return expected;
+}
+
 function factId(index: number): string {
   return `00000000-0000-4000-8000-${(0x0f7000 + index).toString(16).padStart(12, '0')}`;
 }
@@ -265,7 +324,7 @@ async function insertPilotSourceFacts(
   entityIds: readonly string[],
   basePeriods: readonly string[],
 ): Promise<{ readonly directInsertCount: number; readonly expectedValues: ReadonlyMap<string, string> }> {
-  const expectedValues = new Map<string, string>();
+  const expectedValues = expectedSourceValues(entityIds, basePeriods);
   const rows: {
     fact_id: string;
     tenant_id: string;
@@ -433,11 +492,11 @@ async function issuePeriods(database: TideDatabase, tvId: string, periods: reado
 }
 
 async function insertC1Receipts(database: TideDatabase, entityIds: readonly string[]): Promise<number> {
-  // Keep the recording time behind the first materialisation watermark taken
-  // immediately after this insert. It remains later than every seeded fact,
-  // while avoiding a future-dated witness that the resolver must correctly
-  // exclude at its current watermark.
-  const recordedAt = new Date(Date.now() - 1_000);
+  // Capture the recording time after the source approval has completed and
+  // immediately before this insert. It remains behind the first
+  // materialisation watermark while deterministically superseding the
+  // approval's earlier receipt write on the same coordinate.
+  const recordedAt = new Date();
   const rows = entityIds.map((entityId, index) => ({
     fact_id: factId(20_000 + index), tenant_id: SEED_IDS.tenant, entity_id: entityId, period_id: SEED_IDS.months[MARCH_INDEX]!, indicator_id: SEED_IDS.indicators.cashReceipts, scenario_id: SEED_IDS.scenarioPlan, dim_tuple_id: SEED_IDS.emptyTuple, fiscal_year: 2026, source_type: 'INPUT' as const, component_key: 'receipts', value_num: deterministicValue(entityId, SEED_IDS.months[MARCH_INDEX]!, 'receipt'), currency_code: 'VND', valid_from: recordedAt, created_by: 'f37-r2-measurement-receipt-source', submission_id: null, snapshot_id: null, reason: 'F37-R2 neutral child receipt witness.',
   }));
@@ -460,12 +519,12 @@ async function assertEntityAndPeriodIdentity(database: TideDatabase, selectedPer
 }
 
 async function assertLiveSourceCoordinates(database: TideDatabase, entityIds: readonly string[], basePeriods: readonly string[], expectedValues: ReadonlyMap<string, string>, receiptCount: number, directInsertCount: number, openingLoadCount: number): Promise<F37SourceManifest> {
-  const selectBase = database.selectFrom('fact_current').select(['entity_id', 'period_id', 'indicator_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds);
+  const selectBase = database.selectFrom('fact_current').select(['tenant_id', 'entity_id', 'period_id', 'indicator_id', 'scenario_id', 'dim_tuple_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds);
   const forecastRows = await selectBase.where('period_id', 'in', F37_FORECAST_PERIODS).where('indicator_id', 'in', [SEED_IDS.indicators.cashLoanPrincipal, SEED_IDS.indicators.cashMinBuffer]).execute();
   const closingPeriods = basePeriods.map(priorPeriod);
-  const closingRows = await database.selectFrom('fact_current').select(['entity_id', 'period_id', 'indicator_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds).where('period_id', 'in', closingPeriods).where('indicator_id', '=', SEED_IDS.indicators.cashClosing).execute();
-  const openingRows = await database.selectFrom('fact_current').select(['entity_id', 'period_id', 'indicator_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds).where('period_id', 'in', basePeriods).where('indicator_id', '=', SEED_IDS.indicators.cashOpening).execute();
-  const receiptRows = receiptCount === 0 ? [] : await database.selectFrom('fact_current').select(['entity_id', 'period_id', 'indicator_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', measurementMemberEntityIds()).where('period_id', '=', SEED_IDS.months[MARCH_INDEX]!).where('indicator_id', '=', SEED_IDS.indicators.cashReceipts).where('component_key', '=', 'receipts').execute();
+  const closingRows = await database.selectFrom('fact_current').select(['tenant_id', 'entity_id', 'period_id', 'indicator_id', 'scenario_id', 'dim_tuple_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds).where('period_id', 'in', closingPeriods).where('indicator_id', '=', SEED_IDS.indicators.cashClosing).execute();
+  const openingRows = await database.selectFrom('fact_current').select(['tenant_id', 'entity_id', 'period_id', 'indicator_id', 'scenario_id', 'dim_tuple_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', entityIds).where('period_id', 'in', basePeriods).where('indicator_id', '=', SEED_IDS.indicators.cashOpening).execute();
+  const receiptRows = receiptCount === 0 ? [] : await database.selectFrom('fact_current').select(['tenant_id', 'entity_id', 'period_id', 'indicator_id', 'scenario_id', 'dim_tuple_id', 'source_type', 'component_key', 'currency_code', 'value_num', 'is_void']).where('tenant_id', '=', SEED_IDS.tenant).where('entity_id', 'in', measurementMemberEntityIds()).where('period_id', '=', SEED_IDS.months[MARCH_INDEX]!).where('indicator_id', '=', SEED_IDS.indicators.cashReceipts).where('component_key', '=', 'receipts').execute();
   const allRows = [...forecastRows, ...closingRows, ...openingRows, ...receiptRows];
   const expectedLocked = entityIds.length * F37_FORECAST_PERIODS.length * 2;
   const expectedClosing = entityIds.length * closingPeriods.length;
@@ -483,10 +542,11 @@ async function assertLiveSourceCoordinates(database: TideDatabase, entityIds: re
   const actualOpeningKeys = new Set(openingRows.map((row) => factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? '')));
   if ([...expectedOpeningKeys].some((key) => !actualOpeningKeys.has(key))) throw new Error('F37-R2 source-coordinate identity is missing a controlled opening coordinate.');
   for (const row of allRows) {
-    if (row.currency_code !== 'VND' || row.is_void !== false || row.value_num === null) throw new Error('F37-R2 source row has invalid currency, void or value state.');
+    if (row.tenant_id !== SEED_IDS.tenant || row.scenario_id !== SEED_IDS.scenarioPlan || row.dim_tuple_id !== SEED_IDS.emptyTuple || row.currency_code !== 'VND' || row.is_void !== false || row.value_num === null) throw new Error('F37-R2 source row has invalid tenant, scenario, tuple, currency, void or value state.');
     const key = factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? '');
     const expected = expectedValues.get(key);
-    if (expected !== undefined && Number(row.value_num) !== Number(expected)) throw new Error(`F37-R2 source value identity mismatch at ${row.entity_id}/${row.period_id}/${row.component_key}.`);
+    if (expected === undefined) throw new Error(`F37-R2 source value contract is missing at ${row.entity_id}/${row.period_id}/${row.component_key}.`);
+    if (Number(row.value_num) !== Number(expected)) throw new Error(`F37-R2 source value identity mismatch at ${row.entity_id}/${row.period_id}/${row.component_key}.`);
   }
   const currentComponents = new Map<string, string[]>();
   for (const row of allRows) {
@@ -561,6 +621,7 @@ export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState)
     await provisionPgBoss(testDatabase.connectionString, queueUrl);
     runtimeDatabase = createDatabase({ connectionString: runtimeUrl });
     const sourceInsert = await insertPilotSourceFacts(ownerDatabase, measuredEntityIds, selectedPeriodIds);
+    const expectedValues = new Map(sourceInsert.expectedValues);
     const openingLoadCount = await loadOpeningBalances(ownerDatabase, measuredEntityIds, selectedPeriodIds);
     let cashflowSubmissions: readonly F37IssuedSubmission[] = [];
     let debtSubmissions: readonly F37IssuedSubmission[] = [];
@@ -576,6 +637,7 @@ export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState)
       if (!source) throw new Error('F37-R2 C1 source submission was not issued.');
       await approveSourceSubmission({ repositoryFactory: new PostgresSubmissionRepositoryFactory(runtimeDatabase), fileStore, runtimeDatabase }, source);
       receiptCount = await insertC1Receipts(ownerDatabase, measuredMemberEntityIds);
+      for (const entityId of measuredMemberEntityIds) expectedValues.set(factCoordinateKey(entityId, SEED_IDS.months[MARCH_INDEX]!, SEED_IDS.indicators.cashReceipts, 'INPUT', 'receipts', 'VND'), deterministicValue(entityId, SEED_IDS.months[MARCH_INDEX]!, 'receipt'));
     }
     const cashflowRepository = PostgresBindingRepository.fromDatabase(runtimeDatabase, SEED_IDS.tenant);
     const cashflowBindings = await cashflowRepository.getBindings(SEED_IDS.templateVersion, SEED_IDS.tenant);
@@ -588,7 +650,7 @@ export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState)
     queue = new SubmissionSubmitQueueService(queueUrl, processor, repositoryFactory, limiter, logger);
     if (queueExpected) await queue.start();
     const coordinator = new SubmissionSubmitCoordinatorService(repositoryFactory, fileStore, createCalcEngine, processor, queue, limiter, 15_000, logger);
-    const sourceManifest = await assertLiveSourceCoordinates(ownerDatabase, measuredEntityIds, selectedPeriodIds, sourceInsert.expectedValues, receiptCount, sourceInsert.directInsertCount, openingLoadCount);
+    const sourceManifest = await assertLiveSourceCoordinates(ownerDatabase, measuredEntityIds, selectedPeriodIds, expectedValues, receiptCount, sourceInsert.directInsertCount, openingLoadCount);
     const counts = await assertCounts(ownerDatabase, selectedPeriodIds, cashflowSubmissions, debtSubmissions);
     const selectedPeriods = (await ownerDatabase.selectFrom('period').select(['period_id', 'code', 'grain']).where('tenant_id', '=', SEED_IDS.tenant).where('period_id', 'in', selectedPeriodIds).orderBy('period_id').execute()).map((row) => ({ periodId: row.period_id, code: row.code, grain: row.grain }));
     const fixtureManifest: F37FixtureManifest = { entityCount: F37_ENTITY_TOTAL, parentCount: 1, memberUnitCount: 17, directEdgeCount: F37_DIRECT_EDGE_TOTAL, periodCount: identity.periodCount, selectedPeriods, entityIdentitySha256: identity.entityIdentitySha256, edgeIdentitySha256: identity.edgeIdentitySha256, periodIdentitySha256: identity.periodIdentitySha256, templateVersionIds: { cashflow: SEED_IDS.templateVersion, debtPlan: SEED_IDS.debtTemplateVersion }, bindingCounts: { cashflow: cashflowBindings.length, debtPlan: debtBindings.length }, submissionCount: counts.submissionCount, submissionCoordinateSha256: counts.submissionCoordinateSha256 };
@@ -666,6 +728,49 @@ export async function assertCurrentSubmissionWorkload(fixture: Pick<F37Fixture, 
       .execute();
     if (currentAtCoordinate.length !== 1 || currentAtCoordinate[0]?.submission_id !== row.submission_id) throw new Error(`F37-R2 duplicate current submit coordinate: ${coordinate}.`);
   }
+}
+
+export async function assertC1DetailWorkload(fixture: Pick<F37Fixture, 'runtimeDatabase'>, cashflow: F37IssuedSubmission, debtPlan: F37IssuedSubmission): Promise<readonly F37WorkloadRow[]> {
+  const rowsFromDatabase = await fixture.runtimeDatabase.selectFrom('submission')
+    .select(['submission_id', 'entity_id', 'period_id', 'tv_id', 'state', 'is_current', 'version_no', 'supersedes_id', 'kind'])
+    .where('tenant_id', '=', SEED_IDS.tenant)
+    .where('submission_id', 'in', [cashflow.submissionId, debtPlan.submissionId])
+    .orderBy('submission_id')
+    .execute();
+  const rows: F37WorkloadRow[] = rowsFromDatabase.map((row) => ({
+    submissionId: row.submission_id,
+    entityId: row.entity_id,
+    periodId: row.period_id,
+    templateVersionId: row.tv_id,
+    state: row.state,
+    isCurrent: row.is_current,
+    versionNo: row.version_no,
+    supersedesId: row.supersedes_id,
+    kind: row.kind,
+    coordinate: `${row.tv_id}|${row.entity_id}|${row.period_id}|${SEED_IDS.scenarioPlan}|${row.kind}`,
+  }));
+  const validity = verifyDetailSubmissionWorkload(rows, {
+    cashflowTemplateVersionId: SEED_IDS.templateVersion,
+    debtPlanTemplateVersionId: SEED_IDS.debtTemplateVersion,
+    parentEntityId: SEED_IDS.parent,
+    memberEntityId: SEED_IDS.unitA,
+    marchPeriodId: SEED_IDS.months[MARCH_INDEX]!,
+  } satisfies F37DetailWorkloadExpectation);
+  if (!validity.valid) throw new Error(`F37-R2 C1 detail workload invalid: ${validity.reasons.join(',')}.`);
+  for (const row of rows) {
+    const current = await fixture.runtimeDatabase.selectFrom('submission')
+      .select(['submission_id'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('tv_id', '=', row.templateVersionId)
+      .where('entity_id', '=', row.entityId)
+      .where('period_id', '=', row.periodId)
+      .where('scenario_id', '=', SEED_IDS.scenarioPlan)
+      .where('kind', '=', row.kind)
+      .where('is_current', '=', true)
+      .execute();
+    if (current.length !== 1 || current[0]?.submission_id !== row.submissionId) throw new Error(`F37-R2 C1 detail current coordinate invalid: ${row.coordinate}.`);
+  }
+  return rows;
 }
 
 export function submitJobFor(submission: F37IssuedSubmission, idempotencyKey: string): SubmissionSubmitJob { return { tenantId: SEED_IDS.tenant, submissionId: submission.submissionId, actor: { userId: `f37-r2-submit-${submission.entityId.slice(-4)}`, entityId: submission.entityId }, comment: 'F37-R2 neutral submit measurement.', idempotencyKey }; }

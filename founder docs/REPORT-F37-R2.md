@@ -5,29 +5,29 @@ F37_PILOT_GATE_CLOSED=NO
 
 Measurement date: 2026-08-27. Round base: `d96bda005e213008dc7ff69f3c0d9428780d9fe9`. Worktree: `/Users/zik/TIDE-f37-r2-real-entities`, branch `feature/f37-r2-real-entities`. The round used Node `v22.18.0`, Apple silicon `arm64`, 10 logical CPUs, PostgreSQL `17.10` in the worktree Compose service on `127.0.0.1:15432`, with no Compose CPU or memory limit. The API and instrument ran on the host; the queue worker connected as `tide_runtime`; the product limiter ceiling remained 2 and the PostgreSQL `statement_timeout` remained 30 seconds.
 
-The local screen is `FAIL`, not `INVALID`: every final cell passed its fixture, statistics, queue-identity and result-validity checks, but the analysed C1, C2 and C3 samples breached the fixed latency criteria. The pilot gate remains closed because this is an ARM64 lower-bound screen with only the two existing templates; it is not pilot-performance approval.
+The local screen is `FAIL`, not `INVALID`: every final cell passed its fixture, statistics, queue-identity and result-validity checks, but the analysed C1, C2 and C3 samples breached the fixed latency criteria. The measured conclusion is unchanged after this acceptance rerun: the pilot gate remains closed because this is an ARM64 lower-bound screen with only the two existing templates; it is not pilot-performance approval.
 
 ## Answers first
 
-1. The first failure was the analysed C1 detail screen: CASHFLOW p95 was `15,430.828 ms` and DEBT_PLAN p95 was `2,384.710 ms`. C2 then failed its durable completion budget, and C3 failed its five-way durable budget. No final cell was invalid or lost a required denominator.
+1. The first failure was the analysed C1 detail screen: CASHFLOW p95 was `10,251.883 ms` and DEBT_PLAN p95 was `2,231.699 ms`. C2 then failed its durable completion budget, and C3 failed its five-way durable budget. No final cell was invalid or lost a required denominator.
 2. `ANALYZE entity_edge` changed the V2 plan fingerprint for C1, C2 and C3 from `9567ab6e7a20ab3828bdbf693fe4b8f764d27ae32c1c79a8579b5e3e6acff078` to `3fe37a609921e8d5b2a263229f24ebf2c52e287846826df41f9b16f8dcb7bd8b`. The compiled SQL hash stayed fixed at `659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c`. Wall time also rose materially in every paired screen; the fresh-cell numbers are below.
 3. Across the five-way C3 screen, 10 submissions were synchronous and 15 used the real PROCESSING/pg-boss load-shed path. Every one of the 25 submissions reached `SUBMITTED`. Each wave peaked at 2 active resolver sessions and a live queue backlog of 3 `created`, 0 `retry`, 1 `active` job.
-4. C4 used all 17 member units. All 17 reached `SUBMITTED` before the fixed 900,000 ms characterization bound; there were no unfinished rows. Its maximum durable time was `28,988.993 ms`. C4 has no 3-second pass threshold by design.
+4. C4 used all 17 member units. All 17 reached `SUBMITTED` before the fixed 900,000 ms characterization bound; there were no unfinished rows. Its maximum durable time was `28,939.302 ms`. C4 has no 3-second pass threshold by design.
 5. Unmeasured: the x86_64 runner/production-like CPU shape, a third or later template, production replicas and CI delivery behavior. B1.2 and B1.4 remain outside this local screen.
 
 ## Fixture and identity
 
-Each cell used a fresh private database created by `createTestDatabase()` and then destroyed. All fixture pairs have identical canonical fixture/source manifests; the offline verifier reports `fixturePairsEqual: {"c1":true,"c2":true,"c3":true}`. Every database contained 18 entities (1 `PARENT`, 17 `MEMBER_UNIT`), 17 direct active edges to the seeded parent, 66 periods, CASHFLOW binding count 101 and DEBT_PLAN binding count 37. The measured templates and selected periods were issued through `PostgresIssuanceRepository.issue`; no submission or submission-event rows were hand-written.
+Each cell used a fresh private database created by `createTestDatabase()` and then destroyed. All fixture pairs have identical canonical fixture/source/logical-workload manifests; the offline verifier reports `fixturePairsEqual: {"c1":true,"c2":true,"c3":true}`. Every database contained 18 entities (1 `PARENT`, 17 `MEMBER_UNIT`), 17 direct active edges to the seeded parent, 66 periods, CASHFLOW binding count 101 and DEBT_PLAN binding count 37. The measured templates and selected periods were issued through `PostgresIssuanceRepository.issue`; no submission or submission-event rows were hand-written.
 
 | artifact | private database | selected periods | submissions / workload | fact rows |
 |---|---|---|---:|---:|
-| `c1-edge-unanalysed.json` | `tide_api_1fbcc627b3c342558ad0891ce4bfbbd8` | 2026-03 | 38 / 0 | 577 |
-| `c1-edge-analysed.json` | `tide_api_c9de70382f964bb88dab9f76699baa83` | 2026-03 | 38 / 0 | 577 |
-| `c2-edge-unanalysed.json` | `tide_api_21d36d5c5ee142bd9f44d7e80d7ebcff` | 2026-03, 2026-04 | 38 / 22 | 499 |
-| `c2-edge-analysed.json` | `tide_api_914a6b07922e4b35af97f9110150e155` | 2026-03, 2026-04 | 38 / 22 | 499 |
-| `c3-edge-unanalysed.json` | `tide_api_8cdc35e68e784ea19afe6246153357de` | 2026-03..2026-07 | 95 / 25 | 607 |
-| `c3-edge-analysed.json` | `tide_api_5e6dc857daed4ce1a16d92e8566a178f` | 2026-03..2026-07 | 95 / 25 | 607 |
-| `c4-edge-unanalysed.json` | `tide_api_71b6cf67163b4b538a5dfc7e7194d0c3` | 2026-03 | 19 / 17 | 463 |
+| `c1-edge-unanalysed.json` | `tide_api_a193e4ea8e694810bdb0e2cca473b774` | 2026-03 | 38 / 0 | 577 |
+| `c1-edge-analysed.json` | `tide_api_2b6613102f4c4ff2891b7a1cc916569b` | 2026-03 | 38 / 0 | 577 |
+| `c2-edge-unanalysed.json` | `tide_api_9c167d4cfc5d455cbd4f23ddce2f71a2` | 2026-03, 2026-04 | 38 / 22 | 499 |
+| `c2-edge-analysed.json` | `tide_api_3510c6fb6fb24a0dbbc4fb3f1b5f23e2` | 2026-03, 2026-04 | 38 / 22 | 499 |
+| `c3-edge-unanalysed.json` | `tide_api_5e6697a5628344a69956d454f1bc9070` | 2026-03..2026-07 | 95 / 25 | 607 |
+| `c3-edge-analysed.json` | `tide_api_955b2472664849dcad6a5d74d697ae77` | 2026-03..2026-07 | 95 / 25 | 607 |
+| `c4-edge-unanalysed.json` | `tide_api_20e4dbedaa9f4d65b68a05069b4c2e4d` | 2026-03 | 19 / 17 | 463 |
 
 The current-submission coordinate manifests were:
 
@@ -41,14 +41,18 @@ The current-submission coordinate manifests were:
 The final fixture hardening also enumerates every expected 2026 forecast and
 controlled-opening coordinate, rejects duplicate live coordinates, validates
 the complete forecast-period identity, requires the resolver observer marker,
-and compares each measured submission row with its configured actor entity.
-These are preflight witnesses; they do not alter the seven measured cells.
+compares every source value against an independent seed/fixture contract, and
+compares each measured submission row with its configured actor entity. The
+explicit C1 detail workload witness is also retained in both C1 artifacts:
+current parent `UNIT` CASHFLOW at March and current member `UNIT` DEBT_PLAN at
+March. These are preflight witnesses; they do not alter the seven measured
+cells.
 
 The shared fixture identity witnesses were entity `c27d1bfb019f0c3875e34192258f8f720f1092e4b972598e0c561dd852268215`, edge `716e1b2c6be42535b2857fb3353f524d5a10967aed89b270209516db623b444d`, and period `152db44904cb892490f091171ca5ff2c465eae72749b92e82cc921f7fb745855` for C1/C2/C4, with C3’s five-period witness `691c9aaf5d21d8f9f5ffbc11bbe79855465eaf97b9ffce8a23571856b0d2dd79`.
 
 ## Source-fact manifest
 
-The instrument inserted only neutral, tenant-scoped `fact_value` rows in the fresh private databases. It never updated, deleted or truncated `fact_value`. It loaded openings through `OpeningBalanceLoaderService` and `PostgresOpeningBalanceRepository`, and read the whole current B4 component sum so the reconciliation witness included the seeded late-closing adjustment. Every C1–C4 workload had a numeric B33 reconciliation result of exactly zero.
+The instrument inserted only neutral, tenant-scoped `fact_value` rows in the fresh private databases. It never updated, deleted or truncated `fact_value`. It loaded openings through `OpeningBalanceLoaderService` and `PostgresOpeningBalanceRepository`, and read the whole current B4 component sum so the reconciliation witness included the seeded late-closing adjustment. The fixture now independently derives expected values for seeded forecast/closing rows, controlled openings, neutral rows and the C1 receipt source; every enumerated row is checked for tenant, scenario, tuple, source, component, currency and value. Every C1–C4 workload had a numeric B33 reconciliation result of exactly zero.
 
 | cell | locked coordinates | opening coordinates | C1 receipts | live rows | direct INSERTs | opening loads | reconciliation checks | component-set SHA-256 | coordinate SHA-256 | value witness SHA-256 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|---|
@@ -63,15 +67,15 @@ All submit timings are durable business-terminal times measured from immediately
 
 | cell | status | median durable ms | p95 durable ms | max durable ms | acknowledgement p95 ms | path / terminal witness |
 |---|---|---:|---:|---:|---:|---|
-| C1 edge unanalysed CASHFLOW | PASS | 72.501 | 89.661 | 113.716 | 89.661 | 20 detail reads |
-| C1 edge unanalysed DEBT_PLAN | PASS | 94.041 | 186.972 | 200.757 | 186.972 | 20 detail reads; linked value non-empty |
-| C1 edge analysed CASHFLOW | FAIL | 14,534.303 | 15,430.828 | 15,643.786 | 15,430.828 | 20 detail reads |
-| C1 edge analysed DEBT_PLAN | FAIL | 2,304.728 | 2,384.710 | 2,554.992 | 2,384.710 | 20 detail reads; linked value non-empty |
-| C2 edge unanalysed | PASS | 728.837 | 737.584 | 831.939 | 737.584 | 22/22 `SUBMITTED`; 22 synchronous |
-| C2 edge analysed | FAIL | 11,718.141 | 34,391.247 | 38,197.061 | 15,069.694 | 22/22 `SUBMITTED`; 17 synchronous, 5 queued |
-| C3 edge unanalysed | FAIL | 1,957.074 | 6,019.715 | 6,270.187 | 735.385 | 25/25 `SUBMITTED`; 10 synchronous, 15 queued |
-| C3 edge analysed | FAIL | 17,891.246 | 34,856.171 | 34,957.806 | 9,620.494 | 25/25 `SUBMITTED`; 10 synchronous, 15 queued |
-| C4 edge unanalysed | PASS characterization | 13,010.147 | 28,988.993 | 28,988.993 | 811.149 | 17/17 `SUBMITTED`; 2 synchronous, 15 queued |
+| C1 edge unanalysed CASHFLOW | PASS | 66.676 | 76.341 | 77.359 | 76.341 | 20 detail reads |
+| C1 edge unanalysed DEBT_PLAN | PASS | 16.755 | 18.073 | 24.524 | 18.073 | 20 detail reads; linked value non-empty |
+| C1 edge analysed CASHFLOW | FAIL | 9,914.022 | 10,251.883 | 11,612.968 | 10,251.883 | 20 detail reads |
+| C1 edge analysed DEBT_PLAN | FAIL | 2,170.134 | 2,231.699 | 2,556.810 | 2,231.699 | 20 detail reads; linked value non-empty |
+| C2 edge unanalysed | PASS | 729.141 | 734.556 | 735.406 | 734.556 | 22/22 `SUBMITTED`; 22 synchronous |
+| C2 edge analysed | FAIL | 6,716.307 | 9,534.095 | 12,481.263 | 9,534.095 | 22/22 `SUBMITTED`; 17 synchronous, 5 queued |
+| C3 edge unanalysed | FAIL | 1,974.980 | 6,021.727 | 6,243.322 | 733.285 | 25/25 `SUBMITTED`; 10 synchronous, 15 queued |
+| C3 edge analysed | FAIL | 22,395.439 | 41,083.445 | 41,151.317 | 13,358.069 | 25/25 `SUBMITTED`; 10 synchronous, 15 queued |
+| C4 edge unanalysed | PASS characterization | 12,909.438 | 28,939.302 | 28,939.302 | 831.857 | 17/17 `SUBMITTED`; 2 synchronous, 15 queued |
 
 C3 per-wave path counts were synchronous 2, load-shed 3 and queued 3 in each of five waves. Each unanalysed wave’s peak was `{created:3,retry:0,active:1}` with 2 active resolver sessions. Each analysed wave had synchronous 2, load-shed 3 and queued 3; its peak queue backlog was the same and its peak active resolver count was 2. C4’s peak was `{created:15,retry:0,active:1}` with 2 active resolver sessions. These are per-wave maxima, not a claim that all maxima occurred at one simultaneous instant.
 
@@ -177,9 +181,41 @@ exit=1
 exit=0
 ```
 
+### C1 detail workload shape (new)
+
+The real-path C1 verifier queries the two issued rows immediately before
+preparation and timing. It requires the current March parent `UNIT` CASHFLOW
+row and current March member `UNIT` DEBT_PLAN row, both `DRAFT`, version 1, with
+no superseding current row. Its distinguishable decoy changes the DEBT_PLAN
+owner to the parent.
+
+```text
+{"kind":"f37-r2-failed","message":"F37_DETAIL_CONTROL C1_DEBT_PLAN_DETAIL_SHAPE_INVALID"}
+exit=1
+[f37-r2-control] C1 detail workload shape restored.
+exit=0
+```
+
+### Artifact status derivation and tamper control (new)
+
+The offline verifier now derives detail and submit counts, nearest-rank
+summaries, p95/max budget results, terminal validity, queue witnesses, status
+counts, validity reasons, and cell status from raw observations. It checks raw
+observation IDs and idempotency keys against the workload rows and recomputes
+logical-coordinate hashes; the stored `status` is compared only as a witness,
+never used as the verdict. The temporary-copy control changed every artifact's
+stored status to `PASS` while leaving the raw observations unchanged:
+
+```text
+{"kind":"f37-r2-failed","message":"F37_ARTIFACT_TAMPER_CONTROL F37-R2 artifact verification failed: c1-edge-analysed.json:CELL_STATUS_MISMATCH_EXPECTED_FAIL_ACTUAL_PASS|c2-edge-analysed.json:CELL_STATUS_MISMATCH_EXPECTED_FAIL_ACTUAL_PASS|c3-edge-unanalysed.json:CELL_STATUS_MISMATCH_EXPECTED_FAIL_ACTUAL_PASS|c3-edge-analysed.json:CELL_STATUS_MISMATCH_EXPECTED_FAIL_ACTUAL_PASS"}
+exit=1
+[f37-r2-control] artifact status derivation restored.
+exit=0
+```
+
 ### Offline artifact verifier
 
-The committed verifier reads the seven cell JSON files without reconstructing SQL or starting PostgreSQL. Its watched-red temporary-copy control changed `c4-edge-unanalysed.json`’s fact-count witness from 463 to 462:
+The committed verifier reads the seven cell JSON files without reconstructing SQL or starting PostgreSQL. The earlier fact-count watched-red control remains:
 
 ```text
 {"kind":"f37-r2-failed","message":"F37-R2 artifact verification failed: c4-edge-unanalysed.json:FACT_COUNT_EXPECTED_463"}
@@ -208,12 +244,17 @@ All commands below used Node `22.18.0`, the exact `DATABASE_URL` target above, a
 | `pnpm brief-language-check` | PASS — 49 handoff documents, 2 exempted; closest to threshold 14.1% |
 | `pnpm lint` | PASS — all ESLint/boundary/design-token/hardcoded-display checks; negative fixtures correctly failed |
 | `pnpm typecheck` | PASS — all six workspace typechecks |
-| `pnpm -F api test` | PASS — 54 files, 287 tests, Vitest duration 346.54 s |
-| `pnpm -F @tide/db test` | PASS — 3 files, 76 tests, Vitest duration 2.21 s |
+| `pnpm -F api test` | PASS — 54 files, 287 tests, Vitest duration 362.44 s |
+| `pnpm -F @tide/db test` | PASS — 3 files, 76 tests, Vitest duration 4.07 s |
 | `pnpm -F api exec tsx test/measurements/resolve-bindings.equality.ts` | PASS — scalar equality and batch equality both true, including duplicate-binding control |
 | `pnpm licence-check` | PASS — 301 production packages; allowlist fixture correctly failed; SPDX 13 cases passed |
 | `pnpm dep-check` | PASS — seven package manifests; banned-dependency fixture correctly found Redis, Univer Pro and Next |
 | `F37_R2_VERIFY_RESULTS=1 pnpm -F api measure:f37-r2` | PASS — seven artifacts verified; recomputed `FAIL` / `NO` verdict above |
+
+The final follow-up controls also passed their restored checks: the C1 detail
+control rejected a parent-owned DEBT_PLAN row and the temporary-copy artifact
+control rejected forged PASS statuses. The final artifact verifier was run
+after regeneration, not only against the original evidence.
 
 The first licence invocation hit a sandbox-only pnpm `_tmp_*` permission error; the exact gate passed on the approved rerun. The worktree’s generated pnpm linker was temporarily made hoisted so the existing owner-only pg-boss provisioning helper could resolve its declared `pg-boss` dependency; no lockfile, dependency declaration or committed generated file changed.
 

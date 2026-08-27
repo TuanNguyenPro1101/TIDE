@@ -1,5 +1,5 @@
 import { availableParallelism } from 'node:os';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { createCalcEngine } from '@tide/calc-engine';
 import { SubmissionCommitError } from '../../src/submission/commit.service';
 import {
   assertCurrentSubmissionWorkload,
+  assertC1DetailWorkload,
   applicationFor,
   captureActiveResolverSessions,
   captureJobWitness,
@@ -46,11 +47,13 @@ import {
   observeResponseThenTerminal,
   summariseSubmitTimings,
   verifyCurrentSubmissionWorkload,
+  verifyDetailSubmissionWorkload,
   verifyFiveWayResults,
   verifyFixtureShape,
   verifyReconciliationValue,
   verifySourceWitness,
   verifySubmitObservations,
+  verifyStressResults,
   type F37SourceWitness,
   type F37SubmitObservation,
   type F37TimingSummary,
@@ -63,7 +66,7 @@ import {
   sha256,
   type ExplainNode,
 } from './resolve-bindings.measurement-support';
-import { verifyF37Artifacts } from './f37-artifact-verifier';
+import { EXPECTED_FILES, verifyF37Artifacts } from './f37-artifact-verifier';
 
 const RESULTS_DIRECTORY = path.resolve(__dirname, '../../../../founder docs/F37-R2-results');
 const EXPECTED_ENTITY_COUNT = 18;
@@ -172,6 +175,10 @@ type F37Artifact = {
     readonly rows: readonly F37WorkloadRow[];
     readonly coordinateSha256: string;
   };
+  readonly detailWorkload: {
+    readonly rows: readonly F37WorkloadRow[];
+    readonly coordinateSha256: string;
+  } | null;
   readonly measurementProtocol: {
     readonly detailWarmups: number;
     readonly detailObservations: number;
@@ -428,8 +435,10 @@ async function waitForDurableTerminal(fixture: F37Fixture, submission: F37Issued
   return { durableTerminalElapsedMs: null, job, finalState: summary?.state ?? null, failureCode: latest?.failureCode ?? job.outputCode, unfinished: true };
 }
 
-async function runSubmitObservation(fixture: F37Fixture, submission: F37IssuedSubmission, participants: number, waitBudgetMs: number, waveStartedAt: number, barrierReleasedAt: number): Promise<DurableObservation> {
+async function runSubmitObservation(fixture: F37Fixture, submission: F37IssuedSubmission, participants: number, waitBudgetMs: number, waveStartedAt: number, barrierReleasedAt: number, seenIdempotencyKeys: Set<string>): Promise<DurableObservation> {
   const idempotencyKey = randomUUID();
+  if (seenIdempotencyKeys.has(idempotencyKey)) throw new Error(`F37-R2 idempotency token was reused: ${idempotencyKey}.`);
+  seenIdempotencyKeys.add(idempotencyKey);
   const job = submitJobFor(submission, idempotencyKey);
   if (job.actor.entityId !== submission.entityId) throw new Error(`F37-R2 submit actor identity mismatch for ${submission.submissionId}.`);
   const observed = await observeResponseThenTerminal(
@@ -493,13 +502,13 @@ async function monitorWave(fixture: F37Fixture, active: { value: boolean }, snap
   }
 }
 
-async function runFiveWayWave(fixture: F37Fixture, submissions: readonly F37IssuedSubmission[], wave: number): Promise<WaveCell> {
+async function runFiveWayWave(fixture: F37Fixture, submissions: readonly F37IssuedSubmission[], wave: number, seenIdempotencyKeys: Set<string>): Promise<WaveCell> {
   const snapshots: F37QueueSnapshot[] = [];
   const active = { value: true };
   const monitor = monitorWave(fixture, active, snapshots);
   const barrier = new StartBarrier(F37_C3_WIDTH);
   const waveStartedAt = performance.now();
-  const observations = await Promise.all(submissions.map(async (submission) => { await assertCurrentSubmissionWorkload(fixture, [submission], new Set()); const releasedAt = await barrier.arrive(); return runSubmitObservation(fixture, submission, F37_C3_WIDTH, F37_TERMINAL_WAIT_MS, waveStartedAt, releasedAt); }));
+  const observations = await Promise.all(submissions.map(async (submission) => { await assertCurrentSubmissionWorkload(fixture, [submission], new Set()); const releasedAt = await barrier.arrive(); return runSubmitObservation(fixture, submission, F37_C3_WIDTH, F37_TERMINAL_WAIT_MS, waveStartedAt, releasedAt, seenIdempotencyKeys); }));
   active.value = false;
   await monitor;
   const verifier = verifyFiveWayResults(observations);
@@ -530,10 +539,11 @@ function aggregateCounts(waves: readonly WaveCell[]): Readonly<Record<string, nu
 async function runFiveWayCell(fixture: F37Fixture): Promise<FiveWayCell> {
   const waves: WaveCell[] = [];
   const reasons = new Set<string>();
+  const seenIdempotencyKeys = new Set<string>();
   for (let index = 0; index < F37_C3_WAVES; index += 1) {
     const waveSubmissions = fixture.workloadSubmissions.slice(index * F37_C3_WIDTH, (index + 1) * F37_C3_WIDTH);
     if (waveSubmissions.length !== F37_C3_WIDTH) throw new Error(`F37-R2 C3 wave ${index + 1} does not contain five submissions.`);
-    const wave = await runFiveWayWave(fixture, waveSubmissions, index + 1);
+    const wave = await runFiveWayWave(fixture, waveSubmissions, index + 1, seenIdempotencyKeys);
     waves.push(wave);
     for (const reason of wave.verifier.reasons) reasons.add(reason);
     if (wave.monitorSampleCount === 0) reasons.add('QUEUE_MONITOR_SAMPLE_MISSING');
@@ -545,22 +555,14 @@ async function runFiveWayCell(fixture: F37Fixture): Promise<FiveWayCell> {
   return { waves, allObservations, summary, aggregateStatusCounts: aggregateCounts(waves), valid: reasons.size === 0, invalidReasons: [...reasons] };
 }
 
-function verifyStressResults(observations: readonly DurableObservation[]): { readonly valid: boolean; readonly reasons: readonly string[] } {
-  const reasons = new Set<string>();
-  if (observations.length !== F37_C4_WIDTH || observations.some((observation) => observation.barrierParticipants !== F37_C4_WIDTH || observation.submitStartedAtMs < observation.barrierReleasedAtMs)) reasons.add('STRESS_START_BARRIER_NOT_PROVEN');
-  if (!observations.some((observation) => observation.path === 'queued' && observation.responseState === 'PROCESSING' && observation.job.exists)) reasons.add('INVALID_CONCURRENCY_NOT_EXERCISED');
-  if (observations.some((observation) => observation.unfinished)) reasons.add('STRESS_TERMINAL_SAMPLE_MISSING');
-  for (const reason of verifySubmitObservations(observations).reasons) reasons.add(reason);
-  return { valid: reasons.size === 0, reasons: [...reasons] };
-}
-
 async function runStressCell(fixture: F37Fixture): Promise<FiveWayCell> {
   const snapshots: F37QueueSnapshot[] = [];
   const active = { value: true };
   const monitor = monitorWave(fixture, active, snapshots);
   const barrier = new StartBarrier(F37_C4_WIDTH);
+  const seenIdempotencyKeys = new Set<string>();
   const waveStartedAt = performance.now();
-  const observations = await Promise.all(fixture.workloadSubmissions.map(async (submission) => { await assertCurrentSubmissionWorkload(fixture, [submission], new Set()); const releasedAt = await barrier.arrive(); return runSubmitObservation(fixture, submission, F37_C4_WIDTH, F37_STRESS_WAIT_MS, waveStartedAt, releasedAt); }));
+  const observations = await Promise.all(fixture.workloadSubmissions.map(async (submission) => { await assertCurrentSubmissionWorkload(fixture, [submission], new Set()); const releasedAt = await barrier.arrive(); return runSubmitObservation(fixture, submission, F37_C4_WIDTH, F37_STRESS_WAIT_MS, waveStartedAt, releasedAt, seenIdempotencyKeys); }));
   active.value = false;
   await monitor;
   const verifier = verifyStressResults(observations);
@@ -589,16 +591,17 @@ function workloadCoordinateHash(rows: readonly F37WorkloadRow[]): string {
   return sha256(JSON.stringify(rows.map((row) => ({ coordinate: row.coordinate, entityId: row.entityId, periodId: row.periodId, templateVersionId: row.templateVersionId, kind: row.kind })).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))));
 }
 
-async function runC1(fixture: F37Fixture): Promise<{ readonly cashflow: DetailCell; readonly debtPlan: DetailCell; readonly reconciliation: ReconciliationWitness }> {
+async function runC1(fixture: F37Fixture): Promise<{ readonly cashflow: DetailCell; readonly debtPlan: DetailCell; readonly reconciliation: ReconciliationWitness; readonly detailWorkload: readonly F37WorkloadRow[] }> {
   const cash = submissionIdForEntity(fixture.cashflowSubmissions, SEED_IDS.parent, SEED_IDS.months[2]!, SEED_IDS.templateVersion);
   const debt = submissionIdForEntity(fixture.debtSubmissions, SEED_IDS.unitA, SEED_IDS.months[2]!, SEED_IDS.debtTemplateVersion);
   if (!cash || !debt) throw new Error('F37-R2 C1 detail workload did not produce parent CASHFLOW and member DEBT_PLAN rows.');
+  const detailWorkload = await assertC1DetailWorkload(fixture, cash, debt);
   await prepareCashSubmission(fixture, cash);
   await prepareDebtSubmission(fixture, debt);
   const reconciliation = await assertReconciliationZero(fixture, [cash]);
   const childrenWitness = await assertC1ChildrenReceipt(fixture, cash);
   if (!childrenWitness) throw new Error('F37-R2 parent materialised B35 does not equal the seventeen-child receipt sum.');
-  return { cashflow: await runDetailCell(fixture, 'CASHFLOW_DEMO', cash, childrenWitness), debtPlan: await runDetailCell(fixture, 'DEBT_PLAN', debt), reconciliation };
+  return { cashflow: await runDetailCell(fixture, 'CASHFLOW_DEMO', cash, childrenWitness), debtPlan: await runDetailCell(fixture, 'DEBT_PLAN', debt), reconciliation, detailWorkload };
 }
 
 async function runC2(fixture: F37Fixture): Promise<{ readonly cell: SubmitCell; readonly reconciliation: ReconciliationWitness; readonly rows: readonly F37WorkloadRow[] }> {
@@ -607,10 +610,11 @@ async function runC2(fixture: F37Fixture): Promise<{ readonly cell: SubmitCell; 
   const warmups: DurableObservation[] = [];
   const observations: DurableObservation[] = [];
   const seen = new Set<string>();
+  const seenIdempotencyKeys = new Set<string>();
   for (const [index, submission] of fixture.workloadSubmissions.entries()) {
     await assertCurrentSubmissionWorkload(fixture, [submission], seen);
     const startedAt = performance.now();
-    const observation = await runSubmitObservation(fixture, submission, 1, F37_TERMINAL_WAIT_MS, startedAt, startedAt);
+    const observation = await runSubmitObservation(fixture, submission, 1, F37_TERMINAL_WAIT_MS, startedAt, startedAt, seenIdempotencyKeys);
     if (index < F37_C2_WARMUPS) warmups.push(observation); else observations.push(observation);
     seen.add(`${submission.templateVersionId}|${submission.entityId}|${submission.periodId}|${SEED_IDS.scenarioPlan}|${submission.kind}`);
   }
@@ -653,7 +657,7 @@ async function runCell(cell: F37Cell, state: F37StatisticsState): Promise<F37Art
   try {
     const planWitness = await capturePlanWitness(fixture);
     const environment = await databaseEnvironment(fixture);
-    let c1: { readonly cashflow: DetailCell; readonly debtPlan: DetailCell; readonly reconciliation: ReconciliationWitness } | null = null;
+    let c1: { readonly cashflow: DetailCell; readonly debtPlan: DetailCell; readonly reconciliation: ReconciliationWitness; readonly detailWorkload: readonly F37WorkloadRow[] } | null = null;
     let c2: { readonly cell: SubmitCell; readonly reconciliation: ReconciliationWitness; readonly rows: readonly F37WorkloadRow[] } | null = null;
     let c3: { readonly cell: FiveWayCell; readonly reconciliation: ReconciliationWitness; readonly rows: readonly F37WorkloadRow[] } | null = null;
     let c4: { readonly cell: FiveWayCell; readonly reconciliation: ReconciliationWitness; readonly rows: readonly F37WorkloadRow[] } | null = null;
@@ -692,6 +696,7 @@ async function runCell(cell: F37Cell, state: F37StatisticsState): Promise<F37Art
       runtimeIdentity: fixture.runtimeIdentity,
       planWitness,
       workload: { expectedCount: fixture.workloadSubmissions.length, rows, coordinateSha256: workloadCoordinateHash(rows) },
+      detailWorkload: c1 ? { rows: c1.detailWorkload, coordinateSha256: workloadCoordinateHash(c1.detailWorkload) } : null,
       measurementProtocol: {
         detailWarmups: 2,
         detailObservations: 20,
@@ -759,6 +764,42 @@ function syntheticObservation(overrides: Partial<F37SubmitObservation> = {}): F3
 
 async function runControl(control: string): Promise<void> {
   const restore = process.env.F37_CONTROL_RESTORE === '1';
+  if (control === 'detail') {
+    const rows: F37WorkloadRow[] = [
+      { submissionId: 'cash-detail', entityId: SEED_IDS.parent, periodId: SEED_IDS.months[2]!, templateVersionId: SEED_IDS.templateVersion, state: 'DRAFT', isCurrent: true, versionNo: 1, supersedesId: null, kind: 'UNIT', coordinate: `${SEED_IDS.templateVersion}|${SEED_IDS.parent}|${SEED_IDS.months[2]}|${SEED_IDS.scenarioPlan}|UNIT` },
+      { submissionId: 'debt-detail', entityId: restore ? SEED_IDS.unitA : SEED_IDS.parent, periodId: SEED_IDS.months[2]!, templateVersionId: SEED_IDS.debtTemplateVersion, state: 'DRAFT', isCurrent: true, versionNo: 1, supersedesId: null, kind: 'UNIT', coordinate: `${SEED_IDS.debtTemplateVersion}|${restore ? SEED_IDS.unitA : SEED_IDS.parent}|${SEED_IDS.months[2]}|${SEED_IDS.scenarioPlan}|UNIT` },
+    ];
+    const result = verifyDetailSubmissionWorkload(rows, { cashflowTemplateVersionId: SEED_IDS.templateVersion, debtPlanTemplateVersionId: SEED_IDS.debtTemplateVersion, parentEntityId: SEED_IDS.parent, memberEntityId: SEED_IDS.unitA, marchPeriodId: SEED_IDS.months[2]! });
+    if (!result.valid) {
+      if (restore) throw new Error(`F37_DETAIL_CONTROL unexpected rejection: ${result.reasons.join(',')}`);
+      throw new Error(`F37_DETAIL_CONTROL ${result.reasons.join(',')}`);
+    }
+    console.log('[f37-r2-control] C1 detail workload shape restored.');
+    return;
+  }
+  if (control === 'artifact-tamper') {
+    if (restore) {
+      await verifyF37Artifacts(RESULTS_DIRECTORY);
+      console.log('[f37-r2-control] artifact status derivation restored.');
+      return;
+    }
+    const temporaryDirectory = await mkdtemp('/private/tmp/f37-r2-artifact-tamper-');
+    try {
+      for (const filename of EXPECTED_FILES) {
+        const artifact = JSON.parse(await readFile(path.join(RESULTS_DIRECTORY, filename), 'utf8')) as Record<string, unknown>;
+        artifact.status = 'PASS';
+        await writeFile(path.join(temporaryDirectory, filename), `${JSON.stringify(artifact, null, 2)}\n`, 'utf8');
+      }
+      try {
+        await verifyF37Artifacts(temporaryDirectory);
+      } catch (error) {
+        throw new Error(`F37_ARTIFACT_TAMPER_CONTROL ${error instanceof Error ? error.message : String(error)}`);
+      }
+      throw new Error('F37_ARTIFACT_TAMPER_CONTROL forged statuses were accepted.');
+    } finally {
+      await rm(temporaryDirectory, { recursive: true, force: true });
+    }
+  }
   if (control === 'shape') {
     const fixture = await createF37Fixture('c1-detail', 'five-tables-analysed-edge-unanalysed');
     try {
