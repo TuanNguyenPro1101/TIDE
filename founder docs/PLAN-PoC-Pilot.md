@@ -124,7 +124,7 @@ hành, không phải trình diễn.
 
 | ID | Việc | Ngưỡng |
 |---|---|---|
-| **B1.1** | Đóng F35 — xác định forced queue hỏng vì observer hay vì chính inline + worker | Không sửa SQL hoặc nới timeout trước số đo; queue phải trả đúng `MIN_CASH_COMMENT_REQUIRED` và delivery phải chạy hết các proof phía sau |
+| **B1.1** | Đóng F35/F36 — phân biệt worker thật sự hỏng với observer tự khuếch đại tải | **ĐÃ XONG 27/08/2026.** Run `33036028687` trên exact SHA `3ec6629` xanh cả bốn job. Minimum-cash trả đúng `MIN_CASH_COMMENT_REQUIRED`; valid queued submit không còn detail GET trước terminal, hoàn tất `SUBMITTED` sau 33,2 giây; replay và toàn bộ proof phía sau đều chạy. Đây là bằng chứng observer là tác nhân khả dĩ trong điều kiện runner, không phải bằng chứng đã đạt năng lực pilot |
 | **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
 | **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
@@ -164,7 +164,7 @@ hành, không phải trình diễn.
 | **B4.4** | Thuộc tính dự báo trên bản ghi hợp đồng | 5 |
 | **B4.5** | Ghi ngược Data Platform | 12 |
 | **B4.6** | Ô tường thuật tự do (hiện `patchDraftCells` chỉ nhận ô có binding ghi được) | 6 |
-| **B4.0** | **Chặn workflow hợp nhất khi chưa đủ đơn vị** — vẫn phát hành `DRAFT` để theo dõi và xem tạm tính; chỉ cho gửi duyệt/phê duyệt khi pin khớp toàn bộ hồ sơ hiện hành đã duyệt; kiểm tra lại nguyên tử khi phê duyệt; refresh thủ công (**D65**, founder chốt 25/08/2026) | 3, 11 |
+| **B4.0** | **ĐÃ XONG — D65.** Vẫn phát hành `CONSOLIDATED/DRAFT` để theo dõi; chỉ cho gửi duyệt/phê duyệt khi pin khớp toàn bộ hồ sơ hiện hành đã duyệt; kiểm tra lại nguyên tử khi phê duyệt; refresh thủ công. Delivery acceptance `6da981b`, merge `f8c22a0` | 3, 11 |
 | **B4.7** | Provision / deprovision người dùng, mapping đơn vị | 10 |
 | **B4.8** | Người của Ban TCKT **tự tạo được ít nhất một biểu mẫu, không cần dev** | 1 — đây là tiêu chí Pass của M5 |
 
@@ -213,7 +213,7 @@ không**.
 **PoC:** A1.2 ✅ → A1.3 ✅ → A1.4 ✅ → **A4.5 ✅** (đã diễn thử bước hợp nhất) → **A4.4 ✅** (đã mở Excel/PDF bằng ứng dụng thật) → diễn. Không có hạng mục hiệu năng.
 
 **Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
-hai đổ ngược yêu cầu vào kiến trúc ‖ F35/B1.1 → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
+hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
 phục hồi → B3.1 chốt ma trận duyệt → B4.1/B4.2 → hai kỳ chạy thật.
 
-**Không mở pilot khi B1.2, B2.5, B3.1, B4.0, B5.2 chưa xong.**
+**Không mở pilot khi B1.2, B2.5, B3.1, B5.2 chưa xong. B4.0/D65 đã đóng.**
