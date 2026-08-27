@@ -38,6 +38,12 @@ The current-submission coordinate manifests were:
 | C3 | `49ca94b5c6e9995ab5bce739ca522d7c138fa34e8bb5856cd1acdafd67adc42c` | 95 |
 | C4 | `fbca67fb4f9ec701ea889e5728ab6a5f58ef10de4e7cb4ba4dfd2a2a91c70c3c` | 19 |
 
+The final fixture hardening also enumerates every expected 2026 forecast and
+controlled-opening coordinate, rejects duplicate live coordinates, validates
+the complete forecast-period identity, requires the resolver observer marker,
+and compares each measured submission row with its configured actor entity.
+These are preflight witnesses; they do not alter the seven measured cells.
+
 The shared fixture identity witnesses were entity `c27d1bfb019f0c3875e34192258f8f720f1092e4b972598e0c561dd852268215`, edge `716e1b2c6be42535b2857fb3353f524d5a10967aed89b270209516db623b444d`, and period `152db44904cb892490f091171ca5ff2c465eae72749b92e82cc921f7fb745855` for C1/C2/C4, with C3’s five-period witness `691c9aaf5d21d8f9f5ffbc11bbe79855465eaf97b9ffce8a23571856b0d2dd79`.
 
 ## Source-fact manifest

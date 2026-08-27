@@ -452,10 +452,11 @@ async function assertEntityAndPeriodIdentity(database: TideDatabase, selectedPer
   if (entities.length !== F37_ENTITY_TOTAL || parents.length !== 1 || members.length !== 17) throw new Error(`F37-R2 fixture entity identity mismatch: observed ${entities.length}/${parents.length}/${members.length}, expected 18/1/17.`);
   const edges = await database.selectFrom('entity_edge').select(['hv_id', 'child_entity_id', 'parent_entity_id', 'tenant_id']).where('tenant_id', '=', SEED_IDS.tenant).where('hv_id', '=', SEED_IDS.hierarchy).orderBy('child_entity_id').execute();
   if (edges.length !== F37_DIRECT_EDGE_TOTAL || edges.some((row) => row.parent_entity_id !== SEED_IDS.parent)) throw new Error(`F37-R2 direct hierarchy identity mismatch: observed ${edges.length}, expected 17.`);
-  const periods = await database.selectFrom('period').select(['period_id', 'code', 'grain']).where('tenant_id', '=', SEED_IDS.tenant).where('period_id', 'in', selectedPeriodIds).orderBy('period_id').execute();
-  if (periods.length !== selectedPeriodIds.length || periods.some((row) => row.grain !== 'MONTH' || !/^2026-(0[1-9]|1[0-2])$/.test(row.code))) throw new Error('F37-R2 selected period identity is not a 2026 MONTH set.');
+  const expectedPeriodIds = [...new Set([...selectedPeriodIds, ...F37_FORECAST_PERIODS])];
+  const periods = await database.selectFrom('period').select(['period_id', 'code', 'grain']).where('tenant_id', '=', SEED_IDS.tenant).where('period_id', 'in', expectedPeriodIds).orderBy('period_id').execute();
+  if (periods.length !== expectedPeriodIds.length || periods.some((row) => row.grain !== 'MONTH' || !/^2026-(0[1-9]|1[0-2])$/.test(row.code) || row.code !== `2026-${String(periodIndex(row.period_id) + 1).padStart(2, '0')}`)) throw new Error('F37-R2 selected or forecast period identity is not the expected 2026 MONTH set.');
   const periodCount = await database.selectFrom('period').select(({ fn }) => fn.countAll<number>().as('count')).where('tenant_id', '=', SEED_IDS.tenant).executeTakeFirstOrThrow();
-  return { entityIdentitySha256: canonicalSha256(entities.map((row) => ({ id: row.entity_id, type: row.entity_type }))), edgeIdentitySha256: canonicalSha256(edges.map((row) => ({ hv: row.hv_id, child: row.child_entity_id, parent: row.parent_entity_id, tenant: row.tenant_id }))), periodIdentitySha256: canonicalSha256(periods), periodCount: Number(periodCount.count) };
+  return { entityIdentitySha256: canonicalSha256(entities.map((row) => ({ id: row.entity_id, type: row.entity_type }))), edgeIdentitySha256: canonicalSha256(edges.map((row) => ({ hv: row.hv_id, child: row.child_entity_id, parent: row.parent_entity_id, tenant: row.tenant_id }))), periodIdentitySha256: canonicalSha256(periods.filter((row) => selectedPeriodIds.includes(row.period_id))), periodCount: Number(periodCount.count) };
 }
 
 async function assertLiveSourceCoordinates(database: TideDatabase, entityIds: readonly string[], basePeriods: readonly string[], expectedValues: ReadonlyMap<string, string>, receiptCount: number, directInsertCount: number, openingLoadCount: number): Promise<F37SourceManifest> {
@@ -469,8 +470,18 @@ async function assertLiveSourceCoordinates(database: TideDatabase, entityIds: re
   const expectedLocked = entityIds.length * F37_FORECAST_PERIODS.length * 2;
   const expectedClosing = entityIds.length * closingPeriods.length;
   const expectedOpening = entityIds.length * basePeriods.length;
-  const expectedCoordinates = expectedLocked + expectedClosing + expectedOpening + receiptCount;
   if (forecastRows.length !== expectedLocked || closingRows.length < expectedClosing || openingRows.length < expectedOpening || receiptRows.length !== receiptCount) throw new Error(`F37-R2 source-coordinate identity mismatch: locked=${forecastRows.length}/${expectedLocked}, closing=${closingRows.length}/${expectedClosing}, opening=${openingRows.length}/${expectedOpening}, receipts=${receiptRows.length}/${receiptCount}.`);
+  const allCoordinateKeys = allRows.map((row) => factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? ''));
+  if (new Set(allCoordinateKeys).size !== allCoordinateKeys.length) throw new Error('F37-R2 source-coordinate identity contains a duplicate live coordinate.');
+  const expectedForecastKeys = new Set(entityIds.flatMap((entityId) => F37_FORECAST_PERIODS.flatMap((periodId) => [
+    factCoordinateKey(entityId, periodId, SEED_IDS.indicators.cashLoanPrincipal, 'DERIVED', 'loan-principal', 'VND'),
+    factCoordinateKey(entityId, periodId, SEED_IDS.indicators.cashMinBuffer, 'DERIVED', 'min-buffer', 'VND'),
+  ])));
+  const actualForecastKeys = new Set(forecastRows.map((row) => factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? '')));
+  if ([...expectedForecastKeys].some((key) => !actualForecastKeys.has(key))) throw new Error('F37-R2 source-coordinate identity is missing a locked forecast coordinate.');
+  const expectedOpeningKeys = new Set(entityIds.flatMap((entityId) => basePeriods.map((periodId) => factCoordinateKey(entityId, periodId, SEED_IDS.indicators.cashOpening, 'INPUT', 'opening-balance', 'VND'))));
+  const actualOpeningKeys = new Set(openingRows.map((row) => factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? '')));
+  if ([...expectedOpeningKeys].some((key) => !actualOpeningKeys.has(key))) throw new Error('F37-R2 source-coordinate identity is missing a controlled opening coordinate.');
   for (const row of allRows) {
     if (row.currency_code !== 'VND' || row.is_void !== false || row.value_num === null) throw new Error('F37-R2 source row has invalid currency, void or value state.');
     const key = factCoordinateKey(row.entity_id ?? '', row.period_id ?? '', row.indicator_id ?? '', row.source_type ?? '', row.component_key ?? '', row.currency_code ?? '');
@@ -517,7 +528,7 @@ async function runtimeIdentity(ownerDatabase: TideDatabase, runtimeDatabase: Tid
   const runtime = await sql<{ readonly current_user: string; readonly current_database: string; readonly application_name: string }>`SELECT current_user, current_database(), current_setting('application_name') AS application_name`.execute(runtimeDatabase);
   const membership = await sql<{ readonly member: boolean }>`SELECT EXISTS (SELECT 1 FROM pg_auth_members member_link JOIN pg_roles member_role ON member_role.oid = member_link.member JOIN pg_roles parent_role ON parent_role.oid = member_link.roleid WHERE member_role.rolname = 'tide_runtime' AND parent_role.rolname = 'tide_app') AS member`.execute(ownerDatabase);
   const pgboss = await sql<{ readonly version: number | null; readonly queue_count: number }>`SELECT (SELECT version::int FROM pgboss.version LIMIT 1) AS version, (SELECT count(*)::int FROM pgboss.queue WHERE name = ${SUBMIT_QUEUE_NAME}) AS queue_count`.execute(ownerDatabase);
-  const observer = await sql<{ readonly foreign_database: number; readonly foreign_role: number }>`SELECT count(*) FILTER (WHERE datname <> current_database())::int AS foreign_database, count(*) FILTER (WHERE usename <> 'tide_runtime' AND query ILIKE '%WITH RECURSIVE%' AND query ILIKE '%request_methods%')::int AS foreign_role FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query ILIKE '%WITH RECURSIVE%' AND query ILIKE '%request_methods%'`.execute(ownerDatabase);
+  const observer = await sql<{ readonly foreign_database: number; readonly foreign_role: number }>`SELECT count(*) FILTER (WHERE datname <> current_database())::int AS foreign_database, count(*) FILTER (WHERE usename <> 'tide_runtime' AND query ILIKE '%WITH RECURSIVE%' AND query ILIKE '%request_methods%' AND query ILIKE '%entity_scope%')::int AS foreign_role FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query ILIKE '%WITH RECURSIVE%' AND query ILIKE '%request_methods%' AND query ILIKE '%entity_scope%'`.execute(ownerDatabase);
   const identity: F37RuntimeIdentity = { runtimeCurrentUser: runtime.rows[0]?.current_user ?? 'unknown', runtimeDatabase: runtime.rows[0]?.current_database ?? 'unknown', runtimeApplicationName: runtime.rows[0]?.application_name ?? 'unknown', runtimeRoleIsMemberOfTideApp: Boolean(membership.rows[0]?.member), pgBossVersion: pgboss.rows[0]?.version === null || pgboss.rows[0]?.version === undefined ? null : Number(pgboss.rows[0].version), submitQueueExists: Number(pgboss.rows[0]?.queue_count ?? 0) === 1, observerForeignDatabaseSessions: Number(observer.rows[0]?.foreign_database ?? 0), observerForeignRoleSessions: Number(observer.rows[0]?.foreign_role ?? 0), idleActiveResolverSessions: await captureActiveResolverSessions(ownerDatabase) };
   if (identity.runtimeCurrentUser !== 'tide_runtime' || !identity.runtimeRoleIsMemberOfTideApp || (queueExpected && (identity.pgBossVersion !== 37 || !identity.submitQueueExists)) || identity.observerForeignDatabaseSessions !== 0 || identity.observerForeignRoleSessions !== 0 || identity.idleActiveResolverSessions !== 0) throw new Error(`F37-R2 runtime identity witness is invalid: ${JSON.stringify({ ...identity, queueExpected })}`);
   return identity;
@@ -641,6 +652,8 @@ export async function assertCurrentSubmissionWorkload(fixture: Pick<F37Fixture, 
     if (coordinates.has(coordinate) || seenCoordinates.has(coordinate)) throw new Error(`F37-R2 duplicate submit coordinate: ${coordinate}.`);
     coordinates.add(coordinate);
     if (!fixture.measuredMemberEntityIds.includes(row.entity_id)) throw new Error(`F37-R2 submit actor entity is not a measured member: ${row.entity_id}.`);
+    const expectedActorEntityId = submissions.find((submission) => submission.submissionId === row.submission_id)?.entityId;
+    if (expectedActorEntityId !== row.entity_id) throw new Error(`F37-R2 submit actor identity mismatch for ${row.submission_id}.`);
     const currentAtCoordinate = await fixture.runtimeDatabase.selectFrom('submission')
       .select(['submission_id'])
       .where('tenant_id', '=', SEED_IDS.tenant)
