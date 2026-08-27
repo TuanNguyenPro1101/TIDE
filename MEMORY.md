@@ -35,14 +35,15 @@ a round-base diff proof. Any intentional change to demo seed, scripts, accounts,
 periods, template values or frozen UAT expectations needs separate founder
 approval; pilot code must not quietly turn the PoC into its acceptance fixture.
 
-Remote `origin/main` is `ff7d9ae`; local `main` is ahead only with the F35
-brief/plan and this status curation. CI run `32947390944` on the remote revision
-proved `validate`, Gate 1 and `images`; `Kubernetes delivery path` is red. The
-forced-queue business-refusal leg ended `DRAFT` with `WORKER_LOST`, not
-`MIN_CASH_COMMENT_REQUIRED`: the exact pg-boss job failed after retry 2 with
-PostgreSQL `57014`. API and PostgreSQL did not restart, OOM or block on locks.
-F34 showed the bare runner completes the same plan; F35 now tests whether the
-detail observer itself supplies the load that tips the delivery leg over.
+Remote `origin/main` is `ff7d9ae`; local `main` includes the accepted F35
+diagnostic and is not pushed. CI run `33024265612` on feature SHA `07d65e0`
+proved `validate`, Gate 1 and `images`; delivery stayed red but is now
+attributed. The no-detail minimum-cash observer completed the exact job and
+returned `DRAFT / MIN_CASH_COMMENT_REQUIRED`. The following valid-submit leg
+kept detail-GET polling: four GETs timed out, its exact job failed with
+PostgreSQL `57014`, and the reconciler wrote `PROCESSING -> DRAFT / WORKER_LOST`.
+F36 removes those pre-terminal GETs from that leg to determine whether they are
+necessary for the failure; it does not change product code or a threshold.
 
 D65 is accepted locally and merged. The complete delivery path passed on
 acceptance revision `6da981b`: partial consolidation refused submit at 2/3,
@@ -76,7 +77,7 @@ separate infrastructure) immediately; both can reshape architecture.
 
 Do not open pilot until the blockers named at the end of
 `PLAN-PoC-Pilot.md` are closed. D65 consolidation completeness is closed. The
-remaining repository-critical work is F35 followed by performance at the
+remaining repository-critical work is F36 followed by performance at the
 18-entity shape, a real restore exercise, the approval matrix, and a named data
 steward.
 
@@ -150,17 +151,15 @@ and detail-poll resolver calls together; all hit `57014` under the 500m
 PostgreSQL cap and the reconciler returned `WORKER_LOST`. F35 must distinguish
 observer amplification from inline/worker contention before any more SQL work.
 
-F35 implementation is committed but **not merged** on
-`feature/f35-observer` at `fa66a55`. The real watched-red control reached the
-exact completed job with two resolver sessions, zero detail polls and only the
-deliberate expected-code mismatch. Acceptance then caught and fixed a
-serialization path that printed `INVALID` while returning success. The fixed
-emitter returns nonzero, resets the internal outcome to `INVALID` and records
-only `SUMMARY_SERIALIZATION_FAILED`. Two restored local delivery attempts never
-reached F35 because Keycloak remained `ContainerCreating`; the default
-`BUSINESS_REFUSAL_OBSERVED` path and later delivery proofs remain unrun. Do not
-merge until one restored delivery run walks that success path or a new brief
-explicitly changes the evidence contract.
+F35 is accepted and merged locally. Its first feature push exposed that the
+success summary covered only the minimum-cash leg while a later valid submit
+failed without redacted evidence; the follow-up added an exact-row classifier.
+Run `33024265612` then proved it: job state `failed`, output `57014`, exact
+claim, current `DRAFT`, terminal/latest event `WORKER_LOST`, no invalid reason.
+This is a real worker failure, not a blind poll message. It still does not prove
+whether the valid leg's own detail polling is causal, because that polling ran
+four expensive materialisations while the worker recalculated. Re-running the
+same revision cannot answer that question; F36 is the one zero-detail run.
 
 The roadmap's trigger has already fired: F25 measured 6,309 ms for detail and
 7,089 ms for submit at 19 entities, over the 2–3 s boundary. The old 221 ms

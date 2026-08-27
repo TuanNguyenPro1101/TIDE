@@ -1,4 +1,4 @@
-CI_UNPROVED_FOR_F35_FOLLOWUP — CI run `32982199413` on `a5a9f91` exposed a diagnostic gap after the first forced leg; this follow-up adds the missing redacted valid-submit/replay evidence, but no post-fix CI run has occurred.
+F35_CI_ATTRIBUTED — CI run `33024265612` on `07d65e0` proved the new follow-up diagnostic and named the queued valid-submit failure: exact pg-boss job `failed` with PostgreSQL `57014`, followed by `PROCESSING -> DRAFT / WORKER_LOST`.
 F35_LOCAL_NORMAL_OBSERVATION=UNPROVEN_INFRASTRUCTURE — the prior restored local attempts ended before API deployment; this follow-up did not rerun delivery by instruction.
 
 # F35 — distinguish observer amplification from a failing queue fallback
@@ -430,3 +430,32 @@ Brief language check passed: 46 handoff documents, 2 exempted.
 `bash -n deploy/delivery-test.sh`, `git diff --check`, and the focused library
 control all passed after the correction; the full API and delivery results
 remain the ones recorded above.
+
+## CI attribution — 2026-08-27
+
+Founder push run `33024265612` exercised exact SHA `07d65e0`. `validate`,
+`images`, and `Gate 1 fixture and browser parity` passed. `Kubernetes delivery
+path` failed, and the authoritative final line was
+`cleanup completed after failure (exit 1)`.
+
+The no-detail-poll minimum-cash leg completed with
+`observationOutcome=BUSINESS_REFUSAL_OBSERVED`: exact job `completed`, terminal
+and final ingress `DRAFT / MIN_CASH_COMMENT_REQUIRED`, zero detail polls before
+terminal, one final detail GET, exactly two sampled resolver sessions, stable
+API/PostgreSQL pod UIDs and zero restarts. It took 31,862 ms.
+
+The following valid-submit leg retained the old detail-GET polling path. Four
+GETs each timed out at 20 seconds. The next readable response was `DRAFT`, and
+the new exact-row observer emitted:
+
+```text
+F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"valid-submit","observer":"database","elapsedMs":198206,"postHttpStatus":201,"postClaimShape":"PROCESSING_CLAIM","jobRowCount":1,"jobState":"failed","jobOutputCode":"57014","submissionState":"DRAFT","claimEventCount":1,"terminalEventCount":1,"terminalEventFromState":"PROCESSING","terminalEventToState":"DRAFT","terminalEventFailureCode":"WORKER_LOST","latestEventFailureCode":"WORKER_LOST","observationOutcome":"JOB_FAILED_57014","reasons":[],"invalidReasons":[]}
+```
+
+The committed log holds the full non-secret submission, job and event IDs.
+They are omitted from the shortened line above because the identity checks are
+already represented by `jobRowCount=1`, `claimEventCount=1` and the empty
+reason arrays. This run closes F35's attribution question. It does not yet
+separate product cost from load added by the valid leg's own repeated detail
+GETs; that requires one observer-only valid-submit run, not another run of this
+same revision.
