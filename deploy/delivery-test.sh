@@ -54,6 +54,16 @@ BUILD_PLATFORM="linux/amd64"
 DOCKER_ARCH=""
 ACCESS_TOKEN=""
 
+# F35 observes only the forced minimum-cash failure leg. The switch is
+# deliberately delivery-test-only: it changes the observer's expectation,
+# never the API request or the product outcome.
+F35_EXPECTED_FAILURE_CODE="${F35_EXPECTED_FAILURE_CODE:-MIN_CASH_COMMENT_REQUIRED}"
+F35_DELIVERY_TENANT_ID='00000000-0000-4000-8000-000000000001'
+F35_FORCED_FAILURE=0
+F35_SUMMARY_EMITTED=0
+F35_SUMMARY_SERIALIZATION_FAILED=0
+F35_FORCED_INVALID_REASONS=()
+
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
 API_AMD64_IMAGE="${API_IMAGE}-amd64"
@@ -90,6 +100,7 @@ wait_until_submitted() {
   local token="$1"
   local submission_id="$2"
   local username="${3:-}"
+  local redact_failures="${4:-0}"
   local body; body="$(mktemp)"
   local state=''
   local status=''
@@ -131,7 +142,9 @@ wait_until_submitted() {
       " 2>/dev/null || true)"
       [ -n "$error_code" ] || error_code='unknown'
       echo "[delivery-test] submit poll returned HTTP $status code=$error_code" >&2
-      cat "$body" >&2 || true
+      if [ "$redact_failures" -ne 1 ]; then
+        cat "$body" >&2 || true
+      fi
       rm -f "$body"
       return 1
     fi
@@ -152,7 +165,9 @@ wait_until_submitted() {
   done
 
   echo "[delivery-test] submission did not reach SUBMITTED after $((SECONDS - started_at))s (${poll_count} polls; each request max 20s plus 2s sleep)" >&2
-  cat "$body" >&2 || true
+  if [ "$redact_failures" -ne 1 ]; then
+    cat "$body" >&2 || true
+  fi
   rm -f "$body"
   return 1
 }
@@ -232,6 +247,1245 @@ wait_until_failed_submit() {
   echo "[delivery-test] queued failed submit did not return to DRAFT with $expected_code after $((SECONDS - started_at))s (${poll_count} polls; each request max 20s plus 2s sleep)" >&2
   cat "$body" >&2 || true
   rm -f "$body"
+  return 1
+}
+
+# F35 deliberately does not use the submission-detail endpoint for the forced
+# minimum-cash failure. That endpoint materialises the workbook, which is the
+# load this observer is meant to remove from the attribution experiment.
+f35_now_ms() {
+  node -e 'process.stdout.write(String(Date.now()))'
+}
+
+f35_initialize_observer_state() {
+  F35_FORCED_SUBMISSION_ID="$1"
+  F35_FORCED_JOB_ID="$2"
+  F35_FORCED_EXPECTED_CODE="$3"
+  F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+  F35_FORCED_START_MS=''
+  F35_FORCED_ELAPSED_MS=''
+  F35_FORCED_SAMPLE_COUNT=0
+  F35_FORCED_DETAIL_POLLS=0
+  F35_FORCED_MAX_RESOLVER_SESSIONS=0
+  F35_FORCED_TERMINAL_SUBMISSION_STATE=''
+  F35_FORCED_TERMINAL_EVENT_FAILURE_CODE=''
+  F35_FORCED_TERMINAL_PGBOSS_STATE=''
+  F35_FORCED_TERMINAL_PGBOSS_OUTPUT_CODE=''
+  F35_FORCED_FINAL_HTTP_STATUS=''
+  F35_FORCED_FINAL_STATE=''
+  F35_FORCED_FINAL_FAILURE_CODE=''
+  F35_FORCED_FINAL_DETAIL_GET_COUNT=0
+  F35_FORCED_POD_AFTER_ROLLOUT_JSON='null'
+  F35_FORCED_POD_BEFORE_POST_JSON='null'
+  F35_FORCED_POD_AFTER_TERMINAL_JSON='null'
+  F35_FORCED_CGROUP_BEFORE_JSON='null'
+  F35_FORCED_CGROUP_AFTER_JSON='null'
+  F35_FORCED_CGROUP_DELTA_JSON='null'
+  F35_FORCED_CGROUP_BEFORE_REASON=''
+  F35_FORCED_CGROUP_AFTER_REASON=''
+  F35_FORCED_CGROUP_DELTA_REASON=''
+  F35_FORCED_INVALID_REASONS=()
+  F35_FORCED_FAILURE=0
+  F35_SUMMARY_EMITTED=0
+  F35_SUMMARY_SERIALIZATION_FAILED=0
+}
+
+f35_add_invalid_reason() {
+  local reason="$1"
+  local existing=''
+  for existing in "${F35_FORCED_INVALID_REASONS[@]-}"; do
+    if [ "$existing" = "$reason" ]; then
+      return 0
+    fi
+  done
+  F35_FORCED_INVALID_REASONS+=("$reason")
+}
+
+f35_capture_pod_witness() {
+  local pod_payload=''
+  local parsed=''
+  F35_POD_CAPTURE_ERROR=''
+
+  if ! pod_payload="$(kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --output=json \
+    --request-timeout=5s 2>/dev/null)"; then
+    F35_POD_CAPTURE_ERROR='kubectl_get_pods_failed'
+    F35_CAPTURED_POD_WITNESS_JSON='null'
+    return 1
+  fi
+  if ! parsed="$(printf '%s' "$pod_payload" | F35_RELEASE_NAME="$RELEASE_NAME" node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+      let payload;
+      try {
+        payload = JSON.parse(input);
+      } catch {
+        process.exit(1);
+      }
+      const release = process.env.F35_RELEASE_NAME;
+      const records = (items) => items.map((pod) => {
+        const statuses = [
+          ...(pod.status?.initContainerStatuses ?? []),
+          ...(pod.status?.containerStatuses ?? []),
+        ];
+        const uid = pod.metadata?.uid;
+        const name = pod.metadata?.name;
+        if (typeof uid !== "string" || uid.length === 0 || typeof name !== "string") process.exit(1);
+        const restartCount = statuses.reduce((total, status) => total + Number(status.restartCount ?? 0), 0);
+        if (!Number.isInteger(restartCount) || restartCount < 0) process.exit(1);
+        return {
+          name,
+          uid,
+          restartCount,
+        };
+      }).sort((left, right) => left.name.localeCompare(right.name));
+      const items = payload.items ?? [];
+      const api = records(items.filter((pod) => {
+        const labels = pod.metadata?.labels ?? {};
+        return labels["app.kubernetes.io/instance"] === release
+          && labels["app.kubernetes.io/component"] === "api";
+      }));
+      const postgres = records(items.filter((pod) => {
+        const labels = pod.metadata?.labels ?? {};
+        return labels["app.kubernetes.io/name"] === "tide-delivery-postgresql";
+      }));
+      if (api.length === 0 || postgres.length === 0) process.exit(1);
+      process.stdout.write(JSON.stringify({ api, postgres }));
+    });
+  ' 2>/dev/null)"; then
+    F35_POD_CAPTURE_ERROR='pod_payload_invalid'
+    F35_CAPTURED_POD_WITNESS_JSON='null'
+    return 1
+  fi
+  F35_CAPTURED_POD_WITNESS_JSON="$parsed"
+  return 0
+}
+
+f35_pod_witnesses_equal() {
+  local before="$1"
+  local after="$2"
+  if ! F35_POD_BEFORE="$before" F35_POD_AFTER="$after" node -e '
+    let before;
+    let after;
+    try {
+      before = JSON.parse(process.env.F35_POD_BEFORE);
+      after = JSON.parse(process.env.F35_POD_AFTER);
+    } catch {
+      process.exit(1);
+    }
+    if (!before || !after || JSON.stringify(before.api) !== JSON.stringify(after.api)
+      || JSON.stringify(before.postgres) !== JSON.stringify(after.postgres)) process.exit(1);
+  ' 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+f35_capture_postgres_cgroup() {
+  local cgroup_payload=''
+  local parsed=''
+  F35_CGROUP_CAPTURE_ERROR=''
+  if ! cgroup_payload="$(kubectl exec --namespace "$NAMESPACE" \
+    --request-timeout=5s deployment/postgresql -- \
+    sh -c 'for candidate in /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/cpu/cpu.stat; do
+      if [ -r "$candidate" ]; then cat "$candidate"; exit 0; fi;
+    done
+    exit 1' 2>/dev/null)"; then
+    F35_CGROUP_CAPTURE_ERROR='kubectl_exec_cgroup_failed'
+    F35_CAPTURED_CGROUP_JSON='null'
+    return 1
+  fi
+  if ! parsed="$(printf '%s' "$cgroup_payload" | node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+      const values = Object.fromEntries(input.trim().split(/\r?\n/u)
+        .filter(Boolean)
+        .map((line) => line.trim().split(/\s+/u)));
+      const nrThrottled = values.nr_throttled;
+      const throttledUsec = values.throttled_usec;
+      if (!/^\d+$/u.test(nrThrottled ?? "") || !/^\d+$/u.test(throttledUsec ?? "")) process.exit(1);
+      process.stdout.write(JSON.stringify({
+        nrThrottled: Number(nrThrottled),
+        throttledUsec: Number(throttledUsec),
+      }));
+    });
+  ' 2>/dev/null)"; then
+    F35_CGROUP_CAPTURE_ERROR='cgroup_cpu_stat_missing_throttled_usec'
+    F35_CAPTURED_CGROUP_JSON='null'
+    return 1
+  fi
+  F35_CAPTURED_CGROUP_JSON="$parsed"
+  return 0
+}
+
+f35_compute_cgroup_delta() {
+  F35_FORCED_CGROUP_DELTA_JSON='null'
+  F35_FORCED_CGROUP_DELTA_REASON=''
+  if [ "$F35_FORCED_CGROUP_BEFORE_JSON" = 'null' ] || [ "$F35_FORCED_CGROUP_AFTER_JSON" = 'null' ]; then
+    F35_FORCED_CGROUP_DELTA_REASON='cgroup_sample_unavailable'
+    return 0
+  fi
+  local delta=''
+  if ! delta="$(F35_CGROUP_BEFORE="$F35_FORCED_CGROUP_BEFORE_JSON" \
+    F35_CGROUP_AFTER="$F35_FORCED_CGROUP_AFTER_JSON" node -e '
+      let before;
+      let after;
+      try {
+        before = JSON.parse(process.env.F35_CGROUP_BEFORE);
+        after = JSON.parse(process.env.F35_CGROUP_AFTER);
+      } catch {
+        process.exit(1);
+      }
+      if (!before || !after || after.nrThrottled < before.nrThrottled
+        || after.throttledUsec < before.throttledUsec) process.exit(1);
+      process.stdout.write(JSON.stringify({
+        nrThrottledDelta: after.nrThrottled - before.nrThrottled,
+        throttledUsecDelta: after.throttledUsec - before.throttledUsec,
+      }));
+    ' 2>/dev/null)"; then
+    F35_FORCED_CGROUP_DELTA_REASON='cgroup_counter_invalid'
+    return 0
+  fi
+  F35_FORCED_CGROUP_DELTA_JSON="$delta"
+}
+
+f35_run_observer_query() {
+  local query="$1"
+  F35_OBSERVER_QUERY_OUTPUT=''
+  if ! F35_OBSERVER_QUERY_OUTPUT="$(kubectl exec --namespace "$NAMESPACE" \
+    --request-timeout=5s deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+      psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --tuples-only --no-align --quiet --pset=pager=off \
+        --command="$query" 2>/dev/null)"; then
+    F35_OBSERVER_QUERY_OUTPUT=''
+    return 1
+  fi
+  return 0
+}
+
+f35_normalize_observer_sample() {
+  local raw="$1"
+  local job_id="$2"
+  local submission_id="$3"
+  local normalized=''
+  if ! normalized="$(printf '%s' "$raw" | \
+    F35_EXPECTED_JOB_ID="$job_id" F35_EXPECTED_SUBMISSION_ID="$submission_id" \
+    F35_EXPECTED_TENANT_ID="$F35_DELIVERY_TENANT_ID" node -e '
+      let input = "";
+      process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+        const lines = input.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+        if (lines.length !== 1) process.exit(1);
+        let record;
+        try {
+          record = JSON.parse(lines[0]);
+        } catch {
+          process.exit(1);
+        }
+        const invalid = [];
+        const expectedJobId = process.env.F35_EXPECTED_JOB_ID;
+        const expectedSubmissionId = process.env.F35_EXPECTED_SUBMISSION_ID;
+        const expectedTenantId = process.env.F35_EXPECTED_TENANT_ID;
+        if (!record || Array.isArray(record) || typeof record !== "object") invalid.push("record");
+        if (record.jobId !== expectedJobId || record.name !== "tide-submit-recalc") invalid.push("job");
+        if (record.dataType !== "object" || record.dataTenantId !== expectedTenantId
+          || record.dataSubmissionId !== expectedSubmissionId) invalid.push("data");
+        if (record.claimEventCount !== 1 || record.claimEventId !== expectedJobId) invalid.push("claim");
+        if (record.submissionRowCount !== 1) invalid.push("submission");
+        if (!Number.isInteger(record.terminalEventCount) || record.terminalEventCount < 0) invalid.push("terminal");
+        if (!["created", "retry", "active", "completed", "cancelled", "failed"].includes(record.jobState)) invalid.push("state");
+        if (record.outputType !== null && record.outputType !== "object") invalid.push("output");
+        if (record.outputCode !== null && typeof record.outputCode !== "string") invalid.push("output_code");
+        for (const key of ["terminalEventId", "terminalEventFailureCode", "latestEventId", "latestFailureCode", "submissionState"]) {
+          if (record[key] !== null && typeof record[key] !== "string") invalid.push(key);
+        }
+        if (!Number.isInteger(record.activeResolverSessions) || record.activeResolverSessions < 0) invalid.push("resolver_sessions");
+        if (record.jobState === "failed" && (record.outputType !== "object" || record.outputCode !== "57014")) invalid.push("failed_output");
+        if (invalid.length > 0) process.exit(1);
+        process.stdout.write(JSON.stringify(record));
+      });
+    ' 2>/dev/null)"; then
+    F35_NORMALIZED_SAMPLE_JSON=''
+    return 1
+  fi
+  F35_NORMALIZED_SAMPLE_JSON="$normalized"
+  return 0
+}
+
+f35_sample_fields() {
+  F35_NORMALIZED_JSON="$1" node -e '
+    const record = JSON.parse(process.env.F35_NORMALIZED_JSON);
+    const nullable = (value) => value === null ? "__NULL__" : String(value);
+    const fields = [
+      "jobState", "submissionState", "claimEventCount", "claimEventId",
+      "submissionRowCount", "terminalEventCount", "terminalEventId",
+      "terminalEventFailureCode", "latestEventId", "latestFailureCode",
+      "outputType", "outputCode", "activeResolverSessions",
+    ];
+    process.stdout.write(fields.map((field) => nullable(record[field])).join("|"));
+  '
+}
+
+f35_fail_summary_serialization() {
+  F35_SUMMARY_SERIALIZATION_FAILED=1
+  F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+  F35_FORCED_INVALID_REASONS=('SUMMARY_SERIALIZATION_FAILED')
+  F35_FORCED_FAILURE=1
+  F35_SUMMARY_EMITTED=1
+  printf 'F35_SUMMARY {"diagnostic":"F35","observer":"database","observationOutcome":"INVALID","invalidReasons":["SUMMARY_SERIALIZATION_FAILED"]}\n'
+  return 1
+}
+
+f35_emit_summary() {
+  if [ "$F35_SUMMARY_EMITTED" -eq 1 ]; then
+    if [ "$F35_SUMMARY_SERIALIZATION_FAILED" -eq 1 ]; then
+      return 1
+    fi
+    return 0
+  fi
+  local invalid_json=''
+  local summary=''
+  if ! invalid_json="$(printf '%s\n' "${F35_FORCED_INVALID_REASONS[@]-}" | node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+      process.stdout.write(JSON.stringify(input.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)));
+    });
+  ')"; then
+    f35_fail_summary_serialization
+    return 1
+  fi
+  if ! summary="$(F35_SUMMARY_INVALID_REASONS="$invalid_json" \
+    F35_SUMMARY_PODS_AFTER_ROLLOUT="$F35_FORCED_POD_AFTER_ROLLOUT_JSON" \
+    F35_SUMMARY_PODS_BEFORE_POST="$F35_FORCED_POD_BEFORE_POST_JSON" \
+    F35_SUMMARY_PODS_AFTER_TERMINAL="$F35_FORCED_POD_AFTER_TERMINAL_JSON" \
+    F35_SUMMARY_CGROUP_BEFORE="$F35_FORCED_CGROUP_BEFORE_JSON" \
+    F35_SUMMARY_CGROUP_AFTER="$F35_FORCED_CGROUP_AFTER_JSON" \
+    F35_SUMMARY_CGROUP_DELTA="$F35_FORCED_CGROUP_DELTA_JSON" \
+    F35_SUMMARY_CGROUP_BEFORE_REASON="$F35_FORCED_CGROUP_BEFORE_REASON" \
+    F35_SUMMARY_CGROUP_AFTER_REASON="$F35_FORCED_CGROUP_AFTER_REASON" \
+    F35_SUMMARY_CGROUP_DELTA_REASON="$F35_FORCED_CGROUP_DELTA_REASON" \
+    F35_SUMMARY_INVALID_OUTCOME="$F35_FORCED_OBSERVATION_OUTCOME" \
+    F35_SUMMARY_SUBMISSION_ID="$F35_FORCED_SUBMISSION_ID" \
+    F35_SUMMARY_JOB_ID="$F35_FORCED_JOB_ID" \
+    F35_SUMMARY_TERMINAL_SUBMISSION_STATE="$F35_FORCED_TERMINAL_SUBMISSION_STATE" \
+    F35_SUMMARY_TERMINAL_EVENT_FAILURE_CODE="$F35_FORCED_TERMINAL_EVENT_FAILURE_CODE" \
+    F35_SUMMARY_TERMINAL_JOB_STATE="$F35_FORCED_TERMINAL_PGBOSS_STATE" \
+    F35_SUMMARY_TERMINAL_OUTPUT_CODE="$F35_FORCED_TERMINAL_PGBOSS_OUTPUT_CODE" \
+    F35_SUMMARY_FINAL_HTTP_STATUS="$F35_FORCED_FINAL_HTTP_STATUS" \
+    F35_SUMMARY_FINAL_STATE="$F35_FORCED_FINAL_STATE" \
+    F35_SUMMARY_FINAL_FAILURE_CODE="$F35_FORCED_FINAL_FAILURE_CODE" \
+    F35_SUMMARY_FINAL_DETAIL_GET_COUNT="$F35_FORCED_FINAL_DETAIL_GET_COUNT" \
+    F35_SUMMARY_DETAIL_POLLS="$F35_FORCED_DETAIL_POLLS" \
+    F35_SUMMARY_ELAPSED_MS="$F35_FORCED_ELAPSED_MS" \
+    F35_SUMMARY_SAMPLE_COUNT="$F35_FORCED_SAMPLE_COUNT" \
+    F35_SUMMARY_MAX_RESOLVER_SESSIONS="$F35_FORCED_MAX_RESOLVER_SESSIONS" \
+    node -e '
+      const nullable = (name) => process.env[name] === "" ? null : process.env[name];
+      const json = (name) => JSON.parse(process.env[name]);
+      const integerOrNull = (name) => process.env[name] === "" ? null : Number(process.env[name]);
+      const beforeReason = nullable("F35_SUMMARY_CGROUP_BEFORE_REASON");
+      const afterReason = nullable("F35_SUMMARY_CGROUP_AFTER_REASON");
+      const deltaReason = nullable("F35_SUMMARY_CGROUP_DELTA_REASON");
+      const unavailableReason = [beforeReason, afterReason, deltaReason].filter(Boolean).join(",") || null;
+      const summary = {
+        diagnostic: "F35",
+        tenantId: "00000000-0000-4000-8000-000000000001",
+        submissionId: process.env.F35_SUMMARY_SUBMISSION_ID || null,
+        jobId: process.env.F35_SUMMARY_JOB_ID || null,
+        observer: "database",
+        detailPollsBeforeTerminal: Number(process.env.F35_SUMMARY_DETAIL_POLLS),
+        elapsedMs: integerOrNull("F35_SUMMARY_ELAPSED_MS"),
+        sampleCount: Number(process.env.F35_SUMMARY_SAMPLE_COUNT),
+        cadenceMs: 2000,
+        deadlineMs: 100000,
+        terminalSubmissionState: nullable("F35_SUMMARY_TERMINAL_SUBMISSION_STATE"),
+        terminalEventFailureCode: nullable("F35_SUMMARY_TERMINAL_EVENT_FAILURE_CODE"),
+        terminalPgBossState: nullable("F35_SUMMARY_TERMINAL_JOB_STATE"),
+        terminalPgBossOutputCode: nullable("F35_SUMMARY_TERMINAL_OUTPUT_CODE"),
+        finalIngressHttpStatus: integerOrNull("F35_SUMMARY_FINAL_HTTP_STATUS"),
+        finalIngressState: nullable("F35_SUMMARY_FINAL_STATE"),
+        finalIngressFailureCode: nullable("F35_SUMMARY_FINAL_FAILURE_CODE"),
+        finalDetailGetCount: Number(process.env.F35_SUMMARY_FINAL_DETAIL_GET_COUNT),
+        maxActiveResolverSessions: integerOrNull("F35_SUMMARY_MAX_RESOLVER_SESSIONS"),
+        postgresCgroup: {
+          before: json("F35_SUMMARY_CGROUP_BEFORE"),
+          after: json("F35_SUMMARY_CGROUP_AFTER"),
+          delta: json("F35_SUMMARY_CGROUP_DELTA"),
+          unavailableReason,
+        },
+        podWitness: {
+          afterTimeoutRollout: json("F35_SUMMARY_PODS_AFTER_ROLLOUT"),
+          beforePost: json("F35_SUMMARY_PODS_BEFORE_POST"),
+          afterTerminal: json("F35_SUMMARY_PODS_AFTER_TERMINAL"),
+        },
+        observationOutcome: process.env.F35_SUMMARY_INVALID_OUTCOME,
+        invalidReasons: JSON.parse(process.env.F35_SUMMARY_INVALID_REASONS),
+      };
+      process.stdout.write(JSON.stringify(summary));
+    ' 2>/dev/null)"; then
+    f35_fail_summary_serialization
+    return 1
+  fi
+  F35_SUMMARY_EMITTED=1
+  printf 'F35_SUMMARY %s\n' "$summary"
+}
+
+f35_extract_followup_post_claim_shape() {
+  local response_file="$1"
+  local leg="$2"
+  local job_id="$3"
+  local shape='INVALID'
+  if shape="$(F35_POST_RESPONSE_FILE="$response_file" F35_POST_LEG="$leg" \
+    F35_POST_JOB_ID="$job_id" node -e '
+      const fs = require("node:fs");
+      let response;
+      try {
+        response = JSON.parse(fs.readFileSync(process.env.F35_POST_RESPONSE_FILE, "utf8"));
+      } catch {
+        process.stdout.write("INVALID");
+        process.exit(0);
+      }
+      const submissionState = response.submission?.state ?? null;
+      const event = response.event ?? null;
+      const eventId = event?.eventId ?? null;
+      const toState = event?.toState ?? null;
+      const leg = process.env.F35_POST_LEG;
+      const jobId = process.env.F35_POST_JOB_ID;
+      if (leg === "valid-submit" && submissionState === "PROCESSING"
+        && toState === "PROCESSING" && eventId === jobId) {
+        process.stdout.write("PROCESSING_CLAIM");
+      } else if (leg === "replay" && eventId === jobId) {
+        process.stdout.write("REPLAYED_CLAIM");
+      } else {
+        process.stdout.write("INVALID");
+      }
+    ' 2>/dev/null)"; then
+    :
+  fi
+  printf '%s' "$shape"
+}
+
+f35_classify_followup_record() {
+  local raw="$1"
+  local leg="$2"
+  local submission_id="$3"
+  local job_id="$4"
+  local post_status="$5"
+  local post_claim_shape="$6"
+  local elapsed_ms="$7"
+  local base_reason="${8:-}"
+  local classified=''
+
+  if ! classified="$(printf '%s' "$raw" | \
+    F35_FOLLOWUP_LEG="$leg" \
+    F35_FOLLOWUP_SUBMISSION_ID="$submission_id" \
+    F35_FOLLOWUP_JOB_ID="$job_id" \
+    F35_FOLLOWUP_POST_STATUS="$post_status" \
+    F35_FOLLOWUP_POST_CLAIM_SHAPE="$post_claim_shape" \
+    F35_FOLLOWUP_ELAPSED_MS="$elapsed_ms" \
+    F35_FOLLOWUP_BASE_REASON="$base_reason" node -e '
+      let input = "";
+      process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+        const env = process.env;
+        const reasons = [];
+        const add = (reason) => {
+          if (!reasons.includes(reason)) reasons.push(reason);
+        };
+        if (env.F35_FOLLOWUP_BASE_REASON) add(env.F35_FOLLOWUP_BASE_REASON);
+
+        const integerOrNull = (value) => /^\d+$/u.test(value ?? "") ? Number(value) : null;
+        const nullable = (value) => value === undefined ? null : value;
+        const postHttpStatus = integerOrNull(env.F35_FOLLOWUP_POST_STATUS);
+        const elapsedMs = integerOrNull(env.F35_FOLLOWUP_ELAPSED_MS);
+        const summary = {
+          diagnostic: "F35",
+          leg: env.F35_FOLLOWUP_LEG,
+          observer: "database",
+          submissionId: env.F35_FOLLOWUP_SUBMISSION_ID,
+          jobId: env.F35_FOLLOWUP_JOB_ID,
+          elapsedMs,
+          postHttpStatus,
+          postClaimShape: env.F35_FOLLOWUP_POST_CLAIM_SHAPE || null,
+          jobRowCount: null,
+          jobState: null,
+          jobOutputCode: null,
+          submissionState: null,
+          claimEventCount: null,
+          claimEventId: null,
+          terminalEventCount: null,
+          terminalEventId: null,
+          terminalEventFromState: null,
+          terminalEventToState: null,
+          terminalEventFailureCode: null,
+          latestEventId: null,
+          latestEventFailureCode: null,
+          observationOutcome: "INVALID",
+          reasons: [],
+          invalidReasons: [],
+        };
+
+        let record = null;
+        const lines = input.split(/\\r?\\n/u).map((line) => line.trim()).filter(Boolean);
+        if (lines.length !== 1) {
+          add("OBSERVER_SAMPLE_INVALID");
+        } else {
+          try {
+            record = JSON.parse(lines[0]);
+          } catch {
+            add("OBSERVER_SAMPLE_INVALID");
+          }
+        }
+        if (!record || Array.isArray(record) || typeof record !== "object") {
+          if (reasons.length === 0) add("OBSERVER_SAMPLE_INVALID");
+        } else {
+          for (const field of [
+            "jobRowCount", "jobState", "submissionState",
+            "claimEventCount", "claimEventId", "terminalEventCount",
+            "terminalEventId", "terminalEventFromState", "terminalEventToState",
+            "terminalEventFailureCode", "latestEventId", "latestEventFailureCode",
+          ]) {
+            if (field in record) summary[field] = nullable(record[field]);
+          }
+          if ("outputCode" in record) summary.jobOutputCode = nullable(record.outputCode);
+          for (const field of [
+            "jobRowCount", "jobId", "name", "jobState", "dataType", "dataTenantId", "dataSubmissionId",
+            "outputType", "outputCode", "submissionRowCount", "submissionState",
+            "claimEventCount", "claimEventId", "terminalEventCount",
+            "terminalEventId", "terminalEventFromState", "terminalEventToState",
+            "terminalEventFailureCode", "latestEventId", "latestEventFailureCode",
+          ]) {
+            if (!(field in record)) add("OBSERVER_SAMPLE_SCHEMA_INVALID");
+          }
+          if (!Number.isInteger(record.jobRowCount) || record.jobRowCount < 0) {
+            add("JOB_ROW_COUNT_INVALID");
+          } else if (record.jobRowCount !== 1) {
+            add("JOB_ROW_MISSING_OR_AMBIGUOUS");
+          } else {
+            if (record.jobId !== env.F35_FOLLOWUP_JOB_ID || record.name !== "tide-submit-recalc") {
+              add("JOB_ID_OR_NAME_MISMATCH");
+            }
+            if (record.dataType !== "object"
+              || record.dataTenantId !== "00000000-0000-4000-8000-000000000001"
+              || record.dataSubmissionId !== env.F35_FOLLOWUP_SUBMISSION_ID) {
+              add("JOB_DATA_IDENTITY_MISMATCH");
+            }
+            if (record.claimEventCount !== 1 || record.claimEventId !== env.F35_FOLLOWUP_JOB_ID) {
+              add("CLAIM_EVENT_MISMATCH");
+            }
+            if (record.submissionRowCount !== 1) add("SUBMISSION_ROW_MISSING_OR_AMBIGUOUS");
+            if (!["created", "retry", "active", "completed", "cancelled", "failed"].includes(record.jobState)) {
+              add("JOB_STATE_INVALID");
+            }
+            if (record.outputType !== null && record.outputType !== "object") {
+              add("JOB_OUTPUT_TYPE_INVALID");
+            }
+            if (record.outputType === "object"
+              && record.outputCode !== null && typeof record.outputCode !== "string") {
+              add("JOB_OUTPUT_CODE_INVALID");
+            }
+            if (record.outputType === null && record.outputCode !== null) {
+              add("JOB_OUTPUT_CODE_WITHOUT_OUTPUT");
+            }
+            if (record.jobState === "failed"
+              && (record.outputType !== "object" || record.outputCode !== "57014")) {
+              add("JOB_FAILED_OUTPUT_NOT_57014");
+            }
+          }
+          if (!Number.isInteger(record.terminalEventCount) || record.terminalEventCount < 0) {
+            add("TERMINAL_EVENT_COUNT_INVALID");
+          } else if (record.terminalEventCount > 1) {
+            add("TERMINAL_EVENT_AMBIGUOUS");
+          } else if (record.terminalEventCount === 1
+            && (typeof record.terminalEventId !== "string"
+              || record.terminalEventFromState !== "PROCESSING"
+              || !["SUBMITTED", "DRAFT"].includes(record.terminalEventToState))) {
+            add("TERMINAL_EVENT_MISMATCH");
+          }
+          if (record.submissionRowCount === 1
+            && (record.submissionState !== null && typeof record.submissionState !== "string")) {
+            add("SUBMISSION_STATE_INVALID");
+          }
+          if ((record.claimEventId !== null && typeof record.claimEventId !== "string")
+            || (record.terminalEventFromState !== null && typeof record.terminalEventFromState !== "string")
+            || (record.terminalEventToState !== null && typeof record.terminalEventToState !== "string")
+            || (record.terminalEventFailureCode !== null && typeof record.terminalEventFailureCode !== "string")
+            || (record.latestEventId !== null && typeof record.latestEventId !== "string")
+            || (record.latestEventFailureCode !== null && typeof record.latestEventFailureCode !== "string")) {
+            add("LATEST_EVENT_INVALID");
+          }
+        }
+
+        const terminalIs = (toState) => record?.terminalEventCount === 1
+          && record.terminalEventToState === toState
+          && typeof record.terminalEventId === "string"
+          && record.terminalEventId === record.latestEventId;
+        const postIs = (status, shape) => postHttpStatus === status
+          && env.F35_FOLLOWUP_POST_CLAIM_SHAPE === shape;
+
+        if (reasons.length === 0) {
+          if (record.jobState === "failed") {
+            summary.observationOutcome = "JOB_FAILED_57014";
+          } else if (["created", "retry", "active"].includes(record.jobState)) {
+            add("JOB_NOT_TERMINAL");
+          } else if (record.jobState !== "completed") {
+            add("JOB_STATE_NOT_COMPLETED");
+          } else if (env.F35_FOLLOWUP_LEG === "valid-submit") {
+            if (!postIs(201, "PROCESSING_CLAIM")) add("POST_CLAIM_MISMATCH");
+            if (record.submissionState === "SUBMITTED" && terminalIs("SUBMITTED")
+              && record.terminalEventFailureCode === null
+              && record.latestEventFailureCode === null
+              && postIs(201, "PROCESSING_CLAIM")) {
+              summary.observationOutcome = "VALID_SUBMITTED";
+            } else if (record.submissionState === "DRAFT" && terminalIs("DRAFT")
+              && record.terminalEventFailureCode === record.latestEventFailureCode
+              && typeof record.latestEventFailureCode === "string"
+              && postIs(201, "PROCESSING_CLAIM")) {
+              summary.observationOutcome = record.latestEventFailureCode === "WORKER_LOST"
+                ? "DRAFT_WORKER_LOST" : "DRAFT_FAILURE";
+            } else {
+              add("SUBMISSION_EVENT_MISMATCH");
+            }
+          } else if (env.F35_FOLLOWUP_LEG === "replay") {
+            if (postHttpStatus !== 201 || env.F35_FOLLOWUP_POST_CLAIM_SHAPE !== "REPLAYED_CLAIM") {
+              summary.observationOutcome = "REPLAY_FAILURE";
+              if (postHttpStatus !== 201) add("POST_STATUS_NOT_201");
+              if (env.F35_FOLLOWUP_POST_CLAIM_SHAPE !== "REPLAYED_CLAIM") add("POST_CLAIM_MISMATCH");
+            } else if (record.submissionState === "DRAFT" && terminalIs("DRAFT")
+              && record.terminalEventFailureCode === record.latestEventFailureCode
+              && typeof record.latestEventFailureCode === "string") {
+              summary.observationOutcome = record.latestEventFailureCode === "WORKER_LOST"
+                ? "DRAFT_WORKER_LOST" : "DRAFT_FAILURE";
+            } else {
+              add("REPLAY_EVIDENCE_MISMATCH");
+            }
+          } else {
+            add("LEG_INVALID");
+          }
+        }
+
+        summary.reasons = [...reasons];
+        summary.invalidReasons = summary.observationOutcome === "INVALID" ? [...reasons] : [];
+        process.stdout.write(JSON.stringify(summary));
+      });
+    ' 2>/dev/null)"; then
+    F35_FOLLOWUP_SUMMARY_JSON='{"diagnostic":"F35","leg":"unknown","observer":"database","observationOutcome":"INVALID","reasons":["FOLLOWUP_CLASSIFIER_FAILED"],"invalidReasons":["FOLLOWUP_CLASSIFIER_FAILED"]}'
+    return 1
+  fi
+  F35_FOLLOWUP_SUMMARY_JSON="$classified"
+  return 0
+}
+
+f35_emit_followup_summary() {
+  local validated=''
+  if ! validated="$(printf '%s' "${F35_FOLLOWUP_SUMMARY_JSON:-}" | node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+      let summary;
+      try {
+        summary = JSON.parse(input);
+      } catch {
+        process.exit(1);
+      }
+      if (!summary || Array.isArray(summary) || summary.diagnostic !== "F35"
+        || typeof summary.leg !== "string" || typeof summary.observationOutcome !== "string"
+        || !Array.isArray(summary.reasons) || !Array.isArray(summary.invalidReasons)) process.exit(1);
+      process.stdout.write(JSON.stringify(summary));
+    });
+  ' 2>/dev/null)"; then
+    F35_FORCED_FAILURE=1
+    printf 'F35_FOLLOWUP_SUMMARY {"diagnostic":"F35","leg":"unknown","observer":"database","observationOutcome":"INVALID","reasons":["FOLLOWUP_SERIALIZATION_FAILED"],"invalidReasons":["FOLLOWUP_SERIALIZATION_FAILED"]}\n'
+    return 1
+  fi
+  printf 'F35_FOLLOWUP_SUMMARY %s\n' "$validated"
+  return 0
+}
+
+f35_observe_forced_followup() {
+  local leg="$1"
+  local submission_id="$2"
+  local job_id="$3"
+  local post_status="$4"
+  local post_claim_shape="$5"
+  local started_ms="$6"
+  local now_ms=''
+  local elapsed_ms=''
+  local query=''
+  local base_reason=''
+  F35_FORCED_FAILURE=1
+  F35_OBSERVER_QUERY_OUTPUT=''
+
+  if ! now_ms="$(f35_now_ms 2>/dev/null)"; then
+    base_reason='FOLLOWUP_CLOCK_FAILED'
+  elif [[ ! "$started_ms" =~ ^[0-9]+$ ]] || [ "$now_ms" -lt "$started_ms" ]; then
+    base_reason='FOLLOWUP_CLOCK_INVALID'
+  else
+    elapsed_ms=$((now_ms - started_ms))
+  fi
+  if ! [[ "$job_id" =~ ^[0-9a-fA-F-]{36}$ && "$submission_id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+    base_reason='FOLLOWUP_IDENTITY_INVALID'
+  fi
+
+  query="WITH exact_job AS (
+    SELECT id, name, state, data, output
+      FROM pgboss.job
+     WHERE name = 'tide-submit-recalc'
+       AND id = '${job_id}'::uuid
+  )
+  SELECT json_build_object(
+    'jobRowCount', (SELECT count(*)::int FROM exact_job),
+    'jobId', j.id::text,
+    'name', j.name,
+    'jobState', j.state,
+    'dataType', jsonb_typeof(j.data),
+    'dataTenantId', j.data->>'tenantId',
+    'dataSubmissionId', j.data->>'submissionId',
+    'outputType', jsonb_typeof(j.output),
+    'outputCode', CASE WHEN jsonb_typeof(j.output) = 'object' THEN j.output->>'code' ELSE NULL END,
+    'claimEventCount', (SELECT count(*)::int
+       FROM submission_event e
+      WHERE e.event_id = j.id
+        AND e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'DRAFT'
+        AND e.to_state = 'PROCESSING'),
+    'claimEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.event_id = j.id
+        AND e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'DRAFT'
+        AND e.to_state = 'PROCESSING'
+      LIMIT 1),
+    'submissionRowCount', (SELECT count(*)::int
+       FROM submission s
+      WHERE s.submission_id = '${submission_id}'::uuid
+        AND s.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid),
+    'submissionState', (SELECT s.state
+       FROM submission s
+      WHERE s.submission_id = '${submission_id}'::uuid
+        AND s.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      LIMIT 1),
+    'terminalEventCount', (SELECT count(*)::int
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state IN ('SUBMITTED', 'DRAFT')
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')),
+    'terminalEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state IN ('SUBMITTED', 'DRAFT')
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'terminalEventFromState', (SELECT e.from_state
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state IN ('SUBMITTED', 'DRAFT')
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'terminalEventToState', (SELECT e.to_state
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state IN ('SUBMITTED', 'DRAFT')
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'terminalEventFailureCode', (SELECT e.failure_code
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state IN ('SUBMITTED', 'DRAFT')
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'latestEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'latestEventFailureCode', (SELECT e.failure_code
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1)
+  )::text
+    FROM (SELECT 1) anchor
+    LEFT JOIN exact_job j ON TRUE;"
+
+  if [ -z "$base_reason" ] && ! f35_run_observer_query "$query"; then
+    base_reason='FOLLOWUP_OBSERVER_QUERY_FAILED'
+  fi
+  if [ -z "${elapsed_ms:-}" ]; then elapsed_ms=''; fi
+  f35_classify_followup_record "${F35_OBSERVER_QUERY_OUTPUT:-}" "$leg" \
+    "$submission_id" "$job_id" "$post_status" "$post_claim_shape" "$elapsed_ms" "$base_reason" || true
+  if ! f35_emit_followup_summary; then
+    return 1
+  fi
+  return 1
+}
+
+f35_followup_classifier_probe() {
+  local tenant='00000000-0000-4000-8000-000000000001'
+  local failed_job='00000000-0000-4000-8000-00000000f352'
+  local success_job='00000000-0000-4000-8000-00000000f353'
+  local missing_job='00000000-0000-4000-8000-00000000f354'
+  local mismatch_job='00000000-0000-4000-8000-00000000f355'
+  local submission='00000000-0000-4000-8000-00000000f350'
+  local expected_failed="${TIDE_F35_FOLLOWUP_PROBE_EXPECTED_FAILED_OUTCOME:-JOB_FAILED_57014}"
+  local expected_success="${TIDE_F35_FOLLOWUP_PROBE_EXPECTED_SUCCESS_OUTCOME:-VALID_SUBMITTED}"
+  local expected_missing="${TIDE_F35_FOLLOWUP_PROBE_EXPECTED_MISSING_OUTCOME:-INVALID}"
+  local expected_mismatch="${TIDE_F35_FOLLOWUP_PROBE_EXPECTED_MISMATCH_OUTCOME:-INVALID}"
+  local expected_replay="${TIDE_F35_FOLLOWUP_PROBE_EXPECTED_REPLAY_OUTCOME:-REPLAY_FAILURE}"
+  local failed_record="{\"jobRowCount\":1,\"jobId\":\"$failed_job\",\"name\":\"tide-submit-recalc\",\"jobState\":\"failed\",\"dataType\":\"object\",\"dataTenantId\":\"$tenant\",\"dataSubmissionId\":\"$submission\",\"outputType\":\"object\",\"outputCode\":\"57014\",\"claimEventCount\":1,\"claimEventId\":\"$failed_job\",\"submissionRowCount\":1,\"submissionState\":\"PROCESSING\",\"terminalEventCount\":0,\"terminalEventId\":null,\"terminalEventFromState\":null,\"terminalEventToState\":null,\"terminalEventFailureCode\":null,\"latestEventId\":\"$failed_job\",\"latestEventFailureCode\":null}"
+  local success_record="{\"jobRowCount\":1,\"jobId\":\"$success_job\",\"name\":\"tide-submit-recalc\",\"jobState\":\"completed\",\"dataType\":\"object\",\"dataTenantId\":\"$tenant\",\"dataSubmissionId\":\"$submission\",\"outputType\":null,\"outputCode\":null,\"claimEventCount\":1,\"claimEventId\":\"$success_job\",\"submissionRowCount\":1,\"submissionState\":\"SUBMITTED\",\"terminalEventCount\":1,\"terminalEventId\":\"00000000-0000-4000-8000-00000000f356\",\"terminalEventFromState\":\"PROCESSING\",\"terminalEventToState\":\"SUBMITTED\",\"terminalEventFailureCode\":null,\"latestEventId\":\"00000000-0000-4000-8000-00000000f356\",\"latestEventFailureCode\":null}"
+  local missing_record="{\"jobRowCount\":0,\"jobId\":null,\"name\":null,\"jobState\":null,\"dataType\":null,\"dataTenantId\":null,\"dataSubmissionId\":null,\"outputType\":null,\"outputCode\":null,\"claimEventCount\":0,\"claimEventId\":null,\"submissionRowCount\":0,\"submissionState\":null,\"terminalEventCount\":0,\"terminalEventId\":null,\"terminalEventFromState\":null,\"terminalEventToState\":null,\"terminalEventFailureCode\":null,\"latestEventId\":null,\"latestEventFailureCode\":null}"
+  local mismatch_record="{\"jobRowCount\":1,\"jobId\":\"$mismatch_job\",\"name\":\"tide-submit-recalc\",\"jobState\":\"completed\",\"dataType\":\"object\",\"dataTenantId\":\"$tenant\",\"dataSubmissionId\":\"00000000-0000-4000-8000-00000000f357\",\"outputType\":null,\"outputCode\":null,\"claimEventCount\":1,\"claimEventId\":\"00000000-0000-4000-8000-00000000f358\",\"submissionRowCount\":1,\"submissionState\":\"SUBMITTED\",\"terminalEventCount\":1,\"terminalEventId\":\"00000000-0000-4000-8000-00000000f359\",\"terminalEventFromState\":\"PROCESSING\",\"terminalEventToState\":\"SUBMITTED\",\"terminalEventFailureCode\":null,\"latestEventId\":\"00000000-0000-4000-8000-00000000f359\",\"latestEventFailureCode\":null}"
+  local replay_record="$success_record"
+
+  local case_name=''
+  local record=''
+  local job_id=''
+  local expected=''
+  local actual=''
+  local post_status=''
+  local post_claim_shape=''
+  local expected_job_state=''
+  local expected_row_count=''
+  local expected_output='__NULL__'
+  local expected_submission_state='__NULL__'
+  local expected_reasons=''
+  for case_name in failed-57014 completed-submitted missing-job mismatched-identity replay-failure; do
+    case "$case_name" in
+      failed-57014) record="$failed_record"; job_id="$failed_job"; expected="$expected_failed"; post_status='201'; post_claim_shape='PROCESSING_CLAIM'; expected_row_count='1'; expected_job_state='failed'; expected_output='57014'; expected_submission_state='PROCESSING'; expected_reasons=''; ;;
+      completed-submitted) record="$success_record"; job_id="$success_job"; expected="$expected_success"; post_status='201'; post_claim_shape='PROCESSING_CLAIM'; expected_row_count='1'; expected_job_state='completed'; expected_output='__NULL__'; expected_submission_state='SUBMITTED'; expected_reasons=''; ;;
+      missing-job) record="$missing_record"; job_id="$missing_job"; expected="$expected_missing"; post_status='201'; post_claim_shape='PROCESSING_CLAIM'; expected_row_count='0'; expected_job_state='__NULL__'; expected_output='__NULL__'; expected_submission_state='__NULL__'; expected_reasons='JOB_ROW_MISSING_OR_AMBIGUOUS'; ;;
+      mismatched-identity) record="$mismatch_record"; job_id="$mismatch_job"; expected="$expected_mismatch"; post_status='201'; post_claim_shape='PROCESSING_CLAIM'; expected_row_count='1'; expected_job_state='completed'; expected_output='__NULL__'; expected_submission_state='SUBMITTED'; expected_reasons='JOB_DATA_IDENTITY_MISMATCH,CLAIM_EVENT_MISMATCH'; ;;
+      replay-failure) record="$replay_record"; job_id="$success_job"; expected="$expected_replay"; post_status='500'; post_claim_shape='INVALID'; expected_row_count='1'; expected_job_state='completed'; expected_output='__NULL__'; expected_submission_state='SUBMITTED'; expected_reasons='POST_STATUS_NOT_201,POST_CLAIM_MISMATCH'; ;;
+    esac
+    if [ "$case_name" = 'replay-failure' ]; then
+      f35_classify_followup_record "$record" replay "$submission" "$job_id" "$post_status" "$post_claim_shape" 25
+    else
+      f35_classify_followup_record "$record" valid-submit "$submission" "$job_id" "$post_status" "$post_claim_shape" 25
+    fi
+    actual="$(F35_FOLLOWUP_SUMMARY_JSON="$F35_FOLLOWUP_SUMMARY_JSON" node -e 'process.stdout.write(JSON.parse(process.env.F35_FOLLOWUP_SUMMARY_JSON).observationOutcome)')"
+    f35_emit_followup_summary
+    if [ "$actual" != "$expected" ]; then
+      echo "[delivery-test] F35 follow-up classifier probe mismatch case=$case_name expected=$expected observed=$actual" >&2
+      return 1
+    fi
+    if ! F35_PROBE_SUMMARY="$F35_FOLLOWUP_SUMMARY_JSON" \
+      F35_PROBE_EXPECTED_JOB_ID="$job_id" \
+      F35_PROBE_EXPECTED_SUBMISSION_ID="$submission" \
+      F35_PROBE_EXPECTED_ROW_COUNT="$expected_row_count" \
+      F35_PROBE_EXPECTED_STATUS="$post_status" \
+      F35_PROBE_EXPECTED_SHAPE="$post_claim_shape" \
+      F35_PROBE_EXPECTED_STATE="$expected_job_state" \
+      F35_PROBE_EXPECTED_OUTPUT="$expected_output" \
+      F35_PROBE_EXPECTED_SUBMISSION_STATE="$expected_submission_state" \
+      F35_PROBE_EXPECTED_REASONS="$expected_reasons" node -e '
+        const summary = JSON.parse(process.env.F35_PROBE_SUMMARY);
+        const expectedOutput = process.env.F35_PROBE_EXPECTED_OUTPUT === "__NULL__"
+          ? null : process.env.F35_PROBE_EXPECTED_OUTPUT;
+        const expectedState = process.env.F35_PROBE_EXPECTED_STATE === "__NULL__"
+          ? null : process.env.F35_PROBE_EXPECTED_STATE;
+        const expectedSubmissionState = process.env.F35_PROBE_EXPECTED_SUBMISSION_STATE === "__NULL__"
+          ? null : process.env.F35_PROBE_EXPECTED_SUBMISSION_STATE;
+        const expectedReasons = process.env.F35_PROBE_EXPECTED_REASONS
+          ? process.env.F35_PROBE_EXPECTED_REASONS.split(",") : [];
+        if (summary.jobRowCount !== Number(process.env.F35_PROBE_EXPECTED_ROW_COUNT)
+          || summary.jobId !== process.env.F35_PROBE_EXPECTED_JOB_ID
+          || summary.submissionId !== process.env.F35_PROBE_EXPECTED_SUBMISSION_ID
+          || summary.postHttpStatus !== Number(process.env.F35_PROBE_EXPECTED_STATUS)
+          || summary.postClaimShape !== process.env.F35_PROBE_EXPECTED_SHAPE
+          || summary.jobState !== expectedState
+          || summary.jobOutputCode !== expectedOutput
+          || summary.submissionState !== expectedSubmissionState
+          || JSON.stringify(summary.reasons) !== JSON.stringify(expectedReasons)) process.exit(1);
+      ' 2>/dev/null; then
+      echo "[delivery-test] F35 follow-up classifier probe witness mismatch case=$case_name" >&2
+      return 1
+    fi
+  done
+  echo '[delivery-test] F35 follow-up classifier probe passed: failed 57014, completed success, replay failure, missing job, and mismatched identity are distinct.'
+  return 0
+}
+
+f35_observe_forced_failure() {
+  local token="$1"
+  local submission_id="$2"
+  local job_id="$3"
+  local expected_code="$4"
+  local start_ms=''
+  local now_ms=''
+  local elapsed_ms=0
+  local query=''
+  local sample_fields=''
+  local job_state=''
+  local submission_state=''
+  local claim_count=''
+  local claim_event_id=''
+  local submission_count=''
+  local terminal_count=''
+  local terminal_event_id=''
+  local terminal_failure_code=''
+  local latest_event_id=''
+  local latest_failure_code=''
+  local output_type=''
+  local output_code=''
+  local active_resolver_sessions=''
+  local sample_index=0
+  local final_response="$TMP_DIR/f35-forced-final.body"
+  local final_error="$TMP_DIR/f35-forced-final.error"
+  local final_status=''
+  local final_fields=''
+
+  if ! start_ms="$(f35_now_ms 2>/dev/null)"; then
+    f35_add_invalid_reason 'OBSERVER_CLOCK_FAILED'
+    f35_emit_summary
+    return 1
+  fi
+  F35_FORCED_START_MS="$start_ms"
+
+  if [[ ! "$job_id" =~ ^[0-9a-fA-F-]{36}$ ]] || [[ ! "$submission_id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+    f35_add_invalid_reason 'IDENTITY_FORMAT_INVALID'
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
+    return 1
+  fi
+
+  query="WITH exact_job AS (
+    SELECT id, name, state, data, output
+      FROM pgboss.job
+     WHERE name = 'tide-submit-recalc'
+       AND id = '${job_id}'::uuid
+  )
+  SELECT json_build_object(
+    'jobId', j.id::text,
+    'name', j.name,
+    'jobState', j.state,
+    'dataType', jsonb_typeof(j.data),
+    'dataTenantId', j.data->>'tenantId',
+    'dataSubmissionId', j.data->>'submissionId',
+    'claimEventCount', (SELECT count(*)::int
+       FROM submission_event e
+      WHERE e.event_id = j.id
+        AND e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'DRAFT'
+        AND e.to_state = 'PROCESSING'),
+    'claimEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.event_id = j.id
+        AND e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'DRAFT'
+        AND e.to_state = 'PROCESSING'
+      LIMIT 1),
+    'submissionRowCount', (SELECT count(*)::int
+       FROM submission s
+      WHERE s.submission_id = '${submission_id}'::uuid
+        AND s.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid),
+    'submissionState', (SELECT s.state
+       FROM submission s
+      WHERE s.submission_id = '${submission_id}'::uuid
+        AND s.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      LIMIT 1),
+    'terminalEventCount', (SELECT count(*)::int
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state = 'DRAFT'
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')),
+    'terminalEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state = 'DRAFT'
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'terminalEventFailureCode', (SELECT e.failure_code
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state = 'DRAFT'
+        AND e.at >= (SELECT min(claim.at)
+                       FROM submission_event claim
+                      WHERE claim.event_id = j.id
+                        AND claim.submission_id = '${submission_id}'::uuid
+                        AND claim.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+                        AND claim.from_state = 'DRAFT'
+                        AND claim.to_state = 'PROCESSING')
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'latestEventId', (SELECT e.event_id::text
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'latestFailureCode', (SELECT e.failure_code
+       FROM submission_event e
+      WHERE e.submission_id = '${submission_id}'::uuid
+        AND e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+      ORDER BY e.at DESC, e.event_id DESC
+      LIMIT 1),
+    'outputType', jsonb_typeof(j.output),
+    'outputCode', CASE WHEN jsonb_typeof(j.output) = 'object' THEN j.output->>'code' ELSE NULL END,
+    'activeResolverSessions', (SELECT count(*)::int
+       FROM pg_stat_activity a
+      WHERE a.datname = current_database()
+        AND a.usename = 'tide_runtime'
+        AND a.state = 'active'
+        AND a.pid <> pg_backend_pid()
+        AND a.query ILIKE '%WITH RECURSIVE%'
+        AND a.query ILIKE '%request_methods%'
+        AND a.query ILIKE '%entity_scope%')
+  )::text
+    FROM exact_job j;"
+
+  for sample_index in $(seq 1 50); do
+    if ! now_ms="$(f35_now_ms 2>/dev/null)"; then
+      f35_add_invalid_reason 'OBSERVER_CLOCK_FAILED'
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    elapsed_ms=$((now_ms - start_ms))
+    if [ "$elapsed_ms" -ge 100000 ]; then
+      F35_FORCED_ELAPSED_MS="$elapsed_ms"
+      F35_FORCED_SAMPLE_COUNT=$((sample_index - 1))
+      f35_add_invalid_reason 'OBSERVER_DEADLINE_EXCEEDED'
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    F35_FORCED_SAMPLE_COUNT="$sample_index"
+
+    if ! f35_run_observer_query "$query"; then
+      f35_add_invalid_reason 'OBSERVER_QUERY_FAILED'
+      F35_FORCED_ELAPSED_MS="$elapsed_ms"
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    if ! f35_normalize_observer_sample "$F35_OBSERVER_QUERY_OUTPUT" "$job_id" "$submission_id"; then
+      f35_add_invalid_reason 'OBSERVER_SAMPLE_INVALID'
+      F35_FORCED_ELAPSED_MS="$elapsed_ms"
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    if ! sample_fields="$(f35_sample_fields "$F35_NORMALIZED_SAMPLE_JSON" 2>/dev/null)"; then
+      f35_add_invalid_reason 'OBSERVER_SAMPLE_INVALID'
+      F35_FORCED_ELAPSED_MS="$elapsed_ms"
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    IFS='|' read -r job_state submission_state claim_count claim_event_id \
+      submission_count terminal_count terminal_event_id terminal_failure_code \
+      latest_event_id latest_failure_code output_type output_code active_resolver_sessions \
+      <<< "$sample_fields"
+    for nullable_field in submission_state claim_event_id terminal_event_id terminal_failure_code \
+      latest_event_id latest_failure_code output_type output_code; do
+      if [ "${!nullable_field}" = '__NULL__' ]; then
+        printf -v "$nullable_field" '%s' ''
+      fi
+    done
+    if [ "$active_resolver_sessions" -gt "$F35_FORCED_MAX_RESOLVER_SESSIONS" ]; then
+      F35_FORCED_MAX_RESOLVER_SESSIONS="$active_resolver_sessions"
+    fi
+
+    if ! now_ms="$(f35_now_ms 2>/dev/null)"; then
+      f35_add_invalid_reason 'OBSERVER_CLOCK_FAILED'
+      F35_FORCED_ELAPSED_MS="$elapsed_ms"
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    elapsed_ms=$((now_ms - start_ms))
+    if [ "$job_state" = 'created' ] || [ "$job_state" = 'retry' ] || [ "$job_state" = 'active' ]; then
+      if [ "$elapsed_ms" -ge 100000 ]; then
+        F35_FORCED_ELAPSED_MS="$elapsed_ms"
+        f35_add_invalid_reason 'OBSERVER_DEADLINE_EXCEEDED'
+        F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+        f35_emit_summary
+        return 1
+      fi
+      sleep 2
+      continue
+    fi
+
+    F35_FORCED_ELAPSED_MS="$elapsed_ms"
+    F35_FORCED_TERMINAL_SUBMISSION_STATE="$submission_state"
+    F35_FORCED_TERMINAL_EVENT_FAILURE_CODE="$terminal_failure_code"
+    F35_FORCED_TERMINAL_PGBOSS_STATE="$job_state"
+    F35_FORCED_TERMINAL_PGBOSS_OUTPUT_CODE="$output_code"
+
+    if ! f35_capture_pod_witness; then
+      f35_add_invalid_reason 'POD_WITNESS_UNAVAILABLE'
+      F35_FORCED_POD_AFTER_TERMINAL_JSON='null'
+    else
+      F35_FORCED_POD_AFTER_TERMINAL_JSON="$F35_CAPTURED_POD_WITNESS_JSON"
+      if ! f35_pod_witnesses_equal "$F35_FORCED_POD_BEFORE_POST_JSON" "$F35_FORCED_POD_AFTER_TERMINAL_JSON"; then
+        f35_add_invalid_reason 'POD_UID_OR_RESTART_CHANGED'
+      fi
+    fi
+    if ! f35_capture_postgres_cgroup; then
+      F35_FORCED_CGROUP_AFTER_JSON='null'
+      F35_FORCED_CGROUP_AFTER_REASON="$F35_CGROUP_CAPTURE_ERROR"
+    else
+      F35_FORCED_CGROUP_AFTER_JSON="$F35_CAPTURED_CGROUP_JSON"
+    fi
+    f35_compute_cgroup_delta
+    if ! f35_pod_witnesses_equal "$F35_FORCED_POD_AFTER_ROLLOUT_JSON" "$F35_FORCED_POD_BEFORE_POST_JSON"; then
+      f35_add_invalid_reason 'POD_CHANGED_BEFORE_POST'
+    fi
+    if [ "$F35_FORCED_MAX_RESOLVER_SESSIONS" -ne 2 ]; then
+      f35_add_invalid_reason 'RESOLVER_CONCURRENCY_NOT_TWO'
+    fi
+
+    if [ "$job_state" = 'failed' ]; then
+      if [ "${#F35_FORCED_INVALID_REASONS[@]}" -eq 0 ]; then
+        F35_FORCED_OBSERVATION_OUTCOME='JOB_FAILED_57014'
+      fi
+      f35_emit_summary
+      return 2
+    fi
+    if [ "$job_state" != 'completed' ]; then
+      f35_add_invalid_reason 'PG_BOSS_TERMINAL_STATE_UNEXPECTED'
+    fi
+    if [ "$submission_state" != 'DRAFT' ] || [ "$terminal_count" -ne 1 ] \
+      || [ "$terminal_event_id" != "$latest_event_id" ] \
+      || [ -z "$terminal_failure_code" ] || [ "$terminal_failure_code" != "$latest_failure_code" ]; then
+      f35_add_invalid_reason 'SUBMISSION_TERMINAL_EVENT_INVALID'
+    fi
+    if [ "$terminal_failure_code" != "$expected_code" ]; then
+      f35_add_invalid_reason 'EXPECTED_FAILURE_CODE_MISMATCH'
+    fi
+    if [ "${#F35_FORCED_INVALID_REASONS[@]}" -ne 0 ]; then
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+
+    F35_FORCED_FINAL_DETAIL_GET_COUNT=1
+    if ! final_status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --header "Authorization: Bearer ${token}" \
+      --output "$final_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" \
+      2>"$final_error")"; then
+      f35_add_invalid_reason 'FINAL_INGRESS_GET_FAILED'
+    else
+      F35_FORCED_FINAL_HTTP_STATUS="$final_status"
+      if [ "$final_status" = '200' ]; then
+        if ! final_fields="$(node -e '
+          let input = "";
+          process.stdin.on("data", (chunk) => input += chunk).on("end", () => {
+            try {
+              const response = JSON.parse(input);
+              const state = response.submission?.state ?? response.state ?? null;
+              const code = response.latestEvent?.failureCode ?? null;
+              if ((state !== null && typeof state !== "string") || (code !== null && typeof code !== "string")) process.exit(1);
+              process.stdout.write(`${state ?? ""}\t${code ?? ""}`);
+            } catch {
+              process.exit(1);
+            }
+          });
+        ' < "$final_response" 2>/dev/null)"; then
+          f35_add_invalid_reason 'FINAL_INGRESS_BODY_INVALID'
+        else
+          IFS=$'\t' read -r F35_FORCED_FINAL_STATE F35_FORCED_FINAL_FAILURE_CODE <<< "$final_fields"
+          if [ "$F35_FORCED_FINAL_STATE" != "$submission_state" ] \
+            || [ "$F35_FORCED_FINAL_FAILURE_CODE" != "$terminal_failure_code" ]; then
+            f35_add_invalid_reason 'FINAL_INGRESS_MISMATCH'
+          fi
+        fi
+      else
+        f35_add_invalid_reason 'FINAL_INGRESS_STATUS_INVALID'
+      fi
+    fi
+    if [ "${#F35_FORCED_INVALID_REASONS[@]}" -ne 0 ]; then
+      F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+      f35_emit_summary
+      return 1
+    fi
+    F35_FORCED_OBSERVATION_OUTCOME='BUSINESS_REFUSAL_OBSERVED'
+    if ! f35_emit_summary; then
+      return 1
+    fi
+    return 0
+  done
+
+  if ! now_ms="$(f35_now_ms 2>/dev/null)"; then
+    f35_add_invalid_reason 'OBSERVER_CLOCK_FAILED'
+  else
+    F35_FORCED_ELAPSED_MS=$((now_ms - start_ms))
+  fi
+  f35_add_invalid_reason 'OBSERVER_DEADLINE_EXCEEDED'
+  F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+  f35_emit_summary
   return 1
 }
 
@@ -625,7 +1879,11 @@ on_error() {
   status=$?
   trap - ERR
   echo "[delivery-test] FAILED at line ${BASH_LINENO[0]}: ${BASH_COMMAND}" >&2
-  diagnostics
+  if [ "$F35_FORCED_FAILURE" -eq 1 ]; then
+    echo "[delivery-test] F35 forced-failure diagnostics already emitted as a redacted summary" >&2
+  else
+    diagnostics
+  fi
   exit "$status"
 }
 
@@ -3328,22 +4586,63 @@ prove_forced_queue_paths() {
   local error_file="$TMP_DIR/forced-submit.error"
   local status=""
   local forced_ok=1
-  local failure_leg_attempted=0
   local valid_leg_attempted=0
   local replay_leg_attempted=0
+  local valid_post_started_ms=''
+  local replay_post_started_ms=''
+  local valid_post_claim_shape='NOT_ATTEMPTED'
+  local replay_post_claim_shape='NOT_ATTEMPTED'
 
   # D2 delivery leg: the normal release ran the inline 422 above. A 1 ms
   # timeout now forces the same endpoint through the durable queue path while
   # keeping the configured process-local ceiling at its production value.
+  local failure_key
+  failure_key="$(new_idempotency_key)"
+  f35_initialize_observer_state "$submission_id" "$failure_key" "$F35_EXPECTED_FAILURE_CODE"
   if ! upgrade_submit_timeout 1; then
     echo "[delivery-test] could not apply the forced-queue Helm values" >&2
-    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-setup
+    f35_add_invalid_reason 'FORCED_TIMEOUT_ROLLOUT_FAILED'
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
+    F35_FORCED_FAILURE=1
     return 1
   fi
 
-  local failure_key
-  failure_key="$(new_idempotency_key)"
-  failure_leg_attempted=1
+  if ! f35_capture_pod_witness; then
+    echo "[delivery-test] F35 could not capture pod witnesses after the timeout rollout" >&2
+    f35_add_invalid_reason 'POD_WITNESS_UNAVAILABLE'
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
+    F35_FORCED_FAILURE=1
+    upgrade_submit_timeout 15000 || true
+    return 1
+  fi
+  F35_FORCED_POD_AFTER_ROLLOUT_JSON="$F35_CAPTURED_POD_WITNESS_JSON"
+  if ! f35_capture_postgres_cgroup; then
+    F35_FORCED_CGROUP_BEFORE_JSON='null'
+    F35_FORCED_CGROUP_BEFORE_REASON="$F35_CGROUP_CAPTURE_ERROR"
+  else
+    F35_FORCED_CGROUP_BEFORE_JSON="$F35_CAPTURED_CGROUP_JSON"
+  fi
+  if ! f35_capture_pod_witness; then
+    echo "[delivery-test] F35 could not capture pod witnesses immediately before the forced submit" >&2
+    f35_add_invalid_reason 'POD_WITNESS_UNAVAILABLE'
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
+    F35_FORCED_FAILURE=1
+    upgrade_submit_timeout 15000 || true
+    return 1
+  fi
+  F35_FORCED_POD_BEFORE_POST_JSON="$F35_CAPTURED_POD_WITNESS_JSON"
+  if ! f35_pod_witnesses_equal "$F35_FORCED_POD_AFTER_ROLLOUT_JSON" "$F35_FORCED_POD_BEFORE_POST_JSON"; then
+    f35_add_invalid_reason 'POD_CHANGED_BEFORE_POST'
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
+    F35_FORCED_FAILURE=1
+    upgrade_submit_timeout 15000 || true
+    return 1
+  fi
+
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
@@ -3354,32 +4653,51 @@ prove_forced_queue_paths() {
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
     echo "[delivery-test] forced queued failure request could not reach the API" >&2
-    sed -n '1,4p' "$error_file" >&2 || true
+    f35_add_invalid_reason 'FORCED_POST_FAILED'
     forced_ok=0
   elif [ "$status" != "201" ]; then
     echo "[delivery-test] forced queued failure returned HTTP $status" >&2
-    cat "$response_file" >&2
+    f35_add_invalid_reason 'FORCED_POST_STATUS_INVALID'
     forced_ok=0
   else
-    node -e "
+    if ! node -e "
       const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
       if (response.submission?.state !== 'PROCESSING' || response.event?.toState !== 'PROCESSING') process.exit(1);
-    " || forced_ok=0
-    if [ "$forced_ok" -eq 1 ] && ! wait_until_failed_submit "$unit_token" "$submission_id" MIN_CASH_COMMENT_REQUIRED unit-b-demo; then
+    "; then
+      f35_add_invalid_reason 'FORCED_POST_CLAIM_INVALID'
       forced_ok=0
+    else
+      local observer_status=0
+      f35_observe_forced_failure "$unit_token" "$submission_id" "$failure_key" "$F35_EXPECTED_FAILURE_CODE" || observer_status=$?
+      if [ "$observer_status" -ne 0 ]; then
+        forced_ok=0
+      fi
     fi
   fi
-  if [ "$failure_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
-    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-failure
+  if [ "$forced_ok" -ne 1 ] && [ "$F35_SUMMARY_EMITTED" -eq 0 ]; then
+    F35_FORCED_OBSERVATION_OUTCOME='INVALID'
+    f35_emit_summary
   fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] queued minimum-cash failure through ingress: HTTP 201 then DRAFT failureCode=MIN_CASH_COMMENT_REQUIRED"
+  else
+    # F35 has already emitted a redacted result. Do not invoke the old dump:
+    # it performs another detail GET and prints unredacted queue/workbook data.
+    F35_FORCED_FAILURE=1
+    upgrade_submit_timeout 15000 || true
+    return 1
   fi
 
-  local submit_key
-  submit_key="$(new_idempotency_key)"
+  local submit_key=''
   if [ "$forced_ok" -eq 1 ]; then
     valid_leg_attempted=1
+    valid_post_started_ms="$(f35_now_ms 2>/dev/null || true)"
+    status=''
+    if ! submit_key="$(new_idempotency_key)"; then
+      echo "[delivery-test] forced queued valid submit could not create an idempotency key" >&2
+      valid_post_claim_shape='IDEMPOTENCY_KEY_GENERATION_FAILED'
+      forced_ok=0
+    fi
   fi
   if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -3391,23 +4709,29 @@ prove_forced_queue_paths() {
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
     echo "[delivery-test] forced queued valid submit could not reach the API" >&2
-    sed -n '1,4p' "$error_file" >&2 || true
+    valid_post_claim_shape='POST_FAILED'
     forced_ok=0
   elif [ "$forced_ok" -eq 1 ] && [ "$status" != "201" ]; then
     echo "[delivery-test] forced queued valid submit returned HTTP $status" >&2
-    cat "$response_file" >&2
+    valid_post_claim_shape='HTTP_STATUS_FAILURE'
     forced_ok=0
   elif [ "$forced_ok" -eq 1 ]; then
-    node -e "
+    valid_post_claim_shape="$(f35_extract_followup_post_claim_shape "$response_file" valid-submit "$submit_key")"
+    if [ "$valid_post_claim_shape" != 'PROCESSING_CLAIM' ]; then
+      forced_ok=0
+    elif ! node -e "
       const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-      if (response.submission?.state !== 'PROCESSING' || response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
-    " || forced_ok=0
-    if [ "$forced_ok" -eq 1 ] && ! wait_until_submitted "$unit_token" "$submission_id" unit-b-demo; then
+      if (response.event?.comment !== 'Đã rà soát các tháng dưới định mức.') process.exit(1);
+    "; then
+      valid_post_claim_shape='CLAIM_COMMENT_INVALID'
+      forced_ok=0
+    elif ! wait_until_submitted "$unit_token" "$submission_id" unit-b-demo 1; then
       forced_ok=0
     fi
   fi
   if [ "$valid_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
-    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-valid-submit
+    f35_observe_forced_followup valid-submit "$submission_id" "$submit_key" \
+      "$status" "$valid_post_claim_shape" "$valid_post_started_ms" || true
   fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] queued valid submit through ingress: HTTP 201 then SUBMITTED"
@@ -3415,6 +4739,8 @@ prove_forced_queue_paths() {
 
   if [ "$forced_ok" -eq 1 ]; then
     replay_leg_attempted=1
+    replay_post_started_ms="$(f35_now_ms 2>/dev/null || true)"
+    status=''
   fi
   if [ "$forced_ok" -eq 1 ] && ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -3426,20 +4752,21 @@ prove_forced_queue_paths() {
     --output "${response_file}.replay" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 2>"$error_file")"; then
     echo "[delivery-test] forced queued idempotent replay could not reach the API" >&2
-    sed -n '1,4p' "$error_file" >&2 || true
+    replay_post_claim_shape='POST_FAILED'
     forced_ok=0
   elif [ "$forced_ok" -eq 1 ] && [ "$status" != "201" ]; then
     echo "[delivery-test] forced queued idempotent replay returned HTTP $status" >&2
-    cat "${response_file}.replay" >&2
+    replay_post_claim_shape='HTTP_STATUS_FAILURE'
     forced_ok=0
   elif [ "$forced_ok" -eq 1 ]; then
-    node -e "
-      const response = JSON.parse(require('node:fs').readFileSync('${response_file}.replay', 'utf8'));
-      if (response.event?.eventId !== '${submit_key}') process.exit(1);
-    " || forced_ok=0
+    replay_post_claim_shape="$(f35_extract_followup_post_claim_shape "${response_file}.replay" replay "$submit_key")"
+    if [ "$replay_post_claim_shape" != 'REPLAYED_CLAIM' ]; then
+      forced_ok=0
+    fi
   fi
   if [ "$replay_leg_attempted" -eq 1 ] && [ "$forced_ok" -ne 1 ]; then
-    dump_submit_diagnostics "$unit_token" "$submission_id" forced-queue-replay
+    f35_observe_forced_followup replay "$submission_id" "$submit_key" \
+      "$status" "$replay_post_claim_shape" "$replay_post_started_ms" || true
   fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] forced queued idempotent replay through ingress: HTTP 201 claim event replayed"
@@ -3727,7 +5054,47 @@ prove_noncomputing_approval() {
   echo "[delivery-test] non-computing approval through ingress: HTTP 422 code=VALUE_INVALID cell=Probe!A1"
 }
 
+f35_summary_serialization_probe() {
+  f35_initialize_observer_state \
+    '00000000-0000-4000-8000-00000000f350' \
+    '00000000-0000-4000-8000-00000000f351' \
+    'MIN_CASH_COMMENT_REQUIRED'
+  F35_FORCED_OBSERVATION_OUTCOME='BUSINESS_REFUSAL_OBSERVED'
+  F35_FORCED_POD_AFTER_TERMINAL_JSON='{"corrupt":'
+
+  if f35_emit_summary; then
+    printf 'F35_SERIALIZATION_PROBE_EXIT=0\n'
+    printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+    echo '[delivery-test] F35 summary serialization probe expected a nonzero emitter result' >&2
+    return 1
+  fi
+  if [ "$F35_FORCED_OBSERVATION_OUTCOME" != 'INVALID' ] \
+    || [ "${#F35_FORCED_INVALID_REASONS[@]}" -ne 1 ] \
+    || [ "${F35_FORCED_INVALID_REASONS[0]}" != 'SUMMARY_SERIALIZATION_FAILED' ] \
+    || [ "$F35_FORCED_FAILURE" -ne 1 ]; then
+    printf 'F35_SERIALIZATION_PROBE_EXIT=1\n'
+    printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+    printf 'F35_INTERNAL_REASONS=%s\n' "${F35_FORCED_INVALID_REASONS[*]-}"
+    echo '[delivery-test] F35 summary serialization probe observed an invalid fail-closed state' >&2
+    return 1
+  fi
+  printf 'F35_SERIALIZATION_PROBE_EXIT=1\n'
+  printf 'F35_INTERNAL_OUTCOME=%s\n' "$F35_FORCED_OBSERVATION_OUTCOME"
+  printf 'F35_INTERNAL_REASONS=%s\n' "${F35_FORCED_INVALID_REASONS[*]}"
+  return 0
+}
+
 if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "$0" ]]; then
+  if [[ "${TIDE_F35_SUMMARY_SERIALIZATION_PROBE:-0}" == '1' ]]; then
+    if ! f35_summary_serialization_probe; then
+      return 1
+    fi
+  fi
+  if [[ "${TIDE_F35_FOLLOWUP_CLASSIFIER_PROBE:-0}" == '1' ]]; then
+    if ! f35_followup_classifier_probe; then
+      return 1
+    fi
+  fi
   return 0
 fi
 
