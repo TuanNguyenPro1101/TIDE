@@ -53,9 +53,9 @@ sẵn sàng vận hành.
 
 | ID | Việc | Vì sao |
 |---|---|---|
-| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | **Founder chốt 2026-08-28:** demo tiếp theo phải có D65 và UX mới (`90482ce`). Giữ nguyên `poc-demo-1 = e375657`; tạo `poc-demo-2` tại đúng SHA chứa cả hai chỉ sau founder push, bốn job CI xanh và rehearsal đúng SHA đó. **ĐANG CHỜ push/CI/rehearsal; chưa được tag** |
+| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | **ĐÃ XONG 2026-08-28.** `poc-demo-2 = 84caf1c` chứa D65 và UX mới, đã xanh cả bốn job CI và được rehearsal bằng browser trên đúng SHA. `poc-demo-1 = e375657` giữ nguyên. Xem `REPORT-POC-DEMO-2-2026-08-28.md` |
 | **A1.3** | `demo:reset` sạch rồi **đi hết** kịch bản trên đúng máy, màn chiếu và mạng sẽ dùng | `demo-up.sh` từng ship với đường thành công chưa ai đi, mang theo bảy lỗi — trong đó mọi probe gọi `127.0.0.1:8080` còn script in `localhost:8080`, hai địa chỉ khác nhau trên macOS |
-| **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | Tài liệu từng trôi năm vòng trong khi founder đang test *từ* nó. Kịch bản mô tả sản phẩm hai vòng trước khiến người diễn đi săn lỗi vốn là lỗi tài liệu |
+| **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | **ĐÃ XONG 2026-08-28.** Capability 11 và phần D65 đã chuyển sang trạng thái hiện hành của `poc-demo-2`; các lượt PoC cũ được giữ nguyên như lịch sử thay vì bị viết lại |
 
 *(A1.1 — đóng F30 trước khi diễn — đã bỏ, xem mục "Vì sao PoC không cần hạng mục
 hiệu năng".)*
@@ -82,7 +82,7 @@ Không diễn hết 63 bước UAT trước mặt khách.
 | **A2.4** | Submit → server tự tính lại; thiếu giải trình thì bị từ chối | Bước 7 | **PASS trên màn hình.** Chốt chặn client chặn trước, nên mã server `MIN_CASH_COMMENT_REQUIRED` không hiện trong browser — người diễn **đừng nói tên mã đó** |
 | **A2.5** | Tổng công ty nhận, **trả lại** kèm ý kiến; đơn vị sửa và nộp lại | Bước 8 | **PASS** |
 | **A2.6** | **Đơn vị tự phê duyệt hồ sơ của mình** — cấp duyệt thứ nhất | Bước 9 | **PASS** (đường owner-approval, đúng mô hình) |
-| **A2.7** | **Tổng công ty mở hồ sơ HỢP NHẤT và phê duyệt** — cấp duyệt thứ hai | Bước 3, 9, 11 | **PASS trên màn hình tại PoC2 và E2E.** PoC2 chứng minh parent có thể bấm `Gửi duyệt` → `Nhận xử lý` → `Phê duyệt` khi chỉ `UNIT_A` đã duyệt, không refresh/pin; nhưng đó là approval rỗng và `Báo cáo` vẫn `1/4`/`Chờ đủ đơn vị`. E2E chứng minh đường diễn đầy đủ: sau khi cả ba đơn vị đã duyệt, parent bấm **`Làm mới dữ liệu hợp nhất`**, màn hình pin `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`, không còn đơn vị thiếu, B35 = `7.000.000.000`, rồi parent gửi → nhận xử lý → phê duyệt. Điều kiện: Codex in-app Browser, 1280×720, Node `v22.18.0` trong image. Xem `REPORT-UAT-E2E-2026-08-24.md`. |
+| **A2.7** | **Tổng công ty mở hồ sơ HỢP NHẤT và phê duyệt** — cấp duyệt thứ hai | Bước 3, 9, 11 | **PASS trên `poc-demo-2`.** Khi thiếu pin, màn hình nêu rõ `0/3` và ba đơn vị thiếu, không đưa ra nút gửi; delivery path chứng minh submit ở `2/3` bị server từ chối HTTP 409 `CONSOLIDATION_NOT_READY`. Sau khi A/B/C được duyệt, parent làm mới, thấy đúng ba pin phiên bản 1 rồi gửi → nhận xử lý → phê duyệt. DB xác nhận đúng ba `consolidation_input`; báo cáo đạt `4 / 4`. Xem `REPORT-POC-DEMO-2-2026-08-28.md`. |
 | **A2.8** | Mở `DEBT_PLAN` — số liệu chảy sang từ biểu mẫu vừa duyệt | Liên kết giữa biểu mẫu | **PASS** — `B4 = 4.910.998.990`, `B6 = 89.002.023`, không phải seed; đã lặp lại trong E2E |
 | **A2.9** | Mở provenance một ô; xuất Excel và PDF | Bước 11, 12 | **PASS** — provenance hiển thị `closing-balance`; Excel mở bằng WPS Office và PDF mở bằng Preview, artefact để ngoài repository |
 | **A2.10** | Dashboard tiến độ | Bước 10 | **PASS**, nhưng **phải đổi bộ lọc kỳ sang `2026-03`** — mặc định là kỳ dẫn xuất (`2026-09`), có 10 hồ sơ nháp, 0 đã phê duyệt và 0 quá hạn. Trong E2E, đổi bộ lọc bằng một lần mở danh sách và một lần chọn kỳ (2 click theo thao tác người dùng); `2026-03` hiện 5 nháp, 5 đã phê duyệt và 5 quá hạn |
@@ -110,8 +110,8 @@ nói trước đó **sai gấp bảy lần** — đó là lý do brief bắt đo
 | **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy | **Founder tự làm; còn chờ trước ngày diễn.** E2E đã chứng minh định dạng mở được nhưng không thay thế hai artefact dự phòng trên đúng máy demo |
 | **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | **Founder tự làm; còn chờ trước ngày diễn.** Keycloak vẫn dùng tiếng Anh nên profile đăng nhập sẵn cũng tránh một đoạn mở màn kém đồng nhất |
 | **A4.4** | **Mở Excel/PDF bằng ứng dụng thật trên máy demo** | A2.9 cần witness thật. **ĐÃ XONG trong E2E (2026-08-24):** `.xlsx` mở bằng WPS Office, `.pdf` mở bằng Preview; artefact nằm ngoài repository |
-| **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trong PoC2 và E2E (2026-08-24).** PoC2 cho thấy approval không tự pin; E2E đã làm đúng bước refresh sau khi A/B/C duyệt, đối chiếu B35 = `7.000.000.000`, rồi parent phê duyệt hồ sơ hợp nhất. Witness: `founder docs/REPORT-UAT-E2E-2026-08-24.md` và `e2e-*` |
-| **A4.6** | **Rehearsal candidate `poc-demo-2` có D65 + UX mới** | **CHƯA LÀM.** Trên exact SHA đã xanh CI: chứng minh hồ sơ hợp nhất nhìn thấy số tạm nhưng không thể gửi duyệt/phê duyệt khi thiếu pin; sau khi đủ A/B/C, refresh ghim đúng ba phiên bản hiện hành rồi submit/review/approve; kiểm lại liên kết `DEBT_PLAN`, provenance, Excel/PDF và các màn hình UX desktop bằng browser click thông thường. Một screenshot đúng nội dung cho mỗi bước |
+| **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trên `poc-demo-2` (2026-08-28).** D65 chặn trạng thái thiếu pin; sau khi A/B/C duyệt, parent refresh đúng ba pin v1 rồi gửi → nhận xử lý → phê duyệt. Witness: `founder docs/REPORT-POC-DEMO-2-2026-08-28.md` |
+| **A4.6** | **Rehearsal candidate `poc-demo-2` có D65 + UX mới** | **ĐÃ XONG 2026-08-28 trên exact SHA `84caf1c`.** Browser click thông thường tại 1440×900 đã đi D65 từ chặn thiếu pin đến duyệt đủ ba pin, rồi kiểm liên kết `DEBT_PLAN`, provenance, hai download, dashboard, báo cáo `4 / 4` và sticky column desktop. Xem `REPORT-POC-DEMO-2-2026-08-28.md` |
 
 ---
 
@@ -215,9 +215,9 @@ không**.
 
 ## Đường găng
 
-**PoC mới:** founder push → bốn job CI xanh → A4.6 rehearsal exact SHA → tạo
-`poc-demo-2` → founder hoàn tất A4.1–A4.3 → diễn. `poc-demo-1` giữ nguyên. Không
-có hạng mục tối ưu hiệu năng riêng cho PoC, nhưng một CI đỏ không được miễn.
+**PoC mới:** `poc-demo-2` ✅ → founder hoàn tất A4.1–A4.3 và rehearsal trên
+đúng máy/màn chiếu/mạng → diễn. `poc-demo-1` giữ nguyên. Không có hạng mục tối
+ưu hiệu năng riêng cho PoC, nhưng một CI đỏ không được miễn.
 
 **Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
 hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập

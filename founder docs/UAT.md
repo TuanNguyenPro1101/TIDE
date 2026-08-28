@@ -738,7 +738,7 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 8 | Review / return / resubmit | PARTIAL | Return loop có. **Mâu thuẫn đã chốt ngày 18/08/2026, theo hướng giữ nguyên sản phẩm**: `RETURNED → SUBMITTED` là `SAME_VERSION` (`packages/shared/src/submission.ts:65`), và `APPROVED → DRAFT` là `NEW_VERSION` duy nhất (dòng 67). Kịch bản minh hoạ Bước 8 đã sửa lại cho khớp. `poc-demo-1` xác nhận parent có thể nhận/trả hồ sơ đơn vị, nhưng không có nút duyệt; owner-approval mới đi tiếp được. Câu nói trong phòng họp: *hồ sơ bị trả lại sửa tại chỗ, giữ nguyên số phiên bản; phiên bản mới chỉ sinh khi mở lại một hồ sơ đã phê duyệt.* Vẫn PARTIAL vì **ký số chưa có** và parent-approval của hồ sơ đơn vị chưa có trên đường UI này |
 | 9 | Unit approval + digital signature | PARTIAL | Owner approval có và đã thấy bằng browser; parent không có action `Phê duyệt` trên hồ sơ đơn vị trong `poc-demo-1`; digital signature chưa có |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; **`Báo cáo` — bảng thanh khoản toàn Tổng công ty — có từ J6**, đọc fact đã duyệt, phân biệt *chưa báo cáo* với 0; **UAT E2E 2026-08-24** chứng minh trên browser `4 / 4`, tổng tháng 03 `1.571.002.024 VND`; reminder chưa có |
-| 11 | Consolidate 3 units + parent approve/freeze | PARTIAL | Refresh/pin và B35/B36 path có. **Parent approve/freeze đã chứng minh**: CTO duyệt hồ sơ `CONSOLIDATED` của PARENT end-to-end trên `4ec5221` (submit → UNDER_REVIEW → approve, cả ba 201, state cuối `APPROVED`). Roll-up ba đơn vị **đã xem trên browser 18/08/2026** trong lượt e2e bốn vai: hợp nhất ghim `UNIT_A · phiên bản 1` và `UNIT_B · phiên bản 1`, ghi `UNIT_C · Bản nháp` vào danh sách **còn thiếu**, và báo cáo thanh khoản in `Chờ đủ đơn vị` thay cho tổng. **PoC2 (2026-08-24) bổ sung witness browser:** parent cũng phê duyệt được hồ sơ hợp nhất khi chỉ `UNIT_A` đã duyệt, không pin/refresh; `UNIT_B`/`UNIT_C` vẫn thiếu và báo cáo vẫn `1/4`. **UAT E2E (2026-08-24) bổ sung đường đầy đủ:** sau refresh, ba đơn vị được pin đúng phiên bản 1, danh sách thiếu trống, B35 = `7.000.000.000`, parent phê duyệt và báo cáo đạt `4 / 4`. Vẫn PARTIAL: **freeze của parent chưa có dòng UAT riêng kèm commit**, mới là một đoạn trong `UX-FINDINGS.md` |
+| 11 | Consolidate 3 units + parent approve/freeze | **PASS** | `poc-demo-2 = 84caf1c` chứng minh cả hai phía của D65. Khi thiếu đầu vào, UI nêu `0/3`, liệt kê A/B/C và không mở đường gửi; delivery path chứng minh trạng thái `2/3` bị server từ chối HTTP 409 `CONSOLIDATION_NOT_READY`. Sau khi A/B/C được duyệt, refresh ghim đúng ba phiên bản 1, parent gửi → nhận xử lý → phê duyệt; DB có đúng ba `consolidation_input`, báo cáo đạt `4 / 4`. Fixture tích hợp đã chứng minh hợp nhất được phê duyệt vẫn giữ pin cũ khi một child mở phiên bản mới. Xem `REPORT-POC-DEMO-2-2026-08-28.md` |
 | 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
 
 Execution record cho **J1 candidate**: CTO ghi bổ sung ngày, commit, browser,
@@ -775,6 +775,7 @@ local hoặc output cũ.
 | PoC1 A2.1–A2.9 frozen-demo walk | 2026-08-24 | `poc-demo-1` (`e375657`) | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; macOS Preview | **FAIL** | `poc-demo-1-screenshots/`: unit nhập và cảnh báo, empty-comment refusal, parent return, owner approval workaround, DEBT_PLAN linked figures, provenance, PDF Preview và progress board. Parent-approval witness là `poc1-a2-6-parent-approval-not-captured.*`; Excel application witness là `poc1-a2-8-excel-open-not-captured.md` |
 | PoC2 A2.2–A2.7 + A2.10 consolidated rehearsal | 2026-08-24 | `a952178` (product files same as `poc-demo-1`) | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; `parent-demo` + `unit-a-demo`; kỳ `2026-03` và `2026-09` | **PASS có điều kiện** | `poc2-a2-2-*` đến `poc2-a2-7-*` và `poc2-a2-10-*`: Unit A đi qua return/resubmit/owner approval; parent gửi → nhận → phê duyệt hồ sơ hợp nhất khi B/C còn nháp; báo cáo vẫn `1/4`/`Chờ đủ đơn vị`; board mặc định `2026-09`, đổi sang `2026-03` cho thấy hoạt động. Thời gian đi bộ B/C **N/A** vì điều kiện phải đi bộ không xảy ra; không có witness cho A2.8/A2.9 trong round này |
 | UAT E2E A–E: 3 unit + parent UNIT + consolidated refresh | 2026-08-24 | `be94764` | Node `v22.18.0` trong image; Codex in-app Browser 1280×720; WPS Office + Preview; kỳ `2026-03` | **PASS có finding** | `e2e-*`: A/B/C duyệt đúng số liệu; parent UNIT duyệt; C1 không pin, C2 pin đủ 3, C3 B35 = `7.000.000.000`, C5 parent `Đã phê duyệt`; D1 `4 / 4`, tổng tháng 03 `1.571.002.024 VND`; E1/E2/E3/E4 đạt. Empty-comment refusal chỉ quan sát được ở UNIT_A; B/C có số dư trên định mức nên gửi thẳng `Đã nộp`, không có prompt giải trình — không đổi số liệu để ép control |
+| PoC demo 2: D65 + redesigned desktop UX | 2026-08-28 | `poc-demo-2` (`84caf1c`) | Node `v22.18.0` trong image; Codex in-app Browser 1440×900; kỳ `2026-03` | **PASS** | Exact-SHA rehearsal: D65 chặn `0/3`; delivery path chặn partial `2/3` bằng HTTP 409; A/B/C và parent UNIT được duyệt; refresh pin đúng ba child v1; consolidated được duyệt; `DEBT_PLAN` nhận số; provenance có `closing-balance`; Excel/PDF tải được; dashboard `5 DRAFT / 5 APPROVED`; báo cáo `4 / 4`, tổng `1.572.002.024 VND`; sticky `Đơn vị` đọc trọn khi cuộn ngang. Xem `REPORT-POC-DEMO-2-2026-08-28.md` |
 
 **Hai dòng đó đã xanh — cập nhật 18/08/2026.** Bản PDF đã được mở bằng mắt
 nhiều lần và đọc đúng (`/MEMORY.md`); ba tài khoản còn lại đã đăng nhập bằng
@@ -790,11 +791,11 @@ PASS/FAIL.
 Khi một witness fail, giữ đúng label, ô, raw/display value, HTTP status hoặc
 filename. Không đổi expected value chỉ để làm bảng PASS.
 
-## Pilot-only D65 — khóa tính đầy đủ của hồ sơ hợp nhất
+## D65 — khóa tính đầy đủ của hồ sơ hợp nhất (`poc-demo-2` và pilot)
 
-Phần này là đường pilot bổ sung, **không thay đổi và không thay thế các bước
-1..63 của PoC đóng băng `poc-demo-1`**. PoC đóng băng vẫn giữ hành vi lịch sử
-của nó; D65 chỉ mô tả màn hình và chốt mới trên nhánh pilot.
+Phần này áp dụng cho `poc-demo-2` và pilot. Nó không thay đổi lịch sử của
+`poc-demo-1`, nhưng là chốt hiện hành cho mọi lượt diễn trên PoC 2: hồ sơ hợp
+nhất thiếu pin không được gửi duyệt hoặc phê duyệt.
 
 Điều kiện chạy: `CASHFLOW_DEMO`, kỳ dẫn xuất `2026-09`, Codex in-app Browser
 mặc định (ảnh full-page rộng 1280px), parent `parent-demo` (màn hình hiển thị
@@ -819,3 +820,9 @@ Execution record D65: 2026-08-25, round base `ac68c0c`, runtime Node
 `v22.18.0` trong image, Codex in-app Browser mặc định (full-page witnesses
 1280px wide), PASS cho năm bước; stack disposable của worktree. Không có
 export artefact nào được tạo hoặc commit.
+
+Execution record PoC 2: 2026-08-28, exact SHA `84caf1c`, all four CI jobs
+green in run `33136668166`, Codex in-app Browser 1440×900. D65, redesigned
+desktop screens, cross-template values, provenance and both downloads passed;
+see `REPORT-POC-DEMO-2-2026-08-28.md`. WPS Office and Preview were not reopened
+in this rehearsal; the founder had already inspected both downloaded formats.

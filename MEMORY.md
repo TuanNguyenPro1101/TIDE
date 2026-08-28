@@ -25,17 +25,15 @@ Read it at the start of a session. Update it before handing the project back.
 
 ## Current state — 2026-08-28
 
-**The PoC is frozen at tag `poc-demo-1` (`e375657`) and nothing may move or
-retag it.** Founder boundary of 2026-08-25: every round must leave the frozen
-demonstration usable. Any intentional change to demo seed, scripts, accounts,
-periods, template values or frozen UAT expectations is **Ask first**. Pilot code
-must not quietly turn the PoC into its acceptance fixture. Each brief names the
-demo surfaces it may not change and requires a round-base diff proof.
-
-**Founder decision 2026-08-28:** the next PoC demonstration must include D65
-consolidation completeness and the UX redesign at `90482ce`. Preserve
-`poc-demo-1`; create `poc-demo-2` only at an exact SHA containing both, after
-founder push, all four CI jobs green and a browser rehearsal on that SHA.
+**Two PoC tags are frozen and neither may move:** `poc-demo-1` (`e375657`) is
+the original demonstration, and `poc-demo-2` (`84caf1c`) is the founder-selected
+D65 + redesigned-UX demonstration. PoC 2 passed all four CI jobs and an
+exact-SHA desktop browser rehearsal on 2026-08-28; see
+`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`. Any intentional change to demo
+seed, scripts, accounts, periods, template values or frozen UAT expectations is
+**Ask first**. Pilot code must not quietly turn either PoC into its acceptance
+fixture. Each brief names the demo surfaces it may not change and requires a
+round-base diff proof.
 
 Gate 1 and Gate 2 are closed. D65 (consolidation completeness) is accepted and
 merged. F34–F36 are accepted and merged. F37 Round 1 is `INVALID`; Round 2's
@@ -49,9 +47,11 @@ on mobile; the observed mobile debt is in `founder docs/UX-FINDINGS.md`.
 
 ### PoC readiness
 
-The full story was walked on the frozen SHA including consolidation refresh,
-cross-template flow, provenance and both exports; evidence is in
-`founder docs/REPORT-UAT-E2E-2026-08-24.md`.
+The current PoC 2 story was walked on its exact frozen SHA, including D65's
+negative and positive paths, consolidation refresh, cross-template flow,
+provenance, both downloads and the redesigned desktop screens; evidence is in
+`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`. The earlier full E2E record
+remains in `founder docs/REPORT-UAT-E2E-2026-08-24.md`.
 
 PoC performance is visible but not blocking under the measured demo shape, and
 the demo database leaves `entity_edge` **unanalysed** — which is the side of the
