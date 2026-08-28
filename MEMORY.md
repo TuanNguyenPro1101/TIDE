@@ -32,6 +32,11 @@ periods, template values or frozen UAT expectations is **Ask first**. Pilot code
 must not quietly turn the PoC into its acceptance fixture. Each brief names the
 demo surfaces it may not change and requires a round-base diff proof.
 
+**Founder decision 2026-08-28:** the next PoC demonstration must include D65
+consolidation completeness and the UX redesign at `90482ce`. Preserve
+`poc-demo-1`; create `poc-demo-2` only at an exact SHA containing both, after
+founder push, all four CI jobs green and a browser rehearsal on that SHA.
+
 Gate 1 and Gate 2 are closed. D65 (consolidation completeness) is accepted and
 merged. F34–F36 are accepted and merged. F37 Round 1 is `INVALID`; Round 2's
 evidence is merged but its measured verdict is **`FAIL` / pilot gate `NO`** —
