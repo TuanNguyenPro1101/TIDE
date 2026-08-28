@@ -660,7 +660,7 @@ function BindingInspector({
         <option value="CHILDREN">{t('templates.children')}</option>
         <option value="SUBTREE">{t('templates.subtree')}</option>
       </Select>
-      <Button disabled={disabled} variant="danger" onClick={onRemove}>{t('templates.removeBinding')}</Button>
+      <Button disabled={disabled} variant="danger-quiet" onClick={onRemove}>{t('templates.removeBinding')}</Button>
     </div>
   );
 }
@@ -725,7 +725,7 @@ function BandBuilder({
               <span>{band.axes.map((axis) => t(`templates.axis.${axis.field}`)).join(t('templates.axisSeparator'))}</span>
               <div className="template-editor__band-actions">
                 <Button disabled={disabled} variant="ghost" onClick={() => onEdit(index)}>{t('templates.open')}</Button>
-                <Button disabled={disabled} variant="danger" onClick={() => onRemove(index)}>{t('templates.removeBinding')}</Button>
+                <Button disabled={disabled} variant="danger-quiet" onClick={() => onRemove(index)}>{t('templates.removeBinding')}</Button>
               </div>
             </div>
           ))}
@@ -874,7 +874,7 @@ function AxisEditor({
           })}
         </p>
       )}
-      <Button disabled={disabled || index === 0} variant="danger" onClick={onRemove}>{t('templates.removeAxis')}</Button>
+      <Button disabled={disabled || index === 0} variant="danger-quiet" onClick={onRemove}>{t('templates.removeAxis')}</Button>
     </div>
   );
 }

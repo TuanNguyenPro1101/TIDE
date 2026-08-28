@@ -313,32 +313,35 @@ export function SubmissionDetail({
       <section className="workspace-panel detail-panel" aria-labelledby="detail-heading">
         <div className="detail-topbar">
           <Button icon="arrow-left" variant="ghost" onClick={onBack}>{t('common.back')}</Button>
-          <div className="detail-topbar__actions">
-            <button
-              aria-controls="actions-panel"
-              aria-expanded={actionRailOpen}
-              className="action-rail-toggle"
-              onClick={() => setActionRailOpen((open) => !open)}
-              type="button"
-            >
-              {t(actionRailOpen ? 'detail.actionRailClose' : 'detail.actionRailOpen')}
-            </button>
-            <Badge state={currentState}>{t(`states.${currentState}`)}</Badge>
-            <span className="detail-topbar__separator" aria-hidden="true" />
-            <span>{t('detail.version')} <strong className="numeric">{submission.submission.versionNo}</strong></span>
-          </div>
+          <button
+            aria-controls="actions-panel"
+            aria-expanded={actionRailOpen}
+            className="action-rail-toggle"
+            onClick={() => setActionRailOpen((open) => !open)}
+            type="button"
+          >
+            {t(actionRailOpen ? 'detail.actionRailClose' : 'detail.actionRailOpen')}
+          </button>
         </div>
 
         <div className="detail-heading">
-          <div>
-            <p className="detail-heading__template">{templateLabel}</p>
+          <div className="detail-heading__identity">
             <h1 id="detail-heading">{unitLabel}</h1>
+            <p className="detail-heading__subject">
+              {templateLabel}
+              <span aria-hidden="true">{t('common.separator')}</span>
+              <span className="numeric">{periodLabel}</span>
+              <span aria-hidden="true">{t('common.separator')}</span>
+              {kindLabel}
+            </p>
           </div>
-          <div className="detail-heading__id">{kindLabel}</div>
+          <div className="detail-heading__state">
+            <Badge state={currentState}>{t(`states.${currentState}`)}</Badge>
+            <span className="detail-heading__version">{t('detail.version')} <strong className="numeric">{submission.submission.versionNo}</strong></span>
+          </div>
         </div>
 
         <div className="detail-meta-grid">
-          <div><span>{t('queue.period')}</span><strong>{periodLabel}</strong></div>
           <div><span>{t('detail.dueDate')}</span><strong className="numeric">{formatDate(submission.submission.dueAt)}</strong></div>
           <div><span>{t('detail.currentStage')}</span><strong>{t(`stages.${stageKey(currentState)}`)}</strong></div>
           <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' || currentState === 'PROCESSING' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
@@ -495,7 +498,6 @@ export function SubmissionDetail({
             <div>
               <div className="returned-panel__heading">
                 <h2 id="returned-heading">{t('detail.returnReason')}</h2>
-                <Badge state="RETURNED">{t('states.RETURNED')}</Badge>
               </div>
               {visibleReturnComment && <p className="returned-panel__reason">{visibleReturnComment}</p>}
               <p className="returned-panel__instruction">{t('detail.returnInstruction')}</p>
@@ -558,8 +560,8 @@ export function SubmissionDetail({
 
       <aside className="action-rail" aria-labelledby="actions-heading" id="actions-panel">
         <section className="action-card">
-          <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2><span className="action-card__count numeric">{nextStates.length}</span></div>
-          <p className="action-card__hint">{t(nextStates.length === 0 ? 'detail.noActions' : 'detail.actionHint')}</p>
+          <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2></div>
+          {nextStates.length === 0 && <p className="action-card__hint">{t('detail.noActions')}</p>}
           <div className="detail-action-groups">
             {(workflowTargets.length > 0 || submission.canEditCells) && (
               <div aria-labelledby="workflow-actions-heading" className="action-group" role="group">
@@ -591,6 +593,42 @@ export function SubmissionDetail({
                     {t(currentState === 'DRAFT' ? 'common.saveDraft' : 'common.saveChanges')}
                   </Button>
                 )}
+                {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
+                {consolidationSubmitBlocked && <InlineError id="consolidation-submit-blocked">{t('detail.consolidationNotReadyNotice')}</InlineError>}
+                {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
+                  <InlineError id="approved-revision-blocked">{t('detail.approvedRevisionUnavailable')}</InlineError>
+                )}
+                {needsComment && (
+                  <div className="comment-composer">
+                    {pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0 && (
+                      <p className="comment-composer__hint">
+                        {t('detail.minimumCashCommentRequired', { periods: shortfallPeriods })}
+                      </p>
+                    )}
+                    <div className="field-heading"><label htmlFor="transition-comment">{t('detail.commentLabel')}</label><span>{t('common.required')}</span></div>
+                    <TextArea
+                      aria-describedby={commentError ? 'comment-error' : undefined}
+                      aria-label={t('detail.commentLabel')}
+                      id="transition-comment"
+                      maxLength={1000}
+                      onChange={(event) => { setComment(event.target.value); setCommentError(false); }}
+                      placeholder={t('detail.commentPlaceholder')}
+                      value={comment}
+                    />
+                    {commentError && <InlineError id="comment-error">{t(
+                      pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0
+                        ? 'detail.submitCommentRequired'
+                        : 'detail.commentRequired',
+                    )}</InlineError>}
+                    <div className="comment-composer__footer">
+                      <span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span>
+                      <Button onClick={() => { setPendingTarget(null); setComment(''); setCommentError(false); }} variant="ghost">
+                        {t('common.cancel')}
+                      </Button>
+                      <Button onClick={confirmTransition}>{t('common.confirm')}</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {destructiveTargets.length > 0 && (
@@ -610,36 +648,6 @@ export function SubmissionDetail({
               </div>
             )}
           </div>
-          {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
-          {consolidationSubmitBlocked && <InlineError id="consolidation-submit-blocked">{t('detail.consolidationNotReadyNotice')}</InlineError>}
-          {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
-            <InlineError id="approved-revision-blocked">{t('detail.approvedRevisionUnavailable')}</InlineError>
-          )}
-          {needsComment && (
-            <div className="comment-composer">
-              {pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0 && (
-                <p className="comment-composer__hint">
-                  {t('detail.minimumCashCommentRequired', { periods: shortfallPeriods })}
-                </p>
-              )}
-              <div className="field-heading"><label htmlFor="transition-comment">{t('detail.commentLabel')}</label><span>{t('common.required')}</span></div>
-              <TextArea
-                aria-describedby={commentError ? 'comment-error' : undefined}
-                aria-label={t('detail.commentLabel')}
-                id="transition-comment"
-                maxLength={1000}
-                onChange={(event) => { setComment(event.target.value); setCommentError(false); }}
-                placeholder={t('detail.commentPlaceholder')}
-                value={comment}
-              />
-              {commentError && <InlineError id="comment-error">{t(
-                pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0
-                  ? 'detail.submitCommentRequired'
-                  : 'detail.commentRequired',
-              )}</InlineError>}
-              <div className="comment-composer__footer"><span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span><Button onClick={confirmTransition}>{t('common.confirm')}</Button></div>
-            </div>
-          )}
           <section className="export-action" aria-labelledby="export-heading">
             <h3 id="export-heading">{t('export.title')}</h3>
             <Select

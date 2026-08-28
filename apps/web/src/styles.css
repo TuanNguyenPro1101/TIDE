@@ -13,6 +13,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   min-width: 320px;
   min-height: 100%;
@@ -107,19 +111,20 @@ a {
 
 .app-frame {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   min-height: 100vh;
   background: var(--color-surface-canvas);
 }
 
 .app-frame.is-nav-collapsed {
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 68px minmax(0, 1fr);
 }
 
 .side-nav {
   display: flex;
   position: sticky;
   top: 0;
+  z-index: 15;
   flex-direction: column;
   width: 100%;
   height: 100vh;
@@ -127,30 +132,42 @@ a {
   min-height: 100vh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--space-6) var(--space-3) var(--space-4);
+  padding: var(--space-5) var(--space-3) var(--space-4);
   color: var(--color-nav-text);
   background: var(--color-nav-surface);
+}
+
+/* The scrim only exists for the mobile drawer; it is inert everywhere else so
+   it can never intercept a pointer on a wide screen. */
+.nav-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  border: 0;
+  background: var(--color-overlay);
 }
 
 .brand-lockup {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 var(--space-2);
 }
 
 .brand-mark {
   display: grid;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border-radius: var(--radius-sm);
-  color: var(--color-nav-surface);
-  background: var(--color-neutral-0);
-  font-size: var(--font-size-body-lg);
+  color: var(--color-nav-text);
+  background: var(--color-accent);
+  font-size: var(--font-size-label);
   font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-caps);
 }
 
 .brand-word {
@@ -161,17 +178,8 @@ a {
 
 .primary-nav {
   display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-8);
-}
-
-.nav-section-label {
-  padding: 0 var(--space-3) var(--space-2);
-  color: var(--color-nav-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  gap: var(--space-1);
+  margin-top: var(--space-7);
 }
 
 .nav-item,
@@ -179,62 +187,77 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  position: relative;
   width: 100%;
-  min-height: 42px;
+  min-height: 38px;
   padding: 0 var(--space-3);
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-sm);
   color: var(--color-nav-text-muted);
   background: transparent;
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   text-align: left;
-  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
+.nav-item svg,
+.nav-collapse svg {
+  flex: 0 0 auto;
+}
+
+.nav-item__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hover and selected were the same fill, so the pointer erased the answer to
+   "where am I". Selected now owns the lighter fill and the rail; hover keeps
+   the darker one. */
 .nav-item:hover,
-.nav-item:focus-visible,
 .nav-collapse:hover,
 .nav-collapse:focus-visible {
   color: var(--color-nav-text);
   background: var(--color-nav-surface-active);
 }
 
-.nav-item:active,
-.nav-collapse:active {
-  transform: scale(0.97);
+.nav-item__rail {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-nav-text);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: height var(--duration-medium) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
 }
 
 .nav-item.is-active {
   color: var(--color-nav-text);
-  background: var(--color-nav-surface-active);
+  background: var(--color-nav-surface-selected);
   font-weight: var(--font-weight-semibold);
 }
 
-.nav-item.is-unavailable,
-.nav-item:disabled {
-  color: var(--color-nav-text-muted);
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.nav-item.is-unavailable:hover,
-.nav-item.is-unavailable:focus-visible,
-.nav-item:disabled:hover,
-.nav-item:disabled:focus-visible {
-  color: var(--color-nav-text-muted);
-  background: transparent;
+.nav-item.is-active .nav-item__rail {
+  height: 18px;
+  opacity: 1;
 }
 
 .side-nav__footer {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin-top: auto;
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--color-nav-surface-active);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-nav-divider);
 }
 
 .nav-collapse {
   color: var(--color-nav-text-muted);
+  font-size: var(--font-size-caption);
 }
 
 .is-nav-collapsed .brand-lockup {
@@ -243,9 +266,7 @@ a {
 }
 
 .is-nav-collapsed .brand-word,
-.is-nav-collapsed .nav-section-label,
-.is-nav-collapsed .nav-item span,
-.is-nav-collapsed .nav-collapse span {
+.is-nav-collapsed .nav-item__label {
   display: none;
 }
 
@@ -256,6 +277,8 @@ a {
 }
 
 .app-main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
@@ -263,25 +286,58 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: calc(var(--space-8) + var(--space-4));
+  gap: var(--space-4);
+  position: sticky;
+  top: 0;
+  z-index: 13;
+  min-height: 52px;
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-surface-panel);
 }
 
-.topbar__product {
-  color: var(--color-text-primary);
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--color-text-muted);
   font-size: var(--font-size-label);
+}
+
+.breadcrumb svg {
+  flex: 0 0 auto;
+}
+
+.breadcrumb__link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-muted);
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.breadcrumb__link:hover {
+  color: var(--color-accent-dark);
+  text-decoration: underline;
+}
+
+.breadcrumb__current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar__leading,
 .topbar__actions,
 .detail-topbar,
-.detail-topbar__actions,
 .panel-heading,
-.preview-panel__header,
 .content-card__heading,
 .action-card__heading,
 .field-heading,
@@ -295,11 +351,18 @@ a {
   gap: var(--space-4);
 }
 
-.topbar__actions {
-  gap: var(--space-4);
+/* Both need to shrink, or the breadcrumb's ellipsis never engages and the
+   record name runs under the account button. */
+.topbar__leading {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-.topbar__eyebrow,
+.topbar__actions {
+  gap: var(--space-4);
+  flex: 0 0 auto;
+}
+
 .section-kicker {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
@@ -308,48 +371,23 @@ a {
   text-transform: uppercase;
 }
 
-.topbar__context {
-  margin-top: var(--space-1);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body-lg);
-  font-weight: var(--font-weight-semibold);
-}
-
 .mobile-menu {
   display: none;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   background: var(--color-surface-panel);
-}
-
-.environment-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-subtle);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-}
-
-.environment-chip__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--color-status-success-fg);
+  place-items: center;
 }
 
 .avatar-button {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   place-items: center;
   border: 0;
   border-radius: var(--radius-pill);
@@ -379,12 +417,13 @@ a {
   top: 100%;
   right: 0;
   z-index: 12;
-  width: min(286px, calc(100vw - var(--space-8)));
+  width: min(280px, calc(100vw - var(--space-8)));
+  margin-top: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface-panel);
-  box-shadow: var(--shadow-floating);
+  box-shadow: var(--shadow-menu);
 }
 
 .profile-card h2 {
@@ -422,12 +461,14 @@ a {
 
 .profile-card__logout {
   width: 100%;
-  border-top: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  margin-top: var(--space-1);
   padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
 }
 
 .app-content {
+  flex: 1;
   width: min(100%, 1640px);
   margin: 0 auto;
   padding: var(--space-6);
@@ -472,14 +513,13 @@ a {
 }
 
 .liquidity-report__summary {
-  display: grid;
-  align-content: center;
-  gap: var(--space-1);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   min-width: max-content;
-  padding: var(--space-3) var(--space-4);
-  border-left: 1px solid var(--color-border-subtle);
+  min-height: var(--control-height);
   color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-label);
 }
 
 .liquidity-report__summary strong {
@@ -487,21 +527,74 @@ a {
   font-size: var(--font-size-label);
 }
 
+/* The scroll container is the inner .table-wrap the Table component renders;
+   a second overflow box around it only risked a second scrollbar. */
 .liquidity-report__table-wrap {
-  overflow-x: auto;
-  margin-top: var(--space-4);
+  min-width: 0;
+}
+
+.liquidity-report__table-wrap thead th {
+  padding: var(--space-2) var(--space-4);
 }
 
 .liquidity-report__table-wrap table {
   min-width: max-content;
 }
 
-.liquidity-report__table-wrap tbody th {
-  min-width: max-content;
-  padding: var(--space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
+/* The whole point of this table is comparing units across months, and it is
+   wider than any screen. Without a pinned first column the reader scrolls the
+   months and loses the unit — so the comparison the table exists for cannot be
+   made past the third column. */
+.liquidity-report__table-wrap tbody th,
+.liquidity-report__table-wrap thead th:first-child,
+.liquidity-report__total-row th {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 12rem;
+  padding: var(--space-3) var(--space-5);
+  border-right: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-hairline);
+  background: var(--color-surface-panel);
   text-align: left;
   vertical-align: top;
+}
+
+.liquidity-report__table-wrap thead th:first-child {
+  z-index: 3;
+}
+
+/* Says the months continue under the pinned column, so a partly scrolled
+   figure reads as "there is more" rather than as a broken cell. */
+.liquidity-report__table-wrap tbody th::after,
+.liquidity-report__table-wrap thead th:first-child::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 6px;
+  content: '';
+  background: linear-gradient(to right, var(--color-overlay), transparent);
+  opacity: 0.14;
+}
+
+/* A unit with nothing to report needs one line, not the height of a unit that
+   reported three figures for six months. */
+.liquidity-report__not-reported-row td,
+.liquidity-report__not-reported-row th {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+.liquidity-report__not-reported-row th .badge {
+  margin-top: 0;
+}
+
+.liquidity-report__unit {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .liquidity-report__table-wrap tbody th .badge {
@@ -510,23 +603,35 @@ a {
 
 .liquidity-report__value {
   min-width: max-content;
+  padding: var(--space-3) var(--space-4);
   vertical-align: top;
 }
 
+/* Three labelled metrics repeated in every month cell printed the same three
+   words 24 times. The labels move to a legend row per unit; the cells keep the
+   figures in a fixed order and stay readable as columns of numbers. */
 .liquidity-report__metric {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
   padding-block: var(--space-1);
   white-space: nowrap;
 }
 
 .liquidity-report__metric + .liquidity-report__metric {
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px dotted var(--color-border-subtle);
 }
 
 .liquidity-report__metric-label {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
+}
+
+.liquidity-report__metric strong {
+  font-weight: var(--font-weight-medium);
+}
+
+.liquidity-report__metric:first-child strong {
+  font-weight: var(--font-weight-semibold);
 }
 
 .liquidity-report__not-reported {
@@ -539,13 +644,17 @@ a {
 
 .liquidity-report__total-row th,
 .liquidity-report__total-row td {
-  border-top: 2px solid var(--color-border-strong);
+  border-top: 2px solid var(--color-border-medium);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
 }
 
+.liquidity-report__total-row td {
+  padding: var(--space-3) var(--space-4);
+}
+
 .detail-layout {
-  grid-template-columns: minmax(0, 1fr) 276px;
+  grid-template-columns: minmax(0, 1fr) 300px;
 }
 
 .detail-layout.is-actions-collapsed {
@@ -556,32 +665,67 @@ a {
   display: none;
 }
 
-.preview-panel,
 .action-card,
 .workflow-card,
 .content-card {
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface-panel);
+  box-shadow: var(--shadow-raised);
 }
 
 .workspace-panel {
   min-width: 0;
 }
 
+/* The list screens are one data surface each. Without it the sticky header
+   floats over the canvas with nothing to sit on and the rows have no edge. */
 .queue-panel,
+.progress-board__panel,
+.liquidity-report__panel,
+.template-catalogue,
+.administration-section {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-panel);
+  box-shadow: var(--shadow-raised);
+}
+
+.queue-panel > .panel-heading,
+.queue-panel .queue-toolbar,
+.progress-board__panel > .panel-heading,
+.liquidity-report__panel > .panel-heading {
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
+}
+
+.queue-panel > .panel-heading,
+.progress-board__panel > .panel-heading,
+.liquidity-report__panel > .panel-heading {
+  padding-top: var(--space-5);
+}
+
+.queue-panel .queue-filters {
+  margin-top: var(--space-4);
+}
+
 .detail-panel {
   padding: 0;
 }
 
 .panel-heading {
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-6);
+  min-height: var(--control-height);
 }
 
 .panel-heading h1,
 .detail-heading h1 {
   margin: 0;
+  font-size: var(--font-size-display-sm);
 }
 
 .panel-description,
@@ -599,19 +743,12 @@ a {
   min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   font-size: var(--font-size-label);
   font-weight: var(--font-weight-semibold);
   line-height: 1;
-  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
-}
-
-.button:hover {
-  border-color: var(--color-accent-strong);
-}
-
-.button:active {
-  transform: scale(0.97);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
 .button:disabled {
@@ -644,12 +781,17 @@ a {
 }
 
 .button--secondary {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-border-medium);
   color: var(--color-text-primary);
   background: var(--color-surface-panel);
 }
 
-.button--secondary:hover,
+.button--secondary:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-dark);
+  background: var(--color-accent-soft);
+}
+
 .button--ghost:hover {
   color: var(--color-accent-dark);
   background: var(--color-accent-soft);
@@ -672,19 +814,97 @@ a {
   background: var(--color-status-danger-bg);
 }
 
+.button--danger-quiet {
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  background: transparent;
+}
+
+.button--danger-quiet:hover {
+  color: var(--color-status-danger-fg);
+  background: var(--color-status-danger-bg);
+}
+
 .button--full {
   width: 100%;
 }
 
 .queue-toolbar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(150px, 1fr)) auto;
-  align-items: end;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  margin-top: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--color-border-subtle);
+  padding-bottom: var(--space-4);
+}
+
+.queue-toolbar > .field {
+  flex: 1 1 168px;
+  max-width: 230px;
+}
+
+.queue-toolbar > .field:last-of-type {
+  flex: 2 1 300px;
+  max-width: 420px;
+}
+
+.queue-toolbar__clear {
+  min-height: var(--control-height);
+  margin-left: auto;
+}
+
+.panel-heading__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.panel-heading__count {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  white-space: nowrap;
+}
+
+.queue-filters {
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.queue-filters__summary {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.queue-filters__summary svg:last-child {
+  margin-left: auto;
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--color-accent-dark);
+  background: transparent;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.text-button:hover {
+  background: var(--color-accent-soft);
 }
 
 .field {
@@ -696,7 +916,7 @@ a {
 
 .field__label,
 .field-heading {
-  font-size: var(--font-size-label);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -706,8 +926,8 @@ a {
   width: 100%;
   min-height: var(--control-height);
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-medium);
+  border-radius: var(--radius-xs);
   color: var(--color-text-primary);
   background: var(--color-surface-panel);
   font-size: var(--font-size-body);
@@ -761,27 +981,29 @@ a {
   transform: translateY(-50%);
 }
 
-.toolbar-summary {
-  display: grid;
-  align-content: center;
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border-left: 1px solid var(--color-border-subtle);
-}
-
-.toolbar-summary__label {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.toolbar-summary strong {
-  color: var(--color-text-primary);
-  font-size: var(--font-size-label);
-}
-
 .table-wrap {
   overflow: auto;
   margin-top: var(--space-4);
+}
+
+.queue-panel .table-wrap,
+.progress-board .table-wrap,
+.liquidity-report__table-wrap {
+  margin-top: 0;
+}
+
+.queue-panel th:first-child,
+.queue-panel td:first-child,
+.progress-board th:first-child,
+.progress-board td:first-child {
+  padding-left: var(--space-5);
+}
+
+.queue-panel th:last-child,
+.queue-panel td:last-child,
+.progress-board th:last-child,
+.progress-board td:last-child {
+  padding-right: var(--space-5);
 }
 
 table {
@@ -804,14 +1026,15 @@ thead th {
   top: 0;
   z-index: 1;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border-medium);
   color: var(--color-text-muted);
   background: var(--color-surface-panel);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--letter-caps);
   text-align: left;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .table-sort-button {
@@ -847,7 +1070,7 @@ thead th {
  */
 tbody td {
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-hairline);
   color: var(--color-text-secondary);
   vertical-align: middle;
 }
@@ -861,65 +1084,69 @@ tbody tr.is-selected {
   background: var(--color-surface-hover);
 }
 
+.row-openable {
+  cursor: pointer;
+}
+
+/* Marks the row you last opened, so coming back from a detail screen lands the
+   eye where it left. */
+.row-openable.is-selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.row-open {
+  padding: 0;
+  border: 0;
+  color: var(--color-text-primary);
+  background: transparent;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.row-openable:hover .row-open {
+  color: var(--color-accent-dark);
+  text-decoration: underline;
+}
+
 tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.table__select {
-  width: 44px;
-}
-
-.table__action {
-  width: 120px;
-  text-align: right;
-}
-
 .queue-panel table {
-  min-width: 900px;
+  min-width: 820px;
   table-layout: fixed;
 }
 
 .queue-panel th:nth-child(1),
-.queue-panel td:nth-child(1) {
-  width: 4%;
-}
+.queue-panel td:nth-child(1) { width: 19%; }
 
 .queue-panel th:nth-child(2),
-.queue-panel td:nth-child(2) {
-  width: 14%;
-}
+.queue-panel td:nth-child(2) { width: 21%; }
 
 .queue-panel th:nth-child(3),
-.queue-panel td:nth-child(3) {
-  width: 18%;
-}
+.queue-panel td:nth-child(3) { width: 13%; }
 
 .queue-panel th:nth-child(4),
-.queue-panel td:nth-child(4) { width: 11%; }
+.queue-panel td:nth-child(4) { width: 15%; }
 
 .queue-panel th:nth-child(5),
-.queue-panel td:nth-child(5) { width: 12%; }
+.queue-panel td:nth-child(5) { width: 13%; }
 
 .queue-panel th:nth-child(6),
-.queue-panel td:nth-child(6) { width: 11%; }
+.queue-panel td:nth-child(6) { width: 8%; }
 
-.queue-panel th:nth-child(7),
-.queue-panel td:nth-child(7) { width: 7%; }
-
-.queue-panel th:nth-child(8),
-.queue-panel td:nth-child(8) { width: 11%; }
-
-.queue-panel th:last-child,
-.queue-panel td:last-child {
-  width: 12%;
-}
-
+.queue-panel td:nth-child(2),
 .queue-panel td:nth-child(3),
 .queue-panel td:nth-child(4),
 .queue-panel td:nth-child(5),
-.queue-panel td:nth-child(6),
 .queue-panel td:last-child {
   white-space: nowrap;
+}
+
+.queue-panel td:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .table-primary {
@@ -931,22 +1158,6 @@ tbody tr:last-child td {
   margin-top: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
-}
-
-.row-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) 0;
-  border: 0;
-  color: var(--color-accent-dark);
-  background: transparent;
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-}
-
-.row-action:hover {
-  color: var(--color-accent-strong);
 }
 
 .checkbox {
@@ -1026,58 +1237,13 @@ tbody tr:last-child td {
   background: var(--color-status-success-bg);
 }
 
-.preview-panel,
 .action-card,
 .workflow-card {
   padding: var(--space-6);
 }
 
-.preview-panel {
-  position: sticky;
-  top: var(--space-6);
-}
-
-.preview-panel__header {
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.preview-panel h2 {
-  margin-top: var(--space-2);
-  font-size: var(--font-size-display-sm);
-}
-
-.meta-list,
-.summary-list {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-}
-
-.meta-list div,
-.summary-list div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.meta-list dt,
-.summary-list dt {
-  color: var(--color-text-muted);
-}
-
-.meta-list dd,
-.summary-list dd {
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-  text-align: right;
-}
-
 .preview-alert,
-.returned-panel,
-.note-box {
+.returned-panel {
   border-radius: var(--radius-sm);
 }
 
@@ -1132,67 +1298,110 @@ tbody tr:last-child td {
   max-width: 360px;
 }
 
-.detail-topbar {
-  justify-content: space-between;
+.empty-state__action {
+  margin-top: var(--space-2);
 }
 
-.detail-topbar__actions {
-  gap: var(--space-3);
+/* The queue and board reuse EmptyState while loading. A document glyph plus
+   "nothing here" copy is the wrong story for "still fetching", so the loading
+   variant reads as a quiet status line instead. */
+.empty-state--loading .empty-state__icon {
   color: var(--color-text-muted);
+  background: var(--color-surface-subtle);
+}
+
+.detail-processing-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-status-info-fg);
+  border-radius: var(--radius-xs);
+  color: var(--color-status-info-fg);
+  background: var(--color-status-info-bg);
   font-size: var(--font-size-label);
 }
 
-.detail-topbar__separator {
-  width: 1px;
-  height: 18px;
-  background: var(--color-border-strong);
+.detail-save-button {
+  border: 1px solid var(--color-border-subtle);
+}
+
+.detail-topbar {
+  justify-content: space-between;
 }
 
 .action-rail-toggle {
   min-height: var(--control-height);
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+  color: var(--color-text-muted);
+  background: transparent;
   font: inherit;
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
 
 .action-rail-toggle:hover {
-  border-color: var(--color-accent-strong);
+  border-color: var(--color-border-medium);
   color: var(--color-text-primary);
 }
 
 .detail-heading {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-6);
-  margin-top: var(--space-5);
+  gap: var(--space-5);
+  margin-top: var(--space-4);
 }
 
-.detail-heading__template {
-  margin-bottom: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
+.detail-heading__identity {
+  min-width: 0;
 }
 
-.detail-heading__id {
+/* Unit, template, period and kind on one line: together they are the record's
+   name, and the reader should not have to assemble it from four places. */
+.detail-heading__subject {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label);
+}
+
+.detail-heading__subject > span[aria-hidden] {
+  color: var(--color-neutral-300);
+}
+
+.detail-heading__state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 0 0 auto;
+  padding-top: var(--space-1);
+}
+
+.detail-heading__version {
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
+  white-space: nowrap;
 }
 
 .detail-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--color-border-subtle);
-  border-bottom: 1px solid var(--color-border-subtle);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
 }
 
 .detail-meta-grid div {
@@ -1213,7 +1422,7 @@ tbody tr:last-child td {
 .detail-tabs {
   display: flex;
   gap: var(--space-5);
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -1249,10 +1458,11 @@ tbody tr:last-child td {
 
 .returned-panel {
   display: grid;
-  grid-template-columns: 4px minmax(0, 1fr);
+  grid-template-columns: 3px minmax(0, 1fr);
   gap: var(--space-4);
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
   padding: var(--space-4);
+  border-radius: var(--radius-sm);
   background: var(--color-status-danger-bg);
 }
 
@@ -1284,32 +1494,6 @@ tbody tr:last-child td {
   font-size: var(--font-size-label);
 }
 
-.returned-panel__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.returned-panel__meta div {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.returned-panel__meta dd {
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.detail-content-grid {
-  display: grid;
-  grid-template-columns: minmax(230px, 0.8fr) minmax(340px, 1.2fr);
-  gap: var(--space-5);
-  margin-top: var(--space-6);
-}
-
 .content-card {
   padding: var(--space-5);
 }
@@ -1326,119 +1510,6 @@ tbody tr:last-child td {
 .content-card__heading > span {
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
-}
-
-.cash-flow-card {
-  grid-column: 1 / -1;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.cash-flow-card .content-card__heading {
-  align-items: flex-start;
-}
-
-.cash-flow-card .content-card__heading p {
-  max-width: 38rem;
-  margin-top: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-label);
-}
-
-.cash-flow-currency {
-  color: var(--color-accent-dark) !important;
-  font-weight: var(--font-weight-bold);
-}
-
-.server-calculation-notice {
-  margin-top: var(--space-4);
-  padding: var(--space-3);
-  border-left: 3px solid var(--color-status-info-fg);
-  color: var(--color-text-secondary);
-  background: var(--color-status-info-bg);
-  font-size: var(--font-size-label);
-}
-
-.cash-flow-table {
-  width: 100%;
-  min-width: 640px;
-  margin-top: var(--space-4);
-  border-collapse: collapse;
-}
-
-.cash-flow-table th,
-.cash-flow-table td {
-  padding: var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-label);
-  text-align: left;
-  vertical-align: top;
-}
-
-.cash-flow-table thead th {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.cash-flow-table tbody th {
-  min-width: 170px;
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.cash-flow-table tbody th code {
-  display: block;
-  color: var(--color-accent-dark);
-  font-size: var(--font-size-caption);
-  letter-spacing: 0.04em;
-}
-
-.cash-flow-table tbody th span {
-  display: block;
-  margin-top: var(--space-1);
-}
-
-.cash-flow-table .numeric-cell {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.cash-flow-components {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.cash-flow-component {
-  display: grid;
-  grid-template-columns: auto minmax(120px, 1fr) auto;
-  gap: var(--space-2);
-  align-items: baseline;
-}
-
-.cash-flow-component__type {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.05em;
-}
-
-.cash-flow-component strong {
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
-}
-
-.cash-flow-component small {
-  grid-column: 1 / -1;
-  color: var(--color-status-warning-fg);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-compact);
-}
-
-.muted-value {
-  color: var(--color-text-muted);
 }
 
 .grid-workspace {
@@ -1464,23 +1535,35 @@ tbody tr:last-child td {
   font-size: var(--font-size-label);
 }
 
+/* A bordered box beside a heading reads as a button. This is a read-out of
+   whether the sheet accepts typing, so it takes the badge shape the rest of
+   the product uses for state. */
 .grid-workspace__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: 0 0 auto;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  min-height: 24px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.grid-workspace__state::before {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  content: '';
+  background: currentColor;
 }
 
 .grid-workspace__state.is-editable {
-  border-color: var(--color-status-success-fg);
   color: var(--color-status-success-fg);
-}
-
-.grid-workspace__state.is-readonly {
-  border-color: var(--color-border-strong);
+  background: var(--color-status-success-bg);
 }
 
 .grid-workspace__saved {
@@ -1610,7 +1693,7 @@ tbody tr:last-child td {
 
 .tide-grid__reason-toggle:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--color-surface-subtle);
 }
 
 .tide-grid__reason-rows {
@@ -1647,7 +1730,7 @@ tbody tr:last-child td {
 .tide-grid__reason-row textarea:disabled {
   border-color: var(--color-border-subtle);
   color: var(--color-text-secondary);
-  background: var(--color-surface-muted);
+  background: var(--color-surface-subtle);
   opacity: 1;
 }
 
@@ -1698,13 +1781,6 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
   font-size: var(--font-size-label);
   font-weight: var(--font-weight-semibold);
-}
-
-.history-table__actor-id {
-  overflow-wrap: anywhere;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-regular);
 }
 
 .history-table__comment {
@@ -1811,61 +1887,12 @@ tbody tr:last-child td {
   }
 }
 
-.amount-emphasis {
-  color: var(--color-accent-dark) !important;
-  font-size: var(--font-size-body-lg);
-}
-
-.note-box {
-  margin-top: var(--space-6);
-  padding: var(--space-3);
-  background: var(--color-surface-canvas);
-}
-
-.note-box span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-}
-
-.note-box p {
-  margin-top: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-label);
-}
-
-.mini-table {
-  margin-top: var(--space-4);
-}
-
-.mini-table th,
-.mini-table td {
-  padding: var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-label);
-  text-align: left;
-}
-
-.mini-table th {
-  color: var(--color-text-muted);
-  font-weight: var(--font-weight-semibold);
-}
-
-.mini-table .numeric-cell {
-  text-align: right;
-}
-
-.mini-table tfoot th {
-  border-bottom: 0;
-  color: var(--color-text-primary);
-}
-
 .action-rail {
   display: grid;
   gap: var(--space-4);
   position: sticky;
-  top: var(--space-6);
+  top: calc(var(--space-9) + var(--space-3));
+  align-content: start;
 }
 
 .action-card__heading {
@@ -1878,18 +1905,6 @@ tbody tr:last-child td {
   font-size: var(--font-size-body-lg);
 }
 
-.action-card__count {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--color-accent-dark);
-  background: var(--color-accent-soft);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-bold);
-}
-
 .action-card__hint {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
@@ -1900,7 +1915,7 @@ tbody tr:last-child td {
 .action-list {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 .detail-action-groups {
@@ -1911,13 +1926,24 @@ tbody tr:last-child td {
 
 .action-group {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .action-group__heading {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-caps);
+  text-transform: uppercase;
+}
+
+.detail-action-groups > .action-group:first-child > .action-group__heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .action-group .action-list {
@@ -1941,17 +1967,28 @@ tbody tr:last-child td {
   font-size: var(--font-size-label);
 }
 
+/* Sits inside the action group it completes, so the trigger, the reason a
+   button is disabled, and the input that unblocks it are one block. */
 .comment-composer {
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border-subtle);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.comment-composer__hint {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-compact);
 }
 
 .field-heading {
   justify-content: space-between;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
   color: var(--color-text-primary);
 }
 
@@ -1959,19 +1996,31 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-regular);
+  white-space: nowrap;
 }
 
 .comment-composer textarea {
-  min-height: 112px;
+  min-height: 96px;
   padding: var(--space-3);
+  background: var(--color-surface-panel);
   resize: vertical;
 }
 
 .comment-composer__footer {
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
+}
+
+.comment-composer__footer > span:first-child {
+  flex: 1 0 100%;
+  order: 2;
+}
+
+.comment-composer__footer .button {
+  padding: 0 var(--space-3);
 }
 
 .action-card > .button--full:last-child {
@@ -1988,25 +2037,18 @@ tbody tr:last-child td {
 
 .workflow-card {
   min-width: 0;
+  border-color: var(--color-border-hairline);
+  background: transparent;
+  box-shadow: none;
 }
 
 .workflow-list {
   display: grid;
-  gap: var(--space-4);
+  gap: 0;
   position: relative;
-  margin: var(--space-5) 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
-}
-
-.workflow-list::before {
-  position: absolute;
-  top: var(--space-2);
-  bottom: var(--space-2);
-  left: 9px;
-  width: 1px;
-  content: '';
-  background: var(--color-border-subtle);
 }
 
 .workflow-list li {
@@ -2014,36 +2056,74 @@ tbody tr:last-child td {
   align-items: center;
   gap: var(--space-3);
   position: relative;
+  min-height: 34px;
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
+}
+
+/* The spine is drawn per step and stops at the last one, so the line reads as
+   a path between steps rather than a rule running past the end of the list. */
+.workflow-list li:not(:last-child)::before {
+  position: absolute;
+  top: 25px;
+  bottom: -9px;
+  left: 8px;
+  width: 2px;
+  content: '';
+  background: var(--color-border-subtle);
+}
+
+.workflow-list li.is-past:not(:last-child)::before {
+  background: var(--color-status-success-fg);
 }
 
 .workflow-list li.is-past,
 .workflow-list li.is-current {
   color: var(--color-text-primary);
+}
+
+.workflow-list li.is-current {
   font-weight: var(--font-weight-semibold);
 }
 
+/* Deliberately not a ringed circle. A ~18px circle in a vertical list beside
+   labels, sitting directly under a column of buttons, is the radio-group
+   idiom. A small solid dot on a spine reads as a timeline marker, which is
+   what this is: a status read-out, not a choice. */
 .workflow-list__marker {
   display: grid;
-  width: 19px;
-  height: 19px;
+  z-index: 1;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   place-items: center;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  color: var(--color-neutral-0);
+  color: var(--color-border-medium);
   background: var(--color-surface-panel);
 }
 
+.workflow-list__marker::before {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  content: '';
+  background: currentColor;
+}
+
 .workflow-list li.is-past .workflow-list__marker {
-  border-color: var(--color-status-success-fg);
-  color: var(--color-neutral-0);
-  background: var(--color-status-success-fg);
+  color: var(--color-status-success-fg);
+}
+
+.workflow-list li.is-past .workflow-list__marker::before {
+  display: none;
 }
 
 .workflow-list li.is-current .workflow-list__marker {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.workflow-list li.is-current .workflow-list__marker::before {
+  width: 10px;
+  height: 10px;
 }
 
 .toast {
@@ -2053,16 +2133,26 @@ tbody tr:last-child td {
   position: fixed;
   right: var(--space-6);
   bottom: var(--space-6);
-  z-index: 10;
+  z-index: 30;
   max-width: min(420px, calc(100vw - var(--space-8)));
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border: 1px solid var(--color-status-success-fg);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   color: var(--color-status-success-fg);
   background: var(--color-status-success-bg);
   box-shadow: var(--shadow-floating);
   font-size: var(--font-size-label);
   font-weight: var(--font-weight-semibold);
+  animation: toast-enter var(--duration-medium) var(--ease-out);
+}
+
+/* Announces itself once, from the corner it lives in. Anything longer or
+   larger would be motion for its own sake on a message that may be a failure. */
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
 }
 
 .toast .icon-button {
@@ -2087,7 +2177,6 @@ tbody tr:last-child td {
 
 .icon-button:active,
 .mobile-menu:active,
-.row-action:active,
 .detail-tabs button:active {
   transform: scale(0.97);
 }
@@ -2103,11 +2192,19 @@ tbody tr:last-child td {
 }
 
 .modal {
-  width: min(100%, 480px);
+  width: min(100%, 460px);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface-panel);
   box-shadow: var(--shadow-floating);
+  animation: modal-enter var(--duration-medium) var(--ease-out);
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--space-2) * -1)) scale(0.98);
+  }
 }
 
 .modal__header,
@@ -2116,7 +2213,11 @@ tbody tr:last-child td {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-5);
-  padding: var(--space-6);
+  padding: var(--space-5);
+}
+
+.modal__header h2 {
+  font-size: var(--font-size-subhead);
 }
 
 .modal__header {
@@ -2129,7 +2230,7 @@ tbody tr:last-child td {
 }
 
 .modal__body {
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-5);
 }
 
 .modal__footer {
@@ -2229,24 +2330,46 @@ tbody tr:last-child td {
 
 .auth-card {
   display: grid;
-  width: min(100%, 420px);
-  gap: var(--space-4);
-  padding: var(--space-8);
+  width: min(100%, 400px);
+  gap: var(--space-3);
+  padding: var(--space-7);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface-panel);
-  box-shadow: var(--shadow-floating);
+  box-shadow: var(--shadow-menu);
 }
 
+/* The mark was white on white here: it takes its colour from the navy rail it
+   normally sits on, and the sign-in card is not that rail. */
 .auth-card__brand {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: 0;
+}
+
+.auth-card__brand .brand-word {
+  color: var(--color-text-primary);
+}
+
+.auth-card h1 {
+  font-size: var(--font-size-title);
+}
+
+.auth-card > p {
+  color: var(--color-text-secondary);
+}
+
+.auth-card .button {
+  min-height: var(--control-height-lg);
+  margin-top: var(--space-3);
 }
 
 .auth-card__error {
   padding: var(--space-3);
+  border-radius: var(--radius-xs);
   border-left: 3px solid var(--color-status-danger-fg);
   color: var(--color-status-danger-fg);
-  background: var(--color-surface-subtle);
+  background: var(--color-status-danger-bg);
+  font-size: var(--font-size-label);
 }
 
 .auth-service-banner {
@@ -2265,14 +2388,18 @@ tbody tr:last-child td {
   *::before,
   *::after {
     scroll-behavior: auto !important;
+    animation-duration: var(--duration-fast) !important;
     transition-duration: var(--duration-fast) !important;
   }
 
   .button:active,
-  .nav-item:active,
-  .nav-collapse:active,
   .avatar-button:active {
     transform: none;
+  }
+
+  .side-nav,
+  .nav-item__rail {
+    transition: none;
   }
 
   .button__spinner {
@@ -2281,104 +2408,93 @@ tbody tr:last-child td {
 
   .icon-button:active,
   .mobile-menu:active,
-  .row-action:active,
   .detail-tabs button:active {
     transform: none;
   }
 }
 
-@media (max-width: 1320px) {
-  .queue-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+@media (max-width: 1023px) {
   .detail-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .queue-layout .preview-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(180px, 0.7fr);
-    align-items: start;
-    gap: var(--space-5);
-    position: static;
-  }
-
-  .queue-layout .preview-panel__header {
-    grid-column: 1 / -1;
-  }
-
-  .queue-layout .preview-panel .meta-list {
-    margin-top: 0;
-  }
-
-  .queue-layout .preview-panel .button--full {
-    align-self: end;
-  }
-}
-
-@media (max-width: 1180px) {
-  .queue-layout,
-  .detail-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .preview-panel,
+  /* Below the rail's own width the actions stop being a rail and become a
+     two-column block under the sheet. */
   .action-rail {
     position: static;
-  }
-
-  .preview-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(180px, 0.7fr);
-    align-items: start;
-    gap: var(--space-5);
-  }
-
-  .preview-panel__header {
-    grid-column: 1 / -1;
-  }
-
-  .preview-panel .meta-list {
-    margin-top: 0;
-  }
-
-  .preview-panel .button--full {
-    align-self: end;
-  }
-
-  .action-rail {
     grid-template-columns: minmax(0, 1fr) minmax(230px, 0.65fr);
   }
 }
 
 @media (max-width: 840px) {
+  /* A 76px strip of unlabelled icons is not navigation on a phone: it spends a
+     fifth of the width and names nothing. Below this width the rail leaves the
+     layout entirely and returns as a labelled drawer behind the menu button. */
   .app-frame,
   .app-frame.is-nav-collapsed {
-    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .side-nav {
-    padding-right: var(--space-3);
-    padding-left: var(--space-3);
+  .side-nav,
+  .app-frame.is-nav-collapsed .side-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 15;
+    width: min(272px, 82vw);
+    padding: var(--space-5) var(--space-3) var(--space-4);
+    box-shadow: var(--shadow-floating);
+    transform: translateX(-100%);
+    transition: transform var(--duration-medium) var(--ease-out);
+    visibility: hidden;
   }
 
-  .brand-lockup {
-    justify-content: center;
-    padding: 0;
+  .is-nav-open .side-nav {
+    transform: translateX(0);
+    visibility: visible;
   }
 
-  .brand-word,
-  .nav-section-label,
-  .nav-item span,
-  .nav-collapse span {
+  .is-nav-open .nav-scrim {
+    display: block;
+  }
+
+  .app-frame.is-nav-collapsed .brand-word,
+  .app-frame.is-nav-collapsed .nav-item__label {
+    display: block;
+  }
+
+  .app-frame.is-nav-collapsed .brand-lockup {
+    justify-content: flex-start;
+    padding: 0 var(--space-2);
+  }
+
+  .app-frame.is-nav-collapsed .nav-item,
+  .app-frame.is-nav-collapsed .nav-collapse {
+    justify-content: flex-start;
+    padding: 0 var(--space-3);
+  }
+
+  .nav-collapse {
     display: none;
   }
 
-  .nav-item,
-  .nav-collapse {
-    justify-content: center;
-    padding: 0;
+  .mobile-menu {
+    display: grid;
+  }
+
+  /* The toggle exists to give the grid the rail's horizontal space back. Below
+     this width there is no side-by-side layout to reclaim, so all it can do is
+     hide the buttons the screen is for. */
+  .action-rail-toggle {
+    display: none;
+  }
+
+  /* The section is already named by the drawer and by the heading below it;
+     on a phone the record's own name is the only segment worth the width. */
+  .breadcrumb__link,
+  .breadcrumb > svg {
+    display: none;
   }
 
   .topbar,
@@ -2387,35 +2503,122 @@ tbody tr:last-child td {
     padding-left: var(--space-5);
   }
 
-  .queue-toolbar {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .toolbar-summary {
-    grid-column: 1 / -1;
-    border-top: 1px solid var(--color-border-subtle);
-    border-left: 0;
-    padding-top: var(--space-3);
-  }
-
-  .detail-content-grid,
   .action-rail {
     grid-template-columns: 1fr;
   }
 }
 
+@media (max-width: 840px) {
+  /* Below this width the filters are a disclosure: four stacked selects put
+     the first row of data ~600px down the page, and the reader came for the
+     data. `open` in the markup keeps them expanded on wider screens where the
+     summary is hidden and there is room for one row of controls. */
+  .queue-filters__summary {
+    display: flex;
+  }
+
+  .queue-panel .queue-filters {
+    margin-top: 0;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+
+  .queue-toolbar > .field,
+  .queue-toolbar > .field:last-of-type {
+    flex: 1 1 220px;
+    max-width: none;
+  }
+}
+
 @media (max-width: 620px) {
-  .topbar {
-    min-height: 68px;
+  /* Seven columns cannot be read on a phone, and a horizontally scrolling
+     table hides the last four behind a gesture nobody discovers. Each row
+     becomes a block that names its own values from the column headers. */
+  .stacked-rows.stacked-rows table,
+  .stacked-rows.stacked-rows thead,
+  .stacked-rows.stacked-rows tbody,
+  .stacked-rows.stacked-rows tr,
+  .stacked-rows.stacked-rows td {
+    display: block;
   }
 
-  .mobile-menu {
-    display: grid;
-    place-items: center;
+  /* The fixed layout and its percentage columns are what make the desktop
+     table readable; left on, they squeeze the stacked cells to a few
+     characters and break a unit name one word per line. */
+  .stacked-rows.stacked-rows table {
+    min-width: 0;
+    table-layout: auto;
   }
 
-  .environment-chip {
+  .stacked-rows.stacked-rows td,
+  .stacked-rows.stacked-rows td:nth-child(1),
+  .stacked-rows.stacked-rows td:nth-child(2),
+  .stacked-rows.stacked-rows td:nth-child(3),
+  .stacked-rows.stacked-rows td:nth-child(4),
+  .stacked-rows.stacked-rows td:nth-child(5),
+  .stacked-rows.stacked-rows td:nth-child(6),
+  .stacked-rows.stacked-rows td:last-child {
+    width: auto;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .stacked-rows.stacked-rows thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .stacked-rows.stacked-rows tbody tr {
+    padding: var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .stacked-rows.stacked-rows tbody td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .stacked-rows.stacked-rows tbody td::before {
+    flex: 0 0 auto;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-caption);
+    content: attr(data-label);
+  }
+
+  .stacked-rows.stacked-rows tbody td:first-child {
+    padding-bottom: var(--space-2);
+  }
+
+  .stacked-rows.stacked-rows tbody td:first-child::before {
     display: none;
+  }
+
+  .stacked-rows.stacked-rows .row-open {
+    font-size: var(--font-size-body-lg);
+  }
+
+  .stacked-rows.stacked-rows .row-openable.is-selected td:first-child,
+  .stacked-rows.stacked-rows .progress-row--overdue td:first-child {
+    box-shadow: none;
+  }
+
+  .stacked-rows.stacked-rows .row-openable.is-selected {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+
+  .stacked-rows.stacked-rows .progress-row--overdue {
+    box-shadow: inset 3px 0 0 var(--color-status-danger-fg);
+  }
+
+  .stacked-rows.stacked-rows .progress-row__days {
+    justify-content: flex-start;
   }
 
   .topbar,
@@ -2439,12 +2642,10 @@ tbody tr:last-child td {
     width: 100%;
   }
 
-  .queue-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .toolbar-summary {
-    grid-column: auto;
+  .queue-toolbar > .field,
+  .queue-toolbar > .field:last-of-type {
+    flex: 1 1 100%;
+    max-width: none;
   }
 
   .detail-meta-grid {
@@ -2455,18 +2656,6 @@ tbody tr:last-child td {
     align-self: flex-start;
   }
 
-  .preview-panel {
-    display: block;
-  }
-
-  .preview-panel .meta-list {
-    margin-top: var(--space-5);
-  }
-
-  .preview-panel .button--full {
-    margin-top: var(--space-5);
-  }
-
   .returned-panel__heading {
     align-items: flex-start;
     flex-direction: column;
@@ -2474,8 +2663,28 @@ tbody tr:last-child td {
   }
 }
 
-.template-catalogue {
-  overflow-x: auto;
+.template-catalogue > .section-heading,
+.template-catalogue > .inline-error,
+.template-catalogue > .empty-state {
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
+}
+
+.template-catalogue > .section-heading {
+  padding-top: var(--space-5);
+  padding-bottom: var(--space-4);
+}
+
+.template-catalogue .table-wrap {
+  margin-top: 0;
+}
+
+.template-catalogue th:first-child,
+.template-catalogue td:first-child,
+.template-catalogue th:last-child,
+.template-catalogue td:last-child {
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
 }
 
 .template-catalogue .section-heading,
@@ -2487,6 +2696,10 @@ tbody tr:last-child td {
   gap: var(--space-5);
 }
 
+.template-catalogue .section-heading h1 {
+  font-size: var(--font-size-display-sm);
+}
+
 .template-catalogue .section-heading p:last-child,
 .template-editor__header p:last-child,
 .template-editor__subheading p {
@@ -2495,13 +2708,14 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
 }
 
+/* A band inside the panel rather than a card on top of one: a bordered box
+   inside a bordered box is two frames around one form. */
 .template-catalogue__create {
   display: grid;
   gap: var(--space-4);
-  margin-top: var(--space-5);
   padding: var(--space-5);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-top: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-surface-canvas);
 }
 
@@ -2678,7 +2892,7 @@ tbody tr:last-child td {
 
 .administration-page {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-5);
   min-width: 0;
 }
 
@@ -2698,23 +2912,30 @@ tbody tr:last-child td {
 
 .administration-sections {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-5);
   min-width: 0;
 }
 
 .administration-section {
   min-width: 0;
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--color-border-subtle);
-}
-
-.administration-section:first-child {
-  padding-top: 0;
-  border-top: 0;
 }
 
 .administration-section > h2 {
-  margin-bottom: var(--space-4);
+  margin: 0;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  font-size: var(--font-size-subhead);
+}
+
+.administration-section > .table-wrap {
+  margin-top: 0;
+}
+
+.administration-section th:first-child,
+.administration-section td:first-child,
+.administration-section th:last-child,
+.administration-section td:last-child {
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
 }
 
 .administration-section table {
@@ -2733,9 +2954,34 @@ tbody tr:last-child td {
 
 .administration-subsection {
   min-width: 0;
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
   padding-top: var(--space-5);
   border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Everything that is not a table row takes the panel's gutter, so headings and
+   metadata line up with the first column instead of touching the border. */
+.administration-subsection > h3,
+.administration-subsection__heading,
+.administration-version__heading,
+.administration-meta,
+.administration-period-layout {
+  padding-right: var(--space-5);
+  padding-left: var(--space-5);
+}
+
+.administration-period-layout .administration-subsection > h3,
+.administration-period-layout .administration-subsection__heading {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.administration-period-layout th:first-child,
+.administration-period-layout td:first-child,
+.administration-period-layout th:last-child,
+.administration-period-layout td:last-child {
+  padding-right: var(--space-3);
+  padding-left: var(--space-3);
 }
 
 .administration-subsection h3 {
@@ -2815,7 +3061,7 @@ tbody tr:last-child td {
 
 .administration-code {
   color: var(--color-text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-caption);
 }
 
@@ -2940,18 +3186,18 @@ tbody tr:last-child td {
   gap: var(--space-3);
 }
 
-.progress-overview,
-.progress-detail {
-  padding-top: var(--space-4);
+.progress-overview {
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
   border-top: 1px solid var(--color-border-subtle);
 }
 
-.progress-overview {
-  margin-top: var(--space-4);
+.progress-detail {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
-.progress-detail {
-  margin-top: var(--space-4);
+.progress-detail .progress-section-heading {
+  padding: var(--space-4) var(--space-5) var(--space-3);
 }
 
 .progress-section-heading h2 {
@@ -2966,19 +3212,23 @@ tbody tr:last-child td {
 
 .progress-summary {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 1px;
   margin: var(--space-3) 0 0;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-border-hairline);
+  overflow: hidden;
 }
 
+/* One strip of readings, not seven cards. Boxing each state gave five zeroes
+   the same weight as the one number the period actually turns on. */
 .progress-summary__item {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  padding: var(--space-3) var(--space-4);
   color: var(--color-text-secondary);
+  background: var(--color-surface-panel);
   font-size: var(--font-size-caption);
 }
 
@@ -2990,28 +3240,49 @@ tbody tr:last-child td {
   line-height: var(--line-height-tight);
 }
 
-.progress-summary__item--overdue {
-  border-color: var(--color-status-danger-fg);
-  background: var(--color-status-danger-bg);
+/* A zero is context, not news. It stays legible and stays countable, but it
+   stops competing with the readings that have something in them. */
+.progress-summary__item.is-empty dd {
+  color: var(--color-neutral-300);
 }
 
-.progress-row--overdue {
-  background: var(--color-status-danger-bg);
-}
-
-.progress-row__next-action {
-  color: var(--color-text-primary);
+.progress-summary__item--overdue dt {
+  color: var(--color-status-danger-fg);
   font-weight: var(--font-weight-semibold);
 }
 
-.progress-row__identity,
+.progress-summary__item--overdue:not(.is-empty) {
+  background: var(--color-status-danger-bg);
+}
+
+.progress-summary__item--overdue:not(.is-empty) dd {
+  color: var(--color-status-danger-fg);
+}
+
+.progress-row--overdue td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-status-danger-fg);
+}
+
+.progress-row--overdue .progress-row__days {
+  color: var(--color-status-danger-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.progress-row__next-action {
+  margin-top: var(--space-2);
+  max-width: 15rem;
+}
+
+.progress-row__identity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .progress-row__event {
   display: grid;
   gap: var(--space-1);
-}
-
-.progress-row__identity .table-technical {
-  margin-left: var(--space-1);
 }
 
 .progress-row__days,
@@ -3025,10 +3296,6 @@ tbody tr:last-child td {
   gap: var(--space-1);
 }
 
-.progress-row__open {
-  white-space: nowrap;
-}
-
 .progress-detail .table-wrap {
   margin-top: var(--space-3);
 }
@@ -3038,28 +3305,15 @@ tbody tr:last-child td {
   table-layout: fixed;
 }
 
-.progress-board th:nth-child(1) { width: 16%; }
-.progress-board th:nth-child(2) { width: 16%; }
-.progress-board th:nth-child(3) { width: 10%; }
-.progress-board th:nth-child(4) { width: 13%; }
-.progress-board th:nth-child(5) { width: 25%; }
-.progress-board th:nth-child(6) { width: 13%; }
-.progress-board th:nth-child(7) { width: 7%; }
+.progress-board th:nth-child(1) { width: 21%; }
+.progress-board th:nth-child(2) { width: 21%; }
+.progress-board th:nth-child(3) { width: 22%; }
+.progress-board th:nth-child(4) { width: 15%; }
 
 @media (max-width: 900px) {
-  .progress-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .progress-board__controls {
     align-items: stretch;
     flex-direction: column;
-  }
-}
-
-@media (max-width: 680px) {
-  .progress-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

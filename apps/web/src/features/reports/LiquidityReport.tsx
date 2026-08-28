@@ -69,33 +69,38 @@ export function LiquidityReportTable({ data, controls }: { data: LiquidityReport
             </tr>
           </thead>
           <tbody>
-            {data.rows.map((row) => (
-              <tr key={row.entityId}>
-                <th scope="row">
-                  <div className="table-primary">{row.entityName}</div>
-                  <div className="table-secondary">{row.entityCode}</div>
-                  <Badge state={row.status === 'REPORTED' ? 'APPROVED' : 'DRAFT'}>
-                    {row.status === 'REPORTED' ? t('reports.reported') : t('reports.notReported')}
-                  </Badge>
-                </th>
-                {row.values.map((value) => (
-                  <td className="liquidity-report__value" key={value.periodId}>
-                    {row.status === 'NOT_REPORTED' ? (
-                      <span className="liquidity-report__not-reported">
-                        <span aria-hidden="true">{t('common.notAvailable')}</span>
-                        <span className="sr-only">{t('reports.notReported')}</span>
-                      </span>
-                    ) : (
-                      <>
-                        <Metric label={t('reports.closingBalance')} t={t} value={value.closingBalance} />
-                        <Metric label={t('reports.minimumBuffer')} t={t} value={value.minimumBuffer} />
-                        <Metric label={t('reports.fundingNeed')} t={t} value={value.fundingNeed} />
-                      </>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {data.rows.map((row) => {
+              const reported = row.status === 'REPORTED';
+              return (
+                <tr className={reported ? undefined : 'liquidity-report__not-reported-row'} key={row.entityId}>
+                  <th scope="row">
+                    <div className="liquidity-report__unit">
+                      <span className="table-primary">{row.entityName}</span>
+                      <span className="table-secondary">{row.entityCode}</span>
+                    </div>
+                    <Badge state={reported ? 'APPROVED' : 'DRAFT'}>
+                      {reported ? t('reports.reported') : t('reports.notReported')}
+                    </Badge>
+                  </th>
+                  {row.values.map((value) => (
+                    <td className="liquidity-report__value" key={value.periodId}>
+                      {reported ? (
+                        <>
+                          <Metric label={t('reports.closingBalance')} t={t} value={value.closingBalance} />
+                          <Metric label={t('reports.minimumBuffer')} t={t} value={value.minimumBuffer} />
+                          <Metric label={t('reports.fundingNeed')} t={t} value={value.fundingNeed} />
+                        </>
+                      ) : (
+                        <span className="liquidity-report__not-reported">
+                          <span aria-hidden="true">{t('common.notAvailable')}</span>
+                          <span className="sr-only">{t('reports.notReported')}</span>
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
             {data.rows.length > 1 && (
               <tr className="liquidity-report__total-row">
                 <th scope="row">{t('reports.totalFundingNeed')}</th>
@@ -143,7 +148,7 @@ export function LiquidityReport() {
   }, [defaultOption, options, selectedKey]);
 
   if (periods.loading && periods.data === null) {
-    return <EmptyState title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
+    return <EmptyState loading title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
   }
   if (periods.error && periods.data === null) {
     return (
@@ -160,7 +165,7 @@ export function LiquidityReport() {
     return <EmptyState title={t('reports.emptyTitle')} description={t('reports.emptyDescription')} />;
   }
   if (loading && data === null) {
-    return <EmptyState title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
+    return <EmptyState loading title={t('reports.loadingTitle')} description={t('reports.loadingDescription')} />;
   }
   if (error && data === null) {
     return (
@@ -190,7 +195,7 @@ export function LiquidityReport() {
                 </option>
               ))}
             </Select>
-            <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+            <Button icon="refresh" variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
           </div>
         )}
       />

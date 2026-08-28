@@ -32,6 +32,30 @@ function collectCssFiles(directory) {
 }
 
 collectCssFiles(path.join(repositoryRoot, 'apps/web/src'));
+
+// A `var(--x)` naming a token that does not exist fails silently: the property
+// is simply dropped and the element renders with no background, no colour, no
+// radius. Nothing else catches it — the raw-value scan above only looks for
+// literals, and a missing background is exactly what a literal-hunting rule
+// pushes authors towards. `--color-surface-muted` shipped this way.
+const declaredTokens = new Set(
+  [...fs.readFileSync(tokenFile, 'utf8').matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((match) => match[1]),
+);
+const undefinedTokenUses = sourceFiles.flatMap((filePath) => {
+  const source = fs.readFileSync(filePath, 'utf8');
+  const declaredHere = new Set(
+    [...source.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((match) => match[1]),
+  );
+  return [...new Set([...source.matchAll(/var\(\s*(--[\w-]+)/g)].map((match) => match[1]))]
+    .filter((token) => !declaredTokens.has(token) && !declaredHere.has(token))
+    .map((token) => `${path.relative(repositoryRoot, filePath)} uses undefined token ${token}`);
+});
+
+if (undefinedTokenUses.length > 0) {
+  console.error('Undefined design tokens referenced:');
+  console.error(undefinedTokenUses.join('\n'));
+  process.exit(1);
+}
 const rawCssViolations = sourceFiles
   .filter((filePath) => filePath !== tokenFile)
   .flatMap((filePath) => {
@@ -55,4 +79,4 @@ if (rawCssViolations.length > 0) {
 }
 
 console.log('Design token fixture correctly fails for raw color, radius, and font size.');
-console.log(`Design token CSS scan passed: ${sourceFiles.length} stylesheet(s) checked.`);
+console.log(`Design token CSS scan passed: ${sourceFiles.length} stylesheet(s) checked, ${declaredTokens.size} token(s) declared.`);

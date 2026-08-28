@@ -37,10 +37,10 @@ import { defaultRuntimeConfig, type RuntimeConfig } from './runtime-config';
 type View = 'queue' | 'progress' | 'detail' | 'templates' | 'template-editor' | 'report' | 'administration';
 
 const navItems = [
-  { key: 'overview', icon: 'grid' as const },
-  { key: 'submissions', icon: 'document' as const },
-  { key: 'catalog', icon: 'sliders' as const },
-  { key: 'reports', icon: 'activity' as const },
+  { key: 'overview', icon: 'grid' as const, target: 'progress' as const, views: ['progress'] as const },
+  { key: 'submissions', icon: 'document' as const, target: 'queue' as const, views: ['queue', 'detail'] as const },
+  { key: 'catalog', icon: 'sliders' as const, target: 'templates' as const, views: ['templates', 'template-editor'] as const },
+  { key: 'reports', icon: 'activity' as const, target: 'report' as const, views: ['report'] as const },
 ] as const;
 
 function displayError(
@@ -144,6 +144,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
   const [view, setView] = useState<View>('queue');
   const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState<string | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
   const [detail, setDetail] = useState<GetSubmissionResponse | null>(null);
@@ -262,21 +263,27 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     document.title = t('app.title');
   }, [t]);
 
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navOpen]);
+
   if (new URLSearchParams(window.location.search).get('view') === 'type-spec') {
     return <TypographySpec />;
   }
 
   const showQueue = () => setView('queue');
 
-  const showProgress = () => setView('progress');
 
   const openDemoSubmission = () => setView(selectedId ? 'detail' : 'queue');
 
   const showTemplates = () => setView('templates');
 
-  const showReport = () => setView('report');
 
-  const showAdministration = () => setView('administration');
 
   const openTemplateVersion = (tvId: string) => {
     setSelectedTemplateVersionId(tvId);
@@ -425,45 +432,52 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     }
   };
 
+  const navigate = (target: View) => {
+    setView(target);
+    setNavOpen(false);
+  };
+
+  const sectionKey = view === 'administration'
+    ? 'administration'
+    : navItems.find((item) => (item.views as readonly View[]).includes(view))?.key ?? 'submissions';
+  // The breadcrumb's second segment is the only place the current record stays
+  // named once the heading scrolls away. It is deliberately empty on list
+  // screens rather than repeating the heading a few pixels below it.
+  const breadcrumbContext = view === 'detail' && detail
+    ? `${detail.submission.entityName}${t('common.separator')}${detail.submission.templateName}`
+    : null;
+
   return (
-    <div className={`app-frame ${navCollapsed ? 'is-nav-collapsed' : ''}`}>
-      <aside className="side-nav" aria-label={t('app.productName')}>
+    <div className={`app-frame ${navCollapsed ? 'is-nav-collapsed' : ''} ${navOpen ? 'is-nav-open' : ''}`.replace(/\s+/g, ' ').trim()}>
+      <button
+        aria-hidden={!navOpen}
+        aria-label={t('nav.closeMenu')}
+        className="nav-scrim"
+        onClick={() => setNavOpen(false)}
+        tabIndex={navOpen ? 0 : -1}
+        type="button"
+      />
+      <aside className="side-nav" aria-label={t('app.productName')} id="primary-navigation">
         <div className="brand-lockup">
           <span className="brand-mark" aria-hidden="true">{t('app.logoMark')}</span>
           <span className="brand-word">{t('app.title')}</span>
         </div>
 
-        <nav className="primary-nav" aria-label={t('nav.submissions')}>
-          <p className="nav-section-label">{t('app.workspace')}</p>
+        <nav className="primary-nav" aria-label={t('nav.primary')}>
           {visibleNavItems.map((item) => {
-            const isActive = item.key === 'submissions'
-              ? view === 'queue' || view === 'detail'
-              : item.key === 'overview'
-                ? view === 'progress'
-                : item.key === 'catalog'
-                  ? view === 'templates' || view === 'template-editor'
-                  : item.key === 'reports' && view === 'report';
-            const onClick = item.key === 'overview'
-              ? showProgress
-              : item.key === 'submissions'
-                ? showQueue
-                : item.key === 'catalog'
-                  ? showTemplates
-                  : item.key === 'reports'
-                    ? showReport
-                    : undefined;
+            const isActive = (item.views as readonly View[]).includes(view);
             return (
               <button
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={t(`nav.${item.key}`)}
-                className={`nav-item ${isActive ? 'is-active' : onClick === undefined ? 'is-unavailable' : ''}`.trim()}
-                disabled={onClick === undefined}
+                className={`nav-item ${isActive ? 'is-active' : ''}`.trim()}
                 key={item.key}
-                onClick={onClick}
+                onClick={() => navigate(item.target)}
                 type="button"
               >
+                <span aria-hidden="true" className="nav-item__rail" />
                 <Icon name={item.icon} />
-                <span>{t(`nav.${item.key}`)}</span>
+                <span className="nav-item__label">{t(`nav.${item.key}`)}</span>
               </button>
             );
           })}
@@ -475,11 +489,12 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               aria-current={view === 'administration' ? 'page' : undefined}
               aria-label={t('nav.administration')}
               className={`nav-item ${view === 'administration' ? 'is-active' : ''}`.trim()}
-              onClick={showAdministration}
+              onClick={() => navigate('administration')}
               type="button"
             >
+              <span aria-hidden="true" className="nav-item__rail" />
               <Icon name="administration" />
-              <span>{t('nav.administration')}</span>
+              <span className="nav-item__label">{t('nav.administration')}</span>
             </button>
           )}
           <button
@@ -489,7 +504,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
             type="button"
           >
             <Icon name={navCollapsed ? 'chevron-right' : 'arrow-left'} />
-            <span>{navCollapsed ? t('nav.expand') : t('nav.collapse')}</span>
+            <span className="nav-item__label">{navCollapsed ? t('nav.expand') : t('nav.collapse')}</span>
           </button>
         </div>
       </aside>
@@ -497,11 +512,29 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar__leading">
-            <button className="mobile-menu" aria-label={t('common.menu')} type="button"><Icon name="menu" /></button>
-            <p className="topbar__product">{t('app.title')}</p>
+            <button
+              aria-controls="primary-navigation"
+              aria-expanded={navOpen}
+              aria-label={navOpen ? t('nav.closeMenu') : t('nav.openMenu')}
+              className="mobile-menu"
+              onClick={() => setNavOpen((open) => !open)}
+              type="button"
+            >
+              <Icon name={navOpen ? 'close' : 'menu'} />
+            </button>
+            <nav aria-label={t('nav.breadcrumb')} className="breadcrumb">
+              {breadcrumbContext ? (
+                <>
+                  <button className="breadcrumb__link" onClick={showQueue} type="button">{t(`nav.${sectionKey}`)}</button>
+                  <Icon name="chevron-right" size={14} />
+                  <span className="breadcrumb__current">{breadcrumbContext}</span>
+                </>
+              ) : (
+                <span className="breadcrumb__current">{t(`nav.${sectionKey}`)}</span>
+              )}
+            </nav>
           </div>
           <div className="topbar__actions">
-            <span className="environment-chip"><span className="environment-chip__dot" aria-hidden="true" />{t('app.workspace')}</span>
             <ProfileMenu
               error={currentUser.error}
               loading={currentUser.loading}
@@ -528,7 +561,6 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               loading={queueLoading}
               onOpen={openDetail}
               onRefresh={() => { void loadQueue().then(() => setToastVisible(true)); }}
-              onSelect={setSelectedId}
               selectedId={selectedId}
               submissions={submissions}
             />

@@ -23,6 +23,12 @@ export const DEFAULT_CONTRAST_PAIRS = [
   ['status-info-fg', 'status-info-bg', 4.5],
   ['border-strong', 'surface-canvas', 3],
   ['focus', 'surface-panel', 3],
+  // Nav states are three surfaces, not one: resting, hover and selected. A
+  // selected item that only differs by font weight is not a selected item, so
+  // the extra surface is real and its label has to survive on it.
+  ['nav-text', 'nav-surface-active', 4.5],
+  ['nav-text', 'nav-surface-selected', 4.5],
+  ['nav-text-muted', 'nav-surface-active', 4.5],
 ];
 
 function parseTokens(source) {

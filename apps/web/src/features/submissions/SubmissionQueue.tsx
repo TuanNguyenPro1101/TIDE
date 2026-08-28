@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SubmissionState, SubmissionSummary } from '@tide/shared';
 import { formatDate, formatPeriodCode } from '../../i18n';
 import { Icon } from '../../components/icons';
-import { Badge, Button, EmptyState, Select, Table, TextInput, Checkbox } from '../../components/ui';
+import { Badge, Button, EmptyState, Select, Table, TextInput } from '../../components/ui';
 import {
   submissionAccessibleLabel,
   submissionEntityLabel,
@@ -17,7 +17,6 @@ type QueueProps = {
   selectedId: string | null;
   loading: boolean;
   error: string | null;
-  onSelect: (submissionId: string) => void;
   onOpen: (submissionId: string) => void;
   onRefresh: () => void;
 };
@@ -93,13 +92,19 @@ const stateOptions: Array<SubmissionState | 'ALL'> = [
   'CANCELLED',
 ];
 
-export function SubmissionQueue({ submissions, selectedId, loading, error, onSelect, onOpen, onRefresh }: QueueProps) {
+export function SubmissionQueue({ submissions, selectedId, loading, error, onOpen, onRefresh }: QueueProps) {
   const { t } = useTranslation();
   const [stateFilter, setStateFilter] = useState<SubmissionState | 'ALL'>('ALL');
   const [periodFilter, setPeriodFilter] = useState('ALL');
   const [entityFilter, setEntityFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [sortState, setSortState] = useState<SortState>(null);
+  // Read once at mount: this decides the initial fold, not the live layout —
+  // the CSS handles resizing, and re-folding under a reader who just opened
+  // the panel would be worse than leaving it as they left it.
+  const [filtersOpen, setFiltersOpen] = useState(
+    () => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 840px)').matches,
+  );
 
   const periodOptions = useMemo(() => [...new Set(submissions.map((submission) => submission.periodCode))].sort(), [submissions]);
   const searchableSubmissions = useMemo(() => {
@@ -138,71 +143,114 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
     return [...filteredSubmissions].sort((left, right) => direction * compareSubmissions(left, right, sortState.key));
   }, [filteredSubmissions, sortState]);
 
+  const filtered = stateFilter !== 'ALL'
+    || periodFilter !== 'ALL'
+    || effectiveEntityFilter !== 'ALL'
+    || search.trim() !== '';
+  const clearFilters = () => {
+    setStateFilter('ALL');
+    setPeriodFilter('ALL');
+    setEntityFilter('ALL');
+    setSearch('');
+  };
+
   return (
     <div className="queue-layout">
-      <section className="workspace-panel queue-panel" aria-labelledby="queue-heading">
+      <section className="workspace-panel queue-panel stacked-rows" aria-labelledby="queue-heading">
         <div className="panel-heading">
-          <h1 id="queue-heading">{t('app.queue')}</h1>
+          <div className="panel-heading__title">
+            <h1 id="queue-heading">{t('app.queue')}</h1>
+            <p className="panel-heading__count numeric">
+              {filtered
+                ? t('queue.countFiltered', { shown: filteredSubmissions.length, total: submissions.length })
+                : t('queue.countAll', { count: submissions.length })}
+            </p>
+          </div>
           <Button icon="refresh" variant="secondary" onClick={onRefresh}>{t('common.refresh')}</Button>
         </div>
 
-        <div className="queue-toolbar">
-          <Select
-            id="state-filter"
-            label={t('queue.stateFilter')}
-            value={stateFilter}
-            onChange={(event) => setStateFilter(event.target.value as SubmissionState | 'ALL')}
+        {/* On a phone four stacked selects push the first row of data ~600px
+            down the page, and the reader came for the data. The filters start
+            folded on narrow screens and stay open on wide ones, where one row
+            of controls costs nothing. */}
+        <div className="queue-filters">
+          <button
+            aria-controls="queue-filters-panel"
+            aria-expanded={filtersOpen}
+            className="queue-filters__summary"
+            onClick={() => setFiltersOpen((open) => !open)}
+            type="button"
           >
-            {stateOptions.map((state) => (
-              <option key={state} value={state}>
-                {state === 'ALL' ? t('common.all') : t(`states.${state}`)}
-              </option>
-            ))}
-          </Select>
-          <Select
-            id="period-filter"
-            label={t('queue.periodFilter')}
-            value={periodFilter}
-            onChange={(event) => setPeriodFilter(event.target.value)}
-          >
-            <option value="ALL">{t('queue.allPeriods')}</option>
-            {periodOptions.map((period) => <option key={period} value={period}>{formatPeriodCode(period)}</option>)}
-          </Select>
-          {entityOptions.length > 1 && (
+            <Icon name="sliders" size={16} />
+            {t('common.filters')}
+            <Icon name={filtersOpen ? 'chevron-down' : 'chevron-right'} size={14} />
+          </button>
+          <div className="queue-toolbar" hidden={!filtersOpen} id="queue-filters-panel">
             <Select
-              id="entity-filter"
-              label={t('queue.entityFilter')}
-              value={entityFilter}
-              onChange={(event) => setEntityFilter(event.target.value)}
+              id="state-filter"
+              label={t('queue.stateFilter')}
+              value={stateFilter}
+              onChange={(event) => setStateFilter(event.target.value as SubmissionState | 'ALL')}
             >
-              <option value="ALL">{t('queue.allEntities')}</option>
-              {entityOptions.map(([entityId, entityName]) => <option key={entityId} value={entityId}>{entityName}</option>)}
+              {stateOptions.map((state) => (
+                <option key={state} value={state}>
+                  {state === 'ALL' ? t('common.all') : t(`states.${state}`)}
+                </option>
+              ))}
             </Select>
-          )}
-          <TextInput
-            id="submission-search"
-            label={t('common.search')}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t('queue.searchPlaceholder')}
-          />
-          <div className="toolbar-summary">
-            <span className="toolbar-summary__label">{t('common.selected')}</span>
-            <strong className="numeric">{t('queue.selectedCount', { count: filteredSubmissions.length })}</strong>
+            <Select
+              id="period-filter"
+              label={t('queue.periodFilter')}
+              value={periodFilter}
+              onChange={(event) => setPeriodFilter(event.target.value)}
+            >
+              <option value="ALL">{t('queue.allPeriods')}</option>
+              {periodOptions.map((period) => <option key={period} value={period}>{formatPeriodCode(period)}</option>)}
+            </Select>
+            {entityOptions.length > 1 && (
+              <Select
+                id="entity-filter"
+                label={t('queue.entityFilter')}
+                value={entityFilter}
+                onChange={(event) => setEntityFilter(event.target.value)}
+              >
+                <option value="ALL">{t('queue.allEntities')}</option>
+                {entityOptions.map(([entityId, entityName]) => <option key={entityId} value={entityId}>{entityName}</option>)}
+              </Select>
+            )}
+            <TextInput
+              id="submission-search"
+              label={t('common.search')}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t('queue.searchPlaceholder')}
+            />
+            {filtered && (
+              <button className="text-button queue-toolbar__clear" onClick={clearFilters} type="button">
+                <Icon name="close" size={14} />
+                {t('common.clearFilters')}
+              </button>
+            )}
           </div>
         </div>
 
         {loading ? (
-          <EmptyState title={t('queue.loadingTitle')} description={t('queue.loadingDescription')} />
+          <EmptyState loading title={t('queue.loadingTitle')} description={t('queue.loadingDescription')} />
         ) : error ? (
           <EmptyState title={t('queue.errorTitle')} description={error} icon="activity" />
         ) : visibleSubmissions.length === 0 ? (
-          <EmptyState title={t('common.noResults')} description={t('common.noResultsDescription')} icon="search" />
+          <EmptyState
+            title={t('common.noResults')}
+            description={filtered ? t('queue.emptyFilteredDescription') : t('common.noResultsDescription')}
+            icon="search"
+            action={filtered
+              ? <Button onClick={clearFilters} variant="secondary">{t('common.clearFilters')}</Button>
+              : undefined}
+          />
         ) : (
           <Table caption={t('queue.tableCaption')}>
             <thead>
               <tr>
-                <th scope="col" className="table__select"><span className="sr-only">{t('common.selected')}</span></th>
                 <SortableHeader label={t('queue.unit')} sortKey="entity" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                 <SortableHeader label={t('queue.templateName')} sortKey="template" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                 <SortableHeader label={t('queue.period')} sortKey="period" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
@@ -210,37 +258,33 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onSel
                 <SortableHeader label={t('queue.state')} sortKey="state" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                 <SortableHeader className="numeric-cell" label={t('queue.version')} sortKey="version" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                 <SortableHeader className="numeric-cell" label={t('queue.dueDate')} sortKey="dueDate" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <th scope="col" className="table__action"><span className="sr-only">{t('common.viewDetail')}</span></th>
               </tr>
             </thead>
             <tbody>
               {visibleSubmissions.map((submission) => {
                 const isSelected = submission.submissionId === selectedId;
                 return (
-                  <tr className={isSelected ? 'is-selected' : ''} key={submission.submissionId} onClick={() => onSelect(submission.submissionId)}>
-                    <td className="table__select">
-                      <Checkbox
-                        aria-label={submissionAccessibleLabel(submission, t)}
-                        checked={isSelected}
-                        onChange={() => onSelect(submission.submissionId)}
-                        label={<span className="sr-only">{submissionAccessibleLabel(submission, t)}</span>}
-                      />
-                    </td>
+                  <tr
+                    className={`row-openable ${isSelected ? 'is-selected' : ''}`.trim()}
+                    key={submission.submissionId}
+                    onClick={() => onOpen(submission.submissionId)}
+                  >
                     <td>
-                      <div className="table-primary">{submissionEntityLabel(submission, t)}</div>
-                    </td>
-                    <td>{submissionTemplateLabel(submission, t)}</td>
-                    <td className="numeric">{submissionPeriodLabel(submission, t)}</td>
-                    <td>{submissionKindLabel(submission, t)}</td>
-                    <td><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
-                    <td className="numeric-cell">{submission.versionNo}</td>
-                    <td className="numeric-cell">{formatDate(submission.dueAt)}</td>
-                    <td className="table__action">
-                      <button className="row-action" onClick={(event) => { event.stopPropagation(); onOpen(submission.submissionId); }} type="button">
-                        <span>{t('common.viewDetail')}</span>
-                        <Icon name="chevron-right" size={16} />
+                      <button
+                        aria-label={submissionAccessibleLabel(submission, t)}
+                        className="row-open"
+                        onClick={(event) => { event.stopPropagation(); onOpen(submission.submissionId); }}
+                        type="button"
+                      >
+                        {submissionEntityLabel(submission, t)}
                       </button>
                     </td>
+                    <td data-label={t('queue.templateName')}>{submissionTemplateLabel(submission, t)}</td>
+                    <td className="numeric" data-label={t('queue.period')}>{submissionPeriodLabel(submission, t)}</td>
+                    <td data-label={t('queue.kindLabel')}>{submissionKindLabel(submission, t)}</td>
+                    <td data-label={t('queue.state')}><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
+                    <td className="numeric-cell" data-label={t('queue.version')}>{submission.versionNo}</td>
+                    <td className="numeric-cell" data-label={t('queue.dueDate')}>{formatDate(submission.dueAt)}</td>
                   </tr>
                 );
               })}

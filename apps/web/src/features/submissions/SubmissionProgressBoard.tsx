@@ -70,7 +70,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
   }, [options, selectedKey]);
 
   if (periods.loading && periods.data === null) {
-    return <EmptyState title={t('progress.loadingTitle')} description={t('progress.loadingDescription')} />;
+    return <EmptyState loading title={t('progress.loadingTitle')} description={t('progress.loadingDescription')} />;
   }
   if (periods.error && periods.data === null) {
     return (
@@ -84,7 +84,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
     return <EmptyState title={t('progress.emptyTitle')} description={t('progress.emptyDescription')} />;
   }
   if (loading && !data) {
-    return <EmptyState title={t('progress.loadingTitle')} description={t('progress.loadingDescription')} />;
+    return <EmptyState loading title={t('progress.loadingTitle')} description={t('progress.loadingDescription')} />;
   }
   if (error && !data) {
     return (
@@ -99,7 +99,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
 
   return (
     <div className="progress-board">
-      <section className="workspace-panel progress-board__panel" aria-labelledby="progress-heading">
+      <section className="workspace-panel progress-board__panel stacked-rows" aria-labelledby="progress-heading">
         <div className="panel-heading">
           <h1 id="progress-heading">{t('progress.title')}</h1>
           <div aria-label={t('progress.controlsLabel')} className="progress-board__controls" role="group">
@@ -115,7 +115,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                 </option>
               ))}
             </Select>
-            <Button icon="refresh" variant="ghost" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
+            <Button icon="refresh" variant="secondary" onClick={() => { void reload(); }}>{t('common.refresh')}</Button>
           </div>
         </div>
 
@@ -127,13 +127,20 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
             {visibleProgressStates(data.summary).map((state) => {
               const count = data.summary.find((item) => item.state === state)?.count ?? 0;
               return (
-                <div className="progress-summary__item" data-summary-state={state} key={state}>
+                <div
+                  className={`progress-summary__item ${count === 0 ? 'is-empty' : ''}`.trim()}
+                  data-summary-state={state}
+                  key={state}
+                >
                   <dt>{stateLabel(state, t)}</dt>
                   <dd className="numeric">{formatNumber(count)}</dd>
                 </div>
               );
             })}
-            <div className="progress-summary__item progress-summary__item--overdue" data-summary-state="OVERDUE">
+            <div
+              className={`progress-summary__item progress-summary__item--overdue ${overdueCount === 0 ? 'is-empty' : ''}`.trim()}
+              data-summary-state="OVERDUE"
+            >
               <dt>{t('progress.overdueCount')}</dt>
               <dd className="numeric">{formatNumber(overdueCount)}</dd>
             </div>
@@ -152,28 +159,43 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                 <th scope="col">{t('progress.state')}</th>
                 <th scope="col" className="numeric-cell">{t('progress.dueAt')}</th>
                 <th scope="col">{t('progress.lastEvent')}</th>
-                <th scope="col">{t('progress.nextStep')}</th>
-                <th scope="col"><span className="sr-only">{t('progress.open')}</span></th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((item) => {
                 const overdue = isOverdue(item);
                 return (
-                  <tr className={overdue ? 'progress-row progress-row--overdue' : 'progress-row'} key={item.submissionId}>
+                  <tr
+                    className={`progress-row row-openable ${overdue ? 'progress-row--overdue' : ''}`.trim()}
+                    key={item.submissionId}
+                    onClick={() => onOpenSubmission(item.submissionId)}
+                  >
                     <td>
-                      <div className="table-primary progress-row__identity">
-                        <span>{item.entityName}</span>
+                      <div className="progress-row__identity">
+                        <button
+                          aria-label={t('progress.openFor', {
+                            entity: item.entityCode,
+                            kind: kindLabel(item.kind, t),
+                          })}
+                          className="row-open"
+                          onClick={(event) => { event.stopPropagation(); onOpenSubmission(item.submissionId); }}
+                          type="button"
+                        >
+                          {item.entityName}
+                        </button>
                         <span className="table-technical">{item.entityCode}</span>
                       </div>
                       <div className="table-secondary">{kindLabel(item.kind, t)}</div>
                     </td>
-                    <td>
+                    <td data-label={t('progress.template')}>
                       <div className="table-primary">{item.templateName}</div>
                       <div className="table-secondary">{item.templateCode}</div>
                     </td>
-                    <td><Badge state={item.state}>{stateLabel(item.state, t)}</Badge></td>
-                    <td className="numeric-cell">
+                    <td data-label={t('progress.state')}>
+                      <Badge state={item.state}>{stateLabel(item.state, t)}</Badge>
+                      <div className="table-secondary progress-row__next-action">{t(nextStepKey(item.state))}</div>
+                    </td>
+                    <td className="numeric-cell" data-label={t('progress.dueAt')}>
                       <div className="table-primary numeric">{formatDate(item.dueAt)}</div>
                       <div className="table-secondary progress-row__days">
                         {item.workingDaysRemaining === null
@@ -184,7 +206,7 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                             </>}
                       </div>
                     </td>
-                    <td>
+                    <td data-label={t('progress.lastEvent')}>
                       {item.lastEvent === null
                         ? t('progress.noEvent')
                         : <div className="progress-row__event">
@@ -193,20 +215,6 @@ export function SubmissionProgressBoard({ onOpenSubmission }: { onOpenSubmission
                               {item.lastEvent.actorName ?? item.lastEvent.actor}
                             </span>
                           </div>}
-                    </td>
-                    <td className="progress-row__next-action">{t(nextStepKey(item.state))}</td>
-                    <td className="table__action">
-                      <Button
-                        aria-label={t('progress.openFor', {
-                          entity: item.entityCode,
-                          kind: kindLabel(item.kind, t),
-                        })}
-                        className="row-action progress-row__open"
-                        onClick={() => onOpenSubmission(item.submissionId)}
-                        variant="secondary"
-                      >
-                        {t('progress.openShort')}
-                      </Button>
                     </td>
                   </tr>
                 );

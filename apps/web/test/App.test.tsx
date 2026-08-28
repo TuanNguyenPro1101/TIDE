@@ -480,8 +480,6 @@ describe('API-backed submission shell', () => {
       'Trạng thái',
       'Hạn xử lý',
       'Sự kiện gần nhất',
-      'Bước tiếp theo',
-      'Mở hồ sơ',
     ]);
     expect(screen.getByText('Hồ sơ hợp nhất')).toBeTruthy();
     expect(screen.getByText('-2')).toBeTruthy();
@@ -653,7 +651,7 @@ describe('API-backed submission shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Danh sách hồ sơ' })).toBeTruthy();
     expect(screen.getAllByText('Đơn vị B').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[1]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị B' })).toBeTruthy();
     expect(screen.getByText('Unverified coefficient needs confirmation before resubmission.')).toBeTruthy();
   });
@@ -662,7 +660,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Thông tin chung' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Nội dung hồ sơ' }).getAttribute('aria-selected')).toBe('true');
@@ -672,7 +670,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();
     expect(document.querySelector('.detail-layout')?.classList.contains('is-actions-collapsed')).toBe(false);
     const card = screen.getByRole('heading', { name: 'Thao tác' }).closest('section');
@@ -703,7 +701,7 @@ describe('API-backed submission shell', () => {
   it('sends an approval comment when the approver provides one', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[2]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
@@ -727,7 +725,7 @@ describe('API-backed submission shell', () => {
   it('omits an empty approval comment from the request', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[2]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Phê duyệt' }));
@@ -746,7 +744,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị A' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
 
@@ -757,7 +755,7 @@ describe('API-backed submission shell', () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[2]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
@@ -768,7 +766,7 @@ describe('API-backed submission shell', () => {
   it('renders the server workbook beside the visible adjustment reason and locks approved data', async () => {
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[3]!);
 
     expect(await screen.findByRole('heading', { name: 'Biểu mẫu số liệu' })).toBeTruthy();
     expect(screen.getByText('Ô Dòng tiền!B11')).toBeTruthy();
@@ -832,7 +830,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
     expect(await screen.findByRole('heading', { name: 'Biểu mẫu số liệu' })).toBeTruthy();
     fireEvent.click(screen.getByTestId('select-history-cell'));
 
@@ -898,7 +896,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[2]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Trả lại' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Nhận xét cho bước chuyển' }), {
@@ -951,7 +949,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[1]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[1]!);
     expect(await screen.findByRole('heading', { name: 'Đơn vị B' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
 
@@ -997,7 +995,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
 
     expect(await screen.findByText('Tạm tính · 1/3 đơn vị đã phê duyệt')).toBeTruthy();
     expect(screen.getByText('UNIT_C · phiên bản 1')).toBeTruthy();
@@ -1042,7 +1040,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[2]!);
     fireEvent.click(await screen.findByRole('button', { name: 'Xuất hồ sơ ra Excel' }));
 
     expect((await screen.findAllByText('Hồ sơ chưa có dữ liệu được chốt để xuất.')).length).toBeGreaterThan(0);
@@ -1089,7 +1087,7 @@ describe('API-backed submission shell', () => {
 
       render(<App authOverride={testAuth} />);
       await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-      fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[3]!);
+      fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[3]!);
       const formatSelect = await screen.findByLabelText('Định dạng tệp');
       fireEvent.change(formatSelect, { target: { value: run.format } });
       fireEvent.click(await screen.findByRole('button', {
@@ -1121,7 +1119,7 @@ describe('API-backed submission shell', () => {
 
     render(<App authOverride={testAuth} />);
     await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Xem chi tiết' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Mở chi tiết/ })[0]!);
 
     const exportButton = await screen.findByRole('button', { name: 'Xuất hồ sơ ra Excel' });
     expect((exportButton as HTMLButtonElement).disabled).toBe(true);

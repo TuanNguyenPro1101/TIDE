@@ -66,7 +66,6 @@ describe('submission queue identity labels', () => {
         loading={false}
         onOpen={() => undefined}
         onRefresh={() => undefined}
-        onSelect={() => undefined}
         selectedId={null}
         submissions={[parentUnit, parentConsolidated]}
       />,
@@ -89,7 +88,6 @@ describe('submission queue identity labels', () => {
         loading={false}
         onOpen={() => undefined}
         onRefresh={() => undefined}
-        onSelect={() => undefined}
         selectedId={null}
         submissions={[parentUnit, parentConsolidated]}
       />,
@@ -137,14 +135,13 @@ describe('submission queue identity labels', () => {
         loading={false}
         onOpen={() => undefined}
         onRefresh={() => undefined}
-        onSelect={() => undefined}
         selectedId={null}
         submissions={submissions}
       />,
     );
 
     const rowEntities = () => screen.getAllByRole('row').slice(1).map((row) => (
-      row.querySelector('td:nth-child(2)')?.textContent?.trim()
+      row.querySelector('td:nth-child(1)')?.textContent?.trim()
     ));
     const periodFilter = screen.getByRole('combobox', { name: 'Lọc theo kỳ' });
     expect(screen.getByRole('combobox', { name: 'Lọc theo đơn vị' })).toBeTruthy();
@@ -189,7 +186,6 @@ describe('submission queue identity labels', () => {
         loading={false}
         onOpen={() => undefined}
         onRefresh={() => undefined}
-        onSelect={() => undefined}
         selectedId={null}
         submissions={[cash, debt]}
       />,
@@ -236,14 +232,13 @@ describe('submission queue identity labels', () => {
         loading={false}
         onOpen={() => undefined}
         onRefresh={() => undefined}
-        onSelect={() => undefined}
         selectedId={null}
         submissions={[unitB, unitA, unitC]}
       />,
     );
 
     const rowEntities = () => screen.getAllByRole('row').slice(1).map((row) =>
-      row.querySelector('td:nth-child(2)')?.textContent?.trim(),
+      row.querySelector('td:nth-child(1)')?.textContent?.trim(),
     );
     const sortButton = screen.getByRole('button', { name: 'Đơn vị' });
 

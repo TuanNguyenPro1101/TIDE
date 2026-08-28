@@ -1,7 +1,13 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Icon, type IconName } from './icons';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/**
+ * `danger` is the loud one — reserve it for a single consequential action a
+ * screen is asking about. `danger-quiet` is for a remove that repeats down a
+ * list, where the loud treatment would make deletion the most prominent thing
+ * on the panel (apps/web/AGENTS.md, action hierarchy).
+ */
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-quiet';
 
 export function Button({
   children,
@@ -91,12 +97,13 @@ export function Table({ caption, children }: { caption: ReactNode; children: Rea
   );
 }
 
-export function EmptyState({ title, description, icon = 'document' }: { title: ReactNode; description: ReactNode; icon?: IconName }) {
+export function EmptyState({ title, description, icon = 'document', action, loading = false }: { title: ReactNode; description: ReactNode; icon?: IconName; action?: ReactNode; loading?: boolean }) {
   return (
-    <div className="empty-state">
-      <span className="empty-state__icon"><Icon name={icon} /></span>
+    <div className={`empty-state ${loading ? 'empty-state--loading' : ''}`.trim()} role={loading ? 'status' : undefined}>
+      <span className="empty-state__icon"><Icon name={loading ? 'clock' : icon} /></span>
       <h3>{title}</h3>
       <p>{description}</p>
+      {action && <div className="empty-state__action">{action}</div>}
     </div>
   );
 }

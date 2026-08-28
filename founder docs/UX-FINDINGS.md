@@ -335,3 +335,106 @@ có cái thứ hai không* — và nó không tự áp dụng khi đang vội.
 | F26b | **hồi quy trong đúng trạng thái của CI** | **Bản sửa nhanh hơn ~3x khi đã `ANALYZE`, nhưng chậm hơn ~2x khi chưa.** Đo của vòng: 3.107 → 5.810 ms (chưa analyse) và 5.755 → 2.227 ms (đã analyse). Orchestrator dựng lại: 2.236 → 4.967 và 5.138 → 1.653 | Cơ sở dữ liệu sản xuất luôn ở trạng thái đã analyse, nên đây là lợi ròng cho người dùng. Nhưng **CI dựng database mới**, và F21 đỏ đúng ở đó. Chưa xác định được database của CI đã kịp tự analyse chưa tại thời điểm chân forced-queue chạy — autovacuum naptime 60 giây và chân đó chạy ~7 phút sau bootstrap, nên nhiều khả năng là **đã** analyse; nhưng đó là suy luận, chưa đo |
 | F27 | **nghiêm trọng nhất đang mở — thay thế F21** | **`resolveBindings` chết ở khoảng một nghìn dòng fact trong một tenant.** 159 dòng ≈ 2,4 giây; 359 dòng ≈ 3,8 giây; **1.159 dòng vượt `statement_timeout` 30 giây và bị huỷ**. Có **trước** F26 và F26 **không dời** bức tường đó — cả hai phiên bản đều chết ở cùng khối lượng | Đo bằng probe rải nhiễu theo phân bố thực tế: 4 đơn vị × 12 tháng × 50 chỉ tiêu **không binding nào đọc**. **Biến gây nhiễu đã bị loại**: 50 chỉ tiêu thêm vào mà giữ nguyên 159 fact chỉ đổi 2.370 → 2.460 ms, tức số chỉ tiêu không phải nguyên nhân. Nghĩa là chi phí tăng theo **tổng số dòng fact của tenant**, không theo số fact mà câu truy vấn cần — kế hoạch không loại được các chỉ tiêu vô can. **Hệ quả cho pilot:** một kỳ 20 hồ sơ ghi ~14 fact mỗi hồ sơ là ~280 fact/kỳ, nên vài kỳ dữ liệu thật là chạm tường. **Đính chính của orchestrator:** trước đó đã nói với founder "quy mô demo 3 đơn vị chạy được" — điều đó chỉ đúng với 159 dòng fact của seed, không đúng sau vài kỳ vận hành thật. **Đo thêm 23/08 (CTO, fixture F25 đã commit, shape baseline, đã `ANALYZE`, Node v26.5.0):** nhánh `candidates` dò **cả năm partition của `fact_value`, mỗi partition 381.570 lần** — tổng 1.907.850 lần dò để trả về 112 dòng — và **bốn trong năm partition trả về 0 dòng mọi lần**. `fact_value` partition theo `fiscal_year` (`0003_fact_store.sql:63`) nhưng `candidates` join sáu cột **không có `fiscal_year`**, nên không prune được partition nào. Schema vốn dựng cho việc này: `period.fiscal_year` (`0002_master_data.sql:78`) + khoá ngoại composite `(period_id, fiscal_year)` (`0003:57`) + comment giải thích ở `0002:82`; chỗ đứt là `period_scope` (`period-rollup.ts:24`) khai sáu cột và bỏ `fiscal_year`, dù cả hai nhánh đệ quy đã join `period`. Vì `period_id` là PRIMARY KEY nên `fiscal_year` bị quyết định bởi nó → thêm predicate là **no-op ngữ nghĩa**. Đã giao trong `BRIEF-F27.md`, founder uỷ quyền vùng nguy hiểm 23/08. **Prune chỉ cắt 5× số lần dò, không sửa fan-out 381.570** — nghiệm thu là bức tường 1.159 dòng, không phải số lần dò. **KẾT QUẢ 23/08 (đã merge `c666114`):** prune đạt ngưỡng (1.907.850 → 381.570, ba partition về 0 loop — không phải bốn như brief em viết, agent sửa đúng), equality chín ca `equal:true`, `resolveMs` 2.193 → 1.779 ms. **Nhưng bức tường KHÔNG được gỡ**: 1.159 dòng vẫn timeout, và vòng dừng đúng chỗ thay vì với tay sang thay đổi thứ hai. **Nguyên nhân thật, phát hiện ở dòng phụ của report và CTO tái lập độc lập: 1.159 dòng có `ANALYZE` chạy xong trong 42,982 ms, không `ANALYZE` thì timeout 30.000 ms — hơn 700×. Bức tường là planner thiếu thống kê, không phải fan-out.** Chỗ đau là DB vừa tạo đã dùng ngay (CI, delivery test, `demo-up.sh`, cửa sổ sau một đợt phát hành lớn); production nghỉ thì autovacuum đã `ANALYZE`. F21 khai tử giả thuyết thống kê dựa trên phép đo ở 159 dòng; brief F25 tự nói điều này có thể đảo chiều ở quy mô lớn **và chính brief đó cấm vòng sau kiểm nó**. Đề xuất tiếp: F28 — `ANALYZE` sau seed/bootstrap (Ask first, `packages/db`). **F28 ĐÃ CHẠY VÀ KHÔNG MERGE (23/08).** Vòng làm đúng brief, trượt ngưỡng của chính nó (suite 327 s → 704 s) và mở đầu report bằng thất bại. **Nguyên nhân, CTO bisect trên một nền một phiên: chỉ mỗi `entity_edge` lật kế hoạch.** Ở 1.159 fact, analyse toàn catalogue = 2.438 ms / 381.570 probe; analyse 5 bảng = 74 ms / 725 probe; thêm riêng `entity_edge` vào 5 bảng đó = 2.441/2.437/2.443 ms qua ba lần chạy, còn `cell_binding`, `template_version`, `hierarchy_version`, `dim_tuple`, `scenario`, `submission`, `derivation_snapshot`, `currency`, `indicator_component` đều 72–75 ms. `entity_edge` là bảng phân cấp, **ba dòng**, join ba lần trong vòng đệ quy ở `binding.repository.ts:501/:518/:529`. Thống kê chính xác về nó làm planner ước lượng sai CTE đệ quy và nổ probe **526×**. **Hệ quả:** con số 43 ms mà brief F28 dựng lên là **may mắn** — nó phụ thuộc `entity_edge` chưa analyse. Và sản phẩm đang mang **một quả mìn**: DBA chạy `ANALYZE` bảo trì thường lệ làm mọi biểu mẫu chậm ~33×, không gì nối được hai việc. Autovacuum **không** kích hoạt (bảng 3–18 dòng không chạm ngưỡng mặc định 50), nên nó nằm im tới khi có người bảo trì tay. **"Bức tường là planner chứ không phải fan-out" chỉ đúng một nửa** — planner giải thích cú swing, fan-out 381.570 là thứ khiến swing lớn đến thế có thể xảy ra. Founder chốt 23/08: **F29 vòng 1** guard khoá quả mìn (bắt bằng probe ở 359 fact: 69.195 chưa analyse so với 381.570 đã analyse — độc lập máy), **F29 vòng 2** đo prototype tách truy vấn. Hoãn cache, không làm hướng F26 |
 
+
+## Vòng thiết kế lại giao diện — 2026-08-27
+
+Phạm vi: **chỉ trình bày**. Không chạm API, không chạm `packages/db`, không chạm
+`packages/calc-engine`, không chạm seed, không chạm script demo, không đổi máy
+trạng thái. Diff nằm trong `apps/web/src`, hai tệp guard, và hai tệp test đi theo
+markup đã đổi. Đo ở **1440×900, 1366×768, 1180×820, 1024×800 và 375×812**, tài
+khoản `parent-demo`, dữ liệu `demo-up.sh` (kỳ `2026-03` + `2026-09`).
+
+### Đã đóng
+
+| Phát hiện | Đóng bằng | Bằng chứng |
+|---|---|---|
+| **Nút hamburger không làm gì.** `mobile-menu` không có `onClick`; dưới 840px thanh điều hướng là một dải 76px chỉ có icon, không nhãn, chiếm 1/5 chiều ngang màn hình điện thoại | Drawer thật: `aria-expanded`/`aria-controls`, scrim, đóng bằng Escape và bằng chọn mục. Dưới 840px thanh rail rời khỏi layout và quay lại dạng drawer có nhãn | Ảnh chụp 375×812, drawer mở, nhãn đầy đủ, mục đang chọn có thanh accent |
+| **Thanh trên cùng không mang thông tin gì** — 56px cố định cho một chữ "TIDE" trùng với logo ở rail và một chip ghi "Không gian làm việc", trùng luôn với nhãn nhóm của rail. Lại còn cuộn mất, nên danh tính tài khoản biến mất trên mọi trang dài | Thay bằng breadcrumb dính (sticky): trên màn hình chi tiết nó giữ tên hồ sơ hiện tại khi tiêu đề đã cuộn khỏi màn hình, và phân đoạn đầu là nút quay lại danh sách | `position: sticky` trên `.topbar`; ảnh chụp màn hình chi tiết ở `scrollY > 0` |
+| **Hover và "đang ở đây" cùng một màu nền** trong thanh điều hướng — không thể biết mình đang ở đâu khi con trỏ nằm trong rail | `nav-surface-active` cho hover, `nav-surface-selected` + thanh accent bên trái cho mục đang chọn. Ba mặt nền, mỗi mặt một trạng thái | Ba cặp tương phản mới trong `DEFAULT_CONTRAST_PAIRS`: 10.13:1, 7.35:1, 6.23:1 |
+| **Cột checkbox chọn một hàng mà không có gì hiển thị** — không có thao tác hàng loạt, không còn preview panel; và bấm vào hàng cũng chỉ chọn chứ không mở | Hàng là control: tên đơn vị là nút mở, cả hàng theo nó. Bỏ cột checkbox và cột "Xem chi tiết" | 25 nút cùng đọc "Xem chi tiết" với trình đọc màn hình → nay mỗi nút mang nhãn `queue.openDetail` riêng |
+| **Bảng tiến độ: bảy ô đếm ngang hàng, năm ô bằng 0**, và ô quá hạn tô đỏ báo động khi đang là 0 | Một dải chỉ số thay vì bảy thẻ; số 0 chuyển sang xám; ô quá hạn chỉ tô đỏ khi khác 0 | Ảnh chụp 1440×900 |
+| **Một cột lặp lại đúng một câu trên mọi hàng** — "Bước tiếp theo" chiếm 13% chiều ngang, xuống dòng hai lần | Gộp vào ô trạng thái mà nó suy ra, dạng dòng phụ | Bảng còn 5 cột thay vì 7 |
+| **Báo cáo thanh khoản không ghim cột đơn vị** trong khi cuộn ngang qua 6+ cột tháng, nên bảng tồn tại để so sánh giữa các đơn vị lại không so sánh được từ cột thứ ba trở đi | `position: sticky; left: 0` cho cột đơn vị ở cả `thead`, `tbody` và hàng tổng, kèm gợi ý bóng ở mép | Đo `scrollLeft = 124` và `400`: tên đơn vị đứng yên |
+| **Hành động phá hủy là điểm nhấn thị giác** trong inspector mẫu biểu — `Xóa liên kết` viền đỏ lặp trên mọi hàng liên kết, trái với chính quy tắc trong `apps/web/AGENTS.md` | Biến thể `danger-quiet`: xám, chỉ đỏ khi hover. `danger` ồn giữ lại cho hành động phá hủy một lần (`Hủy hồ sơ`) | Ảnh chụp trình thiết kế mẫu biểu |
+| **Ô đánh dấu tiến trình đọc như một nhóm radio** — vòng tròn ~18px xếp dọc cạnh nhãn, ngay dưới một cột nút | Chấm đặc nhỏ trên một sợi spine, dấu tích cho bước đã qua, không vòng viền | Ảnh chụp ở `DRAFT`, `SUBMITTED`, `RETURNED` |
+| **Lỗi chặn thao tác và ô nhập giải trình nằm xa nút gây ra chúng** (ghi ở mục J14: *"người dùng phải tìm lại hành động gây lỗi"*) | Cả hai chuyển vào trong nhóm hành động, ngay dưới nút. Giữ dạng inline chứ không thành hộp thoại: câu giải trình nói về các con số trên bảng tính phía sau, hộp thoại sẽ che mất bằng chứng | Ảnh chụp luồng `Gửi duyệt` với cảnh báo định mức tồn quỹ |
+| **Bộ lọc rỗng không nói vì sao rỗng** (ghi ở mục J14) | Đếm "N trong M hồ sơ" ở tiêu đề, nút `Xóa bộ lọc` ở thanh công cụ và trong chính trạng thái rỗng | Ảnh chụp: `0 trong 25 hồ sơ` |
+| **`--color-surface-muted` chưa từng được khai báo** — ô nhập lý do khi bị vô hiệu hóa không có nền nào cả | Đổi sang `--color-surface-subtle`, **và** thêm guard: `check-design-tokens.mjs` nay từ chối mọi `var(--x)` trỏ tới token không tồn tại | Đã xem guard đỏ trên chính lỗi này rồi mới xanh lại |
+
+### Cố ý không làm
+
+- **Không đổi một chữ tiếng Việt nào của sản phẩm.** Từ vựng trên màn hình là
+  quyết định sản phẩm (`apps/web/AGENTS.md`), không phải việc của một vòng giao
+  diện. Khóa i18n mới chỉ cho phần tử mới (breadcrumb, drawer, bộ lọc).
+- **Không đụng vào `packages/grid`.** Vùng canvas trống bên phải cột D là do
+  Univer tự định cỡ, không sửa được bằng CSS ngoài ranh giới D47.
+- **Không làm skeleton loading.** Trạng thái "đang tải" mới chỉ khác biểu tượng
+  và `role="status"` — đủ để không còn kể câu chuyện "không có gì ở đây".
+
+### Nợ mới / còn mở
+
+| Mức độ | Nội dung |
+|---|---|
+| ~~vụn vặt~~ **đã đóng — 2026-08-28** | ~~`.preview-panel`, `.summary-list`, `.meta-list`, `.note-box`, `.mini-table`, `.amount-emphasis`, `.cash-flow-card`, `.cash-flow-table` không còn markup nào dùng~~ Đã xóa trong vòng dọn dẹp, xem mục cuối tệp |
+| vụn vặt | Khóa i18n `progress.open`, `progress.openShort`, `progress.nextStep` mồ côi sau vòng này. Chưa xóa vì `test/template-i18n.test.ts` giữ một danh sách khóa viết tay có tên chúng — xóa thì phải sửa cả guard, và giữ guard đáng giá hơn ba chuỗi |
+| vụn vặt | `.stacked-rows` phải nhân đôi class để thắng độ ưu tiên, vì các quy tắc chiều rộng cột desktop nằm **sau** khối media trong tệp. Thứ tự nguồn đang gánh một phần trách nhiệm mà độ ưu tiên nên gánh. **Còn mở sau vòng dọn dẹp 2026-08-28** — sửa đúng là sắp xếp lại tệp theo tầng, không phải nhân đôi thêm class |
+| đã biết | Cơ sở dữ liệu demo cục bộ sau vòng này có một hồ sơ `Tổng công ty · Dòng tiền Demo · 2026-09` ở trạng thái `RETURNED` do thao tác kiểm tra bằng tay. Seed trong repo không đổi; `demo-up.sh` dựng lại là sạch |
+
+
+## Vòng dọn dẹp sau thiết kế lại — 2026-08-28
+
+Không đổi giao diện, không thêm hành vi sản phẩm. Chỉ xóa mã chết, gộp quy tắc
+trùng và cắt gọn `MEMORY.md`.
+
+### CSS đã xóa
+
+Kiểm chứng bằng script quét **toàn bộ** nơi một class có thể được tham chiếu —
+`apps/web/src`, `apps/web/test`, `packages/grid`, `apps/api`, `packages/shared`,
+`tools`, `index.html` — chứ không chỉ thư mục nguồn của SPA, và đối chiếu riêng
+mọi class được ghép động (`button--${variant}`, `badgeClassByState`,
+`statusClass()`). 274 → 251 class; **3.722 → 3.379 dòng (−343)**.
+
+Tám họ đã ghi nhận, cộng chín selector khác cùng lúc lộ ra:
+
+| Họ | Vì sao chết |
+|---|---|
+| `.preview-panel`, `.preview-panel__header` | bảng xem nhanh của hàng đợi, đã bỏ trước vòng thiết kế lại |
+| `.summary-list`, `.meta-list` | hai danh sách bên trong bảng xem nhanh đó |
+| `.note-box` | khối ghi chú cũ |
+| `.mini-table` | bảng thu gọn cũ |
+| `.amount-emphasis` | kiểu nhấn số tiền cũ |
+| `.cash-flow-card`, `.cash-flow-table`, `.cash-flow-components`, `.cash-flow-component`, `.cash-flow-component__type`, `.cash-flow-currency` | bảng dòng tiền dựng tay, đã được lưới Univer thay thế |
+| `.server-calculation-notice`, `.muted-value` | hai phần tử con của bảng đó |
+| `.detail-content-grid` | lưới hai cột của thân màn hình chi tiết cũ |
+| `.detail-topbar__actions`, `.topbar__context`, `.topbar__eyebrow`, `.row-action`, `.table__action` | bị vòng thiết kế lại 2026-08-27 bỏ markup |
+| `.returned-panel__meta`, `.history-table__actor-id` | chưa từng có markup |
+
+Đồng thời: khối `@media (max-width: 1220px)` chỉ còn một quy tắc lặp lại đúng
+giá trị mặc định của `.queue-layout` nên đã bỏ cả khối; `.action-rail` khai báo
+hai lần liền nhau trong khối 1023px đã gộp; `.topbar__actions` và
+`.panel-heading` mỗi cái bị tách làm hai khối đã gộp lại.
+
+### Giữ lại có chủ đích
+
+- **Thang màu `--color-neutral-*`.** Chín token không được `var()` tham chiếu,
+  nhưng đó là **bảng màu gốc** phía sau lớp ngữ nghĩa (`--color-surface-canvas`
+  chính là `neutral-50`, `--color-border-subtle` là `neutral-200`…). Xóa các
+  bậc chưa dùng sẽ để lại một cái thang thủng bậc, khó thêm bậc mới cho đúng.
+  Đây là token dùng chung, không phải mã chết.
+- **`Checkbox` trong `components/ui.tsx` và CSS `.checkbox*`.** Hiện không có
+  nơi dùng sau khi cột chọn của hàng đợi bị bỏ, nhưng đây là **primitive của bộ
+  giao diện** — đã đúng về trợ năng và đã qua kiểm tương phản — chứ không phải
+  phần sót lại của một màn hình bị thiết kế lại. Xóa là quyết định khác loại.
+- **`.button--danger`, `.button--danger-quiet`, `.button--secondary`.** Không
+  xuất hiện dạng chuỗi nguyên vẹn ở đâu vì `Button` ghép `button--${variant}`.
+  Đây chính là loại selector mà một lần quét ngây thơ sẽ xóa nhầm.
+- **Khóa i18n `progress.open`, `progress.openShort`, `progress.nextStep`.** Vẫn
+  mồ côi. `test/template-i18n.test.ts` giữ danh sách khóa viết tay có tên chúng;
+  xóa thì phải sửa cả guard, và giữ guard đáng giá hơn ba chuỗi.
+
+### Nợ mới ghi nhận
+
+| Mức độ | Nội dung |
+|---|---|
+| vụn vặt | `--font-mono` được khai báo ở vòng trước rồi để một stack mono cứng trong `.administration-code`. Đã trỏ về token; không còn font-family cứng nào ngoài `tokens.css` |
+| vụn vặt | `tools/provision-pgboss.mjs` không resolve được `pg-boss` khi chạy từ gốc repo bằng Node của host, nên `pnpm demo:preflight` **thất bại ở bước `demo:reset`** dù stack đang chạy tốt. `demo-up.sh` không dính vì nó chạy bước này bên trong image API. Có sẵn từ trước, không phải của vòng này |
