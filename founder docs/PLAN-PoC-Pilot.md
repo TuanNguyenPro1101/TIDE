@@ -53,7 +53,7 @@ sẵn sàng vận hành.
 
 | ID | Việc | Vì sao |
 |---|---|---|
-| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | Diễn trên nhánh đang phát triển là cách chắc chắn nhất để gặp lỗi lạ trước mặt khách. Repository **chưa có tag nào** — freeze bằng tag, không bằng trí nhớ |
+| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | **ĐÃ XONG cho bản gốc:** `poc-demo-1 = e375657`, không được dịch hoặc retag. **Còn quyết định founder sau vòng UX:** `90482ce` có giao diện mới nhưng không nằm trong tag cũ. Muốn diễn giao diện mới thì chỉ tạo một tag bất biến mới sau khi founder push, CI xanh và rehearsal đúng SHA đó; nếu không, diễn đúng `poc-demo-1` |
 | **A1.3** | `demo:reset` sạch rồi **đi hết** kịch bản trên đúng máy, màn chiếu và mạng sẽ dùng | `demo-up.sh` từng ship với đường thành công chưa ai đi, mang theo bảy lỗi — trong đó mọi probe gọi `127.0.0.1:8080` còn script in `localhost:8080`, hai địa chỉ khác nhau trên macOS |
 | **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | Tài liệu từng trôi năm vòng trong khi founder đang test *từ* nó. Kịch bản mô tả sản phẩm hai vòng trước khiến người diễn đi săn lỗi vốn là lỗi tài liệu |
 
@@ -142,6 +142,10 @@ hành, không phải trình diễn.
 | **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | Chưa bao giờ chạy trong CI — script standalone |
 
 ### B3 — Quyết định của PTSC (Ask first, lead time tính bằng tuần)
+
+Agenda, câu hỏi nguyên văn, đề xuất hai sóng và bảng ghi owner/deadline nằm ở
+`founder docs/PILOT-DECISION-PACK.md`. Đây là tài liệu chuẩn bị nội bộ, không tự
+thay đổi phạm vi đã ký.
 
 | ID | Câu hỏi | Chặn cái gì |
 |---|---|---|
