@@ -106,9 +106,9 @@ nói trước đó **sai gấp bảy lần** — đó là lý do brief bắt đo
 
 | ID | Việc | Vì sao |
 |---|---|---|
-| **A4.1** | Video 2–3 phút quay sẵn toàn kịch bản | |
-| **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy | |
-| **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | |
+| **A4.1** | Video 2–3 phút quay sẵn toàn kịch bản | **Founder tự làm; còn chờ trước ngày diễn.** Không giao cho agent thay thế người sẽ đứng demo |
+| **A4.2** | Hai file export (Excel + PDF) để sẵn trên máy | **Founder tự làm; còn chờ trước ngày diễn.** E2E đã chứng minh định dạng mở được nhưng không thay thế hai artefact dự phòng trên đúng máy demo |
+| **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | **Founder tự làm; còn chờ trước ngày diễn.** Keycloak vẫn dùng tiếng Anh nên profile đăng nhập sẵn cũng tránh một đoạn mở màn kém đồng nhất |
 | **A4.4** | **Mở Excel/PDF bằng ứng dụng thật trên máy demo** | A2.9 cần witness thật. **ĐÃ XONG trong E2E (2026-08-24):** `.xlsx` mở bằng WPS Office, `.pdf` mở bằng Preview; artefact nằm ngoài repository |
 | **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trong PoC2 và E2E (2026-08-24).** PoC2 cho thấy approval không tự pin; E2E đã làm đúng bước refresh sau khi A/B/C duyệt, đối chiếu B35 = `7.000.000.000`, rồi parent phê duyệt hồ sơ hợp nhất. Witness: `founder docs/REPORT-UAT-E2E-2026-08-24.md` và `e2e-*` |
 
@@ -125,7 +125,7 @@ hành, không phải trình diễn.
 | ID | Việc | Ngưỡng |
 |---|---|---|
 | **B1.1** | Đóng F35/F36 — phân biệt worker thật sự hỏng với observer tự khuếch đại tải | **ĐÃ XONG 27/08/2026.** Run `33036028687` trên exact SHA `3ec6629` xanh cả bốn job. Minimum-cash trả đúng `MIN_CASH_COMMENT_REQUIRED`; valid queued submit không còn detail GET trước terminal, hoàn tất `SUBMITTED` sau 33,2 giây; replay và toàn bộ proof phía sau đều chạy. Đây là bằng chứng observer là tác nhân khả dĩ trong điều kiện runner, không phải bằng chứng đã đạt năng lực pilot |
-| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **ĐANG LÀM.** F37-R1 bị nghiệm thu `INVALID`: burst 5 hồ sơ dùng nhiều version non-current trên chỉ 3 entity, nên số đo không đại diện tải pilot. Founder đã duyệt R2 dùng source facts trung tính trong private test DB để đo đúng 5/17 đơn vị khác nhau. Ngưỡng giữ nguyên: p95 mở & submit < 2 s, trần cứng 3 s (`ROADMAP.md:248`) |
+| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **TẠM DỪNG theo founder 2026-08-28.** F37-R1 là `INVALID`; F37-R2 dùng đúng 18 đơn vị hiện hành nhưng chỉ có hai template thật và kết luận cục bộ là `FAIL`, pilot gate `NO`. Bằng chứng đã merge trong `REPORT-F37-R2.md`; không nới ngưỡng p95 < 2 s / trần 3 s và không tự mở vòng performance kế tiếp |
 | **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
 

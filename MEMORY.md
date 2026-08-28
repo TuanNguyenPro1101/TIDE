@@ -33,15 +33,14 @@ must not quietly turn the PoC into its acceptance fixture. Each brief names the
 demo surfaces it may not change and requires a round-base diff proof.
 
 Gate 1 and Gate 2 are closed. D65 (consolidation completeness) is accepted and
-merged. F34–F36 are accepted and merged. **F37 Round 1 is INVALID and not
-merged** — its burst recycled non-current versions over only three logical
-coordinates, so it is not pilot-capacity evidence; R2 was authorised to insert
-distinguishable neutral facts in private test databases, with product, schema,
-seed, demo and thresholds out of scope.
+merged. F34–F36 are accepted and merged. F37 Round 1 is `INVALID`; Round 2's
+evidence is merged but its measured verdict is **`FAIL` / pilot gate `NO`** —
+see `founder docs/REPORT-F37-R2.md`. The founder paused further performance
+rounds on 2026-08-28; do not resume them without a new founder instruction.
 
-The SPA was redesigned 2026-08-27 and cleaned up 2026-08-28 — presentation
-only, no API, schema, seed, script or state-machine change. Decisions, closed
-findings and remaining debt are in `founder docs/UX-FINDINGS.md`.
+The SPA was redesigned 2026-08-27 and cleaned up 2026-08-28, then accepted for
+the desktop PoC after browser review. It is **not** accepted as enterprise-ready
+on mobile; the observed mobile debt is in `founder docs/UX-FINDINGS.md`.
 
 ### PoC readiness
 

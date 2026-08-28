@@ -438,3 +438,33 @@ hai lần liền nhau trong khối 1023px đã gộp; `.topbar__actions` và
 |---|---|
 | vụn vặt | `--font-mono` được khai báo ở vòng trước rồi để một stack mono cứng trong `.administration-code`. Đã trỏ về token; không còn font-family cứng nào ngoài `tokens.css` |
 | vụn vặt | `tools/provision-pgboss.mjs` không resolve được `pg-boss` khi chạy từ gốc repo bằng Node của host, nên `pnpm demo:preflight` **thất bại ở bước `demo:reset`** dù stack đang chạy tốt. `demo-up.sh` không dính vì nó chạy bước này bên trong image API. Có sẵn từ trước, không phải của vòng này |
+
+
+## Nghiệm thu browser sau thiết kế lại — 2026-08-28
+
+**Kết luận: nhận cho PoC trên desktop; chưa nhận là enterprise-ready trên
+mobile.** Không phát hiện chặn đường PoC khi trình diễn bằng laptop và các
+browser profile đã đăng nhập sẵn. Không mở thêm vòng đổi phong cách trước buổi
+diễn; các mục dưới đây thuộc một vòng mobile/accessibility riêng sau PoC.
+
+Điều kiện đo: `main` tại `90482ce`, production container đang chạy, tài khoản
+`parent-demo`, viewport `1440×900` và `375×812`, thao tác bằng Codex in-app
+Browser. Hàng đợi, mở chi tiết bằng cả hàng, thứ bậc hành động, bảng tiến độ,
+trạng thái rỗng và cột đơn vị ghim khi cuộn ngang đều PASS. `pnpm lint`,
+`pnpm typecheck` và web suite 122 test cũng PASS; CI/linux-amd64 chưa có bằng
+chứng cho commit này cho tới khi founder push.
+
+### Còn mở
+
+| Mức độ | Phát hiện đã nhìn thấy | Điều kiện đóng |
+|---|---|---|
+| pilot hardening | Trên `375×812`, dòng metadata ngay dưới sticky header của chi tiết hồ sơ bị che/cắt một phần | Mở một hồ sơ mobile ở đầu trang; toàn bộ tên mẫu biểu, kỳ và loại hồ sơ phải đọc được, không dựa vào DOM hay ảnh ở trạng thái đã cuộn |
+| pilot accessibility | Mở drawer rồi nhấn Tab bốn lần nhưng focus vẫn ở `Đóng thanh điều hướng`; không thấy nó đi qua `Tổng quan`, `Hồ sơ`, `Mẫu biểu`, `Báo cáo`. Escape có đóng drawer và trả focus về hamburger | Browser fixture hoặc walkthrough nhìn thấy thứ tự focus đi qua toàn bộ control trong drawer, giữ focus trong drawer khi mở, và trả về trigger khi đóng |
+| pilot hardening | Khi drawer mở, cuộn trên vùng scrim vẫn làm nội dung và scrollbar của trang phía sau di chuyển | Ghi `scrollY` trước/sau thao tác cuộn trên scrim và chứng minh không đổi trong khi drawer mở |
+| cần quyết định sản phẩm | `Tổng quan` mở kỳ `09/2026`, còn báo cáo thanh khoản mở `01/2026`. Chưa đủ bằng chứng để gọi một trong hai là sai; hai màn hình có thể đang theo hai quy tắc mặc định khác nhau | Founder/chủ nghiệp vụ chọn một quy tắc mặc định hoặc ghi rõ vì sao hai màn hình cố ý khác nhau, rồi mới brief code |
+| vụn vặt | Keycloak hiển thị tiếng Anh trong khi SPA là tiếng Việt | Không chặn PoC vì A4.3 dùng profile đăng nhập sẵn; xử lý trong cấu hình realm/theme của pilot, không hardcode trong SPA |
+
+Phần submit/return đầy đủ trong handback của vòng thiết kế lại vẫn là **claim của
+implementer**, không phải ca mutation được vòng nghiệm thu read-only này lặp
+lại. Bằng chứng browser của lượt này chỉ gồm đăng nhập/đăng xuất, điều hướng,
+lọc, cuộn và mở màn hình; không thay đổi dữ liệu workflow.
