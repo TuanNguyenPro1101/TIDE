@@ -53,7 +53,7 @@ sẵn sàng vận hành.
 
 | ID | Việc | Vì sao |
 |---|---|---|
-| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | **ĐÃ XONG cho bản gốc:** `poc-demo-1 = e375657`, không được dịch hoặc retag. **Còn quyết định founder sau vòng UX:** `90482ce` có giao diện mới nhưng không nằm trong tag cũ. Muốn diễn giao diện mới thì chỉ tạo một tag bất biến mới sau khi founder push, CI xanh và rehearsal đúng SHA đó; nếu không, diễn đúng `poc-demo-1` |
+| **A1.2** | Freeze một SHA cho buổi demo và rehearsal trên đúng SHA đó | **Founder chốt 2026-08-28:** demo tiếp theo phải có D65 và UX mới (`90482ce`). Giữ nguyên `poc-demo-1 = e375657`; tạo `poc-demo-2` tại đúng SHA chứa cả hai chỉ sau founder push, bốn job CI xanh và rehearsal đúng SHA đó. **ĐANG CHỜ push/CI/rehearsal; chưa được tag** |
 | **A1.3** | `demo:reset` sạch rồi **đi hết** kịch bản trên đúng máy, màn chiếu và mạng sẽ dùng | `demo-up.sh` từng ship với đường thành công chưa ai đi, mang theo bảy lỗi — trong đó mọi probe gọi `127.0.0.1:8080` còn script in `localhost:8080`, hai địa chỉ khác nhau trên macOS |
 | **A1.4** | Cập nhật `UAT.md` cho khớp sản phẩm tại SHA đã freeze | Tài liệu từng trôi năm vòng trong khi founder đang test *từ* nó. Kịch bản mô tả sản phẩm hai vòng trước khiến người diễn đi săn lỗi vốn là lỗi tài liệu |
 
@@ -111,6 +111,7 @@ nói trước đó **sai gấp bảy lần** — đó là lý do brief bắt đo
 | **A4.3** | Browser profile riêng cho từng vai, đăng nhập sẵn | **Founder tự làm; còn chờ trước ngày diễn.** Keycloak vẫn dùng tiếng Anh nên profile đăng nhập sẵn cũng tránh một đoạn mở màn kém đồng nhất |
 | **A4.4** | **Mở Excel/PDF bằng ứng dụng thật trên máy demo** | A2.9 cần witness thật. **ĐÃ XONG trong E2E (2026-08-24):** `.xlsx` mở bằng WPS Office, `.pdf` mở bằng Preview; artefact nằm ngoài repository |
 | **A4.5** | **Diễn thử A2.7** — parent duyệt hồ sơ hợp nhất | **ĐÃ XONG trong PoC2 và E2E (2026-08-24).** PoC2 cho thấy approval không tự pin; E2E đã làm đúng bước refresh sau khi A/B/C duyệt, đối chiếu B35 = `7.000.000.000`, rồi parent phê duyệt hồ sơ hợp nhất. Witness: `founder docs/REPORT-UAT-E2E-2026-08-24.md` và `e2e-*` |
+| **A4.6** | **Rehearsal candidate `poc-demo-2` có D65 + UX mới** | **CHƯA LÀM.** Trên exact SHA đã xanh CI: chứng minh hồ sơ hợp nhất nhìn thấy số tạm nhưng không thể gửi duyệt/phê duyệt khi thiếu pin; sau khi đủ A/B/C, refresh ghim đúng ba phiên bản hiện hành rồi submit/review/approve; kiểm lại liên kết `DEBT_PLAN`, provenance, Excel/PDF và các màn hình UX desktop bằng browser click thông thường. Một screenshot đúng nội dung cho mỗi bước |
 
 ---
 
@@ -214,7 +215,9 @@ không**.
 
 ## Đường găng
 
-**PoC:** A1.2 ✅ → A1.3 ✅ → A1.4 ✅ → **A4.5 ✅** (đã diễn thử bước hợp nhất) → **A4.4 ✅** (đã mở Excel/PDF bằng ứng dụng thật) → diễn. Không có hạng mục hiệu năng.
+**PoC mới:** founder push → bốn job CI xanh → A4.6 rehearsal exact SHA → tạo
+`poc-demo-2` → founder hoàn tất A4.1–A4.3 → diễn. `poc-demo-1` giữ nguyên. Không
+có hạng mục tối ưu hiệu năng riêng cho PoC, nhưng một CI đỏ không được miễn.
 
 **Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
 hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
