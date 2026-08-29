@@ -1,6 +1,8 @@
 # BRIEF F40 — two candidates for the coarse diagnostic, measured side by side
 
-**Version 1.** The founder opened architectural change on 2026-08-29 after F39.
+**Version 2.** v1 (`54b3284`) was reviewed and returned `NO-GO` with eight
+findings; all eight stood, and two were confirmed against the artifacts rather
+than conceded. What changed is listed at the end. The founder opened architectural change on 2026-08-29 after F39.
 This round still changes **no product source**: it measures two candidates in a
 measurement file so the architectural decision is made on numbers.
 
@@ -20,14 +22,34 @@ measured something adjacent to what they wanted to learn.
 
 - **What we want to learn:** does the resolver stop spending nearly all its time
   computing the coarse `#N/A` diagnostic?
-- **What we will measure:** (i) the **executed loop count of the `fact_value`
-  partition `Append`** in the analysed plan, and (ii) statement p95 — each for
-  main and both candidates, in the same run.
-- **What makes them the same:** that loop count is the direct multiplier behind
-  the `10,155 ms` the `Append` costs; F38 measured `846,279` and F39's candidate
-  measured `846,279` **to the digit** while its p95 moved 1.5%. Timing alone
-  cannot separate "did nothing" from "did something that did not pay". The loop
-  count separates them immediately, and it is why this round reports it first.
+- **What we will measure:** for the fact-partition scan nodes **inside the
+  coarse subtree only**, their executed loop count, inclusive cumulative time and
+  shared block counts; plus statement p95 — each for main and both candidates, in
+  the same run.
+- **What makes them the same:** loops are the multiplier behind the `10,155 ms`
+  the coarse `Append` costs, time and buffers say whether each loop got cheaper,
+  and p95 says whether any of it paid. F38 measured `846,279` and F39's candidate
+  measured `846,279` **to the digit** while p95 moved 1.5%, so timing alone cannot
+  separate "did nothing" from "did something that did not pay" — and loops alone
+  cannot either, since fewer loops each reading more can be slower.
+
+**There are two fact-partition `Append` nodes in this plan and you must not
+confuse them.** In `F38-results/c1-edge-analysed.json`:
+
+| subtree | loops | what it is |
+|---|---:|---|
+| `Plan.Plans[10]…` | `91,637` | normal resolution (`resolved_values`) |
+| `Plan.Plans[13]…` | `846,279` | **the coarse diagnostic** |
+
+Only the second is this round's subject. v1 said "the `fact_value` partition
+`Append`" as though there were one. Identify the coarse subtree structurally —
+the `UNION ALL` member fed by `coarse_values` — and take your numbers from
+fact-partition scans **within it**. For candidate A that means **statement 2
+only**.
+
+**A candidate that no longer contains that `Append` has changed topology, which
+is a valid outcome, not an extraction failure.** Report what replaced it and its
+loops, time and buffers.
 
 ## Where this stands
 
@@ -65,11 +87,24 @@ both must keep emitting `#N/A` in exactly the cases main does.
 
 ## Candidate A — defer the diagnostic to a second statement
 
-Statement 1 resolves everything except the coarse `UNION ALL` branch. In
-TypeScript, compute the binding ids that received neither a value nor an
-`AGG_METHOD_UNSUPPORTED` error. **If that set is empty, stop** — no second
-statement. Otherwise statement 2 performs the coarse lookup for **only those
-ids**, passed as a parameter, and its rows are merged into the result.
+Statement 1 resolves everything except the coarse `UNION ALL` branch. **If the
+unresolved set is empty, stop** — no second statement. Otherwise statement 2
+performs the coarse lookup for **only those ids**, passed as a parameter.
+
+**The set is defined, not described:** sorted `all input binding ids − distinct
+binding ids appearing in statement 1's FACT rows`. Persist it, hash its
+parameter encoding, and **assert statement 2 received exactly that set**. Without
+this, A can quietly shrink its own workload: dropping an unresolved binding that
+has no ancestor fact changes no output, so equality stays green while the loop
+count and p95 improve. Red case: remove one such binding and confirm equality
+stays green **while the set guard fails**.
+
+**Merge contract, exactly:** both statements return the **original raw union row
+shape**; concatenate the raw rows; then apply **one** shared canonical mapper
+reproducing `binding.repository.ts:738-759` — the `value_num` normalisation and
+the `errorCode` restriction at `:747` — **once**, over the concatenation. v1 said
+only "rows are merged", which lets a candidate pass the seeded fixtures while
+handling a different error code or a duplicate binding differently.
 
 Both statements run inside **one explicit `REPEATABLE READ` transaction**. This
 is not a preference: F33 measured exactly this hazard and its report records
@@ -103,11 +138,23 @@ qualify even if an older non-void fact exists there. Getting that backwards
 changes results and the equality gate will catch it.
 
 **Achieve this shape property:** fact access proportional to bindings ×
-coordinates, not to the ancestor product. `DISTINCT ON`, `LATERAL`, or a
-semi-join are all acceptable; **choose the form yourself.** The brief does not
-prescribe SQL, because F39 prescribed a rewrite that PostgreSQL declined to
-honour. What is required is that you **report the resulting loop count** so we
-can see whether the shape actually changed.
+coordinates, not to the ancestor product.
+
+`DISTINCT ON`, `LATERAL` and a semi-join are three different experiments that can
+produce materially different plans, and v1 called them one candidate. That is
+wrong in a way that matters: a failed arbitrary pick cannot justify
+`NEITHER` for forms never run, and trying several then keeping the best is
+post-measurement selection.
+
+So: **enumerate the forms you will attempt as `B1`, `B2`, `B3` before running
+anything**, name each one's SQL shape in the report, and **report every one
+separately** with its own equality, loops, time, buffers and p95. Do not
+generalise one form's result to the others, and do not add a form after seeing a
+result. If you attempt only one, say so and scope the verdict to it.
+
+The brief does not prescribe the SQL because F39 prescribed a rewrite PostgreSQL
+declined to honour. It does require that each form's numbers be reported on its
+own line.
 
 ## Pre-committed criteria — fixed now, before any measurement
 
@@ -119,10 +166,15 @@ answers differently is a defect, not a candidate.
 
 Then, per candidate:
 
-- `F40_<X>_APPEND_LOOPS` — the executed loop count of the `fact_value` partition
-  `Append` in the analysed plan. **A candidate whose loop count is within 5% of
-  main's `846,279` did not change the shape**, whatever its timing says, and must
-  be reported `SHAPE_UNCHANGED`.
+- `F40_<X>_COARSE_LOOPS`, `F40_<X>_COARSE_INCLUSIVE_MS`, `F40_<X>_COARSE_BLOCKS`
+  — for the fact-partition scans inside the coarse subtree.
+- `F40_<X>_SHAPE` is `CHANGED` on **exact structural inequality** against main's
+  `846,279`, and `UNCHANGED` only on exact equality. That count reproduced to the
+  digit across F38 and F39: it is a deterministic structural quantity, not a
+  noisy timing one, so a 5% band would have labelled a real 41,468-loop reduction
+  "unchanged". v1 had that band; it is gone.
+- `F40_<X>_MATERIAL_LOOP_REDUCTION` = `1 − candidate loops ÷ main loops`,
+  reported separately as a materiality figure and never used to decide `SHAPE`.
 - `F40_<X>_ANALYSED_P95_MS` and the same for unanalysed, measured against main in
   the same run.
 - `F40_<X>_STATEMENT_BELOW_3000_MS` and `F40_<X>_STATEMENT_BELOW_2000_MS` —
@@ -131,9 +183,18 @@ Then, per candidate:
 - `F40_<X>_UNANALYSED_REGRESSION` = candidate p95 ÷ main p95 in the same run.
   **> 1.20 is a `FAIL`** regardless of the analysed gain.
 
-For candidate A, report statement 1 and statement 2 times separately **and their
-sum**, and use the sum for every threshold above. A split that is fast in two
-halves and slow together has not helped.
+**Timing protocol, pre-committed:** two discarded warm-ups then **20 recorded
+observations** per variant, nearest-rank p95, in a **balanced round-robin over
+all variants** — main, A, B1, B2… — rotating the starting variant each cycle so
+no variant is systematically preceded by the same one. v1 said "ABBA order",
+which only defines two variants and this round has at least three. Record the
+realised order in the artifact.
+
+For candidate A, report statement 1 and statement 2 separately **and an outer
+timer wrapping the entire `REPEATABLE READ` invocation** — transaction open, both
+statements, the unresolved-set computation between them, and commit. **The outer
+timer is what every threshold above uses.** The sum of two statement times is a
+lower bound on A's real cost, not A's cost, and v1 used it for the thresholds.
 
 Report every number whatever it is. **Never loosen any of these.** The verdict
 routes a next brief and authorises no product change; editing the resolver
@@ -161,8 +222,19 @@ Carry these forward and add two:
    `659369e6…88ade712dd029540e755d12c`. If it differs, the resolver moved under
    you: stop and report.
 4. **Coarse-emitting equality**, on a fixture where the branch actually emits.
-   Both candidates must pass it. Red case: a candidate with the coarse branch
+   Every candidate must pass it. Red case: a candidate with the coarse branch
    removed.
+
+   **NEW — and this control did not exist:** neither the F37 C1 fixture nor
+   F39's coarse fixture contains a single `is_void = TRUE` row. `is_void: true`
+   appears only in `resolve-bindings.equality.ts:121` and
+   `resolve-bindings.f33-equality.ts:121`, neither of which this round uses. So
+   an implementation of B written as *"a non-void fact exists"* — the exact error
+   the semantics section warns about — **passes every equality fixture currently
+   available.** Add to the coarse fixture: one coordinate holding an **older
+   non-void row and a newer void row**, and one coordinate whose tie on
+   `valid_from` must be decided by `fact_id DESC`. Watch the
+   `EXISTS(non-void)` form go red against it, then restore.
 5. **NEW — the isolation control, candidate A only.** Run A under
    `READ COMMITTED` with a fact inserted between the two statements and watch
    equality break; restore under `REPEATABLE READ` and watch it hold. Follow
@@ -208,17 +280,45 @@ before handing back, plus the two stray-worker checks in `AGENTS.md`. Never set
 `founder docs/REPORT-F40.md`, machine-readable first, `<X>` being `A` and `B`:
 
 ```
-F40_MAIN_APPEND_LOOPS=<number>
-F40_A_EQUALITY=PASS | FAIL
-F40_A_APPEND_LOOPS=<number>
-F40_A_SHAPE=CHANGED | UNCHANGED
-F40_A_ANALYSED_P95_MS=<number>
-F40_A_UNANALYSED_REGRESSION=<ratio>
-F40_A_STATEMENT_BELOW_3000_MS=YES | NO
-F40_A_STATEMENT_BELOW_2000_MS=YES | NO
-F40_B_… (same six)
-F40_RECOMMENDED_NEXT=A | B | NEITHER
+F40_MAIN_COARSE_LOOPS=<number>
+F40_MAIN_ANALYSED_P95_MS=<number>
+F40_MAIN_UNANALYSED_P95_MS=<number>
+
+# repeated for each variant <X> in A, B1, B2, … :
+F40_<X>_EQUALITY=PASS | FAIL
+F40_<X>_ISOLATION=PASS | FAIL | NA        # NA for every variant except A
+F40_<X>_COARSE_LOOPS=<number> | NA
+F40_<X>_SHAPE=CHANGED | UNCHANGED | NA
+F40_<X>_MATERIAL_LOOP_REDUCTION=<ratio> | NA
+F40_<X>_COARSE_INCLUSIVE_MS=<number> | NA
+F40_<X>_COARSE_BLOCKS=<number> | NA
+F40_<X>_ANALYSED_P95_MS=<number> | NA
+F40_<X>_UNANALYSED_P95_MS=<number> | NA
+F40_<X>_UNANALYSED_REGRESSION=<ratio> | NA
+F40_<X>_STATEMENT_BELOW_3000_MS=YES | NO | NA
+F40_<X>_STATEMENT_BELOW_2000_MS=YES | NO | NA
+F40_<X>_ELIGIBLE=YES | NO
+
+F40_RECOMMENDED_NEXT=<variant name> | NEITHER | INCONCLUSIVE
 ```
+
+`NA` is required wherever a gate stopped the measurement — a variant that fails
+equality publishes no timing, so those fields are `NA`, not zero. v1 demanded
+numbers it had elsewhere forbidden.
+
+**The decision rule, so the recommendation is derived and not asserted:**
+
+1. `F40_<X>_ELIGIBLE=YES` requires **all** of: `EQUALITY=PASS`;
+   `ISOLATION=PASS` where applicable; `UNANALYSED_REGRESSION ≤ 1.20`; and
+   `SHAPE=CHANGED`. Anything else is `ELIGIBLE=NO`.
+2. Among eligible variants, `F40_RECOMMENDED_NEXT` is the one with the **lowest
+   analysed p95**, and ties break toward the lower `COARSE_LOOPS`.
+3. If no variant is eligible, the answer is `NEITHER`.
+4. `INCONCLUSIVE` only when a variant was eligible but its measurement was
+   invalid — a control failed, or the run could not complete. Say which.
+
+A recommendation must be reproducible from the header alone. If it is not, the
+header is missing a field and you should say so rather than explain it in prose.
 
 Then the conditions block; both candidates' SQL hashes; the equality witnesses;
 the six controls red and restored; the timing tables with `timingSource` and the
@@ -242,3 +342,36 @@ F37's C3 result — p95 `6,021.727 ms` on the *fast* plan under five concurrent
 submits — which is a second, independent problem and the one that decides an
 18-unit month-end. And it does not settle the plan flip itself: this round
 removes or reshapes work, it does not fix a cardinality estimate.
+
+
+## Changed from v1
+
+1. **There are two fact-partition `Append` nodes**, not one — `91,637` loops for
+   normal resolution and `846,279` for the coarse diagnostic. v1 named "the"
+   Append. The measured quantity is now scoped to the coarse subtree
+   structurally, and adds inclusive time and buffers, because loops alone cannot
+   say whether each loop got cheaper.
+2. **No fixture available to this round contains an `is_void = TRUE` row**, so a
+   candidate B written as "a non-void fact exists" — the precise error the brief
+   warns about — passed every equality check. The coarse fixture now needs an
+   older-non-void/newer-void coordinate and a `fact_id` tie-break, with the wrong
+   form watched red.
+3. **Candidate A could shrink its own workload undetected:** dropping an
+   unresolved binding with no ancestor fact changes no output. The unresolved set
+   is now defined by formula, hashed and asserted, with a red case.
+4. **A's merge contract is specified**: raw union row shape from both statements,
+   concatenated, then one shared mapper reproducing `:738-759` exactly once.
+5. **B was a family presented as one candidate.** Forms are enumerated `B1/B2/B3`
+   before running and reported separately; no generalising, no adding a form
+   after seeing a result.
+6. **Timing protocol pre-committed** — two warm-ups, 20 observations,
+   nearest-rank p95, balanced round-robin over all variants ("ABBA" only defines
+   two). A's thresholds now use an **outer timer** around the whole repeatable-read
+   invocation, not the sum of two statement times.
+7. **`SHAPE` is exact structural inequality.** The 5% band would have called a
+   41,468-loop reduction "unchanged" on a count that reproduced to the digit
+   twice. Materiality moved to its own field.
+8. **`RECOMMENDED_NEXT` has an explicit decision rule**, `NA` is permitted after
+   a gated failure, `INCONCLUSIVE` exists, and the header carries the main
+   baselines and A's isolation status so the recommendation is reproducible from
+   the header alone.
