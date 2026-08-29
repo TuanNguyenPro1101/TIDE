@@ -39,7 +39,28 @@ Gate 1 and Gate 2 are closed. D65 (consolidation completeness) is accepted and
 merged. F34–F36 are accepted and merged. F37 Round 1 is `INVALID`; Round 2's
 evidence is merged but its measured verdict is **`FAIL` / pilot gate `NO`** —
 see `founder docs/REPORT-F37-R2.md`. The founder paused further performance
-rounds on 2026-08-28; do not resume them without a new founder instruction.
+rounds on 2026-08-28 and reopened them 2026-08-29 for diagnosis only.
+
+**What the resolver's slowness actually is, as of 2026-08-29.** It is not
+uniform slowness. The same compiled SQL runs at p95 `76 ms` with `entity_edge`
+unanalysed and `10.3 s` analysed — better statistics buy a catastrophically
+worse plan. F38 located the cost: one branch of the final `UNION ALL`
+(`coarse_values`, fed by `coarse_candidates`) burns 13.4 s of a 13.6 s statement
+and returns **zero rows**, driving the `fact_value` partitions **846,279** times.
+F39 then refuted the obvious remedy: pushing both `NOT EXISTS` predicates into
+`coarse_candidates` changed the SQL, passed equality, and left the loop count
+identical to the digit — PostgreSQL filtered after the join, and only 15 of 101
+bindings resolve anyway, so the ceiling was 15% even had it worked. **The 846,279
+probes are a join shape — `period_ancestors × request_methods × entity_scope`
+hitting facts once per combination — not a missing filter.** The next question,
+unopened, is why the coarse path enumerates every ancestor period for every
+binding before touching facts.
+
+Two things that are **not** true, because I asserted both and was wrong: the
+slow plan is not production's default via autovacuum (`50 + 0.1 × rows` against
+17 edges never fires), and the table is not permanently unanalysed either —
+edges accumulate one set per hierarchy version, so auto-analyse fires around the
+**fourth** org-structure version. The likeliest trigger is an ordinary reorg.
 
 The SPA was redesigned 2026-08-27 and cleaned up 2026-08-28, then accepted for
 the desktop PoC after browser review. It is **not** accepted as enterprise-ready
