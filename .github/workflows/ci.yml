@@ -93,6 +93,9 @@ jobs:
       - name: Check handoff documents are English
         run: pnpm brief-language-check
 
+      - name: Check brief version identity
+        run: pnpm brief-check && pnpm brief-check:test
+
       - name: Check migration symmetry
         run: pnpm migration-check
 
