@@ -1,0 +1,1716 @@
+{
+  "diagnostic": "F40",
+  "variant": "A",
+  "statisticsState": "five-tables-analysed-edge-unanalysed",
+  "variantRecipe": "statement-1-suppresses-the-coarse-union-member; statement-2-runs-the-original-coarse-branch for the formula-defined unresolved binding-id array inside one REPEATABLE READ transaction; concatenate raw rows and map once",
+  "inputManifest": {
+    "entityId": "00000000-0000-4000-8000-000000000101",
+    "periodId": "00000000-0000-4000-8000-000000000323",
+    "scenarioId": "00000000-0000-4000-8000-000000000601",
+    "watermark": "2026-12-31T23:59:59.000Z",
+    "cashflowBindingCount": 101,
+    "fixture": {
+      "entityCount": 18,
+      "directEdgeCount": 17,
+      "periodCount": 66,
+      "factCount": 577
+    }
+  },
+  "mainCompiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+  "candidateSqlSha256": [
+    {
+      "statement": "statement-1",
+      "sha256": "9622518dfb3c2ecc45f6f6f9a724a72ad9065328fd94f2ade1a6a802f8f8a3d8"
+    },
+    {
+      "statement": "statement-2",
+      "sha256": "9df70d4680176f7c303410838d48c5b139a0a8346317932ab5482490acc363a0"
+    }
+  ],
+  "mainResultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+  "candidateResultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+  "equality": "PASS",
+  "mainTiming": {
+    "timingSource": "STATEMENT",
+    "warmupsMs": [
+      59.541,
+      57.55
+    ],
+    "observationsMs": [
+      58.689,
+      57.784,
+      58.185,
+      58.366,
+      58.612,
+      58.03,
+      59.155,
+      58.796,
+      58.373,
+      57.694,
+      60.938,
+      57.518,
+      58.42,
+      58.098,
+      59.005,
+      57.904,
+      59.346,
+      58.771,
+      58.633,
+      57.938
+    ],
+    "count": 20,
+    "medianMs": 58.373,
+    "p95Ms": 59.346,
+    "maxMs": 60.938,
+    "medianRank": 10,
+    "p95Rank": 19
+  },
+  "candidateTiming": {
+    "timingSource": "RESOLVER_PATH",
+    "warmupsMs": [
+      127.449,
+      129.045
+    ],
+    "observationsMs": [
+      127.943,
+      127.837,
+      130.221,
+      130.728,
+      130.073,
+      130.638,
+      130.632,
+      131.45,
+      131.462,
+      130.508,
+      129.638,
+      132.641,
+      130.041,
+      131.028,
+      132.898,
+      130.094,
+      128.537,
+      127.359,
+      130.613,
+      130.625
+    ],
+    "count": 20,
+    "medianMs": 130.508,
+    "p95Ms": 132.641,
+    "maxMs": 132.898,
+    "medianRank": 10,
+    "p95Rank": 19,
+    "statement1ObservationsMs": [
+      12.419,
+      12.301,
+      12.847,
+      13.506,
+      12.853,
+      12.583,
+      12.521,
+      13.057,
+      13.084,
+      12.873,
+      12.937,
+      13.036,
+      12.355,
+      12.958,
+      13.356,
+      12.855,
+      12.295,
+      12.532,
+      13.247,
+      13.075
+    ],
+    "statement2ObservationsMs": [
+      113.232,
+      113.341,
+      114.393,
+      114.588,
+      113.681,
+      114.513,
+      114.814,
+      116.367,
+      115.628,
+      114.688,
+      114.004,
+      115.283,
+      114.168,
+      114.865,
+      114.912,
+      114.352,
+      113.011,
+      112.862,
+      114.185,
+      114.285
+    ],
+    "statement1P95Ms": 13.356,
+    "statement2P95Ms": 115.628
+  },
+  "observations": [
+    {
+      "variant": "main",
+      "elapsedMs": 58.689,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 4,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 127.943,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 5,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.419,
+      "statement2Ms": 113.232,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 127.837,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 6,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.301,
+      "statement2Ms": 113.341,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 57.784,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 7,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.185,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 8,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.221,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 9,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.847,
+      "statement2Ms": 114.393,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.728,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 10,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.506,
+      "statement2Ms": 114.588,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.366,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 11,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.612,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 12,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.073,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 13,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.853,
+      "statement2Ms": 113.681,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.638,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 14,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.583,
+      "statement2Ms": 114.513,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.03,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 15,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 59.155,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 16,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.632,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 17,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.521,
+      "statement2Ms": 114.814,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 131.45,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 18,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.057,
+      "statement2Ms": 116.367,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.796,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 19,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.373,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 20,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 131.462,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 21,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.084,
+      "statement2Ms": 115.628,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.508,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 22,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.873,
+      "statement2Ms": 114.688,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 57.694,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 23,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 60.938,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 24,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 129.638,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 25,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.937,
+      "statement2Ms": 114.004,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 132.641,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 26,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.036,
+      "statement2Ms": 115.283,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 57.518,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 27,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.42,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 28,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.041,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 29,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.355,
+      "statement2Ms": 114.168,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 131.028,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 30,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.958,
+      "statement2Ms": 114.865,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.098,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 31,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 59.005,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 32,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 132.898,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 33,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.356,
+      "statement2Ms": 114.912,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.094,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 34,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.855,
+      "statement2Ms": 114.352,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 57.904,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 35,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 59.346,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 36,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 128.537,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 37,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.295,
+      "statement2Ms": 113.011,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 127.359,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 38,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 12.532,
+      "statement2Ms": 112.862,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.771,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 39,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 58.633,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 40,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.613,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 41,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.247,
+      "statement2Ms": 114.185,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "candidate",
+      "elapsedMs": 130.625,
+      "statementSha256": "76a50a3b5a135272dc2f75912add41bda1456f52e5d34d93ca364f8088459f6d",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 42,
+      "timingSource": "RESOLVER_PATH",
+      "transactionIsolation": "repeatable read",
+      "statement1Ms": 13.075,
+      "statement2Ms": 114.285,
+      "statement2Executed": true,
+      "unresolvedBindingCount": 86,
+      "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce"
+    },
+    {
+      "variant": "main",
+      "elapsedMs": 57.938,
+      "statementSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+      "rowCount": 116,
+      "phase": "observation",
+      "orderIndex": 43,
+      "timingSource": "STATEMENT",
+      "transactionIsolation": null,
+      "statement1Ms": null,
+      "statement2Ms": null,
+      "statement2Executed": null,
+      "unresolvedBindingCount": null,
+      "unresolvedParameterSha256": null
+    }
+  ],
+  "mainAnalysedPlan": null,
+  "candidateAnalysedPlan": null,
+  "mainAnalysedCoarse": null,
+  "candidateAnalysedCoarse": null,
+  "candidateAnalysedNodeTable": [],
+  "candidateAEqualityRun": {
+    "resolution": {
+      "facts": [
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000811",
+          "currencyCode": "VND",
+          "valueNum": "4111000000.000000000",
+          "reason": "Điều chỉnh số dư cuối kỳ muộn trong bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000816",
+          "currencyCode": "VND",
+          "valueNum": "27234007378.000000000",
+          "reason": "F37-R2 neutral child receipt witness.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000818",
+          "currencyCode": "VND",
+          "valueNum": "4111000000.000000000",
+          "reason": "F37-R2 neutral controlled opening balance load.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "5c26297e-fcdc-401b-887f-c01a9879ee08",
+          "currencyCode": "VND",
+          "valueNum": "5510000015.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "680eba64-361f-43c2-ab36-85892e0e6849",
+          "currencyCode": "VND",
+          "valueNum": "103000007.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "6bf44ab5-2f17-40e8-b341-38b7df557e54",
+          "currencyCode": "VND",
+          "valueNum": "101000001.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "739e923f-d2b0-4599-a4d8-021c8dfe3c52",
+          "currencyCode": "VND",
+          "valueNum": "5500000000.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "785f999f-20a7-4043-89d7-82bb4f2b5bd5",
+          "currencyCode": "VND",
+          "valueNum": "105000013.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "a5c3fcc9-4975-405c-9ae1-3611b0add88f",
+          "currencyCode": "VND",
+          "valueNum": "104000010.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "a7185c20-af9c-4213-b02e-30a1b979ca78",
+          "currencyCode": "VND",
+          "valueNum": "5508000012.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "a8072e10-8f3a-4b8b-a476-b0dbc24998e4",
+          "currencyCode": "VND",
+          "valueNum": "102000004.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "c551f8e2-308c-41dd-b06b-933c3f783ac3",
+          "currencyCode": "VND",
+          "valueNum": "5506000009.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "c7cc8cbc-eb40-4111-9760-562ffacd253a",
+          "currencyCode": "VND",
+          "valueNum": "5504000006.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "e08ad8d6-2140-4439-a363-df70e415bc11",
+          "currencyCode": "VND",
+          "valueNum": "5502000003.000000000",
+          "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+          "errorDetail": null
+        },
+        {
+          "bindingId": "fcc06977-890f-4293-9723-983f1ad4cdee",
+          "currencyCode": "VND",
+          "valueNum": "106000016.000000000",
+          "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+          "errorDetail": null
+        }
+      ],
+      "periods": [
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000811",
+          "periodId": "00000000-0000-4000-8000-000000000322",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000814",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000816",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000817",
+          "periodId": "00000000-0000-4000-8000-000000000322",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "00000000-0000-4000-8000-000000000818",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "0278b596-64fc-49fa-978d-4f6fedc51d21",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "0602baaa-2edd-4da2-a51a-aee4e8ff8413",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "0b31cfd1-5fcd-4081-916b-7235d523acc6",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "0f80f7e9-5b5c-4dc1-9373-dc1720e2f15a",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "156fd3e2-ab33-42c6-9405-77a33f393d24",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "15cec3b7-1a32-43f8-8ec8-752d2fa6b568",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "17d3247a-3ddf-4c03-9476-5242681f93a6",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "221ef2df-55d3-4eda-9480-b4167855e9e8",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "268ef444-4ef8-46e7-b0ac-7bfcbe5876cb",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "26a8d750-a0a0-4e53-831e-d95069b71cd6",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "2a56eee7-1a8c-48ff-9b7f-0e27bdf7946c",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "32b6160b-51f2-4686-aed7-05d8b84a9d03",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "32f3c723-4d8e-442e-9be3-f90f183a0bb7",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "360253c2-3795-41fa-93f9-893a5f08f4c3",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "38337764-5d02-4d33-ab5e-a1d8b5fff631",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "407f9bc3-dd45-437f-b97a-89ec42b19f7b",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "4e4f710e-7e65-4d41-9f10-09848bd8eefe",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "4ef1e70d-94ab-4945-9230-b180da44f41c",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "4fa1135e-9316-44a5-9fa7-80921ee9938f",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "52f9823c-415f-4f65-be1f-a327f09ca89c",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "55a68904-dad2-4493-8f53-056efa7fc0e4",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "57ab8c85-9da8-4a58-a9a8-7944fc16a105",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "5b68aaf6-115a-491d-bfec-71b091023511",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "5c26297e-fcdc-401b-887f-c01a9879ee08",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "61f44aa4-2f7d-4903-a080-06ba1d3f31f9",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "63969b21-8199-4933-840f-bc88e29d0078",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "66733bd0-04f5-457f-9bb5-d1f9885c65a2",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "680c5055-21a9-48c1-ae0a-d45bf9ba421c",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "680eba64-361f-43c2-ab36-85892e0e6849",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "6ba7cc90-d8aa-4f06-a16b-0f68365fd7b9",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "6bf44ab5-2f17-40e8-b341-38b7df557e54",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "739e923f-d2b0-4599-a4d8-021c8dfe3c52",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "785f999f-20a7-4043-89d7-82bb4f2b5bd5",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "78806132-9d4c-4597-a8ac-c102982dd40f",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "7da61e52-47aa-4eb9-a6dc-57c011f49d94",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "826c8ed4-ebdc-404a-b92e-087d6ed4a305",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "830a78fc-056a-4259-8811-5fbee2dd9b96",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "833f43c5-abf1-40c0-b682-282714a1a838",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "86ba6bd1-06c1-451a-b79a-3e56602dec9d",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "8b165e58-3b30-43a1-9670-7c170c0888cb",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "8b8c908a-e05f-42d8-a460-15070096c76e",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "8c445ddd-b351-4b11-b475-670c180a6d99",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "8e7b7cd4-b842-450c-b303-4eede00b4fe4",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "8fbb1782-4d7e-44a1-b02d-f795dce1e53b",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "9041f0b6-f39b-4b82-9ded-18f58a851a36",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "911c29bb-72da-4c23-859b-a10ac63ba617",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "94286271-daa1-4369-8266-53a70aa01324",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "96526d32-2558-45e3-be7c-c32fd6369154",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "99bab12d-ca06-4c97-8594-1dd353d13f98",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "9ce4d490-0e00-4535-bb95-32629f7be45b",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a0a3e8c9-a414-4a48-88cc-9df67ee79a79",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a5c3fcc9-4975-405c-9ae1-3611b0add88f",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a7185c20-af9c-4213-b02e-30a1b979ca78",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a8072e10-8f3a-4b8b-a476-b0dbc24998e4",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a98be430-a53d-46e6-b7ba-64c32c9e756a",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "a9eab8f1-f08b-444b-8d22-86fbc9c01e55",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "aa5308f3-b04b-4cb1-83de-8900b83f3580",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "acee4531-45c8-4d2a-a8eb-b946320cf457",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "af24bf88-7887-4bf8-9f19-ab1e2801f78f",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "b7dd1f02-2f70-4b1c-a121-1e9f348337bf",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "bdbdba6f-c53c-468f-bc26-99f997b82f4b",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "bff6e637-36cd-4bac-8ba2-a973ca31f7d3",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c06dda8f-0d0b-43c2-ad59-f8ca76e33866",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c3192661-3df1-469d-87f0-c97c4e5e8b74",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c551f8e2-308c-41dd-b06b-933c3f783ac3",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c5fc6080-9d0b-4977-8a7c-7762d34f218e",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c76bf1fe-6cc7-478b-b183-5aa5b38bb3e7",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c7cc8cbc-eb40-4111-9760-562ffacd253a",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "c98b072d-0496-4102-8b0c-fd32ee8a41b8",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d074dabb-8a00-49f1-a38f-a6a554cdeea5",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d192a0fd-9380-42f1-bef9-260117a50f91",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d2934021-e575-427e-8556-b6c0176b88df",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d498ef0b-358b-4f38-bbc5-02bccfbe7fef",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d5e7e757-ef91-491e-862d-2a75dccdb20c",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d6bae324-1f94-4630-8d05-60c52268f9c4",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "d7996067-1dcd-48cb-ba56-aee1193ec2dd",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "dbe61c26-4e1e-45ca-a35a-e09efdea8087",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "dd5d41d1-3677-4494-911a-f1dbe95fc53f",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "dfd651c7-6230-4b30-9867-499341fe3c06",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "e08ad8d6-2140-4439-a363-df70e415bc11",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "e5a27183-7c0e-4f72-bb74-c33f3e13f738",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "e5cbde9c-ee1e-46e0-ab72-02be63544832",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "e76e1b7c-a643-434f-afee-3fd08a1d8067",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "e9ace7a7-0bb4-4f30-a3f7-94558e40e5b1",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "ea5c4ba1-cde0-4cb9-b162-2a35c8913a39",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "ebc78e9b-2c54-4cb9-8c9c-e62674311dbf",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "ec22c24c-b4d6-4488-b245-e2762d514c47",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "ec98371a-4c26-4dcc-8e57-2655217bdf83",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "ecec2378-24e1-44d7-b1cc-b843032b99e0",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "f01deae6-169b-4b26-9b43-fddd1e7017eb",
+          "periodId": "00000000-0000-4000-8000-000000000323",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "f46591ba-6166-449a-9291-9e63ae77148a",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "f5ac6f69-df17-40a6-b9ce-3ad51c5f9c43",
+          "periodId": "00000000-0000-4000-8000-000000000324",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "f65aebc5-2e11-4fad-bafa-cad9f2f95794",
+          "periodId": "00000000-0000-4000-8000-000000000325",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "f90c40d1-e869-4f68-8833-6ecedd38589c",
+          "periodId": "00000000-0000-4000-8000-000000000327",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "fa48119b-7705-4931-955b-55f8d0c9a27a",
+          "periodId": "00000000-0000-4000-8000-000000000326",
+          "fiscalYear": 2026
+        },
+        {
+          "bindingId": "fcc06977-890f-4293-9723-983f1ad4cdee",
+          "periodId": "00000000-0000-4000-8000-000000000328",
+          "fiscalYear": 2026
+        }
+      ]
+    },
+    "resultHash": "d1d338eee281ee200c7a2e4cdbdf85bdbd7fe5d58e96c680609a2609d2403aee",
+    "rowCount": 116,
+    "statement1Ms": 12.682,
+    "statement2Ms": 113.902,
+    "statement2Executed": true,
+    "statement1RowCount": 116,
+    "statement2RowCount": 0,
+    "statement1Sha256": "9622518dfb3c2ecc45f6f6f9a724a72ad9065328fd94f2ade1a6a802f8f8a3d8",
+    "statement2Sha256": "9df70d4680176f7c303410838d48c5b139a0a8346317932ab5482490acc363a0",
+    "statement2Sql": "\n      WITH RECURSIVE requests AS (\n        SELECT *\n        FROM jsonb_to_recordset($1::jsonb)\n          AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,\n              period_offset integer, entity_scope text, source_type text, component_key text,\n              currency_code text)\n      ),\n      request_methods AS (\n        SELECT r.*, i.agg_method, i.unit AS indicator_unit\n        FROM requests r\n        JOIN indicator i\n          ON i.tenant_id = r.tenant_id\n         AND i.indicator_id = r.indicator_id\n      ),\n      \n    \n    period_order AS (\n      SELECT p.period_id,\n             p.tenant_id,\n             p.grain,\n             p.fiscal_year,\n             p.code,\n             row_number() OVER (\n               PARTITION BY p.tenant_id, p.grain\n               ORDER BY p.start_date, p.period_id\n             ) AS ordinal\n      FROM period p\n      WHERE p.tenant_id = $2::uuid\n    )\n  ,\n    base_period AS (\n      SELECT p.tenant_id, p.grain, po.ordinal\n      FROM period p\n      JOIN period_order po ON po.period_id = p.period_id\n      WHERE p.tenant_id = $3::uuid\n        AND p.period_id = $4::uuid\n    ),\n    binding_period AS (\n      SELECT r.binding_id,\n             r.tenant_id,\n             po.period_id,\n             po.fiscal_year,\n             r.agg_method\n      FROM request_methods r\n      JOIN base_period bp ON bp.tenant_id = r.tenant_id\n      JOIN period_order po\n        ON po.tenant_id = bp.tenant_id\n       AND po.grain = bp.grain\n       AND po.ordinal = bp.ordinal + r.period_offset\n    ),\n    period_resolution AS (\n      SELECT r.binding_id,\n             r.period_offset,\n             bp.period_id,\n             bp.fiscal_year\n      FROM request_methods r\n      LEFT JOIN binding_period bp\n        ON bp.binding_id = r.binding_id\n       AND bp.tenant_id = r.tenant_id\n    )\n  ,\n      \n    requested_periods AS (\n      \n        SELECT DISTINCT bp.period_id AS root_period_id,\n                        bp.tenant_id,\n                        bp.agg_method\n        FROM binding_period bp\n      \n    ),\n    period_scope (root_period_id, tenant_id, period_id, fiscal_year, start_date, agg_method, depth) AS (\n      SELECT requested.root_period_id,\n             requested.tenant_id,\n             period.period_id,\n             period.fiscal_year,\n             period.start_date,\n             requested.agg_method,\n             0\n      FROM requested_periods requested\n      JOIN period\n        ON period.tenant_id = requested.tenant_id\n       AND period.period_id = requested.root_period_id\n      UNION ALL\n      SELECT scope.root_period_id,\n             scope.tenant_id,\n             child.period_id,\n             child.fiscal_year,\n             child.start_date,\n             scope.agg_method,\n             scope.depth + 1\n      FROM period_scope scope\n      JOIN period child\n        ON child.tenant_id = scope.tenant_id\n       AND child.parent_period_id = scope.period_id\n      WHERE scope.agg_method <> 'NONE'\n    ),\n    period_ancestors (root_period_id, tenant_id, period_id, depth) AS (\n      SELECT requested.root_period_id,\n             requested.tenant_id,\n             requested.root_period_id,\n             0\n      FROM requested_periods requested\n      UNION ALL\n      SELECT ancestors.root_period_id,\n             ancestors.tenant_id,\n             parent.period_id,\n             ancestors.depth + 1\n      FROM period_ancestors ancestors\n      JOIN period child\n        ON child.tenant_id = ancestors.tenant_id\n       AND child.period_id = ancestors.period_id\n      JOIN period parent\n        ON parent.tenant_id = child.tenant_id\n       AND parent.period_id = child.parent_period_id\n    )\n  ,\n      unsupported_values AS (\n        SELECT DISTINCT r.binding_id, r.indicator_unit, r.agg_method\n        FROM request_methods r\n        WHERE r.agg_method NOT IN ('SUM', 'AVG', 'FIRST', 'LAST', 'NONE')\n      ),\n      active_hierarchy AS (\n        SELECT DISTINCT ON (hv.tenant_id) hv.hv_id, hv.tenant_id\n        FROM hierarchy_version hv\n        WHERE hv.tenant_id = $5::uuid\n          AND hv.status = 'ACTIVE'\n        ORDER BY hv.tenant_id, hv.valid_from DESC, hv.hv_id DESC\n      ),\n      pinned_children AS (\n        SELECT child.entity_id, child_snapshot.fact_watermark, child_snapshot.snapshot_id\n        FROM consolidation_input input_row\n        JOIN submission child\n          ON child.submission_id = input_row.child_submission_id\n         AND child.tenant_id = input_row.tenant_id\n         AND child.kind = 'UNIT'\n         AND child.state = 'APPROVED'\n        JOIN derivation_snapshot child_snapshot\n          ON child_snapshot.snapshot_id = child.snapshot_id\n         AND child_snapshot.tenant_id = child.tenant_id\n        WHERE input_row.consolidated_submission_id = $6::uuid\n          AND input_row.tenant_id = $7::uuid\n      ),\n      subtree(binding_id, entity_id) AS (\n        SELECT r.binding_id, $8::uuid\n        FROM request_methods r\n        WHERE r.entity_scope = 'SUBTREE'\n        UNION\n        SELECT s.binding_id, edge.child_entity_id\n        FROM subtree s\n        JOIN active_hierarchy ah ON TRUE\n        JOIN entity_edge edge\n          ON edge.hv_id = ah.hv_id\n         AND edge.tenant_id = $9::uuid\n         AND edge.parent_entity_id = s.entity_id\n      ),\n      entity_scope AS (\n        SELECT r.binding_id, $10::uuid AS entity_id,\n               $11::timestamptz AS fact_watermark,\n               NULL::uuid AS snapshot_id\n        FROM request_methods r\n        WHERE r.entity_scope = 'SELF'\n        UNION\n        SELECT r.binding_id, edge.parent_entity_id,\n               $12::timestamptz AS fact_watermark,\n               NULL::uuid AS snapshot_id\n        FROM request_methods r\n        JOIN active_hierarchy ah ON TRUE\n        JOIN entity_edge edge\n          ON edge.hv_id = ah.hv_id\n         AND edge.tenant_id = $13::uuid\n         AND edge.child_entity_id = $14::uuid\n        WHERE r.entity_scope = 'PARENT'\n        UNION\n        SELECT r.binding_id, edge.child_entity_id,\n               $15::timestamptz AS fact_watermark,\n               NULL::uuid AS snapshot_id\n        FROM request_methods r\n        JOIN active_hierarchy ah ON TRUE\n        JOIN entity_edge edge\n          ON edge.hv_id = ah.hv_id\n         AND edge.tenant_id = $16::uuid\n         AND edge.parent_entity_id = $17::uuid\n        WHERE r.entity_scope = 'CHILDREN'\n          AND $18::uuid IS NULL\n        UNION\n        SELECT r.binding_id, pinned.entity_id, pinned.fact_watermark, pinned.snapshot_id\n        FROM request_methods r\n        JOIN pinned_children pinned ON TRUE\n        WHERE r.entity_scope = 'CHILDREN'\n          AND $19::uuid IS NOT NULL\n        UNION\n        SELECT binding_id, entity_id, $20::timestamptz AS fact_watermark,\n               NULL::uuid AS snapshot_id\n        FROM subtree\n      ),\n      candidates AS (\n        SELECT r.binding_id, fv.entity_id, fv.period_id, fv.fact_id,\n               fv.source_type, fv.component_key, fv.currency_code,\n               fv.value_num, fv.reason, fv.is_void,\n               ps.start_date AS period_start_date,\n               r.agg_method,\n               row_number() OVER (\n                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,\n                              fv.component_key, fv.currency_code, fv.period_id\n                 ORDER BY fv.valid_from DESC, fv.fact_id DESC\n               ) AS ordinal\n        FROM request_methods r\n        JOIN binding_period bp\n          ON bp.binding_id = r.binding_id\n         AND bp.tenant_id = r.tenant_id\n         AND bp.agg_method = r.agg_method\n        JOIN period_scope ps\n          ON ps.root_period_id = bp.period_id\n         AND ps.tenant_id = bp.tenant_id\n         AND ps.agg_method = bp.agg_method\n        JOIN entity_scope es ON es.binding_id = r.binding_id\n        JOIN fact_value fv\n          ON fv.tenant_id = r.tenant_id\n         AND fv.entity_id = es.entity_id\n         AND fv.period_id = ps.period_id\n         AND fv.fiscal_year = ps.fiscal_year\n         AND fv.indicator_id = r.indicator_id\n         AND fv.scenario_id = $21::uuid\n           AND fv.dim_tuple_id = r.dim_tuple_id\n           AND (\n             fv.valid_from <= es.fact_watermark\n             OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)\n           )\n         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)\n         AND (\n           (r.source_type IS NULL AND r.component_key IS NULL)\n           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)\n         )\n      ),\n      live_components AS (\n        SELECT candidates.*,\n               row_number() OVER (\n                 PARTITION BY candidates.binding_id, candidates.entity_id,\n                              candidates.source_type, candidates.component_key,\n                              candidates.currency_code\n                 ORDER BY candidates.period_start_date, candidates.period_id,\n                          candidates.fact_id\n               ) AS first_ordinal,\n               row_number() OVER (\n                 PARTITION BY candidates.binding_id, candidates.entity_id,\n                              candidates.source_type, candidates.component_key,\n                              candidates.currency_code\n                 ORDER BY candidates.period_start_date DESC, candidates.period_id DESC,\n                          candidates.fact_id DESC\n               ) AS last_ordinal\n        FROM candidates\n        WHERE candidates.ordinal = 1 AND candidates.is_void = FALSE\n      ),\n      component_values AS (\n        SELECT live.binding_id,\n               live.entity_id,\n               live.source_type,\n               live.component_key,\n               live.currency_code,\n               \n    CASE live.agg_method\n      WHEN 'SUM' THEN SUM(live.value_num)\n      WHEN 'AVG' THEN AVG(live.value_num)\n      WHEN 'FIRST' THEN MAX(live.value_num) FILTER (WHERE live.first_ordinal = 1)\n      WHEN 'LAST' THEN MAX(live.value_num) FILTER (WHERE live.last_ordinal = 1)\n      WHEN 'NONE' THEN MAX(live.value_num) FILTER (WHERE live.first_ordinal = 1)\n    END\n   AS value_num,\n               MAX(live.reason) AS reason\n        FROM live_components live\n        GROUP BY live.binding_id,\n                 live.entity_id,\n                 live.source_type,\n                 live.component_key,\n                 live.currency_code,\n                 live.agg_method\n      ),\n      resolved_values AS (\n        SELECT components.binding_id,\n               components.currency_code,\n               SUM(components.value_num)::text AS value_num,\n               MAX(components.reason) AS reason\n        FROM component_values components\n        WHERE components.value_num IS NOT NULL\n        GROUP BY components.binding_id, components.currency_code\n      ),\n      coarse_candidates AS (\n        SELECT r.binding_id,\n               fv.entity_id,\n               fv.period_id,\n               fv.fact_id,\n               fv.source_type,\n               fv.component_key,\n               fv.currency_code,\n               fv.is_void,\n               row_number() OVER (\n                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,\n                              fv.component_key, fv.currency_code, fv.period_id\n                 ORDER BY fv.valid_from DESC, fv.fact_id DESC\n               ) AS ordinal\n        FROM request_methods r\n        JOIN binding_period bp\n          ON bp.binding_id = r.binding_id\n         AND bp.tenant_id = r.tenant_id\n         AND bp.agg_method = r.agg_method\n        JOIN period_ancestors ancestor\n          ON ancestor.root_period_id = bp.period_id\n         AND ancestor.tenant_id = bp.tenant_id\n         AND ancestor.period_id <> bp.period_id\n        JOIN entity_scope es ON es.binding_id = r.binding_id\n        JOIN fact_value fv\n          ON fv.tenant_id = r.tenant_id\n         AND fv.entity_id = es.entity_id\n         AND fv.period_id = ancestor.period_id\n         AND fv.indicator_id = r.indicator_id\n         AND fv.scenario_id = $22::uuid\n         AND fv.dim_tuple_id = r.dim_tuple_id\n         AND (\n           fv.valid_from <= es.fact_watermark\n           OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)\n         )\n         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)\n         AND (\n           (r.source_type IS NULL AND r.component_key IS NULL)\n           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)\n         )\n        WHERE r.binding_id = ANY($23::uuid[])\n      ),\n      coarse_values AS (\n        SELECT DISTINCT coarse.binding_id, coarse.currency_code\n        FROM coarse_candidates coarse\n        WHERE coarse.ordinal = 1 AND coarse.is_void = FALSE\n      )\n      SELECT resolved.binding_id,\n             resolved.currency_code,\n             resolved.value_num,\n             resolved.reason,\n             NULL::text AS error_code,\n             NULL::text AS error_detail,\n             NULL::uuid AS period_id,\n             NULL::integer AS fiscal_year,\n             'FACT'::text AS result_kind\n      FROM resolved_values resolved\n      WHERE FALSE\n      UNION ALL\n      SELECT unsupported.binding_id,\n             COALESCE(unsupported.indicator_unit, '') AS currency_code,\n             NULL::text AS value_num,\n             NULL::text AS reason,\n             'AGG_METHOD_UNSUPPORTED'::text AS error_code,\n             unsupported.agg_method AS error_detail,\n             NULL::uuid AS period_id,\n             NULL::integer AS fiscal_year,\n             'FACT'::text AS result_kind\n      FROM unsupported_values unsupported\n      WHERE FALSE\n      UNION ALL\n      SELECT coarse.binding_id,\n             coarse.currency_code,\n             NULL::text AS value_num,\n             NULL::text AS reason,\n             '#N/A'::text AS error_code,\n             NULL::text AS error_detail,\n             NULL::uuid AS period_id,\n             NULL::integer AS fiscal_year,\n             'FACT'::text AS result_kind\n      FROM coarse_values coarse\n      WHERE coarse.binding_id = ANY($23::uuid[])\n      AND NOT EXISTS (\n        SELECT 1\n        FROM resolved_values resolved\n        WHERE resolved.binding_id = coarse.binding_id\n      )\n      AND NOT EXISTS (\n        SELECT 1\n        FROM unsupported_values unsupported\n        WHERE unsupported.binding_id = coarse.binding_id\n      )\n      UNION ALL\n      SELECT resolution.binding_id,\n             ''::text AS currency_code,\n             NULL::text AS value_num,\n             NULL::text AS reason,\n             CASE WHEN resolution.period_id IS NULL\n               THEN 'PERIOD_OFFSET_OUT_OF_RANGE'::text\n               ELSE 'PERIOD_RESOLVED'::text\n             END AS error_code,\n             resolution.period_offset::text AS error_detail,\n             resolution.period_id,\n             resolution.fiscal_year,\n             'PERIOD'::text AS result_kind\n      FROM period_resolution resolution\n      WHERE FALSE\n    ",
+    "statement2Parameters": [
+      "[{\"binding_id\":\"c76bf1fe-6cc7-478b-b183-5aa5b38bb3e7\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"32b6160b-51f2-4686-aed7-05d8b84a9d03\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"f01deae6-169b-4b26-9b43-fddd1e7017eb\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"dbe61c26-4e1e-45ca-a35a-e09efdea8087\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"63969b21-8199-4933-840f-bc88e29d0078\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"b7dd1f02-2f70-4b1c-a121-1e9f348337bf\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"d7996067-1dcd-48cb-ba56-aee1193ec2dd\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"6bf44ab5-2f17-40e8-b341-38b7df557e54\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"8b165e58-3b30-43a1-9670-7c170c0888cb\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"826c8ed4-ebdc-404a-b92e-087d6ed4a305\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"e76e1b7c-a643-434f-afee-3fd08a1d8067\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"739e923f-d2b0-4599-a4d8-021c8dfe3c52\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"ec98371a-4c26-4dcc-8e57-2655217bdf83\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"00000000-0000-4000-8000-000000000818\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000501\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"opening-balance\",\"currency_code\":null},{\"binding_id\":\"00000000-0000-4000-8000-000000000814\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000501\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"ADJUSTMENT\",\"component_key\":\"legacy-coefficient\",\"currency_code\":null},{\"binding_id\":\"00000000-0000-4000-8000-000000000816\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"CHILDREN\",\"source_type\":null,\"component_key\":null,\"currency_code\":null},{\"binding_id\":\"00000000-0000-4000-8000-000000000817\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":-1,\"entity_scope\":\"CHILDREN\",\"source_type\":null,\"component_key\":null,\"currency_code\":null},{\"binding_id\":\"00000000-0000-4000-8000-000000000811\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":-1,\"entity_scope\":\"SELF\",\"source_type\":null,\"component_key\":null,\"currency_code\":null},{\"binding_id\":\"96526d32-2558-45e3-be7c-c32fd6369154\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"0f80f7e9-5b5c-4dc1-9373-dc1720e2f15a\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"0b31cfd1-5fcd-4081-916b-7235d523acc6\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":0,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"e5a27183-7c0e-4f72-bb74-c33f3e13f738\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"af24bf88-7887-4bf8-9f19-ab1e2801f78f\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"a0a3e8c9-a414-4a48-88cc-9df67ee79a79\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"e9ace7a7-0bb4-4f30-a3f7-94558e40e5b1\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"55a68904-dad2-4493-8f53-056efa7fc0e4\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"156fd3e2-ab33-42c6-9405-77a33f393d24\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"680c5055-21a9-48c1-ae0a-d45bf9ba421c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"a8072e10-8f3a-4b8b-a476-b0dbc24998e4\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"ea5c4ba1-cde0-4cb9-b162-2a35c8913a39\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"360253c2-3795-41fa-93f9-893a5f08f4c3\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"9ce4d490-0e00-4535-bb95-32629f7be45b\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"e08ad8d6-2140-4439-a363-df70e415bc11\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"f5ac6f69-df17-40a6-b9ce-3ad51c5f9c43\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"0602baaa-2edd-4da2-a51a-aee4e8ff8413\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"407f9bc3-dd45-437f-b97a-89ec42b19f7b\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"dfd651c7-6230-4b30-9867-499341fe3c06\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":1,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"d498ef0b-358b-4f38-bbc5-02bccfbe7fef\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"bdbdba6f-c53c-468f-bc26-99f997b82f4b\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"17d3247a-3ddf-4c03-9476-5242681f93a6\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"26a8d750-a0a0-4e53-831e-d95069b71cd6\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"d074dabb-8a00-49f1-a38f-a6a554cdeea5\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"94286271-daa1-4369-8266-53a70aa01324\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"15cec3b7-1a32-43f8-8ec8-752d2fa6b568\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"680eba64-361f-43c2-ab36-85892e0e6849\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"32f3c723-4d8e-442e-9be3-f90f183a0bb7\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"78806132-9d4c-4597-a8ac-c102982dd40f\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"2a56eee7-1a8c-48ff-9b7f-0e27bdf7946c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"c7cc8cbc-eb40-4111-9760-562ffacd253a\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"f65aebc5-2e11-4fad-bafa-cad9f2f95794\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"ecec2378-24e1-44d7-b1cc-b843032b99e0\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"8b8c908a-e05f-42d8-a460-15070096c76e\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"dd5d41d1-3677-4494-911a-f1dbe95fc53f\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":2,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"911c29bb-72da-4c23-859b-a10ac63ba617\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"bff6e637-36cd-4bac-8ba2-a973ca31f7d3\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"acee4531-45c8-4d2a-a8eb-b946320cf457\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"99bab12d-ca06-4c97-8594-1dd353d13f98\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"66733bd0-04f5-457f-9bb5-d1f9885c65a2\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"c06dda8f-0d0b-43c2-ad59-f8ca76e33866\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"8fbb1782-4d7e-44a1-b02d-f795dce1e53b\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"a5c3fcc9-4975-405c-9ae1-3611b0add88f\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"268ef444-4ef8-46e7-b0ac-7bfcbe5876cb\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"833f43c5-abf1-40c0-b682-282714a1a838\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"ebc78e9b-2c54-4cb9-8c9c-e62674311dbf\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"c551f8e2-308c-41dd-b06b-933c3f783ac3\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"4e4f710e-7e65-4d41-9f10-09848bd8eefe\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"fa48119b-7705-4931-955b-55f8d0c9a27a\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"57ab8c85-9da8-4a58-a9a8-7944fc16a105\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"f46591ba-6166-449a-9291-9e63ae77148a\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":3,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"830a78fc-056a-4259-8811-5fbee2dd9b96\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"c3192661-3df1-469d-87f0-c97c4e5e8b74\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"c5fc6080-9d0b-4977-8a7c-7762d34f218e\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"7da61e52-47aa-4eb9-a6dc-57c011f49d94\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"4fa1135e-9316-44a5-9fa7-80921ee9938f\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"6ba7cc90-d8aa-4f06-a16b-0f68365fd7b9\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"61f44aa4-2f7d-4903-a080-06ba1d3f31f9\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"785f999f-20a7-4043-89d7-82bb4f2b5bd5\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"5b68aaf6-115a-491d-bfec-71b091023511\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"8e7b7cd4-b842-450c-b303-4eede00b4fe4\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"a98be430-a53d-46e6-b7ba-64c32c9e756a\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"a7185c20-af9c-4213-b02e-30a1b979ca78\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"52f9823c-415f-4f65-be1f-a327f09ca89c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"86ba6bd1-06c1-451a-b79a-3e56602dec9d\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"f90c40d1-e869-4f68-8833-6ecedd38589c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"d6bae324-1f94-4630-8d05-60c52268f9c4\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":4,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"aa5308f3-b04b-4cb1-83de-8900b83f3580\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000508\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"e5cbde9c-ee1e-46e0-ab72-02be63544832\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000509\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"9041f0b6-f39b-4b82-9ded-18f58a851a36\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000510\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"operating-net\",\"currency_code\":null},{\"binding_id\":\"38337764-5d02-4d33-ab5e-a1d8b5fff631\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000511\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"4ef1e70d-94ab-4945-9230-b180da44f41c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000512\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"investing-flow\",\"currency_code\":null},{\"binding_id\":\"0278b596-64fc-49fa-978d-4f6fedc51d21\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000513\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"investing-net\",\"currency_code\":null},{\"binding_id\":\"a9eab8f1-f08b-444b-8d22-86fbc9c01e55\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000514\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"loan-drawdown\",\"currency_code\":null},{\"binding_id\":\"fcc06977-890f-4293-9723-983f1ad4cdee\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000515\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"loan-principal\",\"currency_code\":null},{\"binding_id\":\"8c445ddd-b351-4b11-b475-670c180a6d99\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000516\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"financing-net\",\"currency_code\":null},{\"binding_id\":\"d2934021-e575-427e-8556-b6c0176b88df\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000504\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"net-movement\",\"currency_code\":null},{\"binding_id\":\"d5e7e757-ef91-491e-862d-2a75dccdb20c\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000505\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"closing-balance\",\"currency_code\":null},{\"binding_id\":\"5c26297e-fcdc-401b-887f-c01a9879ee08\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000517\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"min-buffer\",\"currency_code\":null},{\"binding_id\":\"c98b072d-0496-4102-8b0c-fd32ee8a41b8\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000518\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"DERIVED\",\"component_key\":\"funding-need\",\"currency_code\":null},{\"binding_id\":\"221ef2df-55d3-4eda-9480-b4167855e9e8\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000502\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"receipts\",\"currency_code\":null},{\"binding_id\":\"ec22c24c-b4d6-4488-b245-e2762d514c47\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000506\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null},{\"binding_id\":\"d192a0fd-9380-42f1-bef9-260117a50f91\",\"tenant_id\":\"00000000-0000-4000-8000-000000000001\",\"indicator_id\":\"00000000-0000-4000-8000-000000000507\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"period_offset\":5,\"entity_scope\":\"SELF\",\"source_type\":\"INPUT\",\"component_key\":\"outflow\",\"currency_code\":null}]",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000323",
+      "00000000-0000-4000-8000-000000000001",
+      null,
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000101",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000101",
+      "2026-12-31T23:59:59.000Z",
+      "2026-12-31T23:59:59.000Z",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000101",
+      "2026-12-31T23:59:59.000Z",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000101",
+      null,
+      null,
+      "2026-12-31T23:59:59.000Z",
+      "00000000-0000-4000-8000-000000000601",
+      "00000000-0000-4000-8000-000000000601",
+      [
+        "00000000-0000-4000-8000-000000000814",
+        "00000000-0000-4000-8000-000000000817",
+        "0278b596-64fc-49fa-978d-4f6fedc51d21",
+        "0602baaa-2edd-4da2-a51a-aee4e8ff8413",
+        "0b31cfd1-5fcd-4081-916b-7235d523acc6",
+        "0f80f7e9-5b5c-4dc1-9373-dc1720e2f15a",
+        "156fd3e2-ab33-42c6-9405-77a33f393d24",
+        "15cec3b7-1a32-43f8-8ec8-752d2fa6b568",
+        "17d3247a-3ddf-4c03-9476-5242681f93a6",
+        "221ef2df-55d3-4eda-9480-b4167855e9e8",
+        "268ef444-4ef8-46e7-b0ac-7bfcbe5876cb",
+        "26a8d750-a0a0-4e53-831e-d95069b71cd6",
+        "2a56eee7-1a8c-48ff-9b7f-0e27bdf7946c",
+        "32b6160b-51f2-4686-aed7-05d8b84a9d03",
+        "32f3c723-4d8e-442e-9be3-f90f183a0bb7",
+        "360253c2-3795-41fa-93f9-893a5f08f4c3",
+        "38337764-5d02-4d33-ab5e-a1d8b5fff631",
+        "407f9bc3-dd45-437f-b97a-89ec42b19f7b",
+        "4e4f710e-7e65-4d41-9f10-09848bd8eefe",
+        "4ef1e70d-94ab-4945-9230-b180da44f41c",
+        "4fa1135e-9316-44a5-9fa7-80921ee9938f",
+        "52f9823c-415f-4f65-be1f-a327f09ca89c",
+        "55a68904-dad2-4493-8f53-056efa7fc0e4",
+        "57ab8c85-9da8-4a58-a9a8-7944fc16a105",
+        "5b68aaf6-115a-491d-bfec-71b091023511",
+        "61f44aa4-2f7d-4903-a080-06ba1d3f31f9",
+        "63969b21-8199-4933-840f-bc88e29d0078",
+        "66733bd0-04f5-457f-9bb5-d1f9885c65a2",
+        "680c5055-21a9-48c1-ae0a-d45bf9ba421c",
+        "6ba7cc90-d8aa-4f06-a16b-0f68365fd7b9",
+        "78806132-9d4c-4597-a8ac-c102982dd40f",
+        "7da61e52-47aa-4eb9-a6dc-57c011f49d94",
+        "826c8ed4-ebdc-404a-b92e-087d6ed4a305",
+        "830a78fc-056a-4259-8811-5fbee2dd9b96",
+        "833f43c5-abf1-40c0-b682-282714a1a838",
+        "86ba6bd1-06c1-451a-b79a-3e56602dec9d",
+        "8b165e58-3b30-43a1-9670-7c170c0888cb",
+        "8b8c908a-e05f-42d8-a460-15070096c76e",
+        "8c445ddd-b351-4b11-b475-670c180a6d99",
+        "8e7b7cd4-b842-450c-b303-4eede00b4fe4",
+        "8fbb1782-4d7e-44a1-b02d-f795dce1e53b",
+        "9041f0b6-f39b-4b82-9ded-18f58a851a36",
+        "911c29bb-72da-4c23-859b-a10ac63ba617",
+        "94286271-daa1-4369-8266-53a70aa01324",
+        "96526d32-2558-45e3-be7c-c32fd6369154",
+        "99bab12d-ca06-4c97-8594-1dd353d13f98",
+        "9ce4d490-0e00-4535-bb95-32629f7be45b",
+        "a0a3e8c9-a414-4a48-88cc-9df67ee79a79",
+        "a98be430-a53d-46e6-b7ba-64c32c9e756a",
+        "a9eab8f1-f08b-444b-8d22-86fbc9c01e55",
+        "aa5308f3-b04b-4cb1-83de-8900b83f3580",
+        "acee4531-45c8-4d2a-a8eb-b946320cf457",
+        "af24bf88-7887-4bf8-9f19-ab1e2801f78f",
+        "b7dd1f02-2f70-4b1c-a121-1e9f348337bf",
+        "bdbdba6f-c53c-468f-bc26-99f997b82f4b",
+        "bff6e637-36cd-4bac-8ba2-a973ca31f7d3",
+        "c06dda8f-0d0b-43c2-ad59-f8ca76e33866",
+        "c3192661-3df1-469d-87f0-c97c4e5e8b74",
+        "c5fc6080-9d0b-4977-8a7c-7762d34f218e",
+        "c76bf1fe-6cc7-478b-b183-5aa5b38bb3e7",
+        "c98b072d-0496-4102-8b0c-fd32ee8a41b8",
+        "d074dabb-8a00-49f1-a38f-a6a554cdeea5",
+        "d192a0fd-9380-42f1-bef9-260117a50f91",
+        "d2934021-e575-427e-8556-b6c0176b88df",
+        "d498ef0b-358b-4f38-bbc5-02bccfbe7fef",
+        "d5e7e757-ef91-491e-862d-2a75dccdb20c",
+        "d6bae324-1f94-4630-8d05-60c52268f9c4",
+        "d7996067-1dcd-48cb-ba56-aee1193ec2dd",
+        "dbe61c26-4e1e-45ca-a35a-e09efdea8087",
+        "dd5d41d1-3677-4494-911a-f1dbe95fc53f",
+        "dfd651c7-6230-4b30-9867-499341fe3c06",
+        "e5a27183-7c0e-4f72-bb74-c33f3e13f738",
+        "e5cbde9c-ee1e-46e0-ab72-02be63544832",
+        "e76e1b7c-a643-434f-afee-3fd08a1d8067",
+        "e9ace7a7-0bb4-4f30-a3f7-94558e40e5b1",
+        "ea5c4ba1-cde0-4cb9-b162-2a35c8913a39",
+        "ebc78e9b-2c54-4cb9-8c9c-e62674311dbf",
+        "ec22c24c-b4d6-4488-b245-e2762d514c47",
+        "ec98371a-4c26-4dcc-8e57-2655217bdf83",
+        "ecec2378-24e1-44d7-b1cc-b843032b99e0",
+        "f01deae6-169b-4b26-9b43-fddd1e7017eb",
+        "f46591ba-6166-449a-9291-9e63ae77148a",
+        "f5ac6f69-df17-40a6-b9ce-3ad51c5f9c43",
+        "f65aebc5-2e11-4fad-bafa-cad9f2f95794",
+        "f90c40d1-e869-4f68-8833-6ecedd38589c",
+        "fa48119b-7705-4931-955b-55f8d0c9a27a"
+      ]
+    ],
+    "expectedUnresolvedBindingIds": [
+      "00000000-0000-4000-8000-000000000814",
+      "00000000-0000-4000-8000-000000000817",
+      "0278b596-64fc-49fa-978d-4f6fedc51d21",
+      "0602baaa-2edd-4da2-a51a-aee4e8ff8413",
+      "0b31cfd1-5fcd-4081-916b-7235d523acc6",
+      "0f80f7e9-5b5c-4dc1-9373-dc1720e2f15a",
+      "156fd3e2-ab33-42c6-9405-77a33f393d24",
+      "15cec3b7-1a32-43f8-8ec8-752d2fa6b568",
+      "17d3247a-3ddf-4c03-9476-5242681f93a6",
+      "221ef2df-55d3-4eda-9480-b4167855e9e8",
+      "268ef444-4ef8-46e7-b0ac-7bfcbe5876cb",
+      "26a8d750-a0a0-4e53-831e-d95069b71cd6",
+      "2a56eee7-1a8c-48ff-9b7f-0e27bdf7946c",
+      "32b6160b-51f2-4686-aed7-05d8b84a9d03",
+      "32f3c723-4d8e-442e-9be3-f90f183a0bb7",
+      "360253c2-3795-41fa-93f9-893a5f08f4c3",
+      "38337764-5d02-4d33-ab5e-a1d8b5fff631",
+      "407f9bc3-dd45-437f-b97a-89ec42b19f7b",
+      "4e4f710e-7e65-4d41-9f10-09848bd8eefe",
+      "4ef1e70d-94ab-4945-9230-b180da44f41c",
+      "4fa1135e-9316-44a5-9fa7-80921ee9938f",
+      "52f9823c-415f-4f65-be1f-a327f09ca89c",
+      "55a68904-dad2-4493-8f53-056efa7fc0e4",
+      "57ab8c85-9da8-4a58-a9a8-7944fc16a105",
+      "5b68aaf6-115a-491d-bfec-71b091023511",
+      "61f44aa4-2f7d-4903-a080-06ba1d3f31f9",
+      "63969b21-8199-4933-840f-bc88e29d0078",
+      "66733bd0-04f5-457f-9bb5-d1f9885c65a2",
+      "680c5055-21a9-48c1-ae0a-d45bf9ba421c",
+      "6ba7cc90-d8aa-4f06-a16b-0f68365fd7b9",
+      "78806132-9d4c-4597-a8ac-c102982dd40f",
+      "7da61e52-47aa-4eb9-a6dc-57c011f49d94",
+      "826c8ed4-ebdc-404a-b92e-087d6ed4a305",
+      "830a78fc-056a-4259-8811-5fbee2dd9b96",
+      "833f43c5-abf1-40c0-b682-282714a1a838",
+      "86ba6bd1-06c1-451a-b79a-3e56602dec9d",
+      "8b165e58-3b30-43a1-9670-7c170c0888cb",
+      "8b8c908a-e05f-42d8-a460-15070096c76e",
+      "8c445ddd-b351-4b11-b475-670c180a6d99",
+      "8e7b7cd4-b842-450c-b303-4eede00b4fe4",
+      "8fbb1782-4d7e-44a1-b02d-f795dce1e53b",
+      "9041f0b6-f39b-4b82-9ded-18f58a851a36",
+      "911c29bb-72da-4c23-859b-a10ac63ba617",
+      "94286271-daa1-4369-8266-53a70aa01324",
+      "96526d32-2558-45e3-be7c-c32fd6369154",
+      "99bab12d-ca06-4c97-8594-1dd353d13f98",
+      "9ce4d490-0e00-4535-bb95-32629f7be45b",
+      "a0a3e8c9-a414-4a48-88cc-9df67ee79a79",
+      "a98be430-a53d-46e6-b7ba-64c32c9e756a",
+      "a9eab8f1-f08b-444b-8d22-86fbc9c01e55",
+      "aa5308f3-b04b-4cb1-83de-8900b83f3580",
+      "acee4531-45c8-4d2a-a8eb-b946320cf457",
+      "af24bf88-7887-4bf8-9f19-ab1e2801f78f",
+      "b7dd1f02-2f70-4b1c-a121-1e9f348337bf",
+      "bdbdba6f-c53c-468f-bc26-99f997b82f4b",
+      "bff6e637-36cd-4bac-8ba2-a973ca31f7d3",
+      "c06dda8f-0d0b-43c2-ad59-f8ca76e33866",
+      "c3192661-3df1-469d-87f0-c97c4e5e8b74",
+      "c5fc6080-9d0b-4977-8a7c-7762d34f218e",
+      "c76bf1fe-6cc7-478b-b183-5aa5b38bb3e7",
+      "c98b072d-0496-4102-8b0c-fd32ee8a41b8",
+      "d074dabb-8a00-49f1-a38f-a6a554cdeea5",
+      "d192a0fd-9380-42f1-bef9-260117a50f91",
+      "d2934021-e575-427e-8556-b6c0176b88df",
+      "d498ef0b-358b-4f38-bbc5-02bccfbe7fef",
+      "d5e7e757-ef91-491e-862d-2a75dccdb20c",
+      "d6bae324-1f94-4630-8d05-60c52268f9c4",
+      "d7996067-1dcd-48cb-ba56-aee1193ec2dd",
+      "dbe61c26-4e1e-45ca-a35a-e09efdea8087",
+      "dd5d41d1-3677-4494-911a-f1dbe95fc53f",
+      "dfd651c7-6230-4b30-9867-499341fe3c06",
+      "e5a27183-7c0e-4f72-bb74-c33f3e13f738",
+      "e5cbde9c-ee1e-46e0-ab72-02be63544832",
+      "e76e1b7c-a643-434f-afee-3fd08a1d8067",
+      "e9ace7a7-0bb4-4f30-a3f7-94558e40e5b1",
+      "ea5c4ba1-cde0-4cb9-b162-2a35c8913a39",
+      "ebc78e9b-2c54-4cb9-8c9c-e62674311dbf",
+      "ec22c24c-b4d6-4488-b245-e2762d514c47",
+      "ec98371a-4c26-4dcc-8e57-2655217bdf83",
+      "ecec2378-24e1-44d7-b1cc-b843032b99e0",
+      "f01deae6-169b-4b26-9b43-fddd1e7017eb",
+      "f46591ba-6166-449a-9291-9e63ae77148a",
+      "f5ac6f69-df17-40a6-b9ce-3ad51c5f9c43",
+      "f65aebc5-2e11-4fad-bafa-cad9f2f95794",
+      "f90c40d1-e869-4f68-8833-6ecedd38589c",
+      "fa48119b-7705-4931-955b-55f8d0c9a27a"
+    ],
+    "passedUnresolvedBindingIds": [
+      "00000000-0000-4000-8000-000000000814",
+      "00000000-0000-4000-8000-000000000817",
+      "0278b596-64fc-49fa-978d-4f6fedc51d21",
+      "0602baaa-2edd-4da2-a51a-aee4e8ff8413",
+      "0b31cfd1-5fcd-4081-916b-7235d523acc6",
+      "0f80f7e9-5b5c-4dc1-9373-dc1720e2f15a",
+      "156fd3e2-ab33-42c6-9405-77a33f393d24",
+      "15cec3b7-1a32-43f8-8ec8-752d2fa6b568",
+      "17d3247a-3ddf-4c03-9476-5242681f93a6",
+      "221ef2df-55d3-4eda-9480-b4167855e9e8",
+      "268ef444-4ef8-46e7-b0ac-7bfcbe5876cb",
+      "26a8d750-a0a0-4e53-831e-d95069b71cd6",
+      "2a56eee7-1a8c-48ff-9b7f-0e27bdf7946c",
+      "32b6160b-51f2-4686-aed7-05d8b84a9d03",
+      "32f3c723-4d8e-442e-9be3-f90f183a0bb7",
+      "360253c2-3795-41fa-93f9-893a5f08f4c3",
+      "38337764-5d02-4d33-ab5e-a1d8b5fff631",
+      "407f9bc3-dd45-437f-b97a-89ec42b19f7b",
+      "4e4f710e-7e65-4d41-9f10-09848bd8eefe",
+      "4ef1e70d-94ab-4945-9230-b180da44f41c",
+      "4fa1135e-9316-44a5-9fa7-80921ee9938f",
+      "52f9823c-415f-4f65-be1f-a327f09ca89c",
+      "55a68904-dad2-4493-8f53-056efa7fc0e4",
+      "57ab8c85-9da8-4a58-a9a8-7944fc16a105",
+      "5b68aaf6-115a-491d-bfec-71b091023511",
+      "61f44aa4-2f7d-4903-a080-06ba1d3f31f9",
+      "63969b21-8199-4933-840f-bc88e29d0078",
+      "66733bd0-04f5-457f-9bb5-d1f9885c65a2",
+      "680c5055-21a9-48c1-ae0a-d45bf9ba421c",
+      "6ba7cc90-d8aa-4f06-a16b-0f68365fd7b9",
+      "78806132-9d4c-4597-a8ac-c102982dd40f",
+      "7da61e52-47aa-4eb9-a6dc-57c011f49d94",
+      "826c8ed4-ebdc-404a-b92e-087d6ed4a305",
+      "830a78fc-056a-4259-8811-5fbee2dd9b96",
+      "833f43c5-abf1-40c0-b682-282714a1a838",
+      "86ba6bd1-06c1-451a-b79a-3e56602dec9d",
+      "8b165e58-3b30-43a1-9670-7c170c0888cb",
+      "8b8c908a-e05f-42d8-a460-15070096c76e",
+      "8c445ddd-b351-4b11-b475-670c180a6d99",
+      "8e7b7cd4-b842-450c-b303-4eede00b4fe4",
+      "8fbb1782-4d7e-44a1-b02d-f795dce1e53b",
+      "9041f0b6-f39b-4b82-9ded-18f58a851a36",
+      "911c29bb-72da-4c23-859b-a10ac63ba617",
+      "94286271-daa1-4369-8266-53a70aa01324",
+      "96526d32-2558-45e3-be7c-c32fd6369154",
+      "99bab12d-ca06-4c97-8594-1dd353d13f98",
+      "9ce4d490-0e00-4535-bb95-32629f7be45b",
+      "a0a3e8c9-a414-4a48-88cc-9df67ee79a79",
+      "a98be430-a53d-46e6-b7ba-64c32c9e756a",
+      "a9eab8f1-f08b-444b-8d22-86fbc9c01e55",
+      "aa5308f3-b04b-4cb1-83de-8900b83f3580",
+      "acee4531-45c8-4d2a-a8eb-b946320cf457",
+      "af24bf88-7887-4bf8-9f19-ab1e2801f78f",
+      "b7dd1f02-2f70-4b1c-a121-1e9f348337bf",
+      "bdbdba6f-c53c-468f-bc26-99f997b82f4b",
+      "bff6e637-36cd-4bac-8ba2-a973ca31f7d3",
+      "c06dda8f-0d0b-43c2-ad59-f8ca76e33866",
+      "c3192661-3df1-469d-87f0-c97c4e5e8b74",
+      "c5fc6080-9d0b-4977-8a7c-7762d34f218e",
+      "c76bf1fe-6cc7-478b-b183-5aa5b38bb3e7",
+      "c98b072d-0496-4102-8b0c-fd32ee8a41b8",
+      "d074dabb-8a00-49f1-a38f-a6a554cdeea5",
+      "d192a0fd-9380-42f1-bef9-260117a50f91",
+      "d2934021-e575-427e-8556-b6c0176b88df",
+      "d498ef0b-358b-4f38-bbc5-02bccfbe7fef",
+      "d5e7e757-ef91-491e-862d-2a75dccdb20c",
+      "d6bae324-1f94-4630-8d05-60c52268f9c4",
+      "d7996067-1dcd-48cb-ba56-aee1193ec2dd",
+      "dbe61c26-4e1e-45ca-a35a-e09efdea8087",
+      "dd5d41d1-3677-4494-911a-f1dbe95fc53f",
+      "dfd651c7-6230-4b30-9867-499341fe3c06",
+      "e5a27183-7c0e-4f72-bb74-c33f3e13f738",
+      "e5cbde9c-ee1e-46e0-ab72-02be63544832",
+      "e76e1b7c-a643-434f-afee-3fd08a1d8067",
+      "e9ace7a7-0bb4-4f30-a3f7-94558e40e5b1",
+      "ea5c4ba1-cde0-4cb9-b162-2a35c8913a39",
+      "ebc78e9b-2c54-4cb9-8c9c-e62674311dbf",
+      "ec22c24c-b4d6-4488-b245-e2762d514c47",
+      "ec98371a-4c26-4dcc-8e57-2655217bdf83",
+      "ecec2378-24e1-44d7-b1cc-b843032b99e0",
+      "f01deae6-169b-4b26-9b43-fddd1e7017eb",
+      "f46591ba-6166-449a-9291-9e63ae77148a",
+      "f5ac6f69-df17-40a6-b9ce-3ad51c5f9c43",
+      "f65aebc5-2e11-4fad-bafa-cad9f2f95794",
+      "f90c40d1-e869-4f68-8833-6ecedd38589c",
+      "fa48119b-7705-4931-955b-55f8d0c9a27a"
+    ],
+    "unresolvedParameterSha256": "dd3c670b64b7b0702bcf986a6669b28b38b75e7817ed8d2af5cbd90ce1f2d8ce",
+    "setMatches": true,
+    "transactionIsolation": "repeatable read",
+    "elapsedMs": 129.075
+  }
+}
