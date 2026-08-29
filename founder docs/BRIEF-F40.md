@@ -1,14 +1,16 @@
 # BRIEF F40 — two candidates for the coarse diagnostic, measured side by side
 
-**Version 2.** v1 (`54b3284`) was reviewed and returned `NO-GO` with eight
-findings; all eight stood, and two were confirmed against the artifacts rather
-than conceded. What changed is listed at the end. The founder opened architectural change on 2026-08-29 after F39.
+**Version 3.** v1 (`54b3284`) and v2 (`b368072`) were each reviewed and each
+returned `NO-GO` — eight findings then seven, all fifteen upheld. Three were
+confirmed against the artifacts rather than conceded. Two review rounds is this
+project's limit, so v3's corrections were made inline and this version ships. What changed is listed at the end. The founder opened architectural change on 2026-08-29 after F39.
 This round still changes **no product source**: it measures two candidates in a
 measurement file so the architectural decision is made on numbers.
 
 ## Revision
 
-Written against `77a13bd` on `main`, with the commit adding this brief on top.
+Written against `77a13bd` on `main`; `54b3284` carried v1, `b368072` carried v2,
+and the commit adding this v3 sits on top.
 The identity check is **internal to this document**: header, this section and
 any changelog must agree on the version. Commit subjects are not part of it, and
 later documentation-only commits are expected. Before starting, confirm
@@ -41,15 +43,31 @@ confuse them.** In `F38-results/c1-edge-analysed.json`:
 | `Plan.Plans[10]…` | `91,637` | normal resolution (`resolved_values`) |
 | `Plan.Plans[13]…` | `846,279` | **the coarse diagnostic** |
 
-Only the second is this round's subject. v1 said "the `fact_value` partition
-`Append`" as though there were one. Identify the coarse subtree structurally —
-the `UNION ALL` member fed by `coarse_values` — and take your numbers from
-fact-partition scans **within it**. For candidate A that means **statement 2
-only**.
+Only the second is this round's subject.
 
-**A candidate that no longer contains that `Append` has changed topology, which
-is a valid outcome, not an extraction failure.** Report what replaced it and its
-loops, time and buffers.
+**Extraction rule, and it must survive a rewrite that inlines `coarse_values`:**
+identify the diagnostic branch as the `UNION ALL` member whose raw `Output`
+contains the literal `'#N/A'::text`. In `F38-results/c1-edge-analysed.json`
+exactly one member carries it, and it is `Plan.Plans[13]`. **Fail closed on zero
+or more than one such member.** For candidate A the diagnostic branch is
+statement 2 by identity, not by search.
+
+Then:
+
+- take **inclusive time and shared blocks from the branch root**, once —
+  summing a node with its own descendants double-counts both;
+- **enumerate every leaf `fact_value_*` scan inside that branch separately** and
+  report each one's loops.
+
+A candidate that no longer contains an `Append` there has changed topology,
+which is a valid outcome and not an extraction failure — report the replacement's
+leaf scans, and say plainly that its loop count is **not commensurable** with
+main's `846,279` when the topology differs.
+
+v1 pointed at "the `UNION ALL` member fed by `coarse_values`", which stops being
+findable the moment a candidate inlines that CTE, and F39's
+`coarseCandidateRows()` (`resolve-bindings.f39.ts:389`) takes the first
+qualifying member and is not safe for a new topology.
 
 ## Where this stands
 
@@ -146,11 +164,20 @@ wrong in a way that matters: a failed arbitrary pick cannot justify
 `NEITHER` for forms never run, and trying several then keeping the best is
 post-measurement selection.
 
-So: **enumerate the forms you will attempt as `B1`, `B2`, `B3` before running
-anything**, name each one's SQL shape in the report, and **report every one
-separately** with its own equality, loops, time, buffers and p95. Do not
-generalise one form's result to the others, and do not add a form after seeing a
-result. If you attempt only one, say so and scope the verdict to it.
+So: **write a preflight manifest before any timing runs** — a committed file
+naming each variant `B1`, `B2`, … with its exact structural recipe, not a family
+name. "`DISTINCT ON`", "`LATERAL`" and "semi-join" are families; the manifest
+must say what the SQL does. The verifier reads that manifest and **refuses any
+variant not named in it**, so treatment selection provably precedes results.
+
+Report every variant separately with its own equality, loops, time, buffers and
+p95. Do not generalise one form's result to another, and do not add a form after
+seeing a result.
+
+**A verdict may never close a form that was never run.** Report
+`F40_ATTEMPTED_VARIANTS` and use `NEITHER_TESTED` — not `NEITHER` — when the
+attempted variants all failed; the machine header must not read as though
+unattempted forms were rejected.
 
 The brief does not prescribe the SQL because F39 prescribed a rewrite PostgreSQL
 declined to honour. It does require that each form's numbers be reported on its
@@ -177,24 +204,43 @@ Then, per candidate:
   reported separately as a materiality figure and never used to decide `SHAPE`.
 - `F40_<X>_ANALYSED_P95_MS` and the same for unanalysed, measured against main in
   the same run.
-- `F40_<X>_STATEMENT_BELOW_3000_MS` and `F40_<X>_STATEMENT_BELOW_2000_MS` —
-  named for what they measure. Statement time is a lower bound on detail
+- `F40_<X>_BELOW_3000_MS` and `F40_<X>_BELOW_2000_MS`, beside
+  `F40_<X>_TIMING_SOURCE` so a reader knows whether the number is statement time
+  or candidate A's whole resolver path. Statement time is a lower bound on detail
   latency, so `YES` means "not yet ruled out", never "meets the promise".
 - `F40_<X>_UNANALYSED_REGRESSION` = candidate p95 ÷ main p95 in the same run.
   **> 1.20 is a `FAIL`** regardless of the analysed gain.
 
-**Timing protocol, pre-committed:** two discarded warm-ups then **20 recorded
-observations** per variant, nearest-rank p95, in a **balanced round-robin over
-all variants** — main, A, B1, B2… — rotating the starting variant each cycle so
-no variant is systematically preceded by the same one. v1 said "ABBA order",
-which only defines two variants and this round has at least three. Record the
-realised order in the artifact.
+**Timing protocol, pre-committed: measure each candidate against main
+pairwise**, never in one multi-variant rotation. Each pair — main against exactly
+one candidate — runs on its **own fresh database**, two discarded warm-ups then
+**20 recorded observations** each, nearest-rank p95, in **ABBA order**
+(`main, candidate, candidate, main` repeated). Compare candidates to each other
+only through their **normalised ratio to their own pair's main**.
+
+v1 asked for a round-robin that rotated only the starting variant, which does not
+balance predecessors at all: over 20 cycles of `main, A, B1` the pair `A→B1`
+occurs 14 times and `B1→A` 7, so order effects stay attached to specific
+variants. ABBA over a pair is balanced by construction, and it is what F39
+already implements.
 
 For candidate A, report statement 1 and statement 2 separately **and an outer
 timer wrapping the entire `REPEATABLE READ` invocation** — transaction open, both
 statements, the unresolved-set computation between them, and commit. **The outer
-timer is what every threshold above uses.** The sum of two statement times is a
-lower bound on A's real cost, not A's cost, and v1 used it for the thresholds.
+timer is what every threshold uses.** The sum of two statement times is a lower
+bound on A's cost, not A's cost.
+
+**That quantity is not statement time, so it is not labelled `STATEMENT`.**
+Candidate A's `timingSource` is `RESOLVER_PATH`; main and every B form are
+`STATEMENT`. The threshold fields are named `F40_<X>_BELOW_3000_MS` and
+`F40_<X>_BELOW_2000_MS` accordingly. v1 required `STATEMENT` on a measurement
+that wraps a transaction and a JavaScript computation.
+
+**One function, both purposes.** The controls and the timed observations must
+call the **same** `runCandidateA()`; a standalone isolation probe can pass while
+the timed path uses a different transaction wrapper. Every A observation records
+`transactionIsolation`, and the red case runs that same function under
+`READ COMMITTED`.
 
 Report every number whatever it is. **Never loosen any of these.** The verdict
 routes a next brief and authorises no product change; editing the resolver
@@ -231,20 +277,39 @@ Carry these forward and add two:
    `resolve-bindings.f33-equality.ts:121`, neither of which this round uses. So
    an implementation of B written as *"a non-void fact exists"* — the exact error
    the semantics section warns about — **passes every equality fixture currently
-   available.** Add to the coarse fixture: one coordinate holding an **older
-   non-void row and a newer void row**, and one coordinate whose tie on
-   `valid_from` must be decided by `fact_id DESC`. Watch the
-   `EXISTS(non-void)` form go red against it, then restore.
+   available.** Add to the coarse fixture **two bindings, kept separate** so
+   another qualifying coordinate cannot mask either:
+
+   - **binding V1** — one ancestor coordinate with an **older non-void** row and
+     a **newer void** row (`valid_from` strictly later). Expected: **no `#N/A`**.
+   - **binding V2** — one ancestor coordinate with two rows at the **same
+     `valid_from`**: the **lower `fact_id` non-void**, the **higher `fact_id`
+     void**. Expected: **no `#N/A`**.
+
+   V1 reddens an `EXISTS(non-void)` form. V2 reddens a form that drops
+   `fact_id DESC` from the ordering. **Watch both go red independently**, then
+   restore. v1 asked for "a tie" without saying which id is larger, which row is
+   void, or what the expected output is — a round could seed two equivalent rows
+   and truthfully claim the tie was covered.
 5. **NEW — the isolation control, candidate A only.** Run A under
    `READ COMMITTED` with a fact inserted between the two statements and watch
    equality break; restore under `REPEATABLE READ` and watch it hold. Follow
    `REPORT-F33.md:85-91`. **A two-statement candidate with no isolation control
    is not measured, it is assumed.**
-6. **NEW — the loop-count witness must be able to move.** Assert the extracted
-   `Append` loop count differs between main and *at least one* candidate, or
-   report plainly that both candidates left the shape unchanged. Red case: feed
-   the extractor a plan with no `fact_value` partition and watch it refuse rather
-   than return zero.
+6. **NEW — the extractor picks the coarse branch, not merely some branch.**
+   Absence is not attribution: a guard that only refuses an empty plan can still
+   confidently report the normal-resolution scans. Give the extractor **three
+   synthetic plans** and assert on each:
+
+   - one containing **both** known `Append` nodes — `91,637` and `846,279` — and
+     require it to select **only** the `'#N/A'::text` branch and return
+     `846,279`;
+   - one with **two** members carrying `'#N/A'::text`, and require it to refuse;
+   - one **replacement topology** with no `Append` in the diagnostic branch but
+     known leaf-scan counts, and require it to report those leaves and mark the
+     count **not commensurable** with main's.
+
+   Then the empty-plan red case. Restore each.
 
 Watch each red on purpose, restore it, paste both outputs.
 
@@ -295,27 +360,47 @@ F40_<X>_COARSE_BLOCKS=<number> | NA
 F40_<X>_ANALYSED_P95_MS=<number> | NA
 F40_<X>_UNANALYSED_P95_MS=<number> | NA
 F40_<X>_UNANALYSED_REGRESSION=<ratio> | NA
-F40_<X>_STATEMENT_BELOW_3000_MS=YES | NO | NA
-F40_<X>_STATEMENT_BELOW_2000_MS=YES | NO | NA
+F40_<X>_BELOW_3000_MS=YES | NO | NA
+F40_<X>_BELOW_2000_MS=YES | NO | NA
+F40_<X>_TIMING_SOURCE=STATEMENT | RESOLVER_PATH
+F40_<X>_VALID=YES | NO
 F40_<X>_ELIGIBLE=YES | NO
 
-F40_RECOMMENDED_NEXT=<variant name> | NEITHER | INCONCLUSIVE
+F40_ATTEMPTED_VARIANTS=<comma-separated variant names>
+F40_RECOMMENDED_NEXT=<variant name> | NEITHER_TESTED | INCONCLUSIVE
 ```
 
 `NA` is required wherever a gate stopped the measurement — a variant that fails
 equality publishes no timing, so those fields are `NA`, not zero. v1 demanded
 numbers it had elsewhere forbidden.
 
-**The decision rule, so the recommendation is derived and not asserted:**
+**The decision rule, in two independent stages.** v1 collapsed them and
+produced two wrong answers: a variant that left the loop count untouched but cut
+p95 from 10.3 s to 100 ms was **ineligible**, while a variant with more loops and
+a 20 s analysed p95 was **eligible and recommendable** so long as the unanalysed
+side held. Correctness gates; performance ranks; shape is a witness and never a
+gate.
 
-1. `F40_<X>_ELIGIBLE=YES` requires **all** of: `EQUALITY=PASS`;
-   `ISOLATION=PASS` where applicable; `UNANALYSED_REGRESSION ≤ 1.20`; and
-   `SHAPE=CHANGED`. Anything else is `ELIGIBLE=NO`.
-2. Among eligible variants, `F40_RECOMMENDED_NEXT` is the one with the **lowest
-   analysed p95**, and ties break toward the lower `COARSE_LOOPS`.
-3. If no variant is eligible, the answer is `NEITHER`.
-4. `INCONCLUSIVE` only when a variant was eligible but its measurement was
-   invalid — a control failed, or the run could not complete. Say which.
+**Stage 1 — validity.** `F40_<X>_VALID=YES` requires `EQUALITY=PASS`,
+`ISOLATION=PASS` where applicable, and every control green for that variant.
+`VALID=NO` means the variant was not measured; its performance fields are `NA`
+and it takes no part in stage 2.
+
+**Stage 2 — ranking, over valid variants only.**
+`F40_<X>_ELIGIBLE=YES` requires `analysed p95 < main's analysed p95` **and**
+`UNANALYSED_REGRESSION ≤ 1.20`. `SHAPE`, `COARSE_LOOPS`, `COARSE_INCLUSIVE_MS`
+and `COARSE_BLOCKS` are reported as diagnostic witnesses that explain *why* a
+variant did or did not help; **none of them gates eligibility.**
+
+3. `F40_RECOMMENDED_NEXT` is the eligible variant with the lowest analysed p95;
+   ties break toward the lower `COARSE_LOOPS`.
+4. If every variant is valid and none is eligible, the answer is
+   `NEITHER_TESTED` with `F40_ATTEMPTED_VARIANTS` listing what actually ran.
+5. `INCONCLUSIVE` when **no** variant reached `VALID=YES`, or when the run could
+   not complete. Say which. v1 defined it so that it could never occur.
+
+**Recommending a variant means "measure or design the product change next", never
+"implement it".** Editing the resolver is Ask first and belongs to the founder.
 
 A recommendation must be reproducible from the header alone. If it is not, the
 header is missing a field and you should say so rather than explain it in prose.
@@ -375,3 +460,38 @@ removes or reshapes work, it does not fix a cardinality estimate.
    a gated failure, `INCONCLUSIVE` exists, and the header carries the main
    baselines and A's isolation status so the recommendation is reproducible from
    the header alone.
+
+
+## Changed from v2
+
+Seven findings, all upheld. Fixed inline: two review rounds is the limit.
+
+1. **The decision rule contradicted the brief's own measurement pair.** It gated
+   eligibility on `SHAPE=CHANGED`, so a variant that cut p95 from 10.3 s to
+   100 ms with unchanged loops was ineligible, while one with more loops and a
+   20 s p95 was recommendable. Split into validity (correctness gates) and
+   ranking (performance); shape is now a witness, never a gate. `INCONCLUSIVE`
+   was also unreachable as defined.
+2. **The extraction rule was not reproducible** once a candidate inlines
+   `coarse_values`. The diagnostic branch is now identified by the `UNION ALL`
+   member whose `Output` carries `'#N/A'::text` — exactly one does in F38's
+   artifact — failing closed on zero or several, with inclusive time and blocks
+   taken once at the branch root and leaf scans enumerated separately.
+3. **The "balanced round-robin" was not balanced**: rotating the start of a
+   cyclic order leaves `A→B1` occurring twice as often as `B1→A`. Replaced with
+   pairwise ABBA against main on independent fresh databases, compared by
+   normalised ratio.
+4. **Candidate A's number is not statement time.** It is `RESOLVER_PATH`, the
+   threshold fields are renamed, and the controls and the timed observations must
+   call the same `runCandidateA()` so the isolation proof binds to the measured
+   path.
+5. **The tie fixture was indistinguishable.** Now two separate bindings with
+   stated `fact_id` order, `is_void` per row and expected output, reddening
+   `EXISTS(non-void)` and a dropped `fact_id DESC` independently.
+6. **B forms were still chosen after the brief.** A preflight manifest is
+   committed before timing and the verifier refuses any variant not in it;
+   `NEITHER_TESTED` and `F40_ATTEMPTED_VARIANTS` replace a `NEITHER` that read as
+   though unattempted forms had been rejected.
+7. **Control 6 tested absence, not attribution.** Three synthetic plans now
+   require the extractor to pick the coarse branch out of two, refuse two
+   `#N/A` members, and handle a replacement topology.
