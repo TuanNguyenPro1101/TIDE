@@ -586,6 +586,19 @@ function containsFactPartition(node: ExplainNode): boolean {
   return allPlanNodes(node).some(({ node: child }) => String(child['Relation Name'] ?? '').startsWith('fact_value_'));
 }
 
+function diagnosticPlanNodes(root: ExplainNode, rootPath: string): readonly { readonly node: ExplainNode; readonly path: string }[] {
+  const nodes: { readonly node: ExplainNode; readonly path: string }[] = [];
+  const visit = (node: ExplainNode, nodePath: string, underInitPlan: boolean): void => {
+    if (underInitPlan) return;
+    nodes.push({ node, path: nodePath });
+    for (const [index, child] of (node.Plans ?? []).entries()) {
+      visit(child, `${nodePath}.Plans[${index}]`, child['Parent Relationship'] === 'InitPlan');
+    }
+  };
+  visit(root, rootPath, false);
+  return nodes;
+}
+
 function outputContainsNa(node: ExplainNode): boolean {
   const output = node.Output;
   if (Array.isArray(output)) return output.some((value) => String(value).includes("'#N/A'::text"));
@@ -608,14 +621,15 @@ function extractCoarseDiagnostic(plan: ExplainPlan, label: string, identity: 'un
   if (identity === 'statement2' && !outputContainsNa(selected.node)) throw new Error(`F40 ${label} statement-2 root has no #N/A output.`);
   const branchPath = identity === 'statement2' ? 'Plan' : `Plan.Plans[${selected.index}]`;
   const branchMetric = nodeMetric(selected.node, branchPath);
-  const appendNodes = allPlanNodes(selected.node)
+  const branchNodes = diagnosticPlanNodes(selected.node, branchPath);
+  const appendNodes = branchNodes
     .filter(({ node }) => node['Node Type'] === 'Append' && containsFactPartition(node));
   if (appendNodes.length > 1) throw new Error(`F40 ${label} coarse extractor found ${appendNodes.length} fact Append nodes in one diagnostic branch.`);
   const append = appendNodes[0];
   const coarseLoops = append && typeof append.node['Actual Loops'] === 'number'
     ? append.node['Actual Loops']
     : null;
-  const leaves = allPlanNodes(selected.node)
+  const leaves = branchNodes
     .filter(({ node }) => String(node['Relation Name'] ?? '').startsWith('fact_value_'))
     .map(({ node, path: nodePath }) => nodeMetric(node, nodePath));
   return {
