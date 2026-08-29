@@ -1,7 +1,7 @@
 # BRIEF F39 — measure the ceiling of pushing the coarse anti-join down
 
-**Version 2.** v1 (`90d9354`) was reviewed and returned `NO-GO` with seven
-findings; all seven stood after I checked them against the artifact and the
+**Version 3.** v1 (`90d9354`) and v2 (`d602bbc`) were each reviewed and each
+returned `NO-GO` — seven findings then six, all thirteen upheld after I checked them against the artifact and the
 source. What changed is listed at the end. F38 (merged `403dc3f`) answered the attribution question and its
 raw artifacts contain the mechanism. This round measures whether one specific
 change would remove the cost. It **candidates in a measurement file and changes
@@ -9,10 +9,13 @@ no product source.**
 
 ## Revision
 
-Written against `403dc3f`. **Three documentation commits sit above it**:
-`b64f3b9` (F39 v1), `90d9354` (a citation correction) and the commit carrying
-this v2. `git diff 403dc3f..HEAD -- apps packages deploy` is empty — nothing
-product-side has moved. v1 said "one commit" and then instructed the round to
+Written against `403dc3f`. **Four documentation commits sit above it**:
+`b64f3b9` (F39 v1), `90d9354` (a citation correction), `d602bbc` (v2) and
+`69927ef` (a `CLAUDE.md` rule), plus the commit carrying this v3.
+`git diff 403dc3f..HEAD -- apps packages deploy` is empty — nothing
+product-side has moved. **Further documentation-only commits above this one are
+expected and are not a reason to stop**, provided that diff stays empty. Check
+the diff rather than counting commits; stop only if product source moved. v1 said "one commit" and then instructed the round to
 stop if more had landed, which would have stopped the round on the brief's own
 revisions. Header, this section and the changelog must agree; if they do not,
 stop.
@@ -151,8 +154,13 @@ So this round times **the resolver statement**, not the detail endpoint:
 2. Derive the **candidate** statement from that captured SQL by the two moves
    above, and compute its own SHA-256 **before** any timing run.
 3. Execute both statements yourself against the same database with the same
-   parameters, **interleaved** — main, candidate, main, candidate — for two
-   discarded warm-ups and twenty recorded observations each, nearest-rank p95.
+   parameters, in **ABBA order** — `main, candidate, candidate, main` repeated —
+   for two discarded warm-ups and twenty recorded observations each,
+   nearest-rank p95, with the realised order recorded in the artifact. A fixed
+   `main, candidate` pair would warm the candidate's pages with main's read
+   immediately before every recorded candidate sample, and the benefit does not
+   run the other way; two warm-ups do not remove an effect repeated on all
+   twenty.
 4. Every timing observation records which SHA-256 it executed. **Assert each
    observation's hash matches the statement it claims to be**, and that exactly
    one resolver statement executed per observation. An observation whose hash
@@ -184,9 +192,15 @@ fixture where the coarse branch actually **emits rows** — see Control 2.
 **Then the timing bars**, chosen against the product promise (§5b: p95 < 2 s,
 hard < 3 s) rather than against the number we happen to measure:
 
-- `F39_CLEARS_HARD_LIMIT=YES` if the analysed candidate **statement** p95 is
-  **< 3,000 ms**.
-- `F39_CLEARS_P95=YES` if it is **< 2,000 ms**.
+- `F39_STATEMENT_BELOW_3000_MS=YES` if the analysed candidate **statement** p95
+  is **< 3,000 ms**.
+- `F39_STATEMENT_BELOW_2000_MS=YES` if it is **< 2,000 ms**.
+
+These are named for what they measure, not for what they would mean if the
+statement were the whole request. v2 called them `F39_CLEARS_HARD_LIMIT` and
+`F39_CLEARS_P95`, which a reader of the machine-readable header alone would
+correctly parse as "meets the product promise" — the exact misleading headline
+the surrounding prose disclaims.
 
 Both bars come from §5b and are applied to statement time, which is a lower
 bound on detail time. A `YES` therefore means "not yet ruled out", never
@@ -229,13 +243,32 @@ and assert equality there too. **It must contain both a resolved binding and an
 `AGG_METHOD_UNSUPPORTED` binding**, because both anti-joins move and a fixture
 holding only resolved bindings cannot tell you whether the unsupported predicate
 moved correctly. Watch it red by removing the coarse branch from the candidate
-and confirming that fixture, and only that fixture, goes red; watch it red a
-second time by moving only the `resolved_values` predicate and leaving the
-`unsupported_values` one behind.
+and confirming that fixture, and only that fixture, goes red.
 
-**Control 3 — the timing is not the instrumented run.** Carry F38's
-`timingSource` field, `DETAIL` or `EXPLAIN_ANALYZE`, and refuse any p95 witness
-carrying `EXPLAIN_ANALYZE`. Reuse F38's implementation.
+The one-predicate case **cannot be caught by equality** and v2 was wrong to ask
+for it that way: moving only the `resolved_values` predicate leaves the final
+`unsupported_values` anti-join in place, which still suppresses the row, so
+results stay identical. Catch it structurally and by work instead:
+
+- **Structural:** assert both `NOT EXISTS` predicates appear inside
+  `coarse_candidates` and **neither remains** in the final branch, with exact
+  occurrence counts on the candidate SQL. Red case: a candidate that moved one.
+- **Work:** give the unsupported binding **its own ancestor-period fact**, so
+  the omitted pushdown produces measurable discarded work, and assert the
+  candidate's `coarse_candidates` executed-row count falls. Without that fact
+  there is nothing for the missing predicate to waste, and the witness is inert.
+
+An inert break reads exactly like a blind fixture, and only one of the two is a
+finding.
+
+**Control 3 — the timing is the statement, and is not the instrumented run.**
+F38's `timingSource` type is `'DETAIL' | 'EXPLAIN_ANALYZE'`
+(`apps/api/test/measurements/f38.ts:44`) and its verifier requires `DETAIL`
+(`:230`). **This round does not time `DETAIL`.** Define your own source
+`'STATEMENT' | 'DETAIL' | 'EXPLAIN_ANALYZE'`, require `STATEMENT` on every
+recorded observation, and watch **both** other values go red. Do not reuse F38's
+verifier unchanged — v2 told you to, and a faithful round would have had to
+mislabel statement time as `DETAIL` to satisfy its own control.
 
 **Control 4 — the two sides are the same workload.** Assert both statements run
 against the same fixture with the same input manifest — entity, period `2026-03`,
@@ -287,15 +320,18 @@ F39_ANALYSED_CANDIDATE_P95_MS=<number>
 F39_UNANALYSED_MAIN_P95_MS=<number>
 F39_UNANALYSED_CANDIDATE_P95_MS=<number>
 F39_UNANALYSED_REGRESSION=<ratio>
-F39_CLEARS_HARD_LIMIT=YES | NO
-F39_CLEARS_P95=YES | NO
+F39_STATEMENT_BELOW_3000_MS=YES | NO
+F39_STATEMENT_BELOW_2000_MS=YES | NO
 ```
 
 Then the conditions block; both equality witnesses with their SHA-256s; the
 coarse-emitting fixture and what it asserts; the four controls red and restored;
 the timing table with `timingSource`; and a node table for the candidate's
-analysed plan restricted to nodes that actually carry rows. And **what you could
-not do.**
+analysed plan **ranked by inclusive cumulative time and buffers, never filtered
+by output rows** — every node with `Actual Loops > 0` and inclusive time at or
+above **50 ms** is reported, a cutoff fixed here before execution. A zero-row
+node that consumed time is exactly what this table exists to show; v1 and v2
+both told you to delete it. And **what you could not do.**
 
 If equality fails, that is the report — a candidate that changes answers is a
 complete and useful result.
@@ -341,3 +377,32 @@ Seven findings, all upheld:
    self time; multiplied per-loop figures are approximate; and the unanalysed
    branch root is `77.452 ms`, not the `48 ms` v1 quoted, which was an inner
    node.
+
+## Changed from v2
+
+Six findings, all upheld:
+
+1. **The report contract still deleted the hotspot.** Control 1 was rebuilt in
+   v2 but the report section still said "restricted to nodes that actually carry
+   rows" — my patch silently failed to match and I did not check. The node table
+   is now ranked by inclusive time and buffers with a 50 ms cutoff fixed before
+   execution, never filtered by output rows.
+2. **Control 3 demanded a false label.** F38's `timingSource` admits only
+   `DETAIL` or `EXPLAIN_ANALYZE`; this round times neither, so a faithful
+   implementation would have had to mislabel statement time as `DETAIL`. `F39`
+   defines `STATEMENT` and reddens both other values.
+3. **Control 2's one-predicate red case was inert.** Moving only the
+   `resolved_values` predicate leaves the final `unsupported_values` anti-join
+   suppressing the row, so equality stays green. Replaced with a structural
+   occurrence assertion plus a work witness, and the unsupported binding now
+   needs its own ancestor-period fact or the break has nothing to reveal.
+4. **The fixed `main, candidate` order favoured the candidate**, because main
+   warms the pages the candidate reads immediately before every recorded sample.
+   Now ABBA, with the realised order recorded.
+5. **The machine-readable headline overclaimed.** `F39_CLEARS_P95=YES` parses as
+   "meets the promise" to anyone reading only the first lines. Renamed to
+   `F39_STATEMENT_BELOW_2000_MS` and `F39_STATEMENT_BELOW_3000_MS`.
+6. **The revision section went stale again**, this time because I committed a
+   `CLAUDE.md` rule after the brief. It now names all four commits and tells you
+   to check `git diff 403dc3f..HEAD -- apps packages deploy` rather than count
+   commits.
