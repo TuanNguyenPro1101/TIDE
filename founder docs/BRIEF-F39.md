@@ -62,7 +62,7 @@ That branch is `coarse_values`, defined at
 `:634`. `coarse_candidates` joins `request_methods × binding_period ×
 period_ancestors × entity_scope × fact_value` **for every binding**. The filter
 that decides whether any of it is wanted is applied only afterwards, in the
-`UNION ALL` branch at `:702-720`:
+`UNION ALL` branch at `:702-721`, whose anti-join gate is `:712-721`:
 
 ```sql
 FROM coarse_values coarse
