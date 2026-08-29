@@ -582,6 +582,12 @@ function candidateNodeTable(plan: ExplainPlan): readonly NodeMetric[] {
       || left.path.localeCompare(right.path));
 }
 
+function assertExecutedWork(node: ExplainNode, label: string): void {
+  const loops = Number(node['Actual Loops'] ?? 0);
+  const inclusiveMs = Number(node['Actual Total Time'] ?? 0) * loops;
+  if (loops <= 0 || inclusiveMs <= 0) throw new Error(`${label} requires executed work: loops=${loops}, inclusiveMs=${roundMs(inclusiveMs)}.`);
+}
+
 function containsFactPartition(node: ExplainNode): boolean {
   return allPlanNodes(node).some(({ node: child }) => String(child['Relation Name'] ?? '').startsWith('fact_value_'));
 }
@@ -1054,20 +1060,24 @@ async function controlExecutedWork(restore: boolean): Promise<void> {
   if (!artifact.candidateAnalysedPlan) throw new Error('F40 C1 has no analysed candidate plan.');
   const diagnostic = extractCoarseDiagnostic(artifact.candidateAnalysedPlan, 'B1');
   if (restore) {
-    if (diagnostic.coarseLoops === null || diagnostic.coarseLoops <= 0) throw new Error('F40 C1 restored guard found no executed diagnostic work.');
+    const append = diagnostic.appendPath
+      ? allPlanNodes(artifact.candidateAnalysedPlan.Plan).find(({ path: nodePath }) => nodePath === diagnostic.appendPath)?.node
+      : undefined;
+    if (!append) throw new Error('F40 C1 restored guard found no diagnostic fact Append.');
+    assertExecutedWork(append, 'F40 C1 restored guard');
     console.log(JSON.stringify({ kind: 'f40-control', control: 'C1', restored: true, coarseLoops: diagnostic.coarseLoops }));
     return;
   }
   try {
-    if (0 <= 0) throw new Error('F40_CONTROL1_RED synthetic node has Actual Loops=0; executed work is required.');
+    assertExecutedWork({ 'Actual Loops': 0, 'Actual Total Time': 100 }, 'F40_CONTROL1_RED synthetic node');
   } catch (error) {
     throw new Error(`F40_CONTROL1_RED ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-async function controlTimingSource(source: TimingSource, restore: boolean): Promise<void> {
+async function controlTimingSource(source: 'DETAIL' | 'EXPLAIN_ANALYZE', restore: boolean): Promise<void> {
   const artifact = await readPairArtifact('B1', 'five-tables-plus-edge-analysed');
-  const expected = restore ? 'STATEMENT' : source;
+  const expected: TimingSource = restore ? 'STATEMENT' : source as unknown as TimingSource;
   try {
     assertTimingSource({ timingSource: expected }, 'STATEMENT');
   } catch (error) {
@@ -1084,6 +1094,35 @@ function assertWorkloadAndHash(manifest: InputManifest, compiledSqlSha256: strin
 }
 
 async function controlWorkload(caseName: string, restore: boolean): Promise<void> {
+  if (caseName === 'unresolved') {
+    const fixture = await createF37Fixture('c1-detail', 'five-tables-analysed-edge-unanalysed');
+    try {
+      const input = makeInput(fixture);
+      const main = await captureCompiledResolution(fixture.ownerDatabase, input);
+      const mainResult = await statementResult(fixture.ownerDatabase, main);
+      const normal = await runCandidateA(fixture.ownerDatabase, main, input, { isolation: 'repeatable read' });
+      assertEquality(mainResult, normal, 'F40 A unresolved-set control baseline');
+      const droppable = normal.expectedUnresolvedBindingIds.find((bindingId) => factForBinding(mainResult.resolution, bindingId) === null);
+      if (!droppable) throw new Error('F40 A unresolved-set control found no unresolved binding with no output witness.');
+      const wrongSet = normal.expectedUnresolvedBindingIds.filter((bindingId) => bindingId !== droppable);
+      const unguarded = await runCandidateA(fixture.ownerDatabase, main, input, { isolation: 'repeatable read', unresolvedOverride: wrongSet, enforceUnresolvedSet: false });
+      assertEquality(mainResult, unguarded, 'F40 A unresolved-set shrink control');
+      if (unguarded.setMatches) throw new Error('F40 A unresolved-set shrink control did not record a mismatch.');
+      if (restore) {
+        if (!normal.setMatches) throw new Error('F40 A restored unresolved-set guard is not green.');
+        console.log(JSON.stringify({ kind: 'f40-control', control: 'C3-unresolved', restored: true, unresolvedCount: normal.expectedUnresolvedBindingIds.length, parameterSha256: normal.unresolvedParameterSha256 }));
+        return;
+      }
+      try {
+        await runCandidateA(fixture.ownerDatabase, main, input, { isolation: 'repeatable read', unresolvedOverride: wrongSet });
+      } catch (error) {
+        throw new Error(`F40_CONTROL3_RED_unresolved equality stayed green while the set guard failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      throw new Error('F40_CONTROL3_RED_unresolved the shrunk unresolved set was accepted.');
+    } finally {
+      await fixture.close();
+    }
+  }
   const artifact = await readPairArtifact('B1', 'five-tables-plus-edge-analysed');
   const alteredManifest = caseName === 'manifest' ? { ...artifact.inputManifest, cashflowBindingCount: artifact.inputManifest.cashflowBindingCount - 1 } : artifact.inputManifest;
   const alteredHash = caseName === 'sql' ? `${artifact.mainCompiledSqlSha256.slice(0, -1)}0` : artifact.mainCompiledSqlSha256;
@@ -1283,7 +1322,7 @@ async function main(): Promise<void> {
     return;
   }
   if (control === 'timing-detail' || control === 'timing-explain') {
-    await controlTimingSource(control === 'timing-detail' ? 'DETAIL' as TimingSource : 'EXPLAIN_ANALYZE' as TimingSource, restore);
+    await controlTimingSource(control === 'timing-detail' ? 'DETAIL' : 'EXPLAIN_ANALYZE', restore);
     return;
   }
   if (control === 'workload') {
