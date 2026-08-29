@@ -1,9 +1,11 @@
 # BRIEF F38 — attribute the `entity_edge` plan flip
 
-**Version 2.** Version 1 (`3f5adfe`) was reviewed and returned `NO-GO` with nine
-findings, all of which stood after I checked them. Two were factual errors I
-proved against the running database, not matters of judgement. What changed is
-listed at the end so a reader of v1 does not have to diff.
+**Version 3.** This brief has been through two review rounds and both returned
+`NO-GO` — nine findings against v1 (`3f5adfe`) and two against v2 (`1db7d3c`).
+All eleven stood after I checked them; four were factual errors I proved against
+the running database rather than conceded on argument. Two sections at the end,
+"Changed from v1" and "Changed from v2", list every correction so you do not
+have to diff three revisions.
 
 **This round measures and explains. It changes no product code and no
 threshold.** Its entire deliverable is an answer to one question, plus the
@@ -12,10 +14,16 @@ no second objective to spend the remaining time on.
 
 ## Revision
 
-Written against `3f5adfe` on `main`. The commit that adds this version sits on
-top of it, so by the time you read this the brief is one commit behind itself.
-If `main` has moved further than that, say so before starting and name what
-landed — a brief citing a tree that no longer exists is my error, not yours.
+This version was written against `1db7d3c` and lands as `bfe2133` on `main`, so
+the brief is one commit behind itself the moment it exists. If `main` has moved
+further than that one commit, say so before starting and name what landed — a
+brief citing a tree that no longer exists is my error, not yours.
+
+The version number in the header, in this section and in the changelogs must
+agree. **They did not in the first issue of v3**: the body still said "Version
+2" while the commit and the assignment prompt said v3, and the round correctly
+stopped rather than guessing which was the specification. If you find that
+again, stop again.
 
 ## Why this round exists
 
