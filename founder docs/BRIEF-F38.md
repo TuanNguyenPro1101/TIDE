@@ -1,5 +1,10 @@
 # BRIEF F38 — attribute the `entity_edge` plan flip
 
+**Version 2.** Version 1 (`3f5adfe`) was reviewed and returned `NO-GO` with nine
+findings, all of which stood after I checked them. Two were factual errors I
+proved against the running database, not matters of judgement. What changed is
+listed at the end so a reader of v1 does not have to diff.
+
 **This round measures and explains. It changes no product code and no
 threshold.** Its entire deliverable is an answer to one question, plus the
 evidence for that answer. If the answer arrives early, stop and report; there is
@@ -7,159 +12,241 @@ no second objective to spend the remaining time on.
 
 ## Revision
 
-Written against `f5f1cc4` on `main`. The commit that adds this brief will sit on
-top of it, so by the time you read this the brief is one commit behind itself;
-nothing else is expected to have landed in between. If `main` has moved further
-than that one commit, say so in your report before starting and name what
-landed — a brief that cites a tree that no longer exists is my error, not yours.
+Written against `3f5adfe` on `main`. The commit that adds this version sits on
+top of it, so by the time you read this the brief is one commit behind itself.
+If `main` has moved further than that, say so before starting and name what
+landed — a brief citing a tree that no longer exists is my error, not yours.
 
 ## Why this round exists
 
-F37 Round 2 (`founder docs/REPORT-F37-R2.md`, measured 2026-08-27) found that
-the resolver is not uniformly slow. It has two speeds, and which one you get
-depends on whether PostgreSQL has statistics for `entity_edge`.
+F37 Round 2 (`founder docs/REPORT-F37-R2.md`, measured 2026-08-27) found the
+resolver has two speeds, and which one you get depends on whether PostgreSQL has
+statistics for `entity_edge`.
 
-All numbers below are from cell C1 of that round, under these conditions:
-worktree `TIDE-f37-r2-real-entities`, Node `v22.18.0`, Apple silicon `arm64`,
-10 logical CPUs, PostgreSQL `17.10` in the worktree Compose service on
-`127.0.0.1:15432`, no Compose CPU or memory limit, product limiter ceiling 2,
-`statement_timeout` 30 s. The fixture held 18 entities (1 `PARENT`,
-17 `MEMBER_UNIT`), 17 direct active edges, 66 periods, CASHFLOW binding count
-101, DEBT_PLAN binding count 37, period `2026-03`, 38 submissions, 577 fact
-rows. The measurement is 20 detail reads per cell.
+Conditions for every number below: worktree `TIDE-f37-r2-real-entities`, Node
+`v22.18.0`, Apple silicon `arm64`, 10 logical CPUs, PostgreSQL `17.10` in the
+worktree Compose service on `127.0.0.1:15432`, no Compose CPU or memory limit,
+product limiter ceiling 2, `statement_timeout` 30 s. Fixture: 18 entities
+(1 `PARENT`, 17 `MEMBER_UNIT`), 17 direct active edges, 66 periods, CASHFLOW
+binding count 101, DEBT_PLAN 37, period `2026-03`, 38 submissions, 577 fact
+rows. Cell C1, CASHFLOW.
 
-| C1 detail, CASHFLOW | p95 durable | plan fingerprint |
+| `entity_edge` | p95 durable | plan fingerprint |
 |---|---:|---|
-| `entity_edge` **not** analysed | `76.341 ms` | `9567ab6e…d27ae32c1c79a8579b5e3e6acff078` |
-| `entity_edge` analysed | `10,251.883 ms` | `3fe37a60…7846826df41f9b16f8dcb7bd8b` |
+| **not** analysed | `76.341 ms` | `9567ab6e…d27ae32c1c79a8579b5e3e6acff078` |
+| analysed | `10,251.883 ms` | `3fe37a60…7846826df41f9b16f8dcb7bd8b` |
 
-That is **134× slower with better statistics**, and the compiled SQL SHA-256 is
-byte-identical across both (`659369e6…88ade712dd029540e755d12c`). Nothing about
-the query changed. Only the plan did.
+**134× slower with better statistics**, on a byte-identical compiled SQL
+SHA-256 (`659369e6…88ade712dd029540e755d12c`). Nothing about the query changed.
+Only the plan did.
 
-This matters beyond a benchmark. The fast side is the artificial one: a
-production database gets `ANALYZE` from autovacuum, from any maintenance
-`VACUUM ANALYZE`, and from the tail of every standard restore procedure — and a
-restore exercise is itself an open pilot blocker (B2.5). **We currently believe
-the slow plan is the one production will run by default.**
+### What this risk is, stated accurately
+
+v1 of this brief said production would run the slow plan "by default" via
+autovacuum. **That was wrong, and I measured it wrong-way-round.** On the
+primary demo instance:
+
+```
+autovacuum_analyze_threshold    = 50
+autovacuum_analyze_scale_factor = 0.1
+entity_edge: n_live_tup=3, n_mod_since_analyze=3,
+             last_analyze=NULL, last_autoanalyze=NULL
+```
+
+The trigger is `50 + 0.1 × rows`. At 3 edges that is 50.3; at the pilot's 17
+edges it is 51.7. A hierarchy that changes a few times a year **never crosses
+it**, so autovacuum will not analyse this table on its own.
+
+The correct statement is narrower and, if anything, more awkward: the table sits
+permanently unanalysed until a human or a script runs `ANALYZE`. The flip
+therefore arrives on a date nobody schedules — a maintenance `VACUUM ANALYZE`,
+a manual `ANALYZE`, or **the tail of a standard restore procedure**, and a
+restore exercise is itself an open pilot blocker (B2.5). Do not restate the
+premise more strongly than this paragraph does.
+
+### One measurement I can hand you
+
+Taken on the **primary demo database** — 3 edges, not the 18-entity fixture, so
+treat it as a hypothesis and not as evidence about the measured shape:
+
+```
+Nested Loop  (cost=0.15..161.15 rows=590 …) (actual … rows=3 loops=1)
+  ->  Seq Scan on entity_edge ee  (cost=0.00..15.90 rows=590 …) (actual … rows=3 loops=1)
+  ->  Index Only Scan on entity e  (cost=0.15..0.25 rows=1 …) (actual … rows=1 loops=3)
+```
+
+`590` is PostgreSQL's default guess for a never-analysed table: a **197×
+overestimate** against 3 actual rows. The obvious hypothesis is that the
+unanalysed state accidentally over-feeds the join estimate and buys a plan that
+happens to suit the real shape, and that the truth makes the planner choose
+differently. **Test it; do not assume it.**
 
 ## What has already been tried, so you do not repeat it
 
-Six rounds have attacked this, all by changing the SQL: F30 (materialised
-coordinate relations — large gain, still missed its own gate), F31 (`PERSISTS`),
-F32 (`INCONCLUSIVE`, stopped at preflight), F33 (`PERFORMANCE SURVIVOR: NO`),
-F37 R1 (`INVALID`), F37 R2 (`FAIL`). **None of them asked why the analysed plan
-is more expensive**, which is the question a 134× regression from statistics
-normally answers immediately.
+Two different kinds of round, and v1 of this brief conflated them:
 
-F31 located where the two plans first diverge and reported it as
+- **SQL candidates** — F30 (materialised coordinate relations: large gain, still
+  missed its own gate), F31 (`PERSISTS`), F32 (`INCONCLUSIVE`, stopped at
+  preflight), F33 (`PERFORMANCE SURVIVOR: NO`).
+- **Measurement rounds, which changed no resolver SQL** — F37 R1 (`INVALID`) and
+  F37 R2 (`FAIL`). `REPORT-F37-R2.md:279-289` states it explicitly.
+
+**None of them asked why the analysed plan is more expensive**, which is the
+question a 134× regression from statistics normally answers immediately.
+
+F31 located where the plans first diverge and reported it as
 `Plan.Plans[8].Plans[1]`: the `entity_scope` Nested Loop changes its join
 filter, with a downstream `es_1.binding_id = bp_3.binding_id` Merge/Hash flip.
 It did not attribute the cost.
 
 ## The gap that makes this round cheap
 
-The measurement lineage has two EXPLAIN helpers, and they are not equivalent:
+Two EXPLAIN helpers exist, and they are not equivalent:
 
 - `apps/api/test/measurements/resolve-bindings.measurement-support.ts:521` —
   `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS, FORMAT JSON)`. Carries actual
-  row counts.
-- `apps/api/test/measurements/resolve-bindings.measurement-support.ts:579` —
-  `EXPLAIN (VERBOSE, SETTINGS, FORMAT JSON)`. **Estimates only.**
+  rows.
+- `…measurement-support.ts:579` — `EXPLAIN (VERBOSE, SETTINGS, FORMAT JSON)`.
+  **Estimates only.**
 
-`apps/api/test/measurements/f37.ts:348` calls the second one. So every plan
-artifact in `founder docs/F37-R2-results/` records what the planner *predicted*
-and never what actually happened. **A mis-estimate is undetectable from an
-estimate.** That is why the flip is described by fingerprint and never
-attributed.
+`apps/api/test/measurements/f37.ts:348` calls the second. So every artifact in
+`founder docs/F37-R2-results/` records what the planner *predicted* and never
+what happened. **A mis-estimate is invisible in an estimate.** That is why the
+flip is described by fingerprint and never attributed.
 
-The 18-entity fixture already exists — `createF37Fixture(cell, state)` in
-`apps/api/test/measurements/f37-support.ts:604`, with
-`F37_STATS_STATES` at `:41`. The ANALYZE-carrying capture already exists at
-`:521`. **They have simply never been run together.**
+The 18-entity fixture already exists (`f37-support.ts:604`,
+`F37_STATS_STATES` at `:41`) and the ANALYZE-carrying capture already exists
+(`:521`). They have never been run together.
 
 ## The question
 
-> At the node where the two plans diverge, what does PostgreSQL **estimate** the
-> row count to be, and what is the **actual** row count?
+> At the node where the two plans diverge, and at every node feeding it, what
+> does PostgreSQL **estimate** the row count to be, and what is the **actual**
+> row count?
 
 Answer it for both statistics states, on the C1 detail shape at 18 entities.
 
 ## Decision rule — fixed now, before any measurement
 
-Define, per plan node, using total actual rows (`Actual Rows` × `Actual Loops`):
+### The ratio
+
+PostgreSQL reports **both** `Plan Rows` and `Actual Rows` as per-execution
+values; `Actual Loops` is separate and must not be multiplied into either side.
+v1 multiplied actual rows by loops, which would have scored a perfectly
+estimated node at `error = loops` and **manufactured a `MIS-ESTIMATE` verdict**.
+Proved on the demo instance: the inner `Index Only Scan` above has
+`rows=1 … rows=1 loops=3` — a perfect estimate that v1's formula scored as 3.
+
+Use, with both values exactly as reported:
 
 ```
 error = max(planRows, actualRows) / max(1, min(planRows, actualRows))
 ```
 
-Report `error` at every node of both plans, and identify the worst node on the
-analysed side.
+A node with `Actual Loops = 0` observed no cardinality: record it `N/A` and
+exclude it from every maximum.
 
-- **`error` ≥ 10 at the divergence node or upstream of it → verdict
-  `MIS-ESTIMATE`.** The planner is choosing badly on bad information; the next
-  round is extended statistics, an index, or a materialisation barrier — days of
-  work, no architectural change.
-- **`error` < 10 everywhere upstream of the divergence → verdict
-  `HONEST-PLAN`.** The planner is costing correctly and the query is genuinely
-  expensive at this shape; the next question is architectural (a closure table
-  over `entity_edge`, or a pinned resolution cache) and is **Ask first**.
+### The node set the verdict reads
+
+Let **D** be the first node at which the two plans structurally differ. The
+**verdict set** is D together with every node in D's input subtree — its
+descendants, the nodes whose estimated cardinality drives D's strategy choice.
+Ancestors of D are not in the verdict set.
+
+- `F38_WORST_NODE_ERROR` = maximum `error` over the verdict set, analysed side.
+- `F38_GLOBAL_MAX_ERROR` = maximum over all nodes, analysed side, reported
+  separately and not used by the verdict.
+
+### The verdict
+
+- **`F38_WORST_NODE_ERROR` ≥ 10 → `MIS-ESTIMATE`.** The planner is choosing on
+  unreliable cardinality at the node set that drives the choice.
+- **`< 10` → `HONEST-PLAN`.** The planner is costing correctly and the query is
+  genuinely expensive at this shape.
 
 `10` is chosen before measurement because a row estimate off by an order of
-magnitude is the conventional point at which join-strategy selection stops
-being reliable. **Report the measured ratio whatever it is** — if it lands
-between 5 and 20, say so plainly and let the number decide the next brief rather
-than rounding it toward either verdict.
+magnitude is the conventional point at which join-strategy selection stops being
+reliable. **Report the measured ratio whatever it is.** If it lands between 5
+and 20, say so plainly and let the number decide the next brief rather than
+rounding toward either verdict.
 
-This rule routes the next round. It is not a pass/fail gate, and this round has
-no pass/fail gate.
+### What the verdict does and does not authorise
+
+The verdict **routes the next brief and nothing else**. `MIS-ESTIMATE` means
+"the planner's cardinality estimates are unreliable here" — it does **not**
+select extended statistics, an index, a materialisation barrier or a query
+restructure. Each of those is a schema or `apps/api/src/data/` change and is
+therefore **Ask first**, in its own brief, after this round reports. v1 named
+them as "days of work, no architectural change" and thereby pre-decided an
+Ask-first question inside a diagnostic. Do not repeat that in your report.
+
+This round has no pass/fail gate.
 
 ## Controls — what wrong answer would this round still accept?
 
-Three ways this could look clean and be worthless. Each needs an explicit
-assertion that fails closed:
+Each must be a **machine-checked assertion that fails closed**, not an
+instruction. Watch each go red on purpose, then restore it, and paste both
+outputs.
 
-1. **The fixture does not reproduce F37.** If both states end up analysed (or
-   neither does), you will find no divergence and report "no problem". Assert
-   the two captured plan fingerprints are **different** and match the two values
-   published above. If either differs, **stop and report** — you are not looking
-   at the phenomenon.
-2. **`EXPLAIN ANALYZE` is not the thing being timed.** Instrumentation adds
-   per-node overhead. Take the wall-clock witness from the ordinary resolution
-   path, not from the EXPLAIN run, and label each number with which run produced
-   it.
-3. **The magnitude does not reproduce.** Assert the analysed C1 CASHFLOW
-   resolution is at least **20×** the unanalysed one on this machine. The
-   published ratio is 134×; 20× is deliberately loose so that a slower or
-   faster laptop still counts as reproducing, while a 2× result correctly reads
-   as "this is a different phenomenon — stop".
+**Control 1 — the artifact is the one it claims to be.** Fingerprint equality
+alone would still accept: the right SQL compiled for the wrong entity, period
+or watermark; a fingerprint copied from an estimates-only plan while the node
+table came from a different run; or the right parameter *count* with different
+values. Require that the plan fingerprint, the node table, the compiled SQL
+SHA-256 **and** `canonicalParametersSha256` all come from **one** raw
+`EXPLAIN ANALYZE` artifact, and assert an explicit C1 input manifest: entity,
+period `2026-03`, scenario, watermark, 101 CASHFLOW bindings, and the fixture
+identity hashes. Assert the two fingerprints differ and match the two values
+published above; if either differs, **stop and report** — you are not looking at
+the phenomenon.
 
-Watch each of these three go red on purpose before you trust the green, and
-paste the red output beside the restored output.
+**Control 2 — the timing is not the instrumented run.** Every timing record
+carries a machine-checked `timingSource` of `DETAIL` or `EXPLAIN_ANALYZE`. The
+verdict computation must **refuse** any artifact whose p95 witness carries
+`EXPLAIN_ANALYZE`. Red case: feed it an artifact labelled `EXPLAIN_ANALYZE` and
+watch it refuse before restoring `DETAIL`. v1 asked only that you label the
+source, which an implementation can satisfy while timing the wrong thing.
+
+**Control 3 — the magnitude reproduces.** Assert the analysed C1 CASHFLOW p95 is
+at least **20×** the unanalysed one on this machine. Disclosure: `20` was chosen
+*after* seeing 134×, so it is a deliberately loose reproduction floor and not a
+pre-committed performance threshold — its only job is to catch a fixture that is
+measuring some other phenomenon. A 2× result reads as "different phenomenon —
+stop", not as a near miss.
+
+### The timing protocol, so Control 3 compares like with like
+
+F37's C1 number comes from `runDetailCell` (`apps/api/test/measurements/f37.ts:357`):
+the timed callable is `application.detail(submission.submissionId)`, run **2
+times as discarded warm-ups** (`:361-367`) then **20 recorded observations**
+(`:371-376`), with p95 by nearest rank over those 20. Use exactly that callable
+and exactly that protocol, per statistics state, and state the execution order
+of the two states in your report. Do not compare a raw
+`resolveBindings` timing against F37's detail p95 — they are different paths.
 
 ## Scope
 
 **You may add:** one new measurement file under
 `apps/api/test/measurements/`, plus `founder docs/REPORT-F38.md` and its results
-directory. Prefer a local ANALYZE-carrying capture helper inside your new file
-over editing `resolve-bindings.measurement-support.ts`. **Thirteen** files
-import it, and two of them — `resolve-bindings.f34-artifact.test.ts` and
-`resolve-bindings.f34.fingerprint.test.ts` — are `.test.ts`, so they run under
-`pnpm -F api test` in CI's `validate` job. Editing that shared file can turn CI
-red from inside a diagnostic round.
+directory. Keep the ANALYZE-carrying capture helper **inside your new file**
+rather than editing `resolve-bindings.measurement-support.ts`. **Fourteen**
+files import that module and **three of them are `.test.ts`** —
+`resolve-bindings.f34-artifact.test.ts`,
+`resolve-bindings.f34.fingerprint.test.ts` and
+`apps/api/test/resolve-bindings.characterization.integration.test.ts`, the last
+being the Round 1 characterisation guard named in `AGENTS.md`. All three run
+under `pnpm -F api test` in CI's `validate` job. Editing that shared file can
+turn CI red from inside a diagnostic round.
 
 **You may not touch:** `apps/api/src/**`, `packages/**`, `deploy/**`,
-`.github/**`, any migration, any seed, any demo script, any threshold, any
-existing measurement script, `AGENTS.md`, `CLAUDE.md`. No product behaviour
-changes in this round.
+`.github/**`, any migration, seed, demo script, threshold, or existing
+measurement script, `AGENTS.md`, `CLAUDE.md`.
 
 `apps/api/src/data/` is a **danger zone**. If you find a defect there — and a
-134× plan flip is exactly the neighbourhood where you might — **report it, do
-not fix it.** A danger-zone patch folded into a diagnostic round is drift
-wearing a green tick.
+134× plan flip is exactly that neighbourhood — **report it, do not fix it.**
 
-The tags `poc-demo-1` (`e375657`) and `poc-demo-2` (`84caf1c`) are frozen and
-must not move. Prove in your report that they did not.
+Tags `poc-demo-1` (`e375657`) and `poc-demo-2` (`84caf1c`) are frozen. Prove in
+your report that they did not move.
 
 ## Machine
 
@@ -167,52 +254,73 @@ You need a Docker socket and a PostgreSQL the fixture can create databases in.
 
 **The founder's primary stack is up and holds 5432, 8080, 8081 and 9000.** Do
 not stop it. Run your own PostgreSQL in your worktree's Compose project on
-another port — F37 R2 used `127.0.0.1:15432` and that precedent works. If you
-cannot get a socket or a free port, stop and say so rather than working around
-it; a blocked acceptance is my debt, not yours.
+another port — F37 R2 used `127.0.0.1:15432`. If you cannot get a socket or a
+free port, stop and say so; a blocked acceptance is my debt, not yours.
 
-Run on Node `22.18.0` (`.nvmrc`), the version F37 R2 used, so your numbers stay
-comparable to the ones quoted above.
+Run on Node `22.18.0` (`.nvmrc`), the version F37 R2 used, so the numbers stay
+comparable.
 
-This round needs no git history beyond your worktree, no cluster, no registry,
-no built image and no network egress.
+No git history beyond your worktree, no cluster, no registry, no built image,
+no network egress.
 
 Work in your own worktree (`tools/agent/worktree.sh new f38-plan-attribution`).
-Run `tools/agent/dispose.sh` from that worktree before handing back, and check
-for a stray dev server with the two commands in `AGENTS.md`. Never set
-`TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
+Run `tools/agent/dispose.sh` from it before handing back, and run the two
+stray-worker checks in `AGENTS.md`. Never set `TIDE_KEEP_CLUSTER=1` or
+`TIDE_KEEP_IMAGES=1`.
 
 ## Report
 
-`founder docs/REPORT-F38.md`, first two lines machine-readable:
+`founder docs/REPORT-F38.md`, first three lines machine-readable:
 
 ```
 F38_VERDICT=MIS-ESTIMATE | HONEST-PLAN | INCONCLUSIVE
-F38_WORST_NODE_ERROR=<ratio>
+F38_WORST_NODE_ERROR=<ratio over the verdict set>
+F38_GLOBAL_MAX_ERROR=<ratio over all nodes>
 ```
 
-Then: the conditions block (machine, Node, PostgreSQL, ports, fixture shape) —
-a number without its conditions is an opinion. The two plan fingerprints and
-the compiled SQL hash. A node-by-node estimate/actual table for both states,
-with the divergence node marked. The three controls, each shown red then
-restored. The wall-clock witness and which run produced it. And **what you could
-not do.**
+Then: the conditions block (machine, Node, PostgreSQL, port, fixture shape,
+execution order) — a number without its conditions is an opinion. Both plan
+fingerprints, the compiled SQL hash and the parameter hash, from the same
+artifacts. A node-by-node `planRows` / `actualRows` / `loops` / `error` table
+for both states, with **D** marked and the verdict set delimited. The three
+controls, each shown red then restored. The timing table with its
+`timingSource`. And **what you could not do.**
 
-If the evidence does not support either verdict, `INCONCLUSIVE` is the correct
-answer and a good outcome. Do not manufacture a verdict the measurement did not
-earn.
+`INCONCLUSIVE` is a correct answer and a good outcome. Do not manufacture a
+verdict the measurement did not earn.
 
 ## Ask first
 
 Stop and ask before: changing anything under `apps/api/src/` or `packages/`;
-proposing a schema change; adding a dependency; or if this brief contradicts
-`AGENTS.md` or a package `AGENTS.md`. A correct stop is the protocol working,
-and if the brief is wrong the cost is mine.
+proposing a schema, statistics or index change; adding a dependency; or if this
+brief contradicts `AGENTS.md` or a package `AGENTS.md`. A correct stop is the
+protocol working, and if the brief is wrong the cost is mine.
 
 ## What this round may not conclude
 
-It may not conclude anything about the x86_64 production shape, about a third
-template, about concurrency, or about whether the pilot gate can open. It is one
-ARM64 laptop, two templates, one cell. Note in your own words that C3 shows p95
-`6,021.727 ms` on the *fast* plan under five concurrent submits — a second,
-independent problem this round does not address and must not claim to.
+Nothing about the x86_64 production shape, a third template, concurrency, or
+whether the pilot gate can open. It is one ARM64 laptop, two templates, one
+cell. Note in your own words that C3 shows p95 `6,021.727 ms` on the *fast* plan
+under five concurrent submits — a second, independent problem this round does
+not address and must not claim to.
+
+## Changed from v1
+
+1. Error formula no longer multiplies actual rows by loops; `Actual Loops = 0`
+   is `N/A`. v1 would have manufactured `MIS-ESTIMATE`.
+2. Timing protocol pinned to `application.detail`, 2 warm-ups, 20 observations,
+   nearest-rank p95, execution order reported.
+3. Verdict node set defined as D plus its input subtree; global maximum reported
+   separately.
+4. Control 1 binds fingerprint, node table, SQL hash and parameter hash to one
+   artifact, plus an explicit input manifest.
+5. Control 2 is a fail-closed `timingSource` assertion instead of an
+   instruction.
+6. The autovacuum claim is corrected: a 17-row table never crosses
+   `50 + 0.1 × rows`. The risk is maintenance and restore, not a default.
+7. `MIS-ESTIMATE` no longer pre-selects statistics, index or materialisation
+   work; that is a separate Ask-first brief.
+8. Shared-instrument consumers: thirteen → **fourteen**, three of them `.test.ts`
+   rather than two.
+9. "All six rounds changed SQL" corrected: F30–F33 tested SQL candidates, F37
+   R1/R2 changed no resolver SQL.
