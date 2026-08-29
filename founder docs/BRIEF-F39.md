@@ -1,16 +1,21 @@
 # BRIEF F39 — measure the ceiling of pushing the coarse anti-join down
 
-**Version 1.** F38 (merged `403dc3f`) answered the attribution question and its
+**Version 2.** v1 (`90d9354`) was reviewed and returned `NO-GO` with seven
+findings; all seven stood after I checked them against the artifact and the
+source. What changed is listed at the end. F38 (merged `403dc3f`) answered the attribution question and its
 raw artifacts contain the mechanism. This round measures whether one specific
-change would remove the cost. It **prototypes in a measurement file and changes
+change would remove the cost. It **candidates in a measurement file and changes
 no product source.**
 
 ## Revision
 
-Written against `403dc3f` on `main`; the commit adding this brief sits on top,
-so the brief is one commit behind itself the moment it exists. Header, this
-section and any changelog must agree — the first issue of F38 v3 disagreed with
-its own commit and a round correctly refused to start. If you find that, stop.
+Written against `403dc3f`. **Three documentation commits sit above it**:
+`b64f3b9` (F39 v1), `90d9354` (a citation correction) and the commit carrying
+this v2. `git diff 403dc3f..HEAD -- apps packages deploy` is empty — nothing
+product-side has moved. v1 said "one commit" and then instructed the round to
+stop if more had landed, which would have stopped the round on the brief's own
+revisions. Header, this section and the changelog must agree; if they do not,
+stop.
 
 ## What F38 established, and what it did not
 
@@ -42,7 +47,7 @@ observations, nearest-rank p95.
 ALL` — and on the analysed side it costs `13,436 ms` of the statement's
 `13,588 ms`. **It returns zero rows.** Its hot spine, read from the artifact:
 
-| node | plan rows | actual rows | loops | self ms |
+| node | plan rows | actual rows | loops | inclusive ms |
 |---|---:|---:|---:|---:|
 | `Nested Loop` (branch root) | 1 | **0** | 1 | 13,436.0 |
 | ├ `Hash Join` — `period_ancestors` × `request_methods` | 1 | 6,363 | 1 | 2.9 |
@@ -53,7 +58,14 @@ ALL` — and on the analysed side it costs `13,436 ms` of the statement's
 
 `6,363 × 133 = 846,279` probes into the `fact_value` partitions, to produce
 nothing. On the unanalysed side the planner picks a `Hash Join` at the same
-position and the branch costs `48 ms`.
+position and **the same branch root costs `77.452 ms`**.
+
+Two cautions about that table, both from review. The column is **inclusive
+cumulative** time (`Actual Total Time × Actual Loops`), not exclusive self time.
+And any figure obtained by multiplying a per-loop time by a large loop count is
+**approximate**: PostgreSQL reports `Actual Total Time` to three decimals, so
+`0.008 × 846,279` is anywhere between roughly 6,350 ms and 7,200 ms. Treat
+`6,770` as an order of magnitude, not a measurement.
 
 ### The structural reason, which is not a statistics problem
 
@@ -85,36 +97,85 @@ only the first.
 
 ## The question
 
-> If `coarse_candidates` were restricted to bindings that did not resolve,
-> what would the C1 detail p95 be, in both statistics states, and would the
-> resolver return exactly the same results?
+> If `coarse_candidates` were restricted to bindings that can never reach the
+> `#N/A` branch, what would the resolver statement cost in both statistics
+> states, and would it return exactly the same results?
 
-## What you build
+## What you build, and how you time it
 
-A prototype **inside your measurement file only**. Take the compiled statement
-the repository produces, and produce a variant in which the anti-join is pushed
-down into `coarse_candidates` rather than applied at the `UNION ALL`.
-`resolved_values` is defined at `:625` and `coarse_candidates` at `:634`, so the
-dependency direction already permits this; whether PostgreSQL evaluates it
-better is the thing you are measuring, not something to assume.
+### The two predicates that move — both of them
 
-There is precedent for prototyping a resolver variant in a measurement file
-without touching product source: F33
-(`apps/api/test/measurements/resolve-bindings.f33-cell.ts`, report
-`founder docs/REPORT-F33.md`). Follow its shape.
+The final branch carries **two** independent anti-joins, at
+`binding.repository.ts:712-721`:
+
+```sql
+WHERE NOT EXISTS (SELECT 1 FROM resolved_values    r WHERE r.binding_id = coarse.binding_id)
+AND   NOT EXISTS (SELECT 1 FROM unsupported_values u WHERE u.binding_id = coarse.binding_id)
+```
+
+**Both move into `coarse_candidates`, correlated on `binding_id`, and both are
+removed from the final branch.** v1 said "the anti-join", singular, and named
+only resolved bindings; a round could have moved one and left unsupported
+bindings still performing the full coarse lookup, and every control would still
+have passed.
+
+Both predicates depend only on `binding_id`, so rejecting a binding before
+`row_number()`, before `ordinal = 1` and before the `DISTINCT` in
+`coarse_values` (`:675`) cannot change which rows survive for the bindings that
+are retained. **State that reasoning in your report and show it holds** — do not
+take it from me.
+
+### The mechanism, because the one v1 cited does not exist
+
+v1 claimed F33 candidated in a measurement file without touching product source.
+**That is false.** F33 froze a temporary patch to the repository —
+`founder docs/F33-candidate.patch`, listed at `REPORT-F33.md:31` — and its
+measurement file calls the product repository
+(`resolve-bindings.f33-cell.ts:248`). There is no existing "rewrite the SQL in a
+measurement file" precedent, and v1's timing plan was impossible for a related
+reason: `application.detail()` reaches `PostgresBindingRepository` through
+`application.service.ts:96` and `submission.repository.ts:529`, which constructs
+it directly. **Nothing a measurement file writes can change what
+`application.detail()` executes.** A round following v1 could have equality-
+checked a candidate, timed unmodified `main`, labelled it `DETAIL`, and
+published that as the candidate's number.
+
+So this round times **the resolver statement**, not the detail endpoint:
+
+1. Capture the compiled statement the product repository produces, using the
+   Kysely plugin capture that `explainResolution`
+   (`resolve-bindings.measurement-support.ts:480-500`) already demonstrates.
+   Assert its SHA-256 equals F38's
+   `659369e6…88ade712dd029540e755d12c`; if not, the resolver has changed under
+   you — stop and report.
+2. Derive the **candidate** statement from that captured SQL by the two moves
+   above, and compute its own SHA-256 **before** any timing run.
+3. Execute both statements yourself against the same database with the same
+   parameters, **interleaved** — main, candidate, main, candidate — for two
+   discarded warm-ups and twenty recorded observations each, nearest-rank p95.
+4. Every timing observation records which SHA-256 it executed. **Assert each
+   observation's hash matches the statement it claims to be**, and that exactly
+   one resolver statement executed per observation. An observation whose hash
+   does not match is a failed round, not a discarded sample.
+
+This changes what the number means, and the brief owns that: it is
+**statement execution time, not user-visible detail latency**. Statement time is
+a lower bound on detail time, so it can prove a candidate is *not* good enough
+and cannot by itself prove one is. Report F38's detail p95 figures as context
+and label them as context.
 
 **Do not edit `apps/api/src/data/binding.repository.ts`.** It is a danger zone
-and this round is not authorised to change it. If the prototype wins, the
-product change is a separate **Ask first** brief.
+and this round is not authorised to change it, by patch or otherwise. If the
+candidate wins, the product change is a separate **Ask first** brief.
 
 ## Pre-committed criteria — fixed now, before any measurement
 
-**Equality first, and it gates everything.** On the C1 fixture the prototype
+**Equality first, and it gates everything.** On the C1 fixture the candidate
 must return **exactly** the current statement's results: the same set of
 `(binding_id, currency_code, value_num, reason, error_code, error_detail)` FACT
 rows and the same PERIOD rows, compared as sorted canonical JSON with a SHA-256
 witness for each side. **If equality fails, the round stops and reports; no
-timing number from an unequal prototype may be published**, because a faster
+timing number from an unequal candidate may be published**, because a faster
 query that answers differently is not a candidate, it is a defect.
 
 Equality must be asserted in **both** statistics states, and separately on a
@@ -123,11 +184,19 @@ fixture where the coarse branch actually **emits rows** — see Control 2.
 **Then the timing bars**, chosen against the product promise (§5b: p95 < 2 s,
 hard < 3 s) rather than against the number we happen to measure:
 
-- `F39_CLEARS_HARD_LIMIT=YES` if the analysed C1 detail p95 is **< 3,000 ms**.
+- `F39_CLEARS_HARD_LIMIT=YES` if the analysed candidate **statement** p95 is
+  **< 3,000 ms**.
 - `F39_CLEARS_P95=YES` if it is **< 2,000 ms**.
-- `F39_UNANALYSED_REGRESSION` = prototype p95 ÷ current p95 in the unanalysed
-  state. A value **> 1.20** is a `FAIL` regardless of the analysed gain — do not
-  trade the fast state away for the slow one.
+
+Both bars come from §5b and are applied to statement time, which is a lower
+bound on detail time. A `YES` therefore means "not yet ruled out", never
+"meets the promise".
+- `F39_UNANALYSED_REGRESSION` = candidate p95 ÷ **main p95 measured in the same
+  run**. Both sides come from the same fresh fixture, the same statistics state,
+  the same session and the interleaved order above; neither may be taken from
+  F38's published numbers or from a separate run. Report both raw observation
+  arrays and both p95s in the header. A value **> 1.20** is a `FAIL` regardless
+  of the analysed gain — do not trade the fast state away for the slow one.
 
 Report all three numbers whatever they are. **Never loosen any of these**; if a
 bar is wrong, stop and say so.
@@ -138,20 +207,31 @@ the founder.
 
 ## Controls — what wrong answer would this round still accept?
 
-**Control 1 — the verdict set must carry rows.** F38's headline was computed
-over a subtree that emits zero rows, because nothing required it to do any work.
-Before publishing any node-level attribution, assert the nodes you attribute to
-have **non-zero actual rows × loops**. A conclusion drawn from a dead subtree
-fails closed. Watch it red by pointing the assertion at `Plan.Plans[8]`, which
-emits zero in both states.
+**Control 1 — attribute to executed work, never to output rows.** F38's headline
+was computed over a subtree that does nothing, and **v1 of this brief tried to
+guard that with the wrong metric.** Output cardinality cannot tell the two apart:
+in the analysed artifact, `Plan.Plans[8]` emits 0 rows and costs `0.021 ms`
+while `Plan.Plans[13]` emits **0 rows and costs `13,436.916 ms`**. A
+"must carry rows" assertion would have excluded the hot branch this brief is
+entirely about.
+
+So test **executed work**: `Actual Loops`, inclusive cumulative time, and buffer
+activity. A node with zero output rows and material executed time **must be
+retained** in every attribution and in the report's node table. Red case: point
+the assertion at a node with `Actual Loops = 0`, which genuinely never ran.
 
 **Control 2 — the C1 fixture cannot prove the coarse path.** In C1 the coarse
-branch emits **zero rows**, so a prototype that deleted `coarse_candidates`
+branch emits **zero rows**, so a candidate that deleted `coarse_candidates`
 entirely would pass a C1-only equality check. **Build a second, small fixture in
 which the coarse branch emits at least one row** — a binding with no fact at its
 own period and a fact at an ancestor period, so the `#N/A` path is exercised —
-and assert equality there too. Watch it red by removing the coarse branch from
-the prototype and confirming that fixture, and only that fixture, goes red.
+and assert equality there too. **It must contain both a resolved binding and an
+`AGG_METHOD_UNSUPPORTED` binding**, because both anti-joins move and a fixture
+holding only resolved bindings cannot tell you whether the unsupported predicate
+moved correctly. Watch it red by removing the coarse branch from the candidate
+and confirming that fixture, and only that fixture, goes red; watch it red a
+second time by moving only the `resolved_values` predicate and leaving the
+`unsupported_values` one behind.
 
 **Control 3 — the timing is not the instrumented run.** Carry F38's
 `timingSource` field, `DETAIL` or `EXPLAIN_ANALYZE`, and refuse any p95 witness
@@ -202,8 +282,10 @@ before handing back, plus the two stray-worker checks in `AGENTS.md`. Never set
 
 ```
 F39_EQUALITY=PASS | FAIL
-F39_ANALYSED_P95_MS=<number>
-F39_UNANALYSED_P95_MS=<number>
+F39_ANALYSED_MAIN_P95_MS=<number>
+F39_ANALYSED_CANDIDATE_P95_MS=<number>
+F39_UNANALYSED_MAIN_P95_MS=<number>
+F39_UNANALYSED_CANDIDATE_P95_MS=<number>
 F39_UNANALYSED_REGRESSION=<ratio>
 F39_CLEARS_HARD_LIMIT=YES | NO
 F39_CLEARS_P95=YES | NO
@@ -211,11 +293,11 @@ F39_CLEARS_P95=YES | NO
 
 Then the conditions block; both equality witnesses with their SHA-256s; the
 coarse-emitting fixture and what it asserts; the four controls red and restored;
-the timing table with `timingSource`; and a node table for the prototype's
+the timing table with `timingSource`; and a node table for the candidate's
 analysed plan restricted to nodes that actually carry rows. And **what you could
 not do.**
 
-If equality fails, that is the report — a prototype that changes answers is a
+If equality fails, that is the report — a candidate that changes answers is a
 complete and useful result.
 
 ## Ask first
@@ -231,3 +313,31 @@ can open. It does not clear F37's C3 result of p95 `6,021.727 ms` on the *fast*
 plan under five concurrent submits — a separate problem this round does not
 touch. And it does not settle whether the analysed estimate is itself wrong:
 this round removes work, it does not fix a cardinality estimate.
+
+## Changed from v1
+
+Seven findings, all upheld:
+
+1. **Control 1 was the same proxy error it existed to prevent.** It required
+   attributed nodes to carry output rows; `Plan.Plans[13]` carries none and
+   costs `13,436.916 ms`. Rebuilt around executed work, with an
+   `Actual Loops = 0` red case.
+2. **Nothing bound the timed path to the candidate.**
+   `application.detail()` constructs `PostgresBindingRepository` directly
+   (`application.service.ts:96`, `submission.repository.ts:529`), so a
+   measurement file cannot change what it runs. The round now times the
+   statement, interleaved, with a per-observation SQL hash assertion.
+3. **The regression denominator was not comparable.** Main and candidate are now
+   measured in the same run, same fixture, same session, interleaved, both
+   reported.
+4. **The F33 precedent was false.** F33 froze a patch to the repository
+   (`REPORT-F33.md:31`). Removed, and replaced with an explicit mechanism.
+5. **"The anti-join" was two anti-joins.** Both `NOT EXISTS` predicates move;
+   the coarse-emitting fixture must hold an unsupported binding as well as a
+   resolved one, and there is a second red case for moving only one.
+6. **The brief tripped its own stop condition** by claiming one commit above
+   `403dc3f` when its own revisions make three.
+7. **Timings were mislabelled.** The column is inclusive cumulative time, not
+   self time; multiplied per-loop figures are approximate; and the unanalysed
+   branch root is `77.452 ms`, not the `48 ms` v1 quoted, which was an inner
+   node.
