@@ -221,6 +221,18 @@ So before a brief goes out, turn the handback questions on it:
   integration test not to regress, for a candidate that only exists under a
   temporary patch and is therefore not on that test's code path. A green proxy
   proves nothing and reads as proof.
+  *And it is my most repeated error, not an occasional one.* Three times across
+  F38 and F39 I substituted something adjacent for the quantity I cared about:
+  **where two plans diverge** for **where the time goes** (the verdict set
+  emitted zero rows while the statement ran 13.6 s); **carries output rows** for
+  **does work** (`Plan.Plans[8]` and `Plan.Plans[13]` both emit zero rows and
+  cost 0.021 ms and 13,436 ms — so the guard I wrote against the first mistake
+  could not have caught it); and **`application.detail()` latency** for **the
+  candidate's cost**, in a round whose candidate that call provably never
+  executes. **Before a brief goes out, write down the quantity the round exists
+  to learn and the quantity it will actually measure, on one line each, and ask
+  what makes them the same.** If the answer is "they usually agree", that is a
+  proxy.
 - **Can the round dispose of everything the brief tells it to create?** I told
   four consecutive rounds to start PostgreSQL from the primary checkout, where
   `dispose.sh` refuses to run. Copied forward each time, unread each time.
