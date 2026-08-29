@@ -145,9 +145,13 @@ published that as the candidate's number.
 
 So this round times **the resolver statement**, not the detail endpoint:
 
-1. Capture the compiled statement the product repository produces, using the
-   Kysely plugin capture that `explainResolution`
-   (`resolve-bindings.measurement-support.ts:480-500`) already demonstrates.
+1. Capture the compiled statement the product repository produces. The helper
+   you want already exists and already stops short of execution:
+   `captureCompiledResolution` at
+   `resolve-bindings.measurement-support.ts:547` — *"Compile the resolver query
+   and stop before PostgreSQL can execute it"* — which returns the
+   `CompiledQuery` with its parameters. `explainResolution` at `:480-500`
+   demonstrates the same plugin capture if you need the pattern.
    Assert its SHA-256 equals F38's
    `659369e6…88ade712dd029540e755d12c`; if not, the resolver has changed under
    you — stop and report.
