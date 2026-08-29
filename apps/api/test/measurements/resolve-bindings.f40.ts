@@ -593,15 +593,20 @@ function outputContainsNa(node: ExplainNode): boolean {
 }
 
 /** Select the UNION ALL member by raw #N/A output, failing closed on ambiguity. */
-function extractCoarseDiagnostic(plan: ExplainPlan, label: string): CoarseDiagnostic {
-  const members = plan.Plan.Plans ?? [];
-  const matches = members
-    .map((node, index) => ({ node, index }))
-    .filter(({ node }) => outputContainsNa(node));
-  if (matches.length === 0) throw new Error(`F40 ${label} coarse extractor found zero #N/A UNION members.`);
-  if (matches.length > 1) throw new Error(`F40 ${label} coarse extractor found ${matches.length} #N/A UNION members.`);
-  const selected = matches[0]!;
-  const branchPath = `Plan.Plans[${selected.index}]`;
+function extractCoarseDiagnostic(plan: ExplainPlan, label: string, identity: 'union-member' | 'statement2' = 'union-member'): CoarseDiagnostic {
+  const selected = identity === 'statement2'
+    ? { node: plan.Plan, index: -1 }
+    : (() => {
+      const members = plan.Plan.Plans ?? [];
+      const matches = members
+        .map((node, index) => ({ node, index }))
+        .filter(({ node }) => outputContainsNa(node));
+      if (matches.length === 0) throw new Error(`F40 ${label} coarse extractor found zero #N/A UNION members.`);
+      if (matches.length > 1) throw new Error(`F40 ${label} coarse extractor found ${matches.length} #N/A UNION members.`);
+      return matches[0]!;
+    })();
+  if (identity === 'statement2' && !outputContainsNa(selected.node)) throw new Error(`F40 ${label} statement-2 root has no #N/A output.`);
+  const branchPath = identity === 'statement2' ? 'Plan' : `Plan.Plans[${selected.index}]`;
   const branchMetric = nodeMetric(selected.node, branchPath);
   const appendNodes = allPlanNodes(selected.node)
     .filter(({ node }) => node['Node Type'] === 'Append' && containsFactPartition(node));
@@ -1000,7 +1005,9 @@ async function runPair(variant: VariantName, state: F37StatisticsState): Promise
       mainAnalysedPlan = await explainAnalysed(fixture.ownerDatabase, mainCompiled);
       candidateAnalysedPlan = await explainAnalysed(fixture.ownerDatabase, candidatePlanStatement);
       mainAnalysedCoarse = extractCoarseDiagnostic(mainAnalysedPlan, 'main');
-      candidateAnalysedCoarse = extractCoarseDiagnostic(candidateAnalysedPlan, variant);
+      candidateAnalysedCoarse = variant === 'A'
+        ? extractCoarseDiagnostic(candidateAnalysedPlan, variant, 'statement2')
+        : extractCoarseDiagnostic(candidateAnalysedPlan, variant);
       if (mainAnalysedCoarse.coarseLoops !== EXPECTED_MAIN_COARSE_LOOPS) throw new Error(`F40 main coarse loop baseline changed: ${mainAnalysedCoarse.coarseLoops}/${EXPECTED_MAIN_COARSE_LOOPS}.`);
       candidateAnalysedNodeTable = candidateNodeTable(candidateAnalysedPlan);
     }
@@ -1195,6 +1202,26 @@ async function controlExtractor(restore: boolean): Promise<void> {
   console.log(JSON.stringify({ kind: 'f40-control', control: 'C6', restored: true, both, twoNaRefused, replacement }));
 }
 
+async function inspectCandidateAPlan(): Promise<void> {
+  const fixture = await createF37Fixture('c1-detail', 'five-tables-plus-edge-analysed');
+  try {
+    const input = makeInput(fixture);
+    const main = await captureCompiledResolution(fixture.ownerDatabase, input);
+    const candidate = await runCandidateA(fixture.ownerDatabase, main, input, { isolation: 'repeatable read' });
+    if (!candidate.statement2Sql || !candidate.statement2Parameters) throw new Error('F40 A plan inspection has no statement 2.');
+    const plan = await explainAnalysed(fixture.ownerDatabase, rawCompiled(candidate.statement2Sql, candidate.statement2Parameters));
+    await writeJson('debug-a-plan.json', plan);
+    console.log(JSON.stringify({
+      kind: 'f40-a-plan',
+      root: { nodeType: plan.Plan['Node Type'], output: plan.Plan.Output, plans: (plan.Plan.Plans ?? []).length },
+      topMembers: (plan.Plan.Plans ?? []).map((node, index) => ({ index, nodeType: node['Node Type'], parent: node['Parent Relationship'], output: node.Output, relation: node['Relation Name'] })),
+      factNodes: allPlanNodes(plan.Plan).filter(({ node }) => String(node['Relation Name'] ?? '').startsWith('fact_value_')).map(({ node, path: nodePath }) => ({ path: nodePath, nodeType: node['Node Type'], loops: node['Actual Loops'], output: node.Output })),
+    }));
+  } finally {
+    await fixture.close();
+  }
+}
+
 async function measure(): Promise<void> {
   assertManifestVariant('A');
   assertManifestVariant('B1');
@@ -1259,6 +1286,10 @@ async function main(): Promise<void> {
   }
   if (control === 'extractor') {
     await controlExtractor(restore);
+    return;
+  }
+  if (control === 'inspect-a-plan') {
+    await inspectCandidateAPlan();
     return;
   }
   throw new Error(`Unknown F40_CONTROL=${control}.`);
