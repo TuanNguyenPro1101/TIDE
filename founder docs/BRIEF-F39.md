@@ -15,10 +15,14 @@ Written against `403dc3f`. **Four documentation commits sit above it**:
 `git diff 403dc3f..HEAD -- apps packages deploy` is empty — nothing
 product-side has moved. **Further documentation-only commits above this one are
 expected and are not a reason to stop**, provided that diff stays empty. Check
-the diff rather than counting commits; stop only if product source moved. v1 said "one commit" and then instructed the round to
-stop if more had landed, which would have stopped the round on the brief's own
-revisions. Header, this section and the changelog must agree; if they do not,
-stop.
+the diff rather than counting commits; stop only if product source moved. v1
+said "one commit" and then told the round to stop if more had landed, which
+would have stopped it on the brief's own revisions.
+
+**The identity check is internal to this document:** its header, this section
+and the changelog must agree on the version. A commit subject is not part of
+it — later documentation commits may refine the brief without renaming the
+version. If the document disagrees with itself, stop.
 
 ## What F38 established, and what it did not
 
