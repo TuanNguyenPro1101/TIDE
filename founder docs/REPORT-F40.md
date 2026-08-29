@@ -494,8 +494,9 @@ the measurement file.
   worktree's Compose PostgreSQL returned `0 rows`; F40 started no queue worker,
   so there was no second worker consuming jobs.
 - `tools/agent/dispose.sh` — PASS: run from this worktree after the checks; it
-  removed this round's Compose PostgreSQL resources, volume, and Compose-built
-  images. The founder's primary stack was not stopped.
+  removed this round's Compose PostgreSQL resources and volume; cleanup
+  reported `0` untagged images to remove. The founder's primary stack was not
+  stopped.
 - Post-disposal stray API process check — PASS: the same required process check
   still produced no matching process.
 
