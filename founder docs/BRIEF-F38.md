@@ -42,27 +42,48 @@ Only the plan did.
 
 ### What this risk is, stated accurately
 
-v1 of this brief said production would run the slow plan "by default" via
-autovacuum. **That was wrong, and I measured it wrong-way-round.** On the
-primary demo instance:
+I have now been wrong about this twice in opposite directions, so take the
+arithmetic rather than the adjective. v1 said autovacuum makes the slow plan
+production's default. v2 said the table stays **permanently** unanalysed. Both
+overstate. Measured on the primary demo instance:
 
 ```
 autovacuum_analyze_threshold    = 50
 autovacuum_analyze_scale_factor = 0.1
 entity_edge: n_live_tup=3, n_mod_since_analyze=3,
              last_analyze=NULL, last_autoanalyze=NULL
+hierarchy_version rows = 1
 ```
 
-The trigger is `50 + 0.1 × rows`. At 3 edges that is 50.3; at the pilot's 17
-edges it is 51.7. A hierarchy that changes a few times a year **never crosses
-it**, so autovacuum will not analyse this table on its own.
+The trigger is `50 + 0.1 × rows`, compared against inserts, updates and deletes
+since the last analyse. **The org tree is versioned and old edges are kept** —
+`0002_master_data.sql:23` says a closed period must consolidate with the tree in
+force then, and `entity_edge` is keyed `(hv_id, child_entity_id)`. So edges
+accumulate one full set per hierarchy version. At the pilot's 17 edges per
+version:
 
-The correct statement is narrower and, if anything, more awkward: the table sits
-permanently unanalysed until a human or a script runs `ANALYZE`. The flip
-therefore arrives on a date nobody schedules — a maintenance `VACUUM ANALYZE`,
-a manual `ANALYZE`, or **the tail of a standard restore procedure**, and a
-restore exercise is itself an open pilot blocker (B2.5). Do not restate the
-premise more strongly than this paragraph does.
+| hierarchy versions | rows | threshold | auto-analyse |
+|---:|---:|---:|---|
+| 1 | 17 | 51.7 | no |
+| 2 | 34 | 53.4 | no |
+| 3 | 51 | 55.1 | no |
+| **4** | **68** | **56.8** | **fires** |
+
+So the flip has **three** distinct arrivals, and the first is the one that
+matters most:
+
+1. **Ordinary business use.** Around the fourth org-structure version — a
+   merger, a reorg, a new subsidiary — autovacuum analyses the table and the
+   plan changes. Nobody performs a maintenance action; the system simply gets
+   slower one day.
+2. A manual `ANALYZE` or a maintenance `VACUUM ANALYZE`.
+3. The tail of a standard restore procedure, which makes the restore exercise
+   (pilot blocker B2.5) a likely trigger.
+
+A read-only search found no production path in this repo that analyses
+`entity_edge` explicitly; the only direct calls are in fixtures. That is why the
+timing is unschedulable, not why it is permanent. **Do not restate this premise
+more strongly, or more weakly, than this table does.**
 
 ### One measurement I can hand you
 
@@ -161,8 +182,15 @@ Ancestors of D are not in the verdict set.
 
 - **`F38_WORST_NODE_ERROR` ≥ 10 → `MIS-ESTIMATE`.** The planner is choosing on
   unreliable cardinality at the node set that drives the choice.
-- **`< 10` → `HONEST-PLAN`.** The planner is costing correctly and the query is
-  genuinely expensive at this shape.
+- **`< 10` → `NO-LARGE-CARDINALITY-MISESTIMATE`.** This round found no
+  order-of-magnitude cardinality error in the verdict set. **It does not follow
+  that the plan is honest.** PostgreSQL can estimate rows correctly and still
+  misprice the plan — cost constants, cache assumptions, row width,
+  parameterised loops, JIT, per-loop skew. Accurate cardinality is not accurate
+  cost. On this branch, **cost attribution remains unresolved** and the next
+  brief is a cost-side investigation, not an architectural decision. v2 called
+  this branch `HONEST-PLAN` and had it route straight to architecture, which
+  claimed more than the measurement earns.
 
 `10` is chosen before measurement because a row estimate off by an order of
 magnitude is the conventional point at which join-strategy selection stops being
@@ -273,7 +301,7 @@ stray-worker checks in `AGENTS.md`. Never set `TIDE_KEEP_CLUSTER=1` or
 `founder docs/REPORT-F38.md`, first three lines machine-readable:
 
 ```
-F38_VERDICT=MIS-ESTIMATE | HONEST-PLAN | INCONCLUSIVE
+F38_VERDICT=MIS-ESTIMATE | NO-LARGE-CARDINALITY-MISESTIMATE | INCONCLUSIVE
 F38_WORST_NODE_ERROR=<ratio over the verdict set>
 F38_GLOBAL_MAX_ERROR=<ratio over all nodes>
 ```
@@ -324,3 +352,16 @@ not address and must not claim to.
    rather than two.
 9. "All six rounds changed SQL" corrected: F30–F33 tested SQL candidates, F37
    R1/R2 changed no resolver SQL.
+
+## Changed from v2
+
+Two blocking findings from the second review, both accepted after checking:
+
+10. `HONEST-PLAN` renamed `NO-LARGE-CARDINALITY-MISESTIMATE`. Accurate row
+    cardinality does not prove accurate costing, so the old label licensed a
+    conclusion — "route to architecture" — that the evidence cannot support.
+11. The autovacuum premise corrected a second time. v1 said "by default", v2
+    said "never". Neither is right: edges accumulate one set per hierarchy
+    version, and at 17 edges per version auto-analyse fires at the fourth. The
+    likeliest trigger is therefore an ordinary reorg, not a maintenance
+    accident — which is worse than either earlier version of this brief said.
