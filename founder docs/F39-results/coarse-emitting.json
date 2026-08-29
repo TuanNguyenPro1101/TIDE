@@ -1,0 +1,15 @@
+{
+  "mainResultHash": "036093983ebbed7b20f7bd55bce6ecd3c88466a1dfd75a3d7a491971755b7d6d",
+  "candidateResultHash": "036093983ebbed7b20f7bd55bce6ecd3c88466a1dfd75a3d7a491971755b7d6d",
+  "equality": "PASS",
+  "mainRows": 6,
+  "candidateRows": 6,
+  "candidateCoarseCandidateRows": 1,
+  "onePredicateCoarseCandidateRows": 2,
+  "candidateStructure": {
+    "resolvedMoved": 1,
+    "unsupportedMoved": 1,
+    "resolvedRemaining": 0,
+    "unsupportedRemaining": 0
+  }
+}
