@@ -719,7 +719,7 @@ async function runCandidateA(
       const passedUnresolvedBindingIds = [...(options.unresolvedOverride ?? expectedUnresolvedBindingIds)].sort();
       const setMatches = canonicalJson(passedUnresolvedBindingIds) === canonicalJson(expectedUnresolvedBindingIds);
       if (options.enforceUnresolvedSet !== false && !setMatches) {
-        throw new Error(`F40 A unresolved set mismatch: expected=${canonicalJson(expectedUnresolvedBindingIds)} passed=${canonicalJson(passedUnresolvedBindingIds)}`);
+        throw new Error(`F40 A unresolved set mismatch: expectedCount=${expectedUnresolvedBindingIds.length} expectedSha256=${sha256(canonicalJson(expectedUnresolvedBindingIds))} passedCount=${passedUnresolvedBindingIds.length} passedSha256=${sha256(canonicalJson(passedUnresolvedBindingIds))}`);
       }
       if (options.afterStatementOne) await options.afterStatementOne();
       let secondRows: readonly RawResolutionRow[] = [];
