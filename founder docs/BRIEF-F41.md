@@ -1,14 +1,16 @@
 # BRIEF F41 — measure B2 through the application service, not around it
 
-**Version 2.** v1 (`174bef8`) was reviewed and returned `NO-GO` with six
-blockers; all six stood. Five of them dissolve because the round is now a
+**Version 3.** v1 (`174bef8`) and v2 (`a004e72`) were each reviewed and each
+returned `NO-GO` — six blockers, then three blockers and three advisories, all
+twelve upheld. Two review rounds is this project's limit, so v3's corrections are
+inline and this version ships. v1's six stood. Five of them dissolve because the round is now a
 different round: v1 tried to *project* B2's latency from a subtraction of two
 p95s, and the review showed both that the subtraction is not the quantity it
 names and that the projection was never necessary. What changed is at the end.
 
 ## Revision
 
-Written against `174bef8` on `main`; the commit adding this v2 sits on top.
+Written against `a004e72` on `main`; the commit adding this v3 sits on top.
 Identity is internal — header, this section and the changelog must agree, and
 `pnpm brief-check` enforces it. Confirm
 `git diff ebc2154..HEAD -- apps packages deploy` is empty before starting; stop
@@ -81,8 +83,16 @@ publishes no timing number.
 
 Then:
 
-- `F41_B2_BELOW_3000_MS=YES` if B2's analysed detail p95 is **< 3,000 ms**.
-- `F41_B2_BELOW_2000_MS=YES` if it is **< 2,000 ms**.
+- `F41_B2_BELOW_3000_MS=YES` if B2's analysed detail **maximum** is
+  **< 3,000 ms**.
+- `F41_B2_BELOW_2000_MS=YES` if its analysed detail **p95** is **< 2,000 ms**.
+
+**The 3-second bar is a ceiling, not a percentile.** `ENGINEERING-DECISIONS.md:654`
+reads "`< 3s; p95 < 2s`", and F37 implements exactly that —
+`summary.p95Ms < 2_000 && summary.maxMs < 3_000` at
+`apps/api/test/measurements/f37.ts:587`. Earlier drafts used p95 for both, which
+nineteen 100 ms observations and one 10,000 ms observation would have reported as
+`YES` on both flags. Record and publish the maximum.
 - `F41_UNANALYSED_REGRESSION` = B2 ÷ main detail p95, unanalysed state, same run.
   **> 1.20 is a `FAIL`** regardless of the analysed gain.
 
@@ -109,16 +119,56 @@ measurement:
 2. **Same submission, and the decoy must have something to hide.** Binding ids
    cannot prove this: `binding.repository.ts:286` selects bindings by
    `tv_id` and `tenant_id` only, so the parent's CASHFLOW and a unit's CASHFLOW
-   carry **the same 101 binding ids**. Assert instead on the full resolver input
-   the detail call constructs — entity, period, scenario, watermark, snapshot.
-   Red case: time the **same template for a different entity** and watch it
-   refuse; a different template would only prove template discrimination.
-3. **Timing source.** Every observation is `DETAIL`. Red-case `STATEMENT` and
-   `EXPLAIN_ANALYZE` against the live records, not an archived artifact.
+   carry **the same 101 binding ids**. Assert instead on the resolver input the
+   detail call constructs — tenant, entity, period, scenario and binding set
+   (`binding.repository.ts:410`). **There is no `snapshot` field on that input**;
+   do not assert one. Red case: time the **same template for a different entity**
+   and watch it refuse; a different template would only prove template
+   discrimination.
+
+   **Watermark needs a stated policy.** The C1 parent submission is `DRAFT`, so
+   `application.service.ts:113` takes `snapshot?.factWatermark ?? new Date()` and
+   every call gets a fresh timestamp. Byte-for-byte equality would reject a
+   correct main/B2 pair; ignoring the field would weaken the contract. Pin a
+   measurement-local fixed clock for the paired calls, or assert visibility
+   equivalence rather than equality, and say in the report which you chose.
+3. **The timer encloses the service call.** Asserting the label `DETAIL` proves
+   nothing: an instrument that times only B2's SQL and writes `DETAIL` passes,
+   and flipping that label to `STATEMENT` produces a red without touching the
+   mistake. The negative modes must **execute the statement-only path and the
+   `EXPLAIN ANALYZE` path through the same timing runner**, and the guard must
+   detect that the timer did not enclose `application.detail()` — for instance by
+   requiring every observation to witness the materialisation work the service
+   does around the resolver. A red that only rejects a string is not this
+   control.
 4. **Equality can see a wrong answer.** Reuse F40's coarse fixture with its
-   `voidNewest` and `voidTie` bindings through the detail path. Red-case the
-   `EXISTS(non-void)` decorator and the dropped-`fact_id DESC` decorator
-   independently; both reddened in F40 and both must redden here.
+   `voidNewest` and `voidTie` bindings through the detail path, and assert the
+   **positive** witnesses first: the ordinary coarse binding shows `#N/A`, and
+   both void bindings show **empty**. A fixture whose cells never reach the
+   detail path would otherwise pass every mutation silently.
+
+   Then red-case two decorators independently:
+
+   - `EXISTS(non-void)`, which must make `voidNewest` show `#N/A`;
+   - the tie ordering **reversed to `fact_id ASC`**, which must make `voidTie`
+     show `#N/A`.
+
+   **Reverse it; do not drop it.** F40's control is a reversal
+   (`resolve-bindings.f40.ts:531-537`) and my draft said "dropped", which is a
+   different and possibly inert break: with the tie-break removed the row
+   `DISTINCT ON` selects is unspecified, so PostgreSQL may still return the right
+   answer and the control would never go red. An inert break reads exactly like a
+   blind fixture, and only one of the two is a finding.
+
+   **Assert the cell changes, not merely that equality failed** — the witness is
+   `voidTie` moving from empty to `#N/A`.
+
+   The F40 coarse fixture builds its bindings in memory
+   (`resolve-bindings.f40.ts:863`) and does not publish a workbook or create a
+   submission, while the detail path reloads bindings and skips absent workbook
+   cells (`apps/api/src/binding/binding.service.ts:773`). **Adapt the fixture so
+   those cells exist on a published workbook and submission**, or the
+   service-level version of this control observes nothing at all.
 
 Watch each red, restore, paste both.
 
@@ -154,9 +204,11 @@ the two stray-worker checks in `AGENTS.md` before handing back.
 
 ```
 F41_EQUALITY=PASS | FAIL
-F41_MAIN_ANALYSED_DETAIL_P95_MS=<number>
+F41_MAIN_ANALYSED_DETAIL_P95_MS=<number> | NA
+F41_MAIN_ANALYSED_DETAIL_MAX_MS=<number> | NA
 F41_B2_ANALYSED_DETAIL_P95_MS=<number> | NA
-F41_MAIN_UNANALYSED_DETAIL_P95_MS=<number>
+F41_B2_ANALYSED_DETAIL_MAX_MS=<number> | NA
+F41_MAIN_UNANALYSED_DETAIL_P95_MS=<number> | NA
 F41_B2_UNANALYSED_DETAIL_P95_MS=<number> | NA
 F41_UNANALYSED_REGRESSION=<ratio> | NA
 F41_B2_BELOW_3000_MS=YES | NO | NA
@@ -189,7 +241,8 @@ Six blockers, all upheld. Five dissolve because the design changed:
 
 1. **`p95(detail) − p95(statement)` is not `p95(overhead)`.** Percentiles do not
    subtract, and the review supplied a counterexample where the difference reads
-   1000 ms while every invocation's real overhead is 0. No number in v2 is a
+   1000 ms while the **p95 of the per-invocation overheads** is 0 — one
+   invocation did carry 1000 ms of overhead. No number in v2 is a
    difference of percentiles.
 2. **The projection was never necessary.** `SubmissionRepositoryFactory` returns
    a type whose `bindingRepository` is an interface, and the harness already
@@ -207,3 +260,38 @@ Six blockers, all upheld. Five dissolve because the design changed:
    controls are rebuilt against the live path.
 6. **The verdict arithmetic accepted negative and zero overheads.** That
    apparatus is gone entirely.
+
+
+## Changed from v2
+
+Three blockers and three advisories, all upheld and fixed inline — two review
+rounds is the limit.
+
+1. **The 3-second bar is a ceiling, not a percentile.** `ENGINEERING-DECISIONS.md:654`
+   reads "`< 3s; p95 < 2s`" and F37 implements `maxMs < 3_000 && p95Ms < 2_000`
+   (`f37.ts:587`). v2 used p95 for both, so nineteen 100 ms observations and one
+   10,000 ms observation would have published `YES` on both flags. The maximum is
+   now measured, reported and used for the 3-second flag.
+2. **The tie control was misdescribed and would have been inert.** F40 reverses
+   the ordering to `fact_id ASC` (`resolve-bindings.f40.ts:531-537`); v2 said
+   "dropped". With the tie-break removed the selected row is unspecified, so
+   PostgreSQL may still answer correctly and the control would never redden. It
+   now reverses, and asserts the `voidTie` cell moving from empty to `#N/A`
+   rather than merely that equality failed.
+3. **The timing-source control proved a label, not the timer's boundary.** An
+   instrument timing only B2's SQL while writing `DETAIL` passed it. The negative
+   modes now run the statement-only and `EXPLAIN ANALYZE` paths through the same
+   runner, and the guard must detect that the timer did not enclose
+   `application.detail()`.
+4. **The coarse fixture needs a service-level adaptation.** F40 builds its
+   bindings in memory without publishing a workbook or creating a submission
+   (`resolve-bindings.f40.ts:863`), and the detail path skips absent workbook
+   cells (`binding.service.ts:773`), so the control would have observed nothing.
+   Positive witnesses are now asserted before any mutation.
+5. **The identity control named a field that does not exist.** The resolver input
+   has no `snapshot` (`binding.repository.ts:410`). And the watermark is freshly
+   generated per call for a `DRAFT` submission
+   (`application.service.ts:113`), so the brief now requires a fixed clock or an
+   explicit visibility-equivalence check rather than byte equality.
+6. **The v1 changelog misstated the counterexample**: the p95 of the
+   per-invocation overheads was zero, not every invocation's overhead.
