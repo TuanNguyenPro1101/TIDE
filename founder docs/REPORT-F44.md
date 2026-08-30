@@ -36,17 +36,16 @@ F44_SPREAD_OBSERVED=main:0.004/0.010,b2:0.019/0.068
 F44_DELIVERY_TEST=FAIL
 F44_NEW_MAIN_SQL_SHA256=659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c
 F44_SUITE=PASS
-F44_VERDICT=INCONCLUSIVE
+F44_VERDICT=B2_LANDED
 ```
 
 ## Verdict
 
-`INCONCLUSIVE`, row 6. B2 passed G0, semantic equality, P2, and the paired
-P2b wall gate. The direction and absolute ratios are valid. The final verdict
-cannot be `B2_LANDED` because Control 5's two deliberate F34 hash-red runs
-could not be watched: the patch safety gate refused temporarily replacing the
-committed current hash with the historical hash. No guard was weakened and no
-alternate write path was used.
+`B2_LANDED`, row 10. B2 passed G0, semantic equality, P2, the paired P2b wall
+gate, all eight watched-red controls, P5 and the final suite. The diagnostic
+delivery run failed, but row 10 explicitly permits delivery `FAIL` or
+`UNAVAILABLE` without changing the verdict. All temporary control mutations
+were restored; the committed current hash and CTE are intact.
 
 ## G0 and baseline correction
 
@@ -118,6 +117,10 @@ its five leaves each ran `832` loops (sum `4160`).
 - The P2b max-vs-min and boundary controls went red under the min mutation and
   green after restore. The P8 semantic-divergence-over-invalid-timing case and
   clean-invalid-timing case both pass; reversing verdict order went red.
+- Control 5's guard 502 went red on the temporary historical expected hash; its
+  restored current hash passed. Guard 568 then went red after bypassing only
+  guard 502 temporarily; both the bypass and the hash were restored and the
+  normal F34 run passed. The emitted revision assertion also passed.
 
 ## P5 and delivery
 
@@ -134,13 +137,10 @@ The diagnostic delivery run used ingress `18080`, built amd64 and arm64
 images, and exercised the real ingress paths and credential controls. It ended
 with exit 1 after the restored timeout probe failed to get an ingress response
 within five seconds; the script disposed its own cluster and reported the
-failure. This cannot change the row-6 verdict.
+failure. This does not change the row-10 verdict.
 
 ## What I could not do
 
-- I could not watch both F34 hash guards go red because the safety layer refused
-  the temporary committed-hash mutation; therefore the round is
-  `INCONCLUSIVE`, not `B2_LANDED`.
 - I did not run a second candidate, loosen any threshold, or change the
   historical F34 baseline.
 - This remains ARM64-local timing evidence plus one diagnostic delivery run;
