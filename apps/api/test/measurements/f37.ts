@@ -66,9 +66,12 @@ import {
   sha256,
   type ExplainNode,
 } from './resolve-bindings.measurement-support';
-import { EXPECTED_FILES, verifyF37Artifacts } from './f37-artifact-verifier';
+import { EXPECTED_FILES, verifyF37Artifacts, verifyF37C3PairArtifacts } from './f37-artifact-verifier';
+import { resolveF37CaptureResultsDirectory } from './f37-capture-output';
 
-const RESULTS_DIRECTORY = path.resolve(__dirname, '../../../../founder docs/F37-R2-results');
+const RESULTS_DIRECTORY = resolveF37CaptureResultsDirectory(
+  path.resolve(__dirname, '../../../../founder docs/F37-R2-results'),
+);
 const EXPECTED_ENTITY_COUNT = 18;
 const EXPECTED_DIRECT_EDGE_COUNT = 17;
 const EXPECTED_CASH_BINDINGS = 101;
@@ -888,6 +891,12 @@ async function runControl(control: string): Promise<void> {
 async function main(): Promise<void> {
   if (process.version !== 'v22.18.0') throw new Error(`F37-R2 requires Node v22.18.0, got ${process.version}.`);
   assertMeasurementDatabaseTarget();
+  if (process.env.F37_R2_VERIFY_C3_PAIR === '1') {
+    const directory = process.env.F37_R2_RESULTS_DIRECTORY ?? RESULTS_DIRECTORY;
+    const index = await verifyF37C3PairArtifacts(directory);
+    console.log(JSON.stringify({ kind: 'f37-r2-c3-pair-artifacts-verified', directory, localScreen: index.localScreen, files: index.expectedFiles }));
+    return;
+  }
   if (process.env.F37_R2_VERIFY_RESULTS === '1') {
     const directory = process.env.F37_R2_RESULTS_DIRECTORY ?? RESULTS_DIRECTORY;
     const index = await verifyF37Artifacts(directory);

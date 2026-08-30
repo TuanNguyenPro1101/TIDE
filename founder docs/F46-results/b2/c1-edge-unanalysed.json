@@ -1,0 +1,604 @@
+{
+  "schemaVersion": 2,
+  "diagnostic": "F37-R2",
+  "cell": "c1-detail",
+  "statisticsState": "five-tables-analysed-edge-unanalysed",
+  "status": "PASS",
+  "environment": {
+    "node": "v22.18.0",
+    "architecture": "arm64",
+    "cpuCount": 10,
+    "postgresVersion": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "composeResourceLimits": "worktree Compose PostgreSQL only; no CPU or memory limit; API and measurement run on the host.",
+    "databaseIdentity": "tide_api_66bef2b6a7e64402a5bf2ba539b71d77",
+    "entityCount": 18,
+    "directEdgeCount": 17,
+    "periodCount": 66,
+    "factCount": 577,
+    "submissionCount": 38,
+    "templateVersionIds": {
+      "cashflow": "00000000-0000-4000-8000-000000000802",
+      "debtPlan": "00000000-0000-4000-8000-000000000804"
+    },
+    "bindingCounts": {
+      "cashflow": 101,
+      "debtPlan": 37
+    }
+  },
+  "fixtureManifest": {
+    "entityCount": 18,
+    "parentCount": 1,
+    "memberUnitCount": 17,
+    "directEdgeCount": 17,
+    "periodCount": 66,
+    "selectedPeriods": [
+      {
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "code": "2026-03",
+        "grain": "MONTH"
+      }
+    ],
+    "entityIdentitySha256": "c27d1bfb019f0c3875e34192258f8f720f1092e4b972598e0c561dd852268215",
+    "edgeIdentitySha256": "716e1b2c6be42535b2857fb3353f524d5a10967aed89b270209516db623b444d",
+    "periodIdentitySha256": "152db44904cb892490f091171ca5ff2c465eae72749b92e82cc921f7fb745855",
+    "templateVersionIds": {
+      "cashflow": "00000000-0000-4000-8000-000000000802",
+      "debtPlan": "00000000-0000-4000-8000-000000000804"
+    },
+    "bindingCounts": {
+      "cashflow": 101,
+      "debtPlan": 37
+    },
+    "submissionCount": 38,
+    "submissionCoordinateSha256": "75c97468f81c5afdf1ca53cb129c6c81d1789aa16e6f6eebb8f1d423d8d84279"
+  },
+  "sourceManifest": {
+    "lockedCoordinateCount": 360,
+    "openingCoordinateCount": 18,
+    "receiptCoordinateCount": 17,
+    "liveRowCount": 418,
+    "expectedComponentSetSha256": "38ddd9e3558d4576d92578d028e172d714d3d337d462ae963e953928073e2e34",
+    "coordinateSha256": "9c748f25a4cac92e1b1166858c37661c40155dcfacaf8b48c56358a41259e441",
+    "valueWitnessSha256": "044ed0fd4a2e9f073faf0532ab637725d202f92433171f0e889e299d3cc30b55",
+    "directInsertCount": 294,
+    "openingLoadCount": 18,
+    "reconciliationCoordinateCount": 18
+  },
+  "statisticsManifest": {
+    "serverVersion": "PostgreSQL 17.10 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "plannerSettings": [
+      {
+        "name": "effective_cache_size",
+        "setting": "524288",
+        "unit": "8kB",
+        "source": "default"
+      },
+      {
+        "name": "effective_io_concurrency",
+        "setting": "1",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "from_collapse_limit",
+        "setting": "8",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "geqo",
+        "setting": "on",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "geqo_threshold",
+        "setting": "12",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "jit",
+        "setting": "on",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "jit_above_cost",
+        "setting": "100000",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "join_collapse_limit",
+        "setting": "8",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "max_parallel_workers_per_gather",
+        "setting": "2",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "plan_cache_mode",
+        "setting": "auto",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "random_page_cost",
+        "setting": "4",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "recursive_worktable_factor",
+        "setting": "10",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "seq_page_cost",
+        "setting": "1",
+        "unit": null,
+        "source": "default"
+      },
+      {
+        "name": "work_mem",
+        "setting": "4096",
+        "unit": "kB",
+        "source": "default"
+      }
+    ],
+    "relationStatistics": [
+      {
+        "relation": "cell_binding",
+        "lastAnalyze": null,
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": -1,
+        "relpages": 0
+      },
+      {
+        "relation": "entity",
+        "lastAnalyze": "2026-08-30T15:58:29.709Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 8,
+        "reltuples": 18,
+        "relpages": 1
+      },
+      {
+        "relation": "entity_edge",
+        "lastAnalyze": null,
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": -1,
+        "relpages": 0
+      },
+      {
+        "relation": "fact_value",
+        "lastAnalyze": "2026-08-30T15:58:29.714Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 577,
+        "relpages": -1
+      },
+      {
+        "relation": "fact_value_2025",
+        "lastAnalyze": "2026-08-30T15:58:29.714Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 2,
+        "relpages": 1
+      },
+      {
+        "relation": "fact_value_2026",
+        "lastAnalyze": "2026-08-30T15:58:29.716Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 535,
+        "relpages": 19
+      },
+      {
+        "relation": "fact_value_2027",
+        "lastAnalyze": "2026-08-30T15:58:29.717Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 18,
+        "reltuples": 40,
+        "relpages": 2
+      },
+      {
+        "relation": "fact_value_2028",
+        "lastAnalyze": "2026-08-30T15:58:29.717Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": 0,
+        "relpages": 0
+      },
+      {
+        "relation": "fact_value_default",
+        "lastAnalyze": "2026-08-30T15:58:29.717Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 0,
+        "reltuples": 0,
+        "relpages": 0
+      },
+      {
+        "relation": "indicator",
+        "lastAnalyze": "2026-08-30T15:58:29.711Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 10,
+        "reltuples": 20,
+        "relpages": 1
+      },
+      {
+        "relation": "period",
+        "lastAnalyze": "2026-08-30T15:58:29.710Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 9,
+        "reltuples": 66,
+        "relpages": 1
+      },
+      {
+        "relation": "tenant",
+        "lastAnalyze": "2026-08-30T15:58:29.708Z",
+        "lastAutoanalyze": null,
+        "pgStatsRows": 4,
+        "reltuples": 1,
+        "relpages": 1
+      }
+    ],
+    "entityEdgeColumnStatistics": [],
+    "factCounts": {
+      "total": 577,
+      "byPartition": [
+        {
+          "relation": "fact_value_2025",
+          "count": 2
+        },
+        {
+          "relation": "fact_value_2026",
+          "count": 535
+        },
+        {
+          "relation": "fact_value_2027",
+          "count": 40
+        },
+        {
+          "relation": "fact_value_2028",
+          "count": 0
+        },
+        {
+          "relation": "fact_value_default",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "runtimeIdentity": {
+    "runtimeCurrentUser": "tide_runtime",
+    "runtimeDatabase": "tide_api_66bef2b6a7e64402a5bf2ba539b71d77",
+    "runtimeApplicationName": "f37-r2-app-c1-detail",
+    "runtimeRoleIsMemberOfTideApp": true,
+    "pgBossVersion": 37,
+    "submitQueueExists": false,
+    "observerForeignDatabaseSessions": 0,
+    "observerForeignRoleSessions": 0,
+    "idleActiveResolverSessions": 0
+  },
+  "planWitness": {
+    "compiledSqlSha256": "8f12876d985ae244032baaff5a8598ca32f8ffa7b52a1a69c56f4e48c930b548",
+    "planFingerprintV2": "5eb6763c8604a530ac2f773e257f8a3ba768b773a12d519de3d5fda52d851ed8",
+    "rootNodeType": "Append",
+    "parameterCount": 22
+  },
+  "workload": {
+    "expectedCount": 0,
+    "rows": [],
+    "coordinateSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "detailWorkload": {
+    "rows": [
+      {
+        "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+        "entityId": "00000000-0000-4000-8000-000000000102",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000804",
+        "state": "DRAFT",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000804|00000000-0000-4000-8000-000000000102|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      },
+      {
+        "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+        "entityId": "00000000-0000-4000-8000-000000000101",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "templateVersionId": "00000000-0000-4000-8000-000000000802",
+        "state": "DRAFT",
+        "isCurrent": true,
+        "versionNo": 1,
+        "supersedesId": null,
+        "kind": "UNIT",
+        "coordinate": "00000000-0000-4000-8000-000000000802|00000000-0000-4000-8000-000000000101|00000000-0000-4000-8000-000000000323|00000000-0000-4000-8000-000000000601|UNIT"
+      }
+    ],
+    "coordinateSha256": "16b632e40f64cc65458e6772cbe4b105174fea199d811bdef4a11e99bc14d619"
+  },
+  "measurementProtocol": {
+    "detailWarmups": 2,
+    "detailObservations": 20,
+    "submitWarmups": 2,
+    "submitObservations": 20,
+    "fiveWayWaves": 5,
+    "fiveWayWidth": 5,
+    "stressWidth": null,
+    "limiterCeiling": 2,
+    "submitTimeoutMs": 15000,
+    "monitorIntervalMs": 25,
+    "terminalWaitMs": 180000,
+    "stressBoundMs": null,
+    "transactionPath": "SubmissionApplicationService.patch -> SubmissionSubmitCoordinatorService -> SubmissionSubmitProcessorService -> SubmissionCommitService; pg-boss tide-submit-recalc for queued work; SubmissionApplicationService.detail for materialisation",
+    "browserAndNetworkExcluded": true
+  },
+  "c1": {
+    "cashflow": {
+      "template": "CASHFLOW_DEMO",
+      "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+      "warmupsMs": [
+        66.581,
+        64.594
+      ],
+      "observations": [
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.493
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.394
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.777
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 64.233
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.936
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 63.838
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 64.423
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.862
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.996
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.335
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 66.443
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 66.559
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 64.421
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 66.764
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.012
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.209
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 65.953
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 64.849
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 63.405
+        },
+        {
+          "submissionId": "f7c7852c-db7e-4030-9d9e-7001fa9c4d0a",
+          "template": "CASHFLOW_DEMO",
+          "elapsedMs": 71.064
+        }
+      ],
+      "summary": {
+        "count": 20,
+        "medianMs": 65.394,
+        "p95Ms": 66.764,
+        "maxMs": 71.064,
+        "p95Rank": 19,
+        "acknowledgementP95Ms": 66.764
+      },
+      "linkedValueWitness": false,
+      "childrenReceiptWitness": true
+    },
+    "debtPlan": {
+      "template": "DEBT_PLAN",
+      "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+      "warmupsMs": [
+        15.462,
+        17.806
+      ],
+      "observations": [
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.942
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.779
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 14.957
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.902
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 16.12
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 14.976
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 16.021
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.031
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.401
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 19.204
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 16.474
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 14.779
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.525
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.576
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.026
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 16.344
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 14.647
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.186
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.171
+        },
+        {
+          "submissionId": "2a5cfad2-309e-401f-9685-eee54f1c0787",
+          "template": "DEBT_PLAN",
+          "elapsedMs": 15.96
+        }
+      ],
+      "summary": {
+        "count": 20,
+        "medianMs": 15.525,
+        "p95Ms": 16.474,
+        "maxMs": 19.204,
+        "p95Rank": 19,
+        "acknowledgementP95Ms": 16.474
+      },
+      "linkedValueWitness": true,
+      "childrenReceiptWitness": false
+    }
+  },
+  "c2": null,
+  "c3": null,
+  "c4": null,
+  "reconciliationWitness": {
+    "checked": 1,
+    "zero": 1
+  },
+  "screenCriteria": {
+    "c1Cashflow": true,
+    "c1DebtPlan": true,
+    "c2": null,
+    "c3": null,
+    "failures": []
+  },
+  "warnings": []
+}
