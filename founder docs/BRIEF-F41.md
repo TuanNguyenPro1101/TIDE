@@ -1,96 +1,124 @@
-# BRIEF F41 — is the gap between the statement and the screen additive?
+# BRIEF F41 — measure B2 through the application service, not around it
 
-**Version 1.** Short round. One fixture, one database, main only, no candidate.
+**Version 2.** v1 (`174bef8`) was reviewed and returned `NO-GO` with six
+blockers; all six stood. Five of them dissolve because the round is now a
+different round: v1 tried to *project* B2's latency from a subtraction of two
+p95s, and the review showed both that the subtraction is not the quantity it
+names and that the projection was never necessary. What changed is at the end.
 
 ## Revision
 
-Written against `ebc2154` on `main`; the commit adding this v1 sits on top.
-Identity is internal: header, this section and any changelog must agree, and
-`pnpm brief-check` enforces that. Confirm
+Written against `174bef8` on `main`; the commit adding this v2 sits on top.
+Identity is internal — header, this section and the changelog must agree, and
+`pnpm brief-check` enforces it. Confirm
 `git diff ebc2154..HEAD -- apps packages deploy` is empty before starting; stop
 only if product source moved or this document disagrees with itself.
 
+## The correction this round is built on
+
+F39, F40 and F41 v1 all asserted that a measurement file cannot make
+`application.detail()` execute a candidate resolver, because the repository is
+constructed directly. **That is false, and I wrote it three times.**
+
+- `apps/api/src/submission/types.ts:293` — `SubmissionRepositoryFactory.forTenant()`
+  returns `TenantSubmissionRepository`.
+- `apps/api/src/submission/types.ts:289` — that type declares
+  `readonly bindingRepository: BindingRepository`, an **interface**.
+- `apps/api/src/submission/application.service.ts:105` — `detail()` passes
+  `repository.bindingRepository` into `BindingService`.
+- `apps/api/test/measurements/f37-support.ts:459` — the harness already
+  constructs the service with its own `fixture.repositoryFactory`.
+
+So a measurement-supplied factory whose `bindingRepository` is a decorator can
+run B2's SQL through the real detail path, with **no product source change**.
+That is what this round does.
+
+**If the types do not in fact permit this**, stop and report rather than
+patching product source. The claim above is mine and it has been wrong before.
+
 ## The two quantities
 
-- **What we want to learn:** what B2's `175.879 ms` statement would become on
-  screen.
-- **What we will measure:** `application.detail()` p95 **minus** resolver
-  statement p95, for **main only**, on one fixture and one database, at both
-  statistics states.
-- **What makes them the same: nothing, and that is the point.** This round
-  cannot measure B2's detail latency — `application.detail()` constructs
-  `PostgresBindingRepository` directly (`application.service.ts:96`,
-  `submission.repository.ts:529`), so no measurement file can make it run B2's
-  SQL, and this round may not patch product source. What it *can* decide is
-  whether **projecting** B2's detail latency from its statement time is
-  legitimate at all. If the overhead is additive it is; if it scales with
-  statement time it is not, and the 57× headline must never be restated in
-  screen terms.
+- **What we want to learn:** what B2 does to the latency a user waits for.
+- **What we will measure:** `application.detail()` p95 with the product resolver
+  and with B2's resolver, on the same fixture and database, both statistics
+  states.
+- **What makes them the same:** the same callable the product calls, on the same
+  submission, with the candidate substituted at the interface the product
+  already injects. This is not a projection and no number in this round is
+  derived by subtracting one percentile from another — v1's `p95(detail) −
+  p95(statement)` is not `p95(overhead)`, because percentiles do not subtract.
 
-## Why this is worth a round
-
-F40's B2 result is a statement number. The two overhead figures currently
-derivable are from different runs on different databases and disagree by more
-than two orders of magnitude:
-
-| | detail p95 | statement p95 | implied overhead |
-|---|---:|---:|---:|
-| unanalysed | `68.648` (F38) | `62.683` (F40) | ~`6 ms` |
-| analysed | `11,768.438` (F38) | `10,045.543` (F40) | ~`1,723 ms` |
-
-Neither pair is comparable — different runs, different private databases. **A
-projection built on either is an opinion.** One run producing both numbers
-settles it.
+**Scope of "latency", stated exactly:** this measures the **application-service**
+detail call. `apps/api/src/submission/submission.controller.ts:251` is where the
+controller makes that call; everything it does with the result afterwards, plus
+HTTP transfer and browser rendering, is outside this timer. Those are excluded, and the report must say so wherever a
+number appears. v1 said "on screen"; this does not reach the screen.
 
 ## Method
 
 Conditions as in F37 R2, F38, F39 and F40: Node `22.18.0`, ARM64, PostgreSQL
 `17.10` in a worktree Compose service on `127.0.0.1:15432`, 18 entities
 (1 `PARENT`, 17 `MEMBER_UNIT`), 66 periods, CASHFLOW 101 bindings, period
-`2026-03`, cell C1.
+`2026-03`, cell C1. B2's recipe is in `founder docs/F40-results/summary.json`
+under `variantManifest.B2`; take it from there rather than rewriting it.
 
 Per statistics state, on the **same database**:
 
-1. Time `application.detail(submissionId)` — 2 discarded warm-ups, 20 recorded
-   observations, nearest-rank p95. This is F37's `runDetailCell` protocol
-   (`apps/api/test/measurements/f37.ts:357`); reuse it.
-2. Time the resolver statement captured by `captureCompiledResolution`
-   (`resolve-bindings.measurement-support.ts:547`) — same protocol.
-3. Interleave the two in **ABBA order** (`detail, statement, statement, detail`),
-   record the realised order, and label every observation `DETAIL` or
-   `STATEMENT`.
+1. Build two application services from the same fixture — one with the product
+   repository, one whose `bindingRepository` is a decorator executing B2's SQL.
+2. Time `application.detail(submissionId)` on each: 2 discarded warm-ups, 20
+   recorded observations, nearest-rank p95, in **ABBA order**
+   (`main, B2, B2, main`), realised order recorded.
+3. Every observation records `timingSource: 'DETAIL'` and which resolver it ran.
 
-`overhead = detail p95 − statement p95`, per state.
+## Pre-committed criteria — fixed before any measurement
 
-## Pre-committed decision rule — fixed before any measurement
+**Equality gates everything.** The two services must return **identical detail
+results** — the materialised cell map and every error code, compared as sorted
+canonical JSON with a SHA-256 witness per side. Not the resolver rows: the thing
+`detail()` actually returns. A candidate that changes what the screen would show
+publishes no timing number.
 
-Let `o_un`, `o_an` be the two overheads and `r = overhead ÷ statement p95`.
+Then:
 
-- **`ADDITIVE`** if `max(o_un, o_an) ÷ min(o_un, o_an) ≤ 2`.
-- **`PROPORTIONAL`** if `max(r_un, r_an) ÷ min(r_un, r_an) ≤ 2`.
-- If **both** hold, the two points cannot separate the models; say so, and the
-  projection is legitimate under either.
-- If **neither** holds, `INCONCLUSIVE`: the overhead follows some third shape and
-  no projection may be published.
+- `F41_B2_BELOW_3000_MS=YES` if B2's analysed detail p95 is **< 3,000 ms**.
+- `F41_B2_BELOW_2000_MS=YES` if it is **< 2,000 ms**.
+- `F41_UNANALYSED_REGRESSION` = B2 ÷ main detail p95, unanalysed state, same run.
+  **> 1.20 is a `FAIL`** regardless of the analysed gain.
 
-`2` is chosen now, before measurement, because two points can only distinguish
-models that differ by more than measurement noise, and the statement time moves
-by ~170× between the two states — a factor of 2 is a wide, deliberately generous
-band against that.
+These are §5b's bars applied to the application-service call. Clearing them here
+still does not clear §5b, because the controller, HTTP and the browser are
+outside this measurement — say that beside the verdict.
 
-**Report the projected B2 detail p95 only if the verdict is `ADDITIVE` or the
-both-hold case**, and always beside the words "projected, not measured".
+Report every number whatever it is. **Never loosen any of these.** Putting B2
+into `binding.repository.ts` remains **Ask first** whatever this round measures.
 
 ## Controls
 
-Reuse F40's `timing-detail` / `timing-explain` and `workload` modes.
+**Do not reuse F40's `timing-detail`, `timing-explain` or `workload` modes.**
+They read an archived F40 B1 artifact and mutate its metadata
+(`resolve-bindings.f40.ts:1078`, `:1126`), so they exercise the assertion
+function and never this round's live path. Build these four against the live
+measurement:
 
-**One new control, and it is the one that matters:** assert the detail call and
-the timed statement resolve the **same 101 bindings for the same submission** —
-compare the binding-id set the statement's parameters carry against the set the
-detail path materialises, and fail closed if they differ. Without it the
-"overhead" is a difference between two different workloads. Red case: time the
-statement for a different submission and watch it refuse.
+1. **Both services ran the resolver they claim.** Record, per observation, the
+   SHA-256 of the SQL the decorator actually executed. Assert main's equals
+   `659369e6…88ade712dd029540e755d12c` and B2's equals F40's B2 hash
+   `e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501`. Red case:
+   wire the decorator to main's SQL and watch the B2 assertion refuse.
+2. **Same submission, and the decoy must have something to hide.** Binding ids
+   cannot prove this: `binding.repository.ts:286` selects bindings by
+   `tv_id` and `tenant_id` only, so the parent's CASHFLOW and a unit's CASHFLOW
+   carry **the same 101 binding ids**. Assert instead on the full resolver input
+   the detail call constructs — entity, period, scenario, watermark, snapshot.
+   Red case: time the **same template for a different entity** and watch it
+   refuse; a different template would only prove template discrimination.
+3. **Timing source.** Every observation is `DETAIL`. Red-case `STATEMENT` and
+   `EXPLAIN_ANALYZE` against the live records, not an archived artifact.
+4. **Equality can see a wrong answer.** Reuse F40's coarse fixture with its
+   `voidNewest` and `voidTie` bindings through the detail path. Red-case the
+   `EXISTS(non-void)` decorator and the dropped-`fact_id DESC` decorator
+   independently; both reddened in F40 and both must redden here.
 
 Watch each red, restore, paste both.
 
@@ -100,38 +128,46 @@ Add one measurement file under `apps/api/test/measurements/` and
 `founder docs/REPORT-F41.md` with its results directory. Change no product
 source, no shared measurement helper, no threshold, no existing measurement
 script, no `AGENTS.md`, no `CLAUDE.md`. **No patch to
-`binding.repository.ts`, temporary or otherwise.** A defect found in
-`apps/api/src/data/` is reported, not fixed. Tags `poc-demo-1` (`e375657`) and
-`poc-demo-2` (`84caf1c`) are frozen; prove they did not move.
+`binding.repository.ts`, temporary or otherwise** — the decorator is a
+measurement-local implementation of an existing interface, which is a different
+thing. A defect found in `apps/api/src/data/` is reported, not fixed. Tags
+`poc-demo-1` (`e375657`) and `poc-demo-2` (`84caf1c`) are frozen; prove they did
+not move.
 
 ## Machine
 
 Docker socket and a PostgreSQL your fixture can create databases in. The
 founder's primary stack is up on 5432, 8080, 8081 and 9000 — **do not stop it**;
 use `127.0.0.1:15432`. Node `22.18.0`. No cluster, registry, image, egress or git
-history. `tools/agent/worktree.sh new f41-detail-overhead`, then
-`tools/agent/dispose.sh` and the two stray-worker checks in `AGENTS.md` before
-handing back.
+history.
+
+`founder docs/REPORT-F40.md:101` records a `pnpm` provisioner workaround the F40
+round needed; a fresh worktree may not have it. If setup blocks you, say so and
+stop on that step rather than working around it silently.
+
+`tools/agent/worktree.sh new f41-detail-b2`, then `tools/agent/dispose.sh` and
+the two stray-worker checks in `AGENTS.md` before handing back.
 
 ## Report
 
 `founder docs/REPORT-F41.md`, machine-readable first:
 
 ```
-F41_UNANALYSED_DETAIL_P95_MS=<number>
-F41_UNANALYSED_STATEMENT_P95_MS=<number>
-F41_UNANALYSED_OVERHEAD_MS=<number>
-F41_ANALYSED_DETAIL_P95_MS=<number>
-F41_ANALYSED_STATEMENT_P95_MS=<number>
-F41_ANALYSED_OVERHEAD_MS=<number>
-F41_OVERHEAD_RATIO=<number>
-F41_RATE_RATIO=<number>
-F41_MODEL=ADDITIVE | PROPORTIONAL | BOTH | INCONCLUSIVE
-F41_PROJECTED_B2_DETAIL_P95_MS=<number> | NA
+F41_EQUALITY=PASS | FAIL
+F41_MAIN_ANALYSED_DETAIL_P95_MS=<number>
+F41_B2_ANALYSED_DETAIL_P95_MS=<number> | NA
+F41_MAIN_UNANALYSED_DETAIL_P95_MS=<number>
+F41_B2_UNANALYSED_DETAIL_P95_MS=<number> | NA
+F41_UNANALYSED_REGRESSION=<ratio> | NA
+F41_B2_BELOW_3000_MS=YES | NO | NA
+F41_B2_BELOW_2000_MS=YES | NO | NA
+F41_TIMING_SOURCE=DETAIL
+F41_SCOPE=APPLICATION_SERVICE
 ```
 
-Then the conditions block, both raw observation arrays with their labels and the
-realised order, the controls red and restored, and **what you could not do**.
+`NA` wherever equality gated the measurement. Then the conditions block, both
+raw observation arrays with the realised ABBA order, the two SQL hashes, the four
+controls red and restored, and **what you could not do.**
 
 ## Ask first
 
@@ -141,7 +177,33 @@ patching the repository, adding a dependency, or if this brief contradicts
 
 ## What this round may not conclude
 
-It does not measure B2. It does not clear §5b — a projection is not a
-measurement. It says nothing about the submit path, which R5 requires the server
-to recalculate and which F37's C3 shows is a separate problem at p95
-`6,021.727 ms` under five concurrent submits. And it says nothing about x86_64.
+It does not clear §5b: the controller, HTTP transfer and browser rendering are
+outside it. It says nothing about the submit path, which R5 requires the server
+to recalculate and where F37's C3 shows a separate problem at p95
+`6,021.727 ms` under five concurrent submits. It says nothing about x86_64, a
+third template, or the plan flip itself.
+
+## Changed from v1
+
+Six blockers, all upheld. Five dissolve because the design changed:
+
+1. **`p95(detail) − p95(statement)` is not `p95(overhead)`.** Percentiles do not
+   subtract, and the review supplied a counterexample where the difference reads
+   1000 ms while every invocation's real overhead is 0. No number in v2 is a
+   difference of percentiles.
+2. **The projection was never necessary.** `SubmissionRepositoryFactory` returns
+   a type whose `bindingRepository` is an interface, and the harness already
+   supplies its own factory, so B2 can run through the real detail path. My
+   claim that it could not appeared in F39, F40 and F41 v1 and was wrong all
+   three times.
+3. **"On screen" overstated the timer.** The scope is the application-service
+   call; the controller, HTTP and the browser are named and excluded.
+4. **The identity control was blind.** Bindings are selected by `tv_id` and
+   `tenant_id`, so a neighbouring entity's submission carries the same 101
+   binding ids and would have passed. The control now asserts the full resolver
+   input, and its red case is the same template on a different entity.
+5. **F40's inherited controls read an archived artifact** and mutate metadata, so
+   they can go red and restore without observing this round at all. All four
+   controls are rebuilt against the live path.
+6. **The verdict arithmetic accepted negative and zero overheads.** That
+   apparatus is gone entirely.
