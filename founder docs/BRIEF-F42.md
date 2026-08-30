@@ -1,12 +1,12 @@
 # BRIEF F42 — prove B2 on the two paths where being wrong is unrecoverable
 
-**Version 2.** v1 (`0d1d429`) was reviewed and returned `NO-GO` with five
-blockers; all five stood, and two of them corrected the premise rather than the
-method. Equality round. No timing gate, no product source change.
+**Version 3.** v1 (`0d1d429`) and v2 (`2255eb3`) were each reviewed and each
+returned `NO-GO` — five blockers, then three, all eight upheld. Two review rounds
+is this project's limit, so v3's corrections are inline and this version ships. Equality round. No timing gate, no product source change.
 
 ## Revision
 
-Written against `0d1d429` on `main`; the commit adding this v2 sits on top.
+Written against `2255eb3` on `main`; the commit adding this v3 sits on top.
 Identity is internal — header, this section and any changelog must agree, and
 `pnpm brief-check` enforces it. Confirm
 `git diff 2d7f550..HEAD -- apps packages deploy` is empty before starting; stop
@@ -35,12 +35,34 @@ from the source, each verified:
 - `factsFromCalculation` returns `[]` for a `CONSOLIDATED` submission
   (`commit.service.ts:322`), so a consolidation writes no facts of its own.
 
-So the blast radius of a B2 divergence is **what a cell displays** — `#N/A`
-versus blank — and nothing else. That still matters: `binding/types.ts:182` says
-*"A coarser fact is explicit `#N/A`, never a silently repeated value"*, and losing
-it shows a finance reader a blank where data exists at a coarser grain, which no
-test comparing numbers would catch. But it is a presentation defect, not a wrong
-approved figure, and this brief must not be read as approval-path proof.
+So **the coarse branch writes no numeric value directly.** That is the accurate
+statement, and it is narrower than either of my earlier ones. v1 said a
+divergence could write a wrong immutable figure; v2 then said the blast radius is
+what a cell displays "and nothing else". **Both were wrong, in opposite
+directions.**
+
+The diagnostic rows do not stop at the screen. `binding.service.ts:788-793`
+collects the currency of **every** fact row — coarse diagnostics included — into
+`factCurrencies` **before** any `errorCode` is handled. A binding with
+`currency_code = NULL`, no finer-grain fact and eligible ancestor facts in two
+currencies emits two diagnostic rows, which raises `FACT_MULTIPLE_CURRENCIES` at
+default severity `ERROR` (`binding.service.ts:207`), and
+`assertMaterialisationSucceeded` (`commit.service.ts:237`) rejects on any `ERROR`
+at submit **and** at approval.
+
+A candidate that dropped one diagnostic currency turns that blocking error into
+no error. **That is a workflow consequence — a unit that could not submit now
+can — even though neither row carries a number.** Source-traced, not a claim
+about the current B2.
+
+It still matters for display too: `binding/types.ts:182` says *"A coarser fact is
+explicit `#N/A`, never a silently repeated value"*, and losing it shows a finance
+reader a blank where data exists at a coarser grain.
+
+**Downstream materialisation and calculation consequences are outside this
+round's proof.** This round compares resolver rows: if they are equal, nothing
+above them can diverge from this cause; if they are not, this round says so and
+the consequences are the next question. This brief is not approval-path proof.
 
 **This round also cannot prove the write path even if it wanted to.** F41's
 decorator replaces the read repository's `bindingRepository`, while
@@ -109,7 +131,26 @@ ancestor-period facts so the two disagree:
 
 Make that correction a **void** of the base row, so pinned resolution still emits
 `#N/A` for the target binding while unpinned resolution does not. Then removing
-the pin changes the target cell, and Control 2 has something to detect.
+the pin changes the target cell, and Control 1 has something to detect.
+
+**That witness is not enough on its own, and v2 stopped there.** With child
+watermark 100, base at 90, unmatched void at 110 and parent watermark 120, the
+pinned answer comes entirely from `fv.valid_from <= es.fact_watermark`. Delete
+the snapshot arm at `binding.repository.ts:667` and every answer is unchanged.
+It proves **child-watermark selection under pinning**, not snapshot-id
+visibility, which is this round's whole objective.
+
+**Add a second target binding whose only eligible non-void ancestor fact is after
+the child's pinned watermark and carries that child's `snapshot_id`.** Nothing
+but the snapshot arm can return it:
+
+| row | `valid_from` | `snapshot_id` | pinned child sees |
+|---|---|---|---|
+| only eligible fact | **after** the child watermark | **the pinned snapshot** | **yes, via the snapshot arm alone** |
+
+Its negative is specific: a candidate that removes **only** the coarse snapshot
+arm must change that exact binding and currency result. If it does not, the
+witness is not doing its job and `F42_C_SNAPSHOT_ARM_COVERED` is `NO`.
 
 ### Fixture U — approved unit read, watermark only
 
@@ -136,6 +177,7 @@ main and B2, on each fixture.
 
 ```
 F42_C_PIN_DETERMINED_ANSWER=YES | NO
+F42_C_SNAPSHOT_ARM_COVERED=YES | NO
 F42_C_EQUALITY=PASS | FAIL | NA
 F42_U_WATERMARK_DETERMINED_ANSWER=YES | NO
 F42_U_EQUALITY=PASS | FAIL | NA
@@ -143,17 +185,24 @@ F42_VOID_SEMANTICS=PASS | FAIL | NA
 F42_VERDICT=B2_EQUIVALENT_ON_TESTED_PINNED_INPUTS | B2_DIVERGES | INCONCLUSIVE
 ```
 
-Decision rule, and **divergence outranks incompleteness**:
+Decision rule. **Divergence outranks incompleteness, and every other imperfect
+state is `INCONCLUSIVE`:**
 
-1. If any fixture that is valid — its branch demonstrably determined the answer —
-   shows `EQUALITY=FAIL`, the verdict is **`B2_DIVERGES`**, whatever the other
-   fixture did. v1 let an unrelated incomplete fixture bury a real counterexample.
-2. Otherwise, if either `*_DETERMINED_ANSWER` is `NO`, that fixture's equality is
-   `NA` and the verdict is `INCONCLUSIVE`. **A green equality over a branch that
-   never determined anything is this round's failure mode** and must be
-   impossible to report.
-3. `B2_EQUIVALENT_ON_TESTED_PINNED_INPUTS` requires both fixtures valid, both
-   equalities passing, and the void semantics passing.
+1. If any **valid** fixture — one whose branch demonstrably determined the
+   answer — shows `EQUALITY=FAIL`, the verdict is **`B2_DIVERGES`**, whatever
+   else happened. v1 let an unrelated incomplete fixture bury a real
+   counterexample.
+2. `B2_EQUIVALENT_ON_TESTED_PINNED_INPUTS` requires **all** of:
+   `F42_C_PIN_DETERMINED_ANSWER=YES`, `F42_C_SNAPSHOT_ARM_COVERED=YES`,
+   `F42_U_WATERMARK_DETERMINED_ANSWER=YES`, both equalities `PASS`, and
+   `F42_VOID_SEMANTICS=PASS`.
+3. **Every other state is `INCONCLUSIVE`** — including equalities that pass while
+   the void validation fails or is `NA`, which v2's rules left undefined and
+   which is reachable whenever the ordinary witnesses work and the void fixture
+   is misbuilt. Say in one line which condition put it there.
+
+A green equality over a branch that never determined anything is this round's
+failure mode, and rule 3 makes it unreportable.
 
 The verdict name is deliberately narrow. It is **resolver equivalence on the
 inputs tested**, not approval-path safety and not a general guarantee.
@@ -170,16 +219,22 @@ The verdict authorises nothing. Putting B2 into `binding.repository.ts` remains
    case: resolve the same fixture **without** `consolidatedSubmissionId` and watch
    the target cell change. If it does not change, the fixture is not
    distinguishing pinned from unpinned and `F42_C_PIN_DETERMINED_ANSWER` is `NO`.
-2. **The watermark determined the answer.** Same shape for Fixture U: assert the
+
+2. **The snapshot arm determined an answer.** On the snapshot-only witness,
+   red-case a candidate that removes **only** the coarse snapshot arm — leaving
+   the watermark comparison intact — and require that exact binding and currency
+   to change. Anything less proves watermark selection, which Control 1 already
+   covers. If it does not change, `F42_C_SNAPSHOT_ARM_COVERED` is `NO`.
+3. **The watermark determined the answer.** Same shape for Fixture U: assert the
    exact target result, red-case by moving the read watermark past the later
    fact, and watch the target cell change.
-3. **Equality can see a wrong answer, under pinning.** Red-case the
+4. **Equality can see a wrong answer, under pinning.** Red-case the
    `EXISTS(non-void)` decorator and the tie ordering **reversed to `fact_id ASC`**
    — reversed, not dropped: a dropped tie-break leaves the selected row
    unspecified and PostgreSQL may still answer correctly, which is an inert break
    that reads exactly like a blind fixture. Assert the target cell moves, not
    merely that equality failed.
-4. **Same input, both sides.** Every observation records the resolver input
+5. **Same input, both sides.** Every observation records the resolver input
    witness and the executed SQL hash; main must be
    `659369e6…88ade712dd029540e755d12c` and B2
    `e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501`. Hash
@@ -276,3 +331,30 @@ Five blockers, all upheld. Two corrected the premise, not the method.
    while any divergence forced `B2_DIVERGES`, so a real counterexample could hide
    behind an unrelated incomplete fixture. Divergence on a valid fixture now
    takes precedence.
+
+
+## Changed from v2
+
+Three blockers, all upheld and fixed inline — two review rounds is the limit.
+
+1. **The fixture still did not exercise the snapshot arm.** With child watermark
+   100, base at 90, unmatched void at 110 and parent watermark 120, the pinned
+   answer comes entirely from the watermark comparison; deleting the snapshot arm
+   at `binding.repository.ts:667` changes nothing. v2 proved child-watermark
+   selection and called it snapshot coverage. Fixture C now carries a second
+   target whose only eligible non-void ancestor fact is after the child watermark
+   and matches its snapshot, with a control that removes **only** the snapshot arm
+   and requires that exact cell to change, reported as
+   `F42_C_SNAPSHOT_ARM_COVERED`.
+2. **"Presentation defect and nothing else" was wrong**, as v1's "wrong immutable
+   figure" was wrong in the other direction. `binding.service.ts:788-793` counts
+   the currency of every fact row — coarse diagnostics included — before any
+   `errorCode` is handled, so two diagnostic currencies raise
+   `FACT_MULTIPLE_CURRENCIES` at severity `ERROR` (`:207`) and
+   `assertMaterialisationSucceeded` (`commit.service.ts:237`) blocks submit and
+   approval. The accurate statement is that the coarse branch writes no numeric
+   value directly; downstream consequences are named and put out of scope.
+3. **The verdict was undefined** when both equalities pass and the void
+   validation fails or is `NA`. Every state other than a demonstrated divergence
+   or a fully clean pass now routes to `INCONCLUSIVE`, with the deciding
+   condition named.
