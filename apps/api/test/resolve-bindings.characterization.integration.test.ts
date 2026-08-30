@@ -84,7 +84,25 @@ describe('resolveBindings planner characterisation', () => {
         return elapsed;
       };
 
-      const unanalysedMs = [await measure(), await measure(), await measure()];
+      const collectUnanalysed = async (): Promise<readonly number[]> => [
+        await measure(), await measure(), await measure(),
+      ];
+      const spreadOf = (values: readonly number[]): number => {
+        const centre = median(values);
+        return Math.max(...values.map((value) => Math.abs(value - centre) / centre));
+      };
+      // One retry, and MAX_UNANALYSED_SPREAD is deliberately unchanged. Three
+      // timings on a shared runner can scatter past 20% for reasons that have
+      // nothing to do with this query: CI run 33323043172 scored 0.633 on a
+      // tree whose only resolver change had already passed CI. A transient gets
+      // one second chance; a real instability still turns the build red, and
+      // the retry is reported rather than hidden.
+      let unanalysedMs = await collectUnanalysed();
+      let unanalysedRetried = false;
+      if (spreadOf(unanalysedMs) > MAX_UNANALYSED_SPREAD) {
+        unanalysedRetried = true;
+        unanalysedMs = await collectUnanalysed();
+      }
       await sql.raw('ANALYZE entity_edge').execute(database);
       const afterStatistics = await entityEdgeStatistics(database);
       expect(afterStatistics.last_analyze).not.toBeNull();
@@ -113,6 +131,7 @@ describe('resolveBindings planner characterisation', () => {
         analysedMedianMs: Number(analysedMedianMs.toFixed(3)),
         analysedToUnanalysedRatio: Number(ratio.toFixed(3)),
         unanalysedMaxRelativeSpread: Number(unanalysedSpread.toFixed(3)),
+        unanalysedRetried,
         candidateFactPartitionProbes: metrics.factPartitionProbes,
         structuralCeiling: STRUCTURAL_CEILING,
         ratioCeiling: RATIO_CEILING,
