@@ -1,7 +1,14 @@
 # Kế hoạch PoC và Pilot — bảng công việc
 
-**Lập 2026-08-24, trên `819ec72`.** Trạng thái mọi mục dưới đây đến từ đo đạc
-hoặc từ mã nguồn, không từ trí nhớ. Khi một mục dẫn số, số đó có nguồn.
+**Lập 2026-08-24 trên `819ec72`; rà soát toàn bộ 2026-08-30 trên `25a0dac`.**
+Trạng thái mọi mục dưới đây đến từ đo đạc hoặc từ mã nguồn, không từ trí nhớ.
+Khi một mục dẫn số, số đó có nguồn.
+
+**Đổi gì ở lượt rà 2026-08-30:** B1.2 không còn "tạm dừng" — founder mở lại
+2026-08-29 và tuyến F38–F46 đã chạy, B2 đã vào product, CI xanh trên x86_64 lần
+đầu; mục B1b mới ghi lại tuyến đó. B2.3, B2.7 và ghi chú `role_code` ở B3.1 được
+kiểm lại trên mã nguồn hôm nay — cả ba vẫn mở, và B3.1 được sửa số dòng.
+**Phần A không đổi:** tuyến hiệu năng không chạm màn hình nào.
 
 ## Phạm vi, đã chốt với founder 2026-08-24
 
@@ -126,9 +133,32 @@ hành, không phải trình diễn.
 | ID | Việc | Ngưỡng |
 |---|---|---|
 | **B1.1** | Đóng F35/F36 — phân biệt worker thật sự hỏng với observer tự khuếch đại tải | **ĐÃ XONG 27/08/2026.** Run `33036028687` trên exact SHA `3ec6629` xanh cả bốn job. Minimum-cash trả đúng `MIN_CASH_COMMENT_REQUIRED`; valid queued submit không còn detail GET trước terminal, hoàn tất `SUBMITTED` sau 33,2 giây; replay và toàn bộ proof phía sau đều chạy. Đây là bằng chứng observer là tác nhân khả dĩ trong điều kiện runner, không phải bằng chứng đã đạt năng lực pilot |
-| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **TẠM DỪNG theo founder 2026-08-28.** F37-R1 là `INVALID`; F37-R2 dùng đúng 18 đơn vị hiện hành nhưng chỉ có hai template thật và kết luận cục bộ là `FAIL`, pilot gate `NO`. Bằng chứng đã merge trong `REPORT-F37-R2.md`; không nới ngưỡng p95 < 2 s / trần 3 s và không tự mở vòng performance kế tiếp |
+| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **MỞ LẠI 2026-08-29 theo founder, và đang chạy.** F37-R1 `INVALID`; F37-R2 dùng đúng 18 đơn vị nhưng chỉ hai template thật, kết luận cục bộ `FAIL`, pilot gate `NO`. Từ đó tuyến F38–F46 đã chạy — xem mục "Tuyến hiệu năng F38–F46" bên dưới. Ngưỡng p95 < 2 s / trần 3 s **không nới**. F46 đang đo lại chính màn hình F37 với B2 trong source |
 | **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
+
+### B1b — Tuyến hiệu năng F38–F46, cập nhật 2026-08-30
+
+Founder mở lại tuyến này ngày 2026-08-29 để **chẩn đoán**, và nó đã đi xa hơn
+chẩn đoán. Tóm tắt để đọc mục B1 ở trên cho đúng:
+
+| vòng | kết quả |
+|---|---|
+| F38 | Định vị chi phí: một nhánh `UNION ALL` (`coarse_values`) ăn 13,4 s trong 13,6 s và **trả về 0 dòng**, dò `fact_value` **846.279** lần |
+| F39 | **Bác** phương án hiển nhiên: đẩy `NOT EXISTS` xuống không đổi số vòng lặp, đúng đến từng chữ số |
+| F40 | Tìm ra **B2**: `LATERAL DISTINCT ON` theo toạ độ. Nhánh coarse `846.279` → `832` vòng lặp |
+| F41 | Xác nhận ở tầng service: `detail()` p95 `10.628,944 ms` → `198,532 ms` |
+| F42 | Chứng minh nhánh **chưa ai từng chạm**: `fv.snapshot_id = es.snapshot_id`, chỉ tới được qua đọc hợp nhất trên con đã ghim |
+| F43 | **Bác B2** — và hai cổng đều sai của CTO, không phải ứng viên sai |
+| **D66** | Founder chốt 2026-08-30: cổng độ nhạy thống kê giữ 1,25 nhưng chuyển sang **có hướng** |
+| **F44** | **B2 vào product.** `coarse_candidates` là dạng `LATERAL`. Analysed median trên workload seed `5.102,838 ms` → `290,108 ms` |
+| F45 | B2 làm hỏng guard đồng thời của delivery test — vì nó **nhanh hơn nhịp lấy mẫu 2 giây**, không phải vì sản phẩm hỏng. Guard được dựng lại quanh trần thật của D28 |
+| **CI** | **Xanh trên `e9d764c`** — lần đầu tuyến này chạy trên **x86_64**, gồm cả Kubernetes delivery path |
+| F46 | **Đang chạy.** Đo lại đúng màn hình F37 với B2, để trả lời B1.2 |
+
+**Điều tuyến này chưa trả lời:** B1.2 vẫn mở cho tới khi F46 xong; B1.3 (5 hồ sơ
+đồng thời) và B1.4 (x86 giống production) chưa có số của riêng chúng ngoài một
+lượt CI xanh.
 
 ### B2 — Bảo mật và vận hành
 
@@ -136,11 +166,11 @@ hành, không phải trình diễn.
 |---|---|---|
 | **B2.1** | Quyết `automountServiceAccountToken` cho pod API | Chưa set ở đâu — S5 báo, không sửa |
 | **B2.2** | Rotation credential owner + chính sách release history Helm | S5 đã thu hẹp claim: `helm rollback` dựng lại credential cũ |
-| **B2.3** | `/healthz` thật: database, pg-boss, worker | Hiện trả JSON tĩnh (`app.controller.ts:4`) |
+| **B2.3** | `/healthz` thật: database, pg-boss, worker | **Vẫn mở.** Kiểm lại 2026-08-30: `app.controller.ts:6-13` trả `status/service/version` từ biến môi trường, không chạm database, pg-boss hay worker |
 | **B2.4** | Readiness riêng khác liveness, + metrics backlog hàng đợi | Chưa có |
 | **B2.5** | WAL/PITR + **diễn tập phục hồi thật ít nhất một lần** | `ROADMAP.md` Gate 3, chưa làm |
 | **B2.6** | Runbook sự cố + rota trực | Chưa có |
-| **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | Chưa bao giờ chạy trong CI — script standalone |
+| **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | **Vẫn mở, và đã lên `AGENTS.md`** như ví dụ của "một guard không bao giờ chạy thì không phải guard". Kiểm lại 2026-08-30: không workflow nào và không package script nào gọi nó |
 
 ### B3 — Quyết định của PTSC (Ask first, lead time tính bằng tuần)
 
@@ -150,7 +180,7 @@ thay đổi phạm vi đã ký.
 
 | ID | Câu hỏi | Chặn cái gì |
 |---|---|---|
-| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | Bước 7, 8, 9 — và `role_code` hiện không được enforce |
+| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | Bước 7, 8, 9 — và `role_code` hiện không được enforce, **cố ý**, comment tại `commit.service.ts:1020` |
 | **B3.2** | O3b — mức phân loại an toàn thông tin (1–5) | Từ mức 3 trở lên phát sinh hồ sơ bắt buộc, có thể pentest, và yêu cầu đổ vào kiến trúc |
 | **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | Toàn bộ mô hình triển khai |
 | **B3.4** | O16 — chính sách PITR | B2.5 |
