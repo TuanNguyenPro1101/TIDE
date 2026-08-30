@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "diagnostic": "F43",
+  "sourceRevision": "ff9f95b",
+  "caseName": "materialisation-witness",
+  "inputWitness": {
+    "tenantId": "00000000-0000-4000-8000-000000000001",
+    "entityId": "00000000-0000-4000-8000-000000000102",
+    "periodId": "00000000-0000-4000-8000-000000000323",
+    "scenarioId": "00000000-0000-4000-8000-000000000601",
+    "watermark": "2026-12-31T23:59:59.000Z",
+    "consolidatedSubmissionId": null,
+    "canonicalBindingPayloadSha256": "2b35f7a26d4c477744925566618fc6391ef7f87876ed00927760c93c4effa1fc",
+    "canonicalParametersSha256": "10882022ce6abadd7de4a8ba4d0ea8dded6a70bc739b506d1330a14c82f2a6fb"
+  },
+  "cells": [
+    {
+      "key": "F43_RESOLVER!0:0",
+      "value": {
+        "kind": "error",
+        "code": "#N/A"
+      }
+    }
+  ],
+  "issues": [
+    {
+      "code": "FACT_COARSER_THAN_REQUEST",
+      "sheetName": "F43_RESOLVER",
+      "cellRef": "A1",
+      "severity": "WARNING"
+    }
+  ]
+}
