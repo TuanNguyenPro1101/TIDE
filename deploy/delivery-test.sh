@@ -753,7 +753,7 @@ f45_q2_run_case() (
     return 1
   fi
   F45_Q2_BARRIER_FD_OPEN=1
-  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+  kubectl exec -i --namespace "$NAMESPACE" deployment/postgresql -- \
     env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
       --set=ON_ERROR_STOP=1 --tuples-only --no-align --pset=pager=off \
       < "$barrier_fifo" > "$barrier_output" 2> "$barrier_error" &
