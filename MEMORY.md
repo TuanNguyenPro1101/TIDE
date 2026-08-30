@@ -61,10 +61,31 @@ per-coordinate, not removing the window. Candidate A (deferring the diagnostic t
 a second statement) hit exactly the 15-of-101 ceiling predicted in its brief and
 was ruled out by a 2.235× unanalysed regression.
 
-**This is not yet a product change.** Statement time is a lower bound on detail
-latency, so B2 clearing the §5b bars on statement time means "not ruled out".
-Editing `binding.repository.ts` is a danger zone and **Ask first**. Nothing here
-touches the plan flip, the concurrency problem, or the x86 shape.
+**F41 confirmed it at the service layer, 2026-08-30.** Through
+`SubmissionApplicationService.detail()` with a measurement-local repository
+decorator, B2 takes the call from p95 `10,628.944 ms` to `198.532 ms`. Both §5b
+bars clear **at that layer** — remember the statistic: `max` carries the 3 s
+ceiling and `p95` the 2 s, and using p95 for both makes 19×100 ms + 1×10 s look
+green.
+
+**F42 proved the branch nobody had tested, 2026-08-30.** Every earlier equality
+ran with `entity_scope.snapshot_id` NULL, so
+`fv.snapshot_id = es.snapshot_id` (`binding.repository.ts:667`) had **never been
+taken** — a candidate that dropped it would have passed every fixture. That arm
+is reachable only through a consolidated read over pinned children;
+`SELF`, `PARENT`, ordinary `CHILDREN` and `SUBTREE` all get `NULL::uuid`, and an
+approved unit supplies the snapshot's *watermark*, not its id. F42 built that
+fixture and B2 matched the product resolver exactly on it. Verified on merge by
+running B2 with **only** the snapshot arm removed: consolidated equality went
+FAIL, approved-unit equality stayed PASS — which is also the proof that an
+approved-unit fixture cannot stand in for the snapshot one.
+
+**This is still not a product change.** Statement time is a lower bound on detail
+latency, and F42 is resolver equality on two inputs, not approval-path proof —
+the decorator replaces the read repository while `withTransaction` builds a fresh
+transaction repository (`submission.repository.ts:1241`), so B2 never runs on the
+write path. Editing `binding.repository.ts` is a danger zone and **Ask first**.
+Nothing here touches the plan flip, the concurrency problem, or the x86 shape.
 
 Two things that are **not** true, because I asserted both and was wrong: the
 slow plan is not production's default via autovacuum (`50 + 0.1 × rows` against
