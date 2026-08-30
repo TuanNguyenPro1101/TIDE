@@ -1,0 +1,11 @@
+{
+  "variant": "B2",
+  "mainResultHash": "fd0a37eb76a7606257b85d6fd7c9313d4863e2273a0920624a722eab475a1277",
+  "candidateResultHash": "fd0a37eb76a7606257b85d6fd7c9313d4863e2273a0920624a722eab475a1277",
+  "mainRows": 9,
+  "candidateRows": 9,
+  "voidNewestFact": null,
+  "voidTieFact": null,
+  "coarseFactError": "#N/A",
+  "statement2UnresolvedParameterSha256": null
+}
