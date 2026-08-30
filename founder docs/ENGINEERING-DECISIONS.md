@@ -708,11 +708,22 @@ cho vai trò đó nó vẫn dùng được.
 chiều báo hiệu plan lật.
 
 **`STRUCTURAL_CEILING` không siết được bằng thay đổi này.** Ứng viên B2 giữ
-nguyên 381.570 probe: `factPartitionProbes` cộng `Actual Loops` trên **mọi**
-phân vùng fact của toàn câu lệnh (`resolve-bindings.measurement-support.ts:472`),
-không riêng nhánh coarse, nên nó đứng yên trong khi nhánh coarse sụp. Giữ
-460.000 và ghi lý do lại đây, thay vì siết một con số không đo đúng thứ mình
-quan tâm.
+nguyên 381.570 probe. **Đính chính 2026-08-30, sau review F44 v1:** mô tả đầu
+tiên của tôi về `factPartitionProbes` là sai. Nó **không** cộng `Actual Loops`
+của mọi phân vùng fact. Nó lọc các node có vị từ chứa `fiscal_year`
+(`resolve-bindings.measurement-support.ts:425-443`), lấy **max** số loop cho mỗi
+phân vùng, rồi cộng các max đó (`:472`). Đó là một bộ đếm kế thừa từ F29, không
+phải thước đo chi phí của nhánh coarse — nên nó đứng yên trong khi nhánh coarse
+sụp. Giữ 460.000 và ghi lý do lại đây, thay vì siết một con số không đo đúng thứ
+mình quan tâm.
+
+**Ba bộ đếm khác nhau, đừng lẫn** — F44 v1 lẫn hai cái đầu và sai hệ số 5:
+
+| bộ đếm | trên fixture F37 của F38 |
+|---|---|
+| `factPartitionProbes` (kế thừa, lọc `fiscal_year`, max-mỗi-phân-vùng rồi cộng) | — |
+| số lần chạy node **Append** của nhánh coarse | **846.279** ← số F38 công bố |
+| tổng số lần chạy **năm partition scan** dưới Append đó | **4.231.395** |
 
 ### Hai rủi ro thực sự có thể buộc viết lại
 
