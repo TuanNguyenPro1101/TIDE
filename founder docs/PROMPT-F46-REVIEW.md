@@ -1,8 +1,17 @@
-Review `founder docs/BRIEF-F46.md` at commit 843a451 on `main`, version 1,
+Review `founder docs/BRIEF-F46.md` at commit 64fb745 on `main`, version 2,
 against `founder docs/CODEX-REVIEW-PROMPT.md`.
-Changed since the last review: first review of F46. It follows F44 (B2 in the
-resolver) and F45 (the concurrency gate), with CI now green on amd64 at
-`e9d764c`.
+Changed since the last review: all six v1 blockers and both advisories were
+upheld and fixed inline. The biggest was operational — v1's instructions would
+have overwritten `founder docs/F37-R2-results`, the baseline it cites, because
+RESULTS_DIRECTORY is hardcoded for writing and F37_R2_RESULTS_DIRECTORY only
+redirects verification; output plumbing is now scoped and three evidence sets
+are kept apart, with the matrix fixed at seven captures. The verdict now reads
+the verifier's overall result rather than C3 alone; "gap closed" and "B2 better
+than the reverted source" are separate fields, the latter per state with a MIXED
+value; the 1.25 is declared as F46's own new boundary rather than inherited from
+D66; Control 1's threshold mutation is explicitly authorised; and the mislabelled
+stdev column is removed.
+This is the second and final review round for this brief.
 Weigh three things above the checklist. First, the brief claims it invents no
 threshold because `f37.ts:587` predates B2 — check that the criterion is
 actually applied to C3 the way the brief assumes, and that the harness really
