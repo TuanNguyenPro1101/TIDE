@@ -3423,10 +3423,22 @@ cleanup() {
     echo "[delivery-test] retaining cluster and registry because TIDE_KEEP_CLUSTER=1"
   else
     if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
-      k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1 || true
+      if k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1; then
+        echo "[delivery-test] F45_CLUSTER_DELETE=DELETED name=${CLUSTER_NAME}"
+      else
+        echo "[delivery-test] F45_CLUSTER_DELETE=FAILED name=${CLUSTER_NAME}" >&2
+      fi
+    else
+      echo "[delivery-test] F45_CLUSTER_DELETE=SKIPPED_PREEXISTING name=${CLUSTER_NAME}"
     fi
     if [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
-      k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1 || true
+      if k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1; then
+        echo "[delivery-test] F45_REGISTRY_DELETE=DELETED name=${REGISTRY_NAME}"
+      else
+        echo "[delivery-test] F45_REGISTRY_DELETE=FAILED name=${REGISTRY_NAME}" >&2
+      fi
+    else
+      echo "[delivery-test] F45_REGISTRY_DELETE=SKIPPED_PREEXISTING name=${REGISTRY_NAME}"
     fi
     if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
       # k3d can leave the labelled Docker network behind after deleting the
@@ -6741,6 +6753,8 @@ if [ "$CLUSTER_WAS_PRESENT" -eq 1 ] && [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
   echo "[delivery-test] refusing an existing cluster without the expected k3d registry; use a clean cluster or run cluster-setup.sh first" >&2
   exit 1
 fi
+
+echo "[delivery-test] F45_CLUSTER_WAS_PRESENT=${CLUSTER_WAS_PRESENT} F45_REGISTRY_WAS_PRESENT=${REGISTRY_WAS_PRESENT}"
 
 trap on_error ERR
 trap cleanup EXIT
