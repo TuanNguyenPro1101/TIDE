@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "diagnostic": "F43",
+  "sourceRevision": "ff9f95b",
+  "caseName": "pinned-consolidated",
+  "actualTemplateVersionId": "dc682415-60d8-4b7b-9b2b-4268e458adca",
+  "templateRole": "F43_PINNED",
+  "bindingCount": 1,
+  "inputWitness": {
+    "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+    "canonicalParametersSha256": "5296116ff43538d88ab937a90bc6498ad697538a04d7c1855c81079f346d7826",
+    "canonicalBindingPayloadSha256": "280848acb1c4c66cf0d71c4187f40e27b5c200b03cac1ec5e014fa8b10bf7791",
+    "resolvedInput": {
+      "tenantId": "00000000-0000-4000-8000-000000000001",
+      "entityId": "00000000-0000-4000-8000-000000000101",
+      "periodId": "00000000-0000-4000-8000-000000000323",
+      "scenarioId": "00000000-0000-4000-8000-000000000601",
+      "watermark": "2026-12-31T23:59:59.000Z",
+      "consolidatedSubmissionId": "consolidated-submission",
+      "canonicalBindingPayloadSha256": "280848acb1c4c66cf0d71c4187f40e27b5c200b03cac1ec5e014fa8b10bf7791",
+      "canonicalParametersSha256": "5296116ff43538d88ab937a90bc6498ad697538a04d7c1855c81079f346d7826"
+    }
+  },
+  "resolutionSha256": "87fe2db934e412dc9aca6a9f1a9bfe78b1a2fbbe9d7c706c8240159019df1237",
+  "resolution": {
+    "facts": [
+      {
+        "bindingId": "binding-1",
+        "currencyCode": "VND",
+        "valueNum": "",
+        "reason": null,
+        "errorCode": "#N/A",
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "binding-1",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "detailCell": {
+    "kind": "error",
+    "code": "#N/A"
+  }
+}

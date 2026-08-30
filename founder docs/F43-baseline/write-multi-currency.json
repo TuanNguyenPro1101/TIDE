@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "diagnostic": "F43",
+  "sourceRevision": "ff9f95b",
+  "caseName": "write-multi-currency",
+  "terminalState": "DRAFT",
+  "outcome": "MATERIALISE_FAILED",
+  "factsWritten": null,
+  "issueCodes": [
+    "FACT_MULTIPLE_CURRENCIES"
+  ],
+  "issues": [
+    {
+      "code": "FACT_MULTIPLE_CURRENCIES",
+      "sheetName": "F43_RESOLVER",
+      "cellRef": "A1",
+      "messageKey": "binding.materialise.multipleCurrencies",
+      "params": {
+        "currencies": [
+          "USD",
+          "VND"
+        ]
+      }
+    }
+  ],
+  "event": {
+    "fromState": null,
+    "toState": "DRAFT",
+    "failureCode": null
+  }
+}

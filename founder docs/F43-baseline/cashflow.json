@@ -1,0 +1,1196 @@
+{
+  "schemaVersion": 1,
+  "diagnostic": "F43",
+  "sourceRevision": "ff9f95b",
+  "caseName": "cashflow",
+  "templateVersionId": "00000000-0000-4000-8000-000000000802",
+  "bindingCount": 101,
+  "states": {
+    "unanalysed": {
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "canonicalParametersSha256": "d4a3982274c3c4cc533976e87442ac9899bf2f5137ba803446c3ea2afa24a193",
+      "canonicalResolutionSha256": "d84258a5799947b0c3928cafd6624eb082c17425d96604bdcd081a5d4952195d",
+      "resolution": {
+        "facts": [
+          {
+            "bindingId": "binding-100",
+            "currencyCode": "VND",
+            "valueNum": "475000000.000000000",
+            "reason": "Corrected after reconciliation with the source statement.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-2",
+            "currencyCode": "VND",
+            "valueNum": "4100000000.000000000",
+            "reason": "Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-46",
+            "currencyCode": "VND",
+            "valueNum": "101000001.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-47",
+            "currencyCode": "VND",
+            "valueNum": "102000004.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-48",
+            "currencyCode": "VND",
+            "valueNum": "103000007.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-49",
+            "currencyCode": "VND",
+            "valueNum": "104000010.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-52",
+            "currencyCode": "VND",
+            "valueNum": "5500000000.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-53",
+            "currencyCode": "VND",
+            "valueNum": "5502000003.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-54",
+            "currencyCode": "VND",
+            "valueNum": "5504000006.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-55",
+            "currencyCode": "VND",
+            "valueNum": "5506000009.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-99",
+            "currencyCode": "VND",
+            "valueNum": "900000000.000000000",
+            "reason": null,
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "binding-1",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-10",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-100",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-101",
+            "periodId": "00000000-0000-4000-8000-000000000333",
+            "fiscalYear": 2025
+          },
+          {
+            "bindingId": "binding-11",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-12",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-13",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-14",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-15",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-16",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-17",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-18",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-19",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-2",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-20",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-21",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-22",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-23",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-24",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-25",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-26",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-27",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-28",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-29",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-3",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-30",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-31",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-32",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-33",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-34",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-35",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-36",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-37",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-38",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-39",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-4",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-40",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-41",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-42",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-43",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-44",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-45",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-46",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-47",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-48",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-49",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-5",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-50",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-51",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-52",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-53",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-54",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-55",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-56",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-57",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-58",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-59",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-6",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-60",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-61",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-62",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-63",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-64",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-65",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-66",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-67",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-68",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-69",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-7",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-70",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-71",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-72",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-73",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-74",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-75",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-76",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-77",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-78",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-79",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-8",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-80",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-81",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-82",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-83",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-84",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-85",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-86",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-87",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-88",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-89",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-9",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-90",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-91",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-92",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-93",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-94",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-95",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-96",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-97",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-98",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-99",
+            "periodId": "00000000-0000-4000-8000-000000000333",
+            "fiscalYear": 2025
+          }
+        ]
+      }
+    },
+    "analysed": {
+      "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "canonicalParametersSha256": "d4a3982274c3c4cc533976e87442ac9899bf2f5137ba803446c3ea2afa24a193",
+      "canonicalResolutionSha256": "d84258a5799947b0c3928cafd6624eb082c17425d96604bdcd081a5d4952195d",
+      "resolution": {
+        "facts": [
+          {
+            "bindingId": "binding-100",
+            "currencyCode": "VND",
+            "valueNum": "475000000.000000000",
+            "reason": "Corrected after reconciliation with the source statement.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-2",
+            "currencyCode": "VND",
+            "valueNum": "4100000000.000000000",
+            "reason": "Số dư cuối kỳ tháng 02 dùng làm số dư đầu kỳ cho bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-46",
+            "currencyCode": "VND",
+            "valueNum": "101000001.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-47",
+            "currencyCode": "VND",
+            "valueNum": "102000004.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-48",
+            "currencyCode": "VND",
+            "valueNum": "103000007.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-49",
+            "currencyCode": "VND",
+            "valueNum": "104000010.000000000",
+            "reason": "Số liệu trả nợ gốc vay theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-52",
+            "currencyCode": "VND",
+            "valueNum": "5500000000.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-53",
+            "currencyCode": "VND",
+            "valueNum": "5502000003.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-54",
+            "currencyCode": "VND",
+            "valueNum": "5504000006.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-55",
+            "currencyCode": "VND",
+            "valueNum": "5506000009.000000000",
+            "reason": "Định mức tồn quỹ tối thiểu theo kế hoạch bản demo.",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "binding-99",
+            "currencyCode": "VND",
+            "valueNum": "900000000.000000000",
+            "reason": null,
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "binding-1",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-10",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-100",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-101",
+            "periodId": "00000000-0000-4000-8000-000000000333",
+            "fiscalYear": 2025
+          },
+          {
+            "bindingId": "binding-11",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-12",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-13",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-14",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-15",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-16",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-17",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-18",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-19",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-2",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-20",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-21",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-22",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-23",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-24",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-25",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-26",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-27",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-28",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-29",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-3",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-30",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-31",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-32",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-33",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-34",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-35",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-36",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-37",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-38",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-39",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-4",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-40",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-41",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-42",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-43",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-44",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-45",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-46",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-47",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-48",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-49",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-5",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-50",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-51",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-52",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-53",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-54",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-55",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-56",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-57",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-58",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-59",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-6",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-60",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-61",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-62",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-63",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-64",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-65",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-66",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-67",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-68",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-69",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-7",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-70",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-71",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-72",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-73",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-74",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-75",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-76",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-77",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-78",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-79",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-8",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-80",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-81",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-82",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-83",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-84",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-85",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-86",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-87",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-88",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-89",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-9",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-90",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-91",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-92",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-93",
+            "periodId": "00000000-0000-4000-8000-000000000321",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-94",
+            "periodId": "00000000-0000-4000-8000-000000000322",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-95",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-96",
+            "periodId": "00000000-0000-4000-8000-000000000324",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-97",
+            "periodId": "00000000-0000-4000-8000-000000000325",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-98",
+            "periodId": "00000000-0000-4000-8000-000000000326",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "binding-99",
+            "periodId": "00000000-0000-4000-8000-000000000333",
+            "fiscalYear": 2025
+          }
+        ]
+      }
+    }
+  }
+}
