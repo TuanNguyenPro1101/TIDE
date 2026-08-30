@@ -684,10 +684,14 @@ một cải tiến.
 analysedMedianMs ÷ unanalysedMedianMs ≤ 1,25
 ```
 
-Cộng với chân **chặn hồi quy tuyệt đối** vốn đã có ở `BRIEF-F30.md:201`, và
-chính chân này mới là thứ đã giết `binding_period AS NOT MATERIALIZED` ở
-`REPORT-F29-R3.md:10-12` khi ứng viên đó làm **cả hai** trạng thái chậm đi
-khoảng 25 lần trong khi tỉ lệ trông đẹp:
+Cộng với chân **chặn hồi quy tuyệt đối**. **Đính chính xuất xứ, 2026-08-30:**
+bản đầu tiên của mục này dẫn `BRIEF-F30.md:201` — dòng đó là chân
+`getCellHistory`. Chân chặn hồi quy của F30 nằm ở `:202` và so **từng ô ứng viên
+với ô tương ứng của main**, không phải công thức dưới đây. Công thức
+"trạng thái xấu nhất của ứng viên ÷ trạng thái tốt của main" đến từ lịch sử F29:
+chính nó đã giết `binding_period AS NOT MATERIALIZED` ở `REPORT-F29-R3.md:10-12`
+khi ứng viên đó làm **cả hai** trạng thái chậm đi khoảng 25 lần trong khi tỉ lệ
+trông đẹp. Công thức giữ nguyên; chỉ trích dẫn là sai:
 
 ```
 max(analysed, unanalysed) ÷ main unanalysed cùng phiên ≤ 1,25

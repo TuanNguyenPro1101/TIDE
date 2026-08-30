@@ -1,15 +1,16 @@
 # BRIEF F44 — land B2, with the gate D66 replaced and the legs F43 never reached
 
-**Version 2.** v1 (`d161156`) was reviewed and returned `NO-GO` — six blockers
-and two advisories, **all eight upheld after I checked them against the
-source**. Implementation round. Target model: **terra**.
+**Version 3.** v1 (`d161156`) and v2 (`dad3bd7`) were each reviewed and each
+returned `NO-GO` — six blockers then one, plus five advisories, **all upheld
+after I checked them against the source**. Two review rounds is this project's
+limit, so v3's corrections are inline and this version ships. Implementation round. Target model: **terra**.
 `apps/api/src/data/binding.repository.ts` is a danger zone (`AGENTS.md`), so
 every line is reviewed by hand and a defect found in that file outside the one
 CTE below is **reported, not fixed**.
 
 ## Revision
 
-This is **v2**. Written against `cdb0a9a` on `main`; the commit adding this
+This is **v3**. Written against `dad3bd7` on `main`; the commit adding this
 revision sits on top, and it adds only this document and a correction to D66.
 
 F43's evidence is already merged: the committed before-states under `founder docs/F43-baseline/`,
@@ -279,7 +280,9 @@ differing from `main` by the CTE change and nothing else.
 **P8 — timing validity, which v1 had no notion of.**
 
 Every timing observation set — `main` and B2, each statistics state — carries a
-validity field. A set whose `maxRelativeSpread` exceeds the existing `0.2` is
+validity field. **The two header fields are aggregates: `VALID` only when both
+of that side's constituent states are valid**, so a clean unanalysed run cannot
+mask a noisy analysed one. A set whose `maxRelativeSpread` exceeds the existing `0.2` is
 **`INVALID`**, and an `INVALID` set routes the round to `INCONCLUSIVE`
 **before** any performance classification.
 
@@ -344,12 +347,22 @@ F44_VERDICT=B2_LANDED | B2_REJECTED | INCONCLUSIVE
 
 ## Verdict — exhaustive, in order; the first matching row decides
 
+**Validity attaches to the evidence it belongs to, and to nothing else.** v2 put
+timing validity and the subtree locator *above* every rejection row, so an
+`INVALID` timing set erased a semantic counterexample that had already been
+demonstrated on matching inputs. That is the proxy error again in a new
+direction — one measurement's validity standing in for the whole body of
+evidence — and it would have printed `INCONCLUSIVE` over a proved wrong answer.
+
+A semantic `DIVERGES` established on verified matching inputs is **independent
+of timing and of the locator**. Noisy milliseconds cannot unprove it.
+
 | # | condition | verdict |
 |---|---|---|
-| 1 | either timing validity field is `INVALID` | `INCONCLUSIVE` |
-| 2 | `F44_COARSE_LOCATOR=AMBIGUOUS` | `INCONCLUSIVE` |
-| 3 | any semantic field is `DIVERGES` | **`B2_REJECTED`** |
-| 4 | P2b `FAIL` | **`B2_REJECTED`** |
+| 1 | any semantic field is `DIVERGES`, with G0 `YES` and source/input identity verified | **`B2_REJECTED`** |
+| 2 | P2b `FAIL` **and** both timing validity fields `VALID` | **`B2_REJECTED`** |
+| 3 | either timing validity field is `INVALID` | `INCONCLUSIVE` |
+| 4 | `F44_COARSE_LOCATOR=AMBIGUOUS` | `INCONCLUSIVE` |
 | 5 | `F44_G0_BASELINES_MATCH_MAIN=NO` | `INCONCLUSIVE` |
 | 6 | any semantic field is `INVALID`, `F44_DEBT_PLAN_TWO_STATES=NO`, `F44_SNAPSHOT_ARM_GUARDED=NO`, or a control could not be watched red | `INCONCLUSIVE` |
 | 7 | P2 `FAIL` | `INCONCLUSIVE` |
@@ -357,16 +370,18 @@ F44_VERDICT=B2_LANDED | B2_REJECTED | INCONCLUSIVE
 | 9 | P7 `FAIL` | `INCONCLUSIVE` |
 | 10 | everything above passes; delivery `PASS`, `FAIL` **or** `UNAVAILABLE` | **`B2_LANDED`** |
 
-**Rows 1 and 2 sit above the rejection rows deliberately.** An invalid
-measurement and an unlocatable subtree are absences of evidence, and v1 would
-have let them decide a rejection.
+Row 1 requires its own validity conditions — G0 green and the input witness
+verified — because a divergence measured against an unverified baseline is not
+established either. Row 2 requires valid timing, because P2b *is* the timing.
+Rows 3 and 4 catch missing evidence **only when no valid rejection already
+stands**, which is what putting them below rows 1 and 2 means.
 
 Semantic fields: `F44_EQUALITY_CASHFLOW`, `F44_EQUALITY_DEBT_PLAN`,
 `F44_EQUALITY_PINNED_CONSOLIDATED`, `F44_WRITE_OUTCOME_MULTI_CURRENCY`,
 `F44_MATERIALISATION_WITNESS_NA`. `INVALID` means the fixture could not be
 built or the evidence is blind — say which.
 
-**P2 sits at row 5, not row 2, and that is deliberate.** Its form was chosen
+**P2 sits at row 7, not among the rejections, and that is deliberate.** Its form was chosen
 after B2's numbers were known (D66), so it cannot honestly reject the candidate
 it was reshaped around. If B2 misses it, that is a surprise worth stopping for —
 `INCONCLUSIVE`, and I decide. **P2b is the hard performance gate** because its
@@ -428,9 +443,13 @@ this line of work gets, and it was the founder's to spend.
    Equality would not catch it, and neither would Control 6. **Name an
    executable test**, feed it that slow-unanalysed/fast-analysed case, and watch
    it reject; then check the `1.25` boundary itself from both sides.
-8. **An `INVALID` timing set stops the round.** Feed P8 an observation set
-   outside the `0.2` spread and require `INCONCLUSIVE` rather than a
-   performance verdict.
+8. **An `INVALID` timing set stops the round — but only the performance part of
+   it.** Two cases, and the second is the one v2 got backwards:
+
+   - invalid timing, everything else clean → `INCONCLUSIVE`;
+   - invalid timing **plus** a valid semantic counterexample → `B2_REJECTED`.
+
+   Assert both.
 
 **`fact_value` is INSERT-only (rule #1).** Every negative control omits rows
 during fixture construction or inserts a new row; **none deletes a fact.**
@@ -442,16 +461,24 @@ during fixture construction or inserts a new row; **none deletes a fact.**
 a loaded machine. On `main`, before anything changed, two of my runs scored
 `0.571` and `0.011`; `0.571 > 0.2` fails that assertion.
 
-**If it goes red, it is not your change** — that is a statement about blame. It
-is **not** permission to use the reading. P8 governs what happens next: an
+**This failure has occurred on `main`, before any candidate existed. Do not
+attribute a new occurrence to your change without comparable evidence — and do
+not attribute it away either.** A baseline failure proves the problem *can*
+predate B2; it does not prove B2 cannot introduce or amplify variance. v2 said
+flatly "it is not your change", which is an exoneration nothing supports.
+
+Either way it is **not** permission to use the reading. P8 governs what happens next: an
 out-of-spread set is `INVALID`, and the round reports `INCONCLUSIVE` rather than
 classifying performance from it. Do not loosen `0.2`.
 
 ## What the committed guard cannot catch, said plainly
 
-P2 goes into CI as a committed directional ceiling. **P2b does not**, and there
-is no honest way to put it there: it needs a same-session `main` measurement,
-and a committed timing baseline in CI would be flakier than the assertion above.
+P2 goes into CI as a committed directional ceiling. **P2b does not, and this
+round does not implement one.** It needs a same-session `main` measurement, and
+a committed millisecond baseline in CI would be flakier than the assertion
+above. That is a scope decision, not an impossibility: CI could run a pinned
+base and the candidate under one protocol and compare them. v2 called it
+impossible, which overstated the case. It is simply not built here.
 
 So the standing CI guard **cannot detect a uniform slowdown** — a future change
 making both statistics states equally slower passes the directional ratio. That
@@ -528,7 +555,8 @@ coarse-loop figures for `main` and B2 with the subtree locator you used, the
 
 Stop and ask before: changing anything outside the "may change" list; touching a
 migration; adding a dependency; altering **any** threshold, including the ones
-D66 just set; regenerating a `F43-baseline/` document; or if this brief
+D66 just set; regenerating any `F43-baseline/` document **other than the
+`debt-plan.json` statistics-state correction this brief authorises**; or if this brief
 contradicts `AGENTS.md` or a package `AGENTS.md`. **Stopping on a contradiction
 is the behaviour this project most wants** — F43 stopped correctly and that
 round was a success, not a failure.
@@ -591,3 +619,43 @@ source. The first made the round unrunnable.
 8. *(advisory, taken)* P2b's provenance is F29's history, not `BRIEF-F30.md:201`
    — which is the `getCellHistory` leg. F30's bounded-regression leg is `:202`
    and compares each candidate cell to its own `main` cell.
+
+
+## Changed from v2
+
+One blocker and three advisories, all upheld. The blocker was my own
+overcorrection of a v1 finding.
+
+1. **Validity of one measurement was standing in for validity of all the
+   evidence.** v2 put timing validity and the subtree locator above every
+   rejection row, so this internally consistent result printed `INCONCLUSIVE`:
+
+   ```
+   G0 = YES · source and input identity verified
+   pinned consolidated equality = DIVERGES (expected #N/A/VND, observed no fact)
+   main timing validity = INVALID
+   ```
+
+   Correctness there is not inconclusive — B2 returns the wrong answer on
+   matching inputs, and noisy milliseconds cannot unprove it. A valid semantic
+   `DIVERGES` now rejects independently; P2b rejects only from valid timing;
+   missing evidence routes to `INCONCLUSIVE` only when no valid rejection
+   already stands. Control 8 asserts both cases.
+
+   Fixing a proxy by inverting it is still a proxy. This is the second time in
+   this brief's life I have corrected one error into its mirror image.
+2. *(advisory, taken)* "If it goes red, it is not your change" is an exoneration
+   nothing supports. A baseline failure proves the problem *can* predate B2, not
+   that B2 cannot amplify it. Replaced with an instruction not to attribute in
+   either direction without comparable evidence.
+3. *(advisory, taken)* D66 still credited `BRIEF-F30.md:201` for the
+   absolute-wall formula. Corrected there as it was in the brief: `:201` is the
+   `getCellHistory` leg, F30's regression leg at `:202` is per-cell, and the
+   formula's provenance is F29's history. The authorised formula is unchanged.
+4. *(advisory, taken)* "No honest way to put P2b in CI" overstated it. A paired
+   base-and-candidate CI measurement is possible; it is simply not built in this
+   round. Said that way instead.
+5. Housekeeping from the checklist: the stale "P2 sits at row 5" now reads row
+   7; the two timing-validity header fields are defined as aggregates, `VALID`
+   only when both constituent states are; and the blanket Ask-first sentence now
+   names the `debt-plan.json` exception this brief authorises.
