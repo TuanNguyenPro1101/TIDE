@@ -28,7 +28,7 @@ F46_C3_PAIR_VERIFIER=PASS
 F46_SOURCE_RESTORED_CLEAN=YES
 F46_R2_ARTIFACTS_UNTOUCHED=YES
 F46_CONTROL1_WATCHED_RED=NO
-F46_SUITE=FAIL
+F46_SUITE=PASS
 F46_VERDICT=INCONCLUSIVE
 
 # F46 — F37 screen rerun with B2
@@ -109,11 +109,48 @@ claim.
 
 `pnpm lint` and `pnpm typecheck` both exited 0. With `DATABASE_URL` targeting
 the worktree PostgreSQL on `127.0.0.1:15432`, `pnpm -F api test` exited 0:
-60 files and 301 tests passed. The F46 suite field remains `FAIL` because it
-names the measurement-control outcome, not the repository test gate.
+60 files and 301 tests passed.
+
+**Corrected by the orchestrator on merge.** This field was reported `FAIL` on
+the reading that it names the measurement-control outcome. The brief defines it
+under P5 as `pnpm lint`, `pnpm typecheck`, `pnpm -F api test`, so `FAIL` said the
+repository test gate had failed when it had not. I re-ran the suite on this
+branch — 60 files, 301 tests, pass — and set the field to `PASS`. The control
+outcome is already carried by `F46_CONTROL1_WATCHED_RED`.
 
 Before disposal, the stray API-process check returned no matching process and
 the worktree PostgreSQL `pgboss` query returned zero rows. `tools/agent/dispose.sh`
 then removed this worktree Compose project; the post-disposal process check was
 also empty. PostgreSQL is intentionally unavailable after disposal, so the
 database-backed stray-worker query was taken before its container was removed.
+
+
+## Added by the orchestrator on merge — where the six seconds actually are
+
+The round is right that it may not attribute residual cost from a durable
+terminal time alone. But the artifacts carry `path` per observation, so the
+breakdown is available without new instrumentation. From
+`F46-results/b2/c3-edge-*.json`, `allObservations`, durable terminal ms:
+
+| state | path | n | min | median | max |
+|---|---|---|---|---|---|
+| unanalysed | synchronous | 10 | 706.6 | **723.7** | 729.1 |
+| unanalysed | queued | 15 | 1,966.0 | 3,963.3 | **6,260.0** |
+| analysed | synchronous | 10 | 808.1 | **814.0** | 833.9 |
+| analysed | queued | 15 | 1,917.3 | 3,970.2 | **6,167.3** |
+
+**The synchronous path is already three times inside the budget**, at ~724 ms
+against p95 2,000 ms and max 3,000 ms. **The entire p95 and the entire max come
+from the queued path**, and its values form a ladder rather than a cluster.
+
+A rate check, offered as a fit and not as a proof: D28 item 3 records that
+`SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is process-local and the Helm default is
+one API replica, so the drain rate is two concurrent recalculations. Fifteen
+queued jobs at roughly 700 ms each gives about `15 / 2 × 700 ≈ 5.3 s` for the
+last one, against an observed maximum of `6.26 s`. Proving it needs per-job
+start and end times, which this harness does not record.
+
+What that means for the next round: **the remaining wall is not the resolver.**
+B2 took the analysed state from `35,661.940 ms` to `6,014.356 ms` and left the
+unanalysed state flat, which is exactly its job. The next question is queue
+drain rate, and it is a different problem with a different brief.
