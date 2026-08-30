@@ -813,7 +813,17 @@ f45_q2_run_case() (
       claims="${BASH_REMATCH[3]}"
       if [ "$reached_attempts" -eq 3 ] && [ "$claims" -eq 3 ]; then
         reached_processing=1
-        break
+        # Keep sampling until the ceiling's worth of admissions has actually
+        # been seen. Attempt-arrival and the PROCESSING claim happen before the
+        # queue worker calls limiter.acquire(), so stopping on them samples an
+        # instant when only the first recalculation can have been admitted. CI
+        # run 33317496664 took exactly one sample that way and reported
+        # admitted=1 under ceiling 2. The deadline below still bounds this, and
+        # the summary already takes the high-water mark, so a genuine limiter
+        # regression still fails: it simply never reaches expected_admitted.
+        if [ "$admitted" -ge "$expected_admitted" ]; then
+          break
+        fi
       fi
     fi
     now_ms="$(f35_now_ms)"
