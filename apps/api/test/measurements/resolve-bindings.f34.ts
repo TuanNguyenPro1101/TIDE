@@ -456,10 +456,15 @@ async function main(): Promise<void> {
     const watermark = new Date();
     const manifest = await runPhase(phases, 'statistics-capture', () => captureDatabaseMeasurementManifest(database));
     const repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
-    const bindings = await runPhase(phases, 'binding-load', () => repository.getBindings(
+    const loadedBindings = await runPhase(phases, 'binding-load', () => repository.getBindings(
       SEED_IDS.templateVersion,
       SEED_IDS.tenant,
     ));
+    const bindings = process.env.F34_CONTROL_MUTATE_BINDINGS === '1'
+      ? loadedBindings.map((binding, index) => index === 0
+        ? { ...binding, componentKey: `${binding.componentKey}__f44_control` }
+        : binding)
+      : loadedBindings;
     const expectedBindings = expectedBindingCount();
     if (bindings.length !== expectedBindings) {
       throw new Error(`expected ${expectedBindings}, got ${bindings.length}`);

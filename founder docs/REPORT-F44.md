@@ -58,6 +58,14 @@ states. Each capture reads `pg_stat_user_tables` before and after the resolver
 call and derives the stored label from that observation; a reordered capture
 fails the assertion.
 
+The authorised `debt-plan.json` correction is shown side by side below; no
+canonical answer or input hash changed.
+
+| capture | old document before F44 | corrected document in F44 |
+|---|---|---|
+| unanalysed | `statisticsState` absent; because the shared database had already analysed `entity_edge` for CASHFLOW, this capture was actually analysed | `statisticsState: "unanalysed"`; `last_analyze` and `last_autoanalyze` are asserted null at capture |
+| analysed | `statisticsState` absent | `statisticsState: "analysed"`; `last_analyze` is asserted non-null at capture |
+
 ## Candidate and performance
 
 The only product-source change is the `coarse_candidates` CTE: a `LEFT JOIN
@@ -75,6 +83,15 @@ ms. Both constituent spread sets are under 0.2. P2 is `0.4025` with `0.8475`
 of headroom to the `1.25` ceiling; P2b is
 `max(717.496,288.765)/707.303 = 1.0144`, with `0.2356` headroom.
 
+The coarse locator required exactly one nested branch whose join predicate
+contains `ancestor.period_id <> bp.period_id`, whose descendant filter is
+`NOT fv.is_void`, and whose fact-value partition scans sit under one Append.
+It failed closed if that witness was absent or duplicated. The main Append was
+at `Plan.Plans[13].Plans[0].Plans[0].Plans[0].Plans[0].Plans[0].Plans[0].Plans[0].Plans[1].Plans[1]`;
+its five leaves each ran `846279` loops (sum `4231395`). B2's Append was at
+`Plan.Plans[13].Plans[0].Plans[0].Plans[0].Plans[0].Plans[1].Plans[0].Plans[0].Plans[0]`;
+its five leaves each ran `832` loops (sum `4160`).
+
 ## Equality and controls
 
 - CASHFLOW (101 bindings, 11 facts, 101 periods) matched both statistics states.
@@ -87,10 +104,12 @@ of headroom to the `1.25` ceiling; P2b is
   `SUBMITTED`.
 - Control 1's older-non-void/newer-void and equal-timestamp/larger-id-void
   fixtures went red under reversed ordering and green after restore.
-- Control 2's same-SQL workload witness went red with
-  `F34_EXPECTED_BINDINGS=100` (observed 101) and returned green with the
-  committed binding count; the artefact keeps SQL hash, canonical parameters,
-  template version and binding count together.
+- Control 2 changed the first binding's `componentKey` under
+  `F34_CONTROL_MUTATE_BINDINGS=1` while the compiled SQL hash stayed
+  `8f12876d...`; the F34 witness went red on the canonical binding-payload
+  hash (`440b8063...` versus `8d550820...`). Removing the control restored a
+  `COMPLETED` run with 101 bindings. The artefact keeps SQL hash, canonical
+  parameters, template version and binding count together.
 - Control 6's temporary ratio ceiling below the observed value went red and
   the committed `1.25` ceiling was restored.
 - The P2b max-vs-min and boundary controls went red under the min mutation and
