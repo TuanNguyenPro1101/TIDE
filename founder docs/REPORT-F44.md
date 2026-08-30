@@ -122,6 +122,19 @@ its five leaves each ran `832` loops (sum `4160`).
   guard 502 temporarily; both the bypass and the hash were restored and the
   normal F34 run passed. The emitted revision assertion also passed.
 
+Control receipt summary (red side first, then restored side):
+
+| control | watched red | restored green |
+|---|---|---|
+| C1 void/tie semantic sensitivity | reversed both coarse orderings; each fixture changed the semantic output from no row to `#N/A` | `valid_from DESC, fact_id DESC`; both void fixtures again produced no row |
+| C2 workload identity | `F34_CONTROL_MUTATE_BINDINGS=1`; same SQL hash, payload hash `440b8063...` rejected | control removed; F34 `COMPLETED`, 101 bindings and payload hash `8d550820...` |
+| C3 snapshot arm | removed only the snapshot predicate; pinned detail/resolution changed | predicate restored byte-identically; pinned `#N/A`/`VND` returned |
+| C4 write path | added USD to the single-currency fixture; the expected `SUBMITTED` path went `MATERIALISE_FAILED` | restored one VND ancestor; single-currency submit `SUBMITTED`, two-currency submit `MATERIALISE_FAILED` |
+| C5 F34 hashes | guard 502 and then guard 568 each emitted a labelled compiled-SQL mismatch | source hash and guard code restored; normal artefact validated |
+| C6 directional ratio | temporary ceiling below observed ratio made characterisation fail | committed `RATIO_CEILING=1.25` passed |
+| C7 P2b arithmetic | `min` mutation accepted the concrete 2,000/300 ms regression and failed the test | `max` and both 1.25 boundary assertions passed |
+| C8 timing/verdict order | moving timing-invalid above semantic divergence failed the semantic-counterexample test | semantic `DIVERGES` rejects first; clean invalid timing is `INCONCLUSIVE` |
+
 ## P5 and delivery
 
 F34's two source-hash checkpoints read the committed current SQL hash
