@@ -437,7 +437,7 @@ hai lần liền nhau trong khối 1023px đã gộp; `.topbar__actions` và
 | Mức độ | Nội dung |
 |---|---|
 | vụn vặt | `--font-mono` được khai báo ở vòng trước rồi để một stack mono cứng trong `.administration-code`. Đã trỏ về token; không còn font-family cứng nào ngoài `tokens.css` |
-| vụn vặt | `tools/provision-pgboss.mjs` không resolve được `pg-boss` khi chạy từ gốc repo bằng Node của host, nên `pnpm demo:preflight` **thất bại ở bước `demo:reset`** dù stack đang chạy tốt. `demo-up.sh` không dính vì nó chạy bước này bên trong image API. Có sẵn từ trước, không phải của vòng này |
+| **đã sửa 2026-08-30** | `tools/provision-pgboss.mjs` không resolve được `pg-boss` khi chạy từ gốc repo bằng Node của host, nên `pnpm demo:preflight` **thất bại ở bước `demo:reset`** dù stack đang chạy tốt. `demo-up.sh` không dính vì nó chạy bước này bên trong image API. **Đã sửa**: resolve từ ranh giới gói `apps/api`. Trước khi sửa nó chặn nguyên vòng F41 — không còn là vụn vặt |
 
 
 ## Nghiệm thu browser sau thiết kế lại — 2026-08-28
