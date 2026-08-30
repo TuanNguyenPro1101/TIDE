@@ -1490,7 +1490,11 @@ f35_classify_followup_record() {
           if (summary.detailPollsBeforeTerminal === null) add("DETAIL_POLL_COUNT_INVALID");
           else if (summary.detailPollsBeforeTerminal !== 0) add("DETAIL_POLLS_BEFORE_TERMINAL_NONZERO");
           if (summary.maxActiveResolverSessions === null) add("RESOLVER_CONCURRENCY_INVALID");
-          else if (summary.maxActiveResolverSessions !== 2) add("RESOLVER_CONCURRENCY_NOT_TWO");
+          // D28 defines this as a ceiling, not an exact-two invariant.  A
+          // high-water mark of one means the experimental overlap was not
+          // exercised, but it is still a valid F36 submit observation; only a
+          // value above the configured ceiling is invalid here.
+          else if (summary.maxActiveResolverSessions > 2) add("RESOLVER_CONCURRENCY_NOT_TWO");
           if (elapsedMs === null || (summary.deadlineMs !== null && elapsedMs > summary.deadlineMs)) {
             add("OBSERVER_DEADLINE_EXCEEDED");
           }
@@ -2331,7 +2335,7 @@ f36_observer_contract_probe() {
       mismatched-identity)
         record="$mismatch_record"; job_id="$mismatch_job"; expected_reasons='JOB_ID_OR_NAME_MISMATCH';;
       concurrency-one)
-        expected_sessions='1'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO';;
+        expected_outcome='VALID_SUBMITTED'; expected_sessions='1'; expected_reasons='';;
       concurrency-three)
         expected_sessions='3'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO';;
       pod-uid-changed)
@@ -2561,7 +2565,7 @@ f36_observer_actual_flow_probe() (
         F36_FLOW_CLOCK_VALUES=(0 120000)
         expected_after='null'
         expected_sessions=0
-        expected_rc=1; expected_outcome='INVALID'; expected_reasons='OBSERVER_DEADLINE_EXCEEDED,POD_WITNESS_INVALID,RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='OBSERVER_DEADLINE_EXCEEDED,POD_WITNESS_INVALID'
         expected_curl_count=0; expected_order='query:completed'
         ;;
       failed-concurrency-one)
@@ -2569,7 +2573,7 @@ f36_observer_actual_flow_probe() (
         F36_FLOW_QUERY_STATES=(failed)
         F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_failed_record "$job_id" 1)")
         F36_FLOW_CLOCK_VALUES=(0 10)
-        expected_rc=1; expected_outcome='INVALID'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_rc=1; expected_outcome='JOB_FAILED_57014'; expected_reasons=''
         expected_curl_count=0; expected_sessions=1; expected_order='query:failed,pod,cgroup'
         ;;
       pod-uid-changed)
