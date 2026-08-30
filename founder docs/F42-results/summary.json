@@ -1,0 +1,766 @@
+{
+  "diagnostic": "F42",
+  "variant": "B2",
+  "variantRecipe": "replace the coarse fact join with a LATERAL subquery using DISTINCT ON (source_type, component_key, currency_code) per request/ancestor/entity coordinate, ordered by valid_from DESC, fact_id DESC; retain coarse_values ordinal=1 and newest-row is_void filter",
+  "equalityGate": true,
+  "branchExerciseGatesEquality": true,
+  "branchExercised": true,
+  "scope": "RESOLVER_ROWS_THROUGH_APPLICATION_DETAIL",
+  "fixedClockForDraftConsolidation": "2026-12-31T23:59:59.000Z",
+  "outcomes": [
+    {
+      "diagnostic": "F42",
+      "variant": "B2",
+      "fixture": "C",
+      "submissionId": "86df1bd9-7829-4585-a29e-c25c5d9a3bda",
+      "templateVersionId": "31135b41-b36a-4afb-b146-524a88d3a1d5",
+      "entityId": "00000000-0000-4000-8000-000000000101",
+      "periodId": "00000000-0000-4000-8000-000000000323",
+      "scenarioId": "00000000-0000-4000-8000-000000000601",
+      "inputWitness": {
+        "tenantId": "00000000-0000-4000-8000-000000000001",
+        "entityId": "00000000-0000-4000-8000-000000000101",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "scenarioId": "00000000-0000-4000-8000-000000000601",
+        "watermark": "2026-12-31T23:59:59.000Z",
+        "bindingSet": [
+          {
+            "binding_id": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42002",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "CHILDREN",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          },
+          {
+            "binding_id": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42001",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "CHILDREN",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          },
+          {
+            "binding_id": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42005",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "CHILDREN",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          },
+          {
+            "binding_id": "dbf66fe6-586c-4c80-9342-a4191759b976",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42004",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "CHILDREN",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          }
+        ],
+        "consolidatedSubmissionId": "86df1bd9-7829-4585-a29e-c25c5d9a3bda"
+      },
+      "inputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c",
+      "branchExercised": true,
+      "branchWitness": {
+        "fixture": "C",
+        "entityCount": 18,
+        "directEdgeCount": 17,
+        "periodCount": 66,
+        "requestedPeriodId": "00000000-0000-4000-8000-000000000323",
+        "ancestorPeriodId": "00000000-0000-4000-8000-000000000311",
+        "measuredSubmissionId": "86df1bd9-7829-4585-a29e-c25c5d9a3bda",
+        "measuredSubmissionState": "DRAFT",
+        "consolidatedSubmissionId": "86df1bd9-7829-4585-a29e-c25c5d9a3bda",
+        "snapshotIdInResolverInput": null,
+        "productSnapshotWatermark": null,
+        "ancestorFactsInserted": 7,
+        "factCount": 158,
+        "noOwnPeriodFacts": true,
+        "pinnedChildSnapshotCount": 17,
+        "pinnedChildSubmissionIds": [
+          "12eac70e-8c3a-43e1-bff2-ab0b73777f24",
+          "189c8cba-31b2-44ec-8b4c-1939f6cbba5a",
+          "24f2e9cc-a4eb-40f1-8a47-363bc55c738b",
+          "3f877953-0731-4bfa-9428-ed639e4a17da",
+          "46727c35-bb14-4cd5-8b40-a1e34c5883ec",
+          "4f3e699d-6f84-4c52-ac69-08382ba59222",
+          "4fb07ca0-1dd3-469b-b37f-9e096aa82260",
+          "57645708-812d-4aef-82f8-599698dde3fd",
+          "585c4caf-96d3-4c35-9f00-b2401e270cbc",
+          "6aee8818-c372-4b62-b20d-5971a166eec5",
+          "84b6fdad-8aa8-4ddb-a09a-225d124df6a9",
+          "8c4974d4-f06f-49e2-aa69-7f0b900dafbb",
+          "950424ee-7166-4aa6-8300-6f5f9e58c310",
+          "98751883-122f-400a-9972-4a12853916a7",
+          "afd08672-4c8d-4193-8a01-d50248cc4201",
+          "affc045f-e091-4609-8a2c-4cd5d82c7030",
+          "df6f5e61-62b4-4845-9647-6c48199301e0"
+        ],
+        "pinnedChildSnapshotIds": [
+          "087a3aca-7a32-48be-bede-e444e6a06340",
+          "16bc87a0-682f-4228-a0c4-e44fe43da670",
+          "171efcb6-43ab-4624-96dc-00027538fcb4",
+          "1b7808be-11c0-4723-a5de-3d2a5deda50f",
+          "54934fdc-db43-4abe-beee-35c43227f796",
+          "5577cf6d-b788-474e-a718-e6220e502305",
+          "5fdd8a84-b763-41b6-b9ac-fef170b00785",
+          "72d9e15d-3660-481b-8962-4e2a7c39d860",
+          "8e29bd86-b32f-457e-8b95-bf475f1b56c3",
+          "a124a8ab-8dee-4a2e-8f7e-772afebb7057",
+          "aa246eb2-765d-4b5a-8bba-3daa979065b0",
+          "af6f5e24-72d0-4f05-ab61-25ebb6f0d281",
+          "c255aadc-791d-47e4-ad9a-df1c7a89f902",
+          "c62d4429-393a-4e83-a4d5-c92aba2a593e",
+          "c69bf553-06c2-4685-b2ee-62e1495d4f32",
+          "d0703edc-1cc0-4a10-b651-8474340f21ea",
+          "e1759990-c156-43e2-a5bf-0e6ae13c7367"
+        ],
+        "consolidationCounts": {
+          "eligibleCount": 17,
+          "approvedCount": 17,
+          "pinnedCount": 17
+        },
+        "observed": {
+          "pin": {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "cell": {
+              "kind": "error",
+              "code": "#N/A"
+            },
+            "resolverFact": {
+              "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+              "currencyCode": "VND",
+              "valueNum": "",
+              "reason": null,
+              "errorCode": "#N/A",
+              "errorDetail": null
+            }
+          },
+          "snapshot": {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "cell": {
+              "kind": "error",
+              "code": "#N/A"
+            },
+            "resolverFact": {
+              "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+              "currencyCode": "VND",
+              "valueNum": "",
+              "reason": null,
+              "errorCode": "#N/A",
+              "errorDetail": null
+            }
+          },
+          "voidNewest": {
+            "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+            "cell": null,
+            "resolverFact": null
+          },
+          "voidTie": {
+            "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+            "cell": null,
+            "resolverFact": null
+          }
+        }
+      },
+      "mainSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "B2SqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501",
+      "mainResolutionSha256": "d357c8cd1aa78b7ead799b62702603248d67d0490a03bcd8809c27fda555469b",
+      "B2ResolutionSha256": "d357c8cd1aa78b7ead799b62702603248d67d0490a03bcd8809c27fda555469b",
+      "mainResolution": {
+        "facts": [
+          {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          }
+        ]
+      },
+      "B2Resolution": {
+        "facts": [
+          {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          },
+          {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          }
+        ]
+      },
+      "mainDetailWitnessSha256": "3025e52ae3ca25bb78abc63106cac9fd537fd473a77da7b0e44ef6c74c999ba8",
+      "B2DetailWitnessSha256": "3025e52ae3ca25bb78abc63106cac9fd537fd473a77da7b0e44ef6c74c999ba8",
+      "equality": "PASS"
+    },
+    {
+      "diagnostic": "F42",
+      "variant": "B2",
+      "fixture": "U",
+      "submissionId": "606b9f11-75e1-4968-9809-68a77f175b41",
+      "templateVersionId": "3d928572-f1ec-4ede-9139-2c7fc1b619eb",
+      "entityId": "00000000-0000-4000-8000-000000000102",
+      "periodId": "00000000-0000-4000-8000-000000000323",
+      "scenarioId": "00000000-0000-4000-8000-000000000601",
+      "inputWitness": {
+        "tenantId": "00000000-0000-4000-8000-000000000001",
+        "entityId": "00000000-0000-4000-8000-000000000102",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "scenarioId": "00000000-0000-4000-8000-000000000601",
+        "watermark": "2026-08-30T05:15:40.222Z",
+        "bindingSet": [
+          {
+            "binding_id": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42004",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "SELF",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          },
+          {
+            "binding_id": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42005",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "SELF",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          },
+          {
+            "binding_id": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "tenant_id": "00000000-0000-4000-8000-000000000001",
+            "indicator_id": "00000000-0000-4000-8000-000000f42003",
+            "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+            "period_offset": 0,
+            "entity_scope": "SELF",
+            "source_type": null,
+            "component_key": null,
+            "currency_code": "VND"
+          }
+        ],
+        "consolidatedSubmissionId": null
+      },
+      "inputWitnessSha256": "02cd079992ba297a56d7d76ffb6ddd579f3b21b6e3d03a9a841181291083e1f3",
+      "branchExercised": true,
+      "branchWitness": {
+        "fixture": "U",
+        "entityCount": 18,
+        "directEdgeCount": 17,
+        "periodCount": 66,
+        "requestedPeriodId": "00000000-0000-4000-8000-000000000323",
+        "ancestorPeriodId": "00000000-0000-4000-8000-000000000311",
+        "measuredSubmissionId": "606b9f11-75e1-4968-9809-68a77f175b41",
+        "measuredSubmissionState": "APPROVED",
+        "consolidatedSubmissionId": null,
+        "snapshotIdInResolverInput": null,
+        "productSnapshotWatermark": "2026-08-30T05:15:40.222Z",
+        "ancestorFactsInserted": 6,
+        "factCount": 157,
+        "noOwnPeriodFacts": true,
+        "pinnedChildSnapshotCount": 1,
+        "pinnedChildSubmissionIds": [],
+        "pinnedChildSnapshotIds": [],
+        "consolidationCounts": null,
+        "observed": {
+          "watermark": {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "cell": {
+              "kind": "error",
+              "code": "#N/A"
+            },
+            "resolverFact": {
+              "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+              "currencyCode": "VND",
+              "valueNum": "",
+              "reason": null,
+              "errorCode": "#N/A",
+              "errorDetail": null
+            }
+          },
+          "voidNewest": {
+            "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+            "cell": null,
+            "resolverFact": null
+          },
+          "voidTie": {
+            "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+            "cell": null,
+            "resolverFact": null
+          }
+        }
+      },
+      "mainSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+      "B2SqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501",
+      "mainResolutionSha256": "5dbca263c238c46cc86a48c644bd14c76df11b23196d1b4898ada36766942ea8",
+      "B2ResolutionSha256": "5dbca263c238c46cc86a48c644bd14c76df11b23196d1b4898ada36766942ea8",
+      "mainResolution": {
+        "facts": [
+          {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          }
+        ]
+      },
+      "B2Resolution": {
+        "facts": [
+          {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        ],
+        "periods": [
+          {
+            "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          },
+          {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "periodId": "00000000-0000-4000-8000-000000000323",
+            "fiscalYear": 2026
+          }
+        ]
+      },
+      "mainDetailWitnessSha256": "17dc9b2f0a084f93478abd3ec996076339d345ef48aa435c3876fff0fba4d598",
+      "B2DetailWitnessSha256": "17dc9b2f0a084f93478abd3ec996076339d345ef48aa435c3876fff0fba4d598",
+      "equality": "PASS"
+    }
+  ],
+  "controls": [
+    {
+      "control": "C1_PIN",
+      "status": "PASS",
+      "red": {
+        "expectedPinned": {
+          "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "observedUnpinned": {
+          "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+          "cell": null,
+          "resolverFact": null
+        },
+        "applicationInputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c",
+        "executedInputWitnessSha256": "08d510bcd7229f3f686399b70d6460d8fe6340de575ef0a31cdb7c2a6aaf20f9",
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      },
+      "restored": {
+        "observedPinned": {
+          "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501",
+        "executedInputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c"
+      }
+    },
+    {
+      "control": "C2_SNAPSHOT_ARM",
+      "status": "PASS",
+      "red": {
+        "expectedPinned": {
+          "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "observedWithoutSnapshotArm": {
+          "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+          "cell": null,
+          "resolverFact": null
+        },
+        "resolverSqlSha256": "c2ff47fec86ea38ead98c537598070a92cf369e5358a75d5d2cdbd5b55d61deb",
+        "executedInputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c"
+      },
+      "restored": {
+        "observedPinned": {
+          "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "390ebacb-ba33-4777-bfcd-b868bd0960f1",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    },
+    {
+      "control": "C4_EXISTS_C",
+      "status": "PASS",
+      "red": {
+        "targetName": "voidNewest",
+        "expectedNewestVoid": {
+          "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+          "cell": null,
+          "resolverFact": null
+        },
+        "observedWrongCandidate": {
+          "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "3f55b7ac65c161b0ca93632716bc185bdd5c356803529012ca998e876817439e"
+      },
+      "restored": {
+        "targetName": "voidNewest",
+        "observedB2": {
+          "bindingId": "dbf66fe6-586c-4c80-9342-a4191759b976",
+          "cell": null,
+          "resolverFact": null
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    },
+    {
+      "control": "C4_TIE_C",
+      "status": "PASS",
+      "red": {
+        "targetName": "voidTie",
+        "expectedNewestVoid": {
+          "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+          "cell": null,
+          "resolverFact": null
+        },
+        "observedWrongCandidate": {
+          "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "82dcc951225eb4589ed43e003f351c73d7bd73531c2eb31489e37afe79503f8f"
+      },
+      "restored": {
+        "targetName": "voidTie",
+        "observedB2": {
+          "bindingId": "be281fda-cfe7-4d9a-921c-bd1170c41ae3",
+          "cell": null,
+          "resolverFact": null
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    },
+    {
+      "control": "C5_INPUT_IDENTITY",
+      "status": "PASS",
+      "red": {
+        "expectedInputWitnessSha256": "ce0d940e3543de4e82e5b263bac57686742ffe248770bbba96cc203520f38da7",
+        "actualInputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c",
+        "refused": "F42 resolver input mismatch: expectedSha256=ce0d940e3543de4e82e5b263bac57686742ffe248770bbba96cc203520f38da7 actualSha256=3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c input={\"bindingSet\":[{\"binding_id\":\"390ebacb-ba33-4777-bfcd-b868bd0960f1\",\"component_key\":null,\"currency_code\":\"VND\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"entity_scope\":\"CHILDREN\",\"indicator_id\":\"00000000-0000-4000-8000-000000f42002\",\"period_offset\":0,\"source_type\":null,\"tenant_id\":\"00000000-0000-4000-8000-000000000001\"},{\"binding_id\":\"51b26321-ae5f-4a4d-aa69-7124661067f5\",\"component_key\":null,\"currency_code\":\"VND\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"entity_scope\":\"CHILDREN\",\"indicator_id\":\"00000000-0000-4000-8000-000000f42001\",\"period_offset\":0,\"source_type\":null,\"tenant_id\":\"00000000-0000-4000-8000-000000000001\"},{\"binding_id\":\"be281fda-cfe7-4d9a-921c-bd1170c41ae3\",\"component_key\":null,\"currency_code\":\"VND\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"entity_scope\":\"CHILDREN\",\"indicator_id\":\"00000000-0000-4000-8000-000000f42005\",\"period_offset\":0,\"source_type\":null,\"tenant_id\":\"00000000-0000-4000-8000-000000000001\"},{\"binding_id\":\"dbf66fe6-586c-4c80-9342-a4191759b976\",\"component_key\":null,\"currency_code\":\"VND\",\"dim_tuple_id\":\"00000000-0000-4000-8000-000000000701\",\"entity_scope\":\"CHILDREN\",\"indicator_id\":\"00000000-0000-4000-8000-000000f42004\",\"period_offset\":0,\"source_type\":null,\"tenant_id\":\"00000000-0000-4000-8000-000000000001\"}],\"consolidatedSubmissionId\":\"86df1bd9-7829-4585-a29e-c25c5d9a3bda\",\"entityId\":\"00000000-0000-4000-8000-000000000101\",\"periodId\":\"00000000-0000-4000-8000-000000000323\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"tenantId\":\"00000000-0000-4000-8000-000000000001\",\"watermark\":\"2026-12-31T23:59:59.000Z\"}"
+      },
+      "restored": {
+        "observedCorrectInputWitnessSha256": "3fbc660a8a6c4909a6c0d99852c61a7b085c8151be6e214e9e3634460f00235c",
+        "observedPinnedTarget": {
+          "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "51b26321-ae5f-4a4d-aa69-7124661067f5",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        }
+      }
+    },
+    {
+      "control": "C3_WATERMARK",
+      "status": "PASS",
+      "red": {
+        "expectedSnapshotWatermark": {
+          "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "observedMovedWatermark": {
+          "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+          "cell": null,
+          "resolverFact": null
+        },
+        "originalWatermark": "2026-08-30T05:15:40.222Z",
+        "movedWatermark": "2026-08-30T07:15:40.222Z",
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      },
+      "restored": {
+        "observedSnapshotWatermark": {
+          "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    },
+    {
+      "control": "C4_EXISTS_U",
+      "status": "PASS",
+      "red": {
+        "targetName": "voidNewest",
+        "expectedNewestVoid": {
+          "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+          "cell": null,
+          "resolverFact": null
+        },
+        "observedWrongCandidate": {
+          "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "3f55b7ac65c161b0ca93632716bc185bdd5c356803529012ca998e876817439e"
+      },
+      "restored": {
+        "targetName": "voidNewest",
+        "observedB2": {
+          "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+          "cell": null,
+          "resolverFact": null
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    },
+    {
+      "control": "C4_TIE_U",
+      "status": "PASS",
+      "red": {
+        "targetName": "voidTie",
+        "expectedNewestVoid": {
+          "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+          "cell": null,
+          "resolverFact": null
+        },
+        "observedWrongCandidate": {
+          "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+          "cell": {
+            "kind": "error",
+            "code": "#N/A"
+          },
+          "resolverFact": {
+            "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+            "currencyCode": "VND",
+            "valueNum": "",
+            "reason": null,
+            "errorCode": "#N/A",
+            "errorDetail": null
+          }
+        },
+        "resolverSqlSha256": "82dcc951225eb4589ed43e003f351c73d7bd73531c2eb31489e37afe79503f8f"
+      },
+      "restored": {
+        "targetName": "voidTie",
+        "observedB2": {
+          "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+          "cell": null,
+          "resolverFact": null
+        },
+        "resolverSqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501"
+      }
+    }
+  ],
+  "decision": {
+    "CEquality": "PASS",
+    "UEquality": "PASS",
+    "CPinDeterminedAnswer": "YES",
+    "CSnapshotArmCovered": "YES",
+    "UWatermarkDeterminedAnswer": "YES",
+    "voidSemantics": "PASS",
+    "verdict": "B2_EQUIVALENT_ON_TESTED_PINNED_INPUTS",
+    "decidingCondition": "Both branch witnesses, both equalities, and all void controls passed."
+  }
+}

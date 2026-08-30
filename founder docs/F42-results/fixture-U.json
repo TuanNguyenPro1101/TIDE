@@ -1,0 +1,167 @@
+{
+  "diagnostic": "F42",
+  "variant": "B2",
+  "fixture": "U",
+  "submissionId": "606b9f11-75e1-4968-9809-68a77f175b41",
+  "templateVersionId": "3d928572-f1ec-4ede-9139-2c7fc1b619eb",
+  "entityId": "00000000-0000-4000-8000-000000000102",
+  "periodId": "00000000-0000-4000-8000-000000000323",
+  "scenarioId": "00000000-0000-4000-8000-000000000601",
+  "inputWitness": {
+    "tenantId": "00000000-0000-4000-8000-000000000001",
+    "entityId": "00000000-0000-4000-8000-000000000102",
+    "periodId": "00000000-0000-4000-8000-000000000323",
+    "scenarioId": "00000000-0000-4000-8000-000000000601",
+    "watermark": "2026-08-30T05:15:40.222Z",
+    "bindingSet": [
+      {
+        "binding_id": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+        "tenant_id": "00000000-0000-4000-8000-000000000001",
+        "indicator_id": "00000000-0000-4000-8000-000000f42004",
+        "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+        "period_offset": 0,
+        "entity_scope": "SELF",
+        "source_type": null,
+        "component_key": null,
+        "currency_code": "VND"
+      },
+      {
+        "binding_id": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+        "tenant_id": "00000000-0000-4000-8000-000000000001",
+        "indicator_id": "00000000-0000-4000-8000-000000f42005",
+        "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+        "period_offset": 0,
+        "entity_scope": "SELF",
+        "source_type": null,
+        "component_key": null,
+        "currency_code": "VND"
+      },
+      {
+        "binding_id": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "tenant_id": "00000000-0000-4000-8000-000000000001",
+        "indicator_id": "00000000-0000-4000-8000-000000f42003",
+        "dim_tuple_id": "00000000-0000-4000-8000-000000000701",
+        "period_offset": 0,
+        "entity_scope": "SELF",
+        "source_type": null,
+        "component_key": null,
+        "currency_code": "VND"
+      }
+    ],
+    "consolidatedSubmissionId": null
+  },
+  "inputWitnessSha256": "02cd079992ba297a56d7d76ffb6ddd579f3b21b6e3d03a9a841181291083e1f3",
+  "branchExercised": true,
+  "branchWitness": {
+    "fixture": "U",
+    "entityCount": 18,
+    "directEdgeCount": 17,
+    "periodCount": 66,
+    "requestedPeriodId": "00000000-0000-4000-8000-000000000323",
+    "ancestorPeriodId": "00000000-0000-4000-8000-000000000311",
+    "measuredSubmissionId": "606b9f11-75e1-4968-9809-68a77f175b41",
+    "measuredSubmissionState": "APPROVED",
+    "consolidatedSubmissionId": null,
+    "snapshotIdInResolverInput": null,
+    "productSnapshotWatermark": "2026-08-30T05:15:40.222Z",
+    "ancestorFactsInserted": 6,
+    "factCount": 157,
+    "noOwnPeriodFacts": true,
+    "pinnedChildSnapshotCount": 1,
+    "pinnedChildSubmissionIds": [],
+    "pinnedChildSnapshotIds": [],
+    "consolidationCounts": null,
+    "observed": {
+      "watermark": {
+        "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "cell": {
+          "kind": "error",
+          "code": "#N/A"
+        },
+        "resolverFact": {
+          "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+          "currencyCode": "VND",
+          "valueNum": "",
+          "reason": null,
+          "errorCode": "#N/A",
+          "errorDetail": null
+        }
+      },
+      "voidNewest": {
+        "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+        "cell": null,
+        "resolverFact": null
+      },
+      "voidTie": {
+        "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+        "cell": null,
+        "resolverFact": null
+      }
+    }
+  },
+  "mainSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
+  "B2SqlSha256": "e8a90c51771974cd7d46e5377e1de4cdf08888c8a79e14e4bf1cf79c44eca501",
+  "mainResolutionSha256": "5dbca263c238c46cc86a48c644bd14c76df11b23196d1b4898ada36766942ea8",
+  "B2ResolutionSha256": "5dbca263c238c46cc86a48c644bd14c76df11b23196d1b4898ada36766942ea8",
+  "mainResolution": {
+    "facts": [
+      {
+        "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "currencyCode": "VND",
+        "valueNum": "",
+        "reason": null,
+        "errorCode": "#N/A",
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "B2Resolution": {
+    "facts": [
+      {
+        "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "currencyCode": "VND",
+        "valueNum": "",
+        "reason": null,
+        "errorCode": "#N/A",
+        "errorDetail": null
+      }
+    ],
+    "periods": [
+      {
+        "bindingId": "a95d79bb-0be7-4b5b-9828-196c4c1b4fde",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "bd24a0a6-5b59-4738-9a85-42f8018bd8f1",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      },
+      {
+        "bindingId": "ed77e9c5-fa17-496c-9b65-42b0aaf1edd0",
+        "periodId": "00000000-0000-4000-8000-000000000323",
+        "fiscalYear": 2026
+      }
+    ]
+  },
+  "mainDetailWitnessSha256": "17dc9b2f0a084f93478abd3ec996076339d345ef48aa435c3876fff0fba4d598",
+  "B2DetailWitnessSha256": "17dc9b2f0a084f93478abd3ec996076339d345ef48aa435c3876fff0fba4d598",
+  "equality": "PASS"
+}
