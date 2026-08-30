@@ -40,6 +40,8 @@ const CURRENCY_INDICATOR = '00000000-0000-4000-8000-000000f43002';
 const PINNED_FACT = '00000000-0000-4000-8000-000000f43201';
 const MULTI_FACT_VND = '00000000-0000-4000-8000-000000f43202';
 const MULTI_FACT_USD = '00000000-0000-4000-8000-000000f43203';
+const VOID_NEWEST_INDICATOR = '00000000-0000-4000-8000-000000f44001';
+const VOID_TIE_INDICATOR = '00000000-0000-4000-8000-000000f44002';
 
 type PublishedTemplate = {
   readonly templateVersionId: string;
@@ -113,6 +115,23 @@ function writeBaseline(name: string, value: unknown): void {
   writeFileSync(baselinePath(name), `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
 
+function pinnedAnswerIdentity(artifact: ResolverArtifact): Record<string, unknown> {
+  const { compiledSqlSha256: _compiledSqlSha256, ...inputWitness } = artifact.inputWitness;
+  return {
+    ...artifact,
+    actualTemplateVersionId: '<runtime>',
+    inputWitness,
+  };
+}
+
+function assertPinnedAnswerIdentity(baseline: ResolverArtifact, observed: ResolverArtifact): void {
+  expect(pinnedAnswerIdentity(observed)).toEqual(pinnedAnswerIdentity(baseline));
+}
+
+function assertPinnedHistoricalSourceIdentity(baseline: ResolverArtifact, observed: ResolverArtifact): void {
+  expect(observed.inputWitness.compiledSqlSha256).toBe(baseline.inputWitness.compiledSqlSha256);
+}
+
 async function withFixedClock<T>(callback: () => Promise<T>): Promise<T> {
   const NativeDate = globalThis.Date;
   class FixedDate extends NativeDate {
@@ -180,9 +199,10 @@ async function publishFixtureTemplate(
     readonly code: string;
     readonly entityScope: 'SELF' | 'CHILDREN';
     readonly currencyCode: string | null;
+    readonly seedDemo?: boolean;
   },
 ): Promise<PublishedTemplate> {
-  await publishDemoWorkbook(database, fileStore, 'f43-fixture-seed-publisher');
+  if (input.seedDemo !== false) await publishDemoWorkbook(database, fileStore, 'f43-fixture-seed-publisher');
   const bindingRepository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
   const version = await bindingRepository.createTemplateVersion({
     templateId: SEED_IDS.template,
@@ -500,13 +520,86 @@ async function currencyArtifacts(): Promise<{ readonly write: WriteArtifact; rea
   }
 }
 
+async function assertVoidOrderingFixtures(): Promise<void> {
+  const testDatabase = await createTestDatabase();
+  try {
+    const database = testDatabase.database;
+    const fileStore = new InMemoryWorkbookFileStore();
+    const newest = await publishFixtureTemplate(database, fileStore, {
+      indicatorId: VOID_NEWEST_INDICATOR,
+      code: 'F44_VOID_NEWEST',
+      entityScope: 'SELF',
+      currencyCode: 'VND',
+    });
+    const tie = await publishFixtureTemplate(database, fileStore, {
+      indicatorId: VOID_TIE_INDICATOR,
+      code: 'F44_VOID_TIE',
+      entityScope: 'SELF',
+      currencyCode: 'VND',
+      seedDemo: false,
+    });
+    const day = await database.selectFrom('period')
+      .select(['period_id', 'parent_period_id'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('period_id', '=', SEED_IDS.januaryDays[0]!)
+      .executeTakeFirstOrThrow();
+    if (!day.parent_period_id) throw new Error('F44 void fixture day has no ancestor period.');
+    await database.insertInto('fact_value').values([
+      {
+        fact_id: '00000000-0000-4000-8000-000000f44011', tenant_id: SEED_IDS.tenant, entity_id: SEED_IDS.unitA,
+        period_id: day.parent_period_id, indicator_id: VOID_NEWEST_INDICATOR, scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple, fiscal_year: 2026, source_type: 'INPUT', component_key: 'f44-void-newest',
+        value_num: '1', currency_code: 'VND', valid_from: new Date('2026-02-01T08:00:00.000Z'), is_void: false,
+        created_by: 'f44-fixture', submission_id: null, snapshot_id: null, reason: null,
+      },
+      {
+        fact_id: '00000000-0000-4000-8000-000000f44012', tenant_id: SEED_IDS.tenant, entity_id: SEED_IDS.unitA,
+        period_id: day.parent_period_id, indicator_id: VOID_NEWEST_INDICATOR, scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple, fiscal_year: 2026, source_type: 'INPUT', component_key: 'f44-void-newest',
+        value_num: '2', currency_code: 'VND', valid_from: new Date('2026-02-02T08:00:00.000Z'), is_void: true,
+        created_by: 'f44-fixture', submission_id: null, snapshot_id: null, reason: null,
+      },
+      {
+        fact_id: '00000000-0000-4000-8000-000000f44013', tenant_id: SEED_IDS.tenant, entity_id: SEED_IDS.unitA,
+        period_id: day.parent_period_id, indicator_id: VOID_TIE_INDICATOR, scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple, fiscal_year: 2026, source_type: 'INPUT', component_key: 'f44-void-tie',
+        value_num: '3', currency_code: 'VND', valid_from: new Date('2026-02-03T08:00:00.000Z'), is_void: false,
+        created_by: 'f44-fixture', submission_id: null, snapshot_id: null, reason: null,
+      },
+      {
+        fact_id: '00000000-0000-4000-8000-000000f44014', tenant_id: SEED_IDS.tenant, entity_id: SEED_IDS.unitA,
+        period_id: day.parent_period_id, indicator_id: VOID_TIE_INDICATOR, scenario_id: SEED_IDS.scenarioPlan,
+        dim_tuple_id: SEED_IDS.emptyTuple, fiscal_year: 2026, source_type: 'INPUT', component_key: 'f44-void-tie',
+        value_num: '4', currency_code: 'VND', valid_from: new Date('2026-02-03T08:00:00.000Z'), is_void: true,
+        created_by: 'f44-fixture', submission_id: null, snapshot_id: null, reason: null,
+      },
+    ]).execute();
+    const repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
+    const resolve = async (bindings: readonly BindingRecord[]) => repository.resolveBindings({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitA,
+      periodId: day.period_id,
+      bindings,
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: FIXED_NOW,
+    });
+    const newestResult = await resolve(newest.bindings);
+    const tieResult = await resolve(tie.bindings);
+    expect(newestResult.facts.find((row) => row.bindingId === newest.bindings[0]!.bindingId)).toBeUndefined();
+    expect(tieResult.facts.find((row) => row.bindingId === tie.bindings[0]!.bindingId)).toBeUndefined();
+  } finally {
+    await testDatabase.cleanup();
+  }
+}
+
 describe('F43 committed pinned and write-path baselines', () => {
   it('matches the product-built pinned snapshot read before-state', async () => {
     const observed = await pinnedArtifact();
     if (process.env.F43_CAPTURE_BASELINE === '1') writeBaseline('pinned-consolidated', observed);
     else {
       const baseline = readBaseline<ResolverArtifact>('pinned-consolidated');
-      expect({ ...observed, actualTemplateVersionId: '<runtime>' }).toEqual({ ...baseline, actualTemplateVersionId: '<runtime>' });
+      assertPinnedAnswerIdentity(baseline, observed);
+      if (process.env.F44_G0_SOURCE_IDENTITY === '1') assertPinnedHistoricalSourceIdentity(baseline, observed);
     }
     expect(observed.bindingCount).toBe(1);
     expect(observed.detailCell).toEqual({ kind: 'error', code: '#N/A' } satisfies CellValue);
@@ -526,5 +619,9 @@ describe('F43 committed pinned and write-path baselines', () => {
     expect(observed.materialisation.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: 'FACT_COARSER_THAN_REQUEST', severity: 'WARNING' }),
     ]));
+  }, 120_000);
+
+  it('keeps the newest-void and same-timestamp-higher-id void facts out of coarse #N/A output', async () => {
+    await assertVoidOrderingFixtures();
   }, 120_000);
 });
