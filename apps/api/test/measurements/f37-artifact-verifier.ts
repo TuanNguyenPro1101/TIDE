@@ -23,6 +23,11 @@ const EXPECTED_FILES = [
   'c4-edge-unanalysed.json',
 ] as const;
 
+const C3_PAIR_FILES = [
+  'c3-edge-unanalysed.json',
+  'c3-edge-analysed.json',
+] as const;
+
 const EXPECTED_RELATIONS = [
   'tenant',
   'entity',
@@ -605,6 +610,52 @@ export async function verifyF37Artifacts(directory: string): Promise<F37Artifact
   const index: F37ArtifactIndex = { schemaVersion: 1, diagnostic: 'F37-R2', expectedFiles: [...EXPECTED_FILES], cells, compiledSqlSha256: compiledHashes[0] ?? null, fixturePairsEqual, localScreen: hasInvalid ? 'INVALID' : hasFail ? 'FAIL' : 'PASS', pilotGateClosed: 'NO' };
   await writeFile(path.join(directory, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8');
   return index;
+}
+
+export type F37C3PairArtifactIndex = {
+  readonly schemaVersion: 1;
+  readonly diagnostic: 'F37-R2-C3-pair';
+  readonly expectedFiles: readonly string[];
+  readonly cells: readonly { readonly filename: string; readonly database: string; readonly cell: string; readonly statisticsState: string; readonly status: string; readonly errors: readonly string[]; readonly compiledSqlSha256: string | null; readonly planFingerprintV2: string | null }[];
+  readonly compiledSqlSha256: string | null;
+  readonly fixturePairEqual: boolean;
+  readonly localScreen: 'PASS' | 'FAIL' | 'INVALID';
+};
+
+export async function verifyF37C3PairArtifacts(directory: string): Promise<F37C3PairArtifactIndex> {
+  const files = await readdir(directory);
+  const jsonFiles = files.filter((file) => file.endsWith('.json')).sort();
+  const errors: string[] = [];
+  if (canonical(jsonFiles) !== canonical([...C3_PAIR_FILES].sort())) errors.push(`ARTIFACT_FILE_SET_INVALID:${jsonFiles.join(',')}`);
+  const records = new Map<string, JsonObject>();
+  for (const filename of C3_PAIR_FILES) {
+    try {
+      records.set(filename, JSON.parse(await readFile(path.join(directory, filename), 'utf8')) as JsonObject);
+    } catch (error) {
+      errors.push(`READ_${filename}:${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const cells = C3_PAIR_FILES.map((filename) => {
+    const artifact = records.get(filename);
+    if (!artifact) return { filename, database: 'unknown', cell: 'unknown', statisticsState: 'unknown', status: 'INVALID', errors: ['ARTIFACT_MISSING'], compiledSqlSha256: null, planFingerprintV2: null };
+    const artifactValidation = artifactErrors(artifact, filename);
+    errors.push(...artifactValidation.errors.map((reason) => `${filename}:${reason}`));
+    const environment = isObject(artifact.environment) ? artifact.environment : {};
+    const plan = isObject(artifact.planWitness) ? artifact.planWitness : {};
+    return { filename, database: typeof environment.databaseIdentity === 'string' ? environment.databaseIdentity : 'unknown', cell: typeof artifact.cell === 'string' ? artifact.cell : 'unknown', statisticsState: typeof artifact.statisticsState === 'string' ? artifact.statisticsState : 'unknown', status: artifactValidation.status, errors: artifactValidation.errors, compiledSqlSha256: typeof plan.compiledSqlSha256 === 'string' ? plan.compiledSqlSha256 : null, planFingerprintV2: typeof plan.planFingerprintV2 === 'string' ? plan.planFingerprintV2 : null };
+  });
+  const databaseIds = new Set(cells.map((cell) => cell.database));
+  if (databaseIds.size !== C3_PAIR_FILES.length || cells.some((cell) => !/^tide_api_[0-9a-f]{32}$/.test(cell.database))) errors.push('PRIVATE_DATABASE_IDENTITY_INVALID');
+  const compiledHashes = [...new Set(cells.map((cell) => cell.compiledSqlSha256).filter((hash): hash is string => hash !== null))];
+  if (compiledHashes.length !== 1) errors.push('COMPILED_SQL_HASH_NOT_STABLE');
+  const unanalysed = records.get('c3-edge-unanalysed.json');
+  const analysed = records.get('c3-edge-analysed.json');
+  const fixturePairEqual = unanalysed !== undefined && analysed !== undefined && pairedManifest(unanalysed) === pairedManifest(analysed);
+  if (!fixturePairEqual) errors.push('FIXTURE_PAIR_C3_MISMATCH');
+  if (errors.length > 0) throw new Error(`F37-R2 C3-pair artifact verification failed: ${[...new Set(errors)].join('|')}`);
+  const hasInvalid = cells.some((cell) => cell.status === 'INVALID');
+  const hasFail = cells.some((cell) => cell.status === 'FAIL');
+  return { schemaVersion: 1, diagnostic: 'F37-R2-C3-pair', expectedFiles: [...C3_PAIR_FILES], cells, compiledSqlSha256: compiledHashes[0] ?? null, fixturePairEqual, localScreen: hasInvalid ? 'INVALID' : hasFail ? 'FAIL' : 'PASS' };
 }
 
 export { EXPECTED_FILES };
