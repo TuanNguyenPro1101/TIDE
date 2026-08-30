@@ -1,0 +1,7 @@
+{
+  "diagnostic": "F41",
+  "variant": "B2",
+  "statisticsState": "five-tables-plus-edge-analysed",
+  "equality": "UNAVAILABLE",
+  "error": "F37-R2 pg-boss provisioning failed: Command failed: /Users/zik/.local/share/fnm/node-versions/v22.18.0/installation/bin/node /Users/zik/TIDE-f41-detail-overhead/tools/provision-pgboss.mjs"
+}
