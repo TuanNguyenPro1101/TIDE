@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { BindingRecord, BindingResolution } from '../../src/binding/types';
+import { PostgresBindingRepository } from '../../src/data/binding.repository';
 import {
   canonicalBindingIdAliases,
   canonicalJson,
@@ -53,8 +54,7 @@ export async function captureResolverBaseline(
   input: ResolveBindingsInput,
 ): Promise<F43ResolverCapture> {
   const compiled = await captureCompiledResolution(database, input);
-  const repository = (await import('../../src/data/binding.repository')).PostgresBindingRepository
-    .fromDatabase(database, input.tenantId);
+  const repository = PostgresBindingRepository.fromDatabase(database, input.tenantId);
   const resolution = await repository.resolveBindings(input);
   const aliases = canonicalBindingIdAliases(input.bindings);
   const canonical = canonicalResolution(resolution, aliases);
