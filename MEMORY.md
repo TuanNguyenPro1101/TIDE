@@ -47,14 +47,24 @@ unanalysed and `10.3 s` analysed — better statistics buy a catastrophically
 worse plan. F38 located the cost: one branch of the final `UNION ALL`
 (`coarse_values`, fed by `coarse_candidates`) burns 13.4 s of a 13.6 s statement
 and returns **zero rows**, driving the `fact_value` partitions **846,279** times.
-F39 then refuted the obvious remedy: pushing both `NOT EXISTS` predicates into
-`coarse_candidates` changed the SQL, passed equality, and left the loop count
-identical to the digit — PostgreSQL filtered after the join, and only 15 of 101
-bindings resolve anyway, so the ceiling was 15% even had it worked. **The 846,279
-probes are a join shape — `period_ancestors × request_methods × entity_scope`
-hitting facts once per combination — not a missing filter.** The next question,
-unopened, is why the coarse path enumerates every ancestor period for every
-binding before touching facts.
+F39 refuted the obvious remedy: pushing both `NOT EXISTS` predicates into
+`coarse_candidates` left the loop count identical to the digit. **The 846,279
+probes are a join shape, not a missing filter.**
+
+**F40 found the fix, measured 2026-08-30.** A per-coordinate `LATERAL DISTINCT ON`
+replacing the coarse fact join takes the coarse branch from `846,279` loops and
+`13,436 ms` to **`832` loops and `131 ms`**, and the analysed statement p95 from
+`10,045 ms` to **`176 ms`**, with no unanalysed regression. Equality holds,
+including against the new void fixtures. **The same semantics written as
+`DISTINCT ON` in place changed nothing** — the win is making fact access
+per-coordinate, not removing the window. Candidate A (deferring the diagnostic to
+a second statement) hit exactly the 15-of-101 ceiling predicted in its brief and
+was ruled out by a 2.235× unanalysed regression.
+
+**This is not yet a product change.** Statement time is a lower bound on detail
+latency, so B2 clearing the §5b bars on statement time means "not ruled out".
+Editing `binding.repository.ts` is a danger zone and **Ask first**. Nothing here
+touches the plan flip, the concurrency problem, or the x86 shape.
 
 Two things that are **not** true, because I asserted both and was wrong: the
 slow plan is not production's default via autovacuum (`50 + 0.1 × rows` against
