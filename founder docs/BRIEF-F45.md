@@ -1,223 +1,274 @@
-# BRIEF F45 — B2 dissolved the race F35 was built to watch
+# BRIEF F45 — repair the F35 concurrency gate B2 outran
 
-**Version 2.** v1 (`ee4fd78`) was reviewed and returned `NO-GO` — five blockers
-and two advisories, **all seven upheld after I checked them against the
-source**. Target model: **luna**. Repair round on `deploy/delivery-test.sh`;
+**Version 3.** v1 (`ee4fd78`) and v2 (`aec72fd`) were each reviewed and each
+returned `NO-GO` — five blockers and two advisories, then five and two again,
+**all fourteen upheld after I checked them against the source**. Two review
+rounds is this project's limit, so v3's corrections are inline and this version
+ships. Target model: **luna**. Repair round on `deploy/delivery-test.sh`;
 nothing here touches product source.
 
-**This version needs the founder's sign-off before it runs.** See
+**This round does not run without the founder's authorisation.** See
 "Authorisation".
 
 ## Revision
 
-This is **v2**. Written against `ee4fd78` on `main`; the commit adding this
+This is **v3**. Written against `aec72fd` on `main`; the commit adding this
 revision sits on top, adding only this document.
 
-## What v1 got wrong, and it is the whole premise
+## The leg that is red, named exactly — v2 named its neighbour
 
-v1 said that observing one active resolver session "would be a real D28
-regression and F44's merge needs revisiting". **That is false, and I told the
-founder it in chat.**
+**`main` fails `deploy/delivery-test.sh` since the F44 merge.** I ran both
+sides, same machine, same session, ingress `18080`:
 
-- **D28 defines a ceiling, not an overlap.** `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
-  is the load-shed threshold — over it, work goes to the queue
-  (`ENGINEERING-DECISIONS.md`, D28 item 3). It guarantees *at most* two, never
-  *at least* two.
-- **F35 says so in its own words.** *"The validity witness requires maximum
-  sampled active resolver concurrency to be exactly two… **One means the
-  intended race was not exercised**… The summary is diagnostic evidence, **not a
-  new permanent performance threshold**."* (`BRIEF-F35.md:209-213`.)
-- **F36 calls them "experimental-condition gates"** (`BRIEF-F36.md:133`).
+| | revision | exit | high-water sessions | `elapsedMs` | samples |
+|---|---|---|---|---|---|
+| before B2 | `51711cc` | **0** | **2** | 15,731 | 8 |
+| after B2 | `7d6e0ca` | **1** | **1** | 4,623 | 3 |
 
-So `maxActiveResolverSessions = 1` is F35's own phrase for *the experiment did
-not happen*, not for *the product broke*.
+The failing leg is **`f35_observe_forced_failure`**, called at
+`deploy/delivery-test.sh:5519`. **Its** poll delay is the literal `sleep 2` at
+**`:2217`**, and **its** assertion is at **`:2246`**:
 
-**And that points at a third explanation, which neither of v1's two considered.**
-F35's race is the abandoned inline recalculation overlapping the queue worker.
-B2 made the resolver roughly 17× faster, so **the inline calculation can now
-finish before the queue worker ever reaches the resolver.** There is then
-nothing to overlap — and no sampler, at any cadence, can see a thing that did
-not happen.
+```sh
+if [ "$F35_FORCED_MAX_RESOLVER_SESSIONS" -ne 2 ]; then
+  f35_add_invalid_reason 'RESOLVER_CONCURRENCY_NOT_TWO'
+fi
+```
 
-Three candidate causes, and the round must separate them:
+**v2 authorised changing `:808` and called `:1215` "the real sleep". Both belong
+to `f36_observe_valid_submit`, a different observer.** A round following v2
+would have repaired F36 and left `main` red — the round would have reported
+success while the thing it existed to fix stayed broken.
 
-| | cause | is it a defect? |
-|---|---|---|
-| a | the observer is too slow to catch a real overlap | the guard's method |
-| b | the limiter no longer admits two | **yes, a real defect** |
-| c | the race no longer occurs, because the inline path finishes first | **no** — the product got faster |
+That is this project's most repeated defect and I have now committed it inside
+the fix for it: v1's review told me the cadence was a set and I named two more
+sites without asking **which observer owns them**.
 
-v1 could not distinguish any of the three, and its verdict routed (c) — the
-likely one — to `CONCURRENCY_REGRESSION_FOUND`.
+**Both observers are in scope, named separately:**
 
-## Authorisation — read before starting
+| observer | called | sleep | exact-two assertion | other `2000` sites |
+|---|---|---|---|---|
+| `f35_observe_forced_failure` | `:5519` | `:2217` | `:2246` | `:602` |
+| `f36_observe_valid_submit` | later | `:1215` | `:808` | `:756`, `:1017`, `:1574`, `:1697`, `:1867` |
 
-Separating (b) from (c) **requires changing what the delivery test fails on**,
-and v1 forbade touching the `maxActiveResolverSessions === 2` assertion
-(`deploy/delivery-test.sh:808`). That prohibition made the correct round
-impossible.
+Q1 and Q2 below target **F35**. F36 must be **preserved or separately adapted**,
+and the report says which.
 
-`=== 2` is not a performance threshold, so this is not the loosening
-`AGENTS.md` forbids — F35 says as much itself. But it changes what CI goes red
-on, so **the founder signs it off before this round runs.** If that sign-off is
-not in hand, stop and say so.
+## Why the gate is red, and what this round may not claim
 
-## The two quantities, now separated
+Exact-two is **not** a D28 invariant. D28 item 3 defines
+`SUBMIT_MAX_CONCURRENT_RECALCULATIONS` as a load-shed **ceiling** — at most two,
+never at least two. `BRIEF-F35.md:209-213` says one *"means the intended race
+was not exercised"* and that the summary is *"not a new permanent performance
+threshold"*. `BRIEF-F36.md:133` calls these experimental-condition gates.
 
-**Q1 — diagnostic, cannot fail the build.** Does the post-B2 forced-timeout
-scenario still produce a natural overlap? Report the observed high-water mark.
-**One is a legitimate answer** and means the race dissolved.
+So a high-water mark of `1` is F35's own phrase for *the experiment did not
+happen*, not for *the product broke*. B2 made the resolver roughly 17× faster,
+and the abandoned inline recalculation can now finish before the queue worker
+reaches the resolver at all.
 
-**Q2 — the gate.** Does the submit path still admit two simultaneous
-recalculations and cap at two, when two are *deliberately made* to overlap?
-That is the property D28 actually promises, and it is what CI should protect.
+**But this round cannot prove that, and v2 pretended it could.** v2's `F45_CAUSE`
+offered `RACE_DISSOLVED` and `OBSERVER_TOO_SLOW`. Failing to observe an overlap
+cannot establish that none existed, and the database observer returns a **count
+of matching sessions** with no identities or lifecycle timestamps
+(`deploy/delivery-test.sh:1141`). Establishing either label needs durable
+per-attempt timestamps, which is product instrumentation and **Ask first**.
 
-**What makes Q2 the real thing:** it does not depend on the natural scenario
-producing overlap, so a faster resolver cannot dissolve it.
+**`F45_CAUSE` is therefore deleted.** Q1 reports what was seen and claims
+nothing about why. Naming a cause the evidence cannot reach is the substitution
+this project's review prompt lists first, and v2 did it twice in one field.
 
-## What to build
+## Authorisation — the round stops without it
 
-**Q2's method is a barrier, and v1 left it unspecified.** Specify all of it:
+Q2 requires changing what the delivery test fails on. `=== 2` is not a
+performance threshold — F35 says so itself — so this is not the loosening
+`AGENTS.md` forbids, but it changes what CI goes red on and that is the
+founder's call.
 
-- the barrier resource and how each recalculation is held at it — a lock the
-  test controls, not a sleep;
-- the named point at which each attempt is *known* to have arrived;
-- how the observer runs concurrently with a synchronous POST — note the live
-  observer today starts only after the POST returns
-  (`deploy/delivery-test.sh:5570`, `:5596`);
-- release and timeout choreography, including a fail-safe release if the test
-  aborts;
-- how two *attempted* admissions are witnessed under a ceiling of one — one
-  admitted, one shed to the queue.
+**The implementing agent may not set `F45_AUTHORISED=YES` from its own
+judgement.** The dispatch prompt must carry the founder's approval quoted with
+its date. Without it in the prompt, set `F45_AUTHORISED=NO`, report only, and
+stop.
 
-**Faster sampling is not verdict-bearing.** v1 offered it as a method while
-requiring one that "does not depend on the work lasting longer than a sampling
-interval" — a contradiction inside one brief. Failing to see two at 50 ms cannot
-distinguish (a) from (c). Keep it only as Q1 diagnostic evidence, with the
-cadence **pre-committed in this brief before any run**, and a missed observation
-routing to `INCONCLUSIVE` rather than to a cause.
+## Q1 — observation, no cause
 
-**An application-side counter remains Ask first**, and any design must answer
-API statelessness and multiple replicas — D28 already notes the ceiling is
-process-local, so the real cap is `2 × replicas`.
+**Question:** in the post-B2 forced-failure scenario, is a natural overlap
+observed?
 
-**The cadence is a set, and v1 named two of its sites.** The **real sleep is a
-literal** — `if [ "$remaining_ms" -gt 2000 ]; then sleep 2; fi`
-(`deploy/delivery-test.sh:1215`). The value `2000` also appears at `:602`,
-`:803`, `:1017`, `:1574`, `:1697` and `:1867` as metadata, setup, and
-validations. **Changing only the validations makes the metadata agree while the
-observer still sleeps two seconds.** Centralise the real delay and every
-assertion behind one value, and say in the report which sites you found.
+**Method:** re-run `f35_observe_forced_failure` with its cadence lowered to a
+pre-committed **`F45_Q1_POLL_DELAY_MS = 50`** — fixed here, before any run, and
+not to be tuned after seeing results. Centralise that value: `:2217`'s literal
+`sleep 2` and `:602`'s metadata must both derive from it, or the printed numbers
+will agree while the observer still sleeps two seconds.
+
+**Result:** `OVERLAP_OBSERVED` | `OVERLAP_NOT_OBSERVED` | `INVALID`.
+
+**`OVERLAP_NOT_OBSERVED` is a legitimate outcome and fails nothing.** It does
+**not** mean the race dissolved, and the report must not say it does.
+
+## Q2 — the gate, and it needs three attempts, not two
+
+**Question:** does the submit path admit **two** simultaneous recalculations and
+**cap** at two?
+
+**Two attempts cannot answer that**, and v2's Q2 could not: an unlimited limiter
+admits the same two and passes. **Three concurrent attempts are required.**
+
+| ceiling | expected |
+|---|---|
+| 2 | `attempted = 3`, `admitted = 2`, `waiting = 1` |
+| 1 | `attempted = 3`, `admitted = 1`, `waiting = 2` |
+
+**Two witness points, because one is unreachable.**
+`submit-queue.service.ts:339` acquires the limiter **before** entering the
+processor:
+
+```ts
+const release = await this.limiter.acquire();
+try {
+  await this.processor.process(job.data);
+```
+
+So a non-admitted attempt **never enters the recalculation** and can never reach
+a barrier placed inside it. v2's P2 demanded both "two attempts reached the
+barrier" and "one was shed" — mutually impossible. Separate them:
+
+- **attempt-arrived**, *before* admission: the submission's job exists in
+  pg-boss in `created` or `active`. Counted from the queue, not assumed from the
+  number of POSTs the script made.
+- **barrier-reached**, *after* admission: a PostgreSQL backend blocked on the
+  barrier lock, i.e. `pg_stat_activity` with `wait_event_type = 'Lock'` against
+  the barrier relation.
+
+`admitted` = barrier-reached count. `waiting` = attempted − admitted.
+
+## The barrier, specified here rather than delegated
+
+v2 told the implementer to "specify all of it", which is design work handed off
+as a requirement. Here it is.
+
+- **Resource:** `fact_value`, held by the test in its own psql session:
+  `BEGIN; LOCK TABLE fact_value IN ACCESS EXCLUSIVE MODE;` — held open, released
+  by `COMMIT`. Every resolver read touches that table, so an admitted
+  recalculation blocks there.
+- **Why that table and not another:** `claimProcessing` writes `submission` and
+  `submission_event`, not `fact_value` (D28 item 1), so the `PROCESSING` claim
+  and the queue handoff still complete. **Prove that rather than assume it** —
+  the report must show all three submissions reaching `PROCESSING` while the
+  lock is held. If they do not, the barrier is on the wrong relation: report it
+  and stop, do not go hunting for another table.
+- **Choreography:** hold the lock; POST three submits in the background; wait
+  until attempt-arrived reaches 3 or a **20 s** deadline; sample
+  `pg_stat_activity` for barrier-reached; record both counts; `COMMIT` to
+  release; wait for all three to terminate.
+- **Fail-safe:** the releasing `COMMIT` runs from a shell `trap` on `EXIT` and
+  `ERR`, so an aborted run cannot leave `fact_value` locked. State in the report
+  that you watched the trap fire.
+- **Observer start:** the observer must run **concurrently with** the POSTs. The
+  live observer today starts only after the synchronous POST returns
+  (`:5570`, `:5596`), so background the POSTs and start the sampler first.
 
 ## Pre-committed criteria
 
 **P1 — the delivery test passes on `main` as it stands**, with B2 in the
 resolver. One clean run, exit 0, ingress `18080`.
 
-**P2 — the gate still fails when the property fails, and the red is
-distinguishable.** `RESOLVER_CONCURRENCY_NOT_TWO` is emitted for **every**
-non-two value — `concurrency-one` and `concurrency-three` both expect that
-same string (`deploy/delivery-test.sh:1648-1651`) — so v1's control accepted a
-broken observer returning `0`, an overcount of `3`, and the intended `1`
-equally. Under `SUBMIT_MAX_CONCURRENT_RECALCULATIONS=1`, assert **all** of:
+**P2 — the gate fails when the property fails, and the red is
+distinguishable.** `RESOLVER_CONCURRENCY_NOT_TWO` is the reason string for
+**every** non-two value — `:1648-1651` shows `1` and `3` both expect it — so a
+broken observer returning `0` satisfied v1's control. Under
+`SUBMIT_MAX_CONCURRENT_RECALCULATIONS=1`, assert **all** of: `attempted = 3`,
+`admitted = 1`, `waiting = 2`, and pod identity and terminal business outcome
+still valid. Watched red, restored, both pasted.
 
-- the observed high-water mark is exactly `1`;
-- **two distinct** recalculation attempts reached the named barrier point;
-- one was admitted and one was shed or refused by the ceiling;
-- pod identity and the terminal business outcome stayed valid.
+**P3 — Q2 is deterministic.** Three runs, each a **complete disposable delivery
+run or three independently issued fresh submissions** — the forced leg mutates a
+submission through `PROCESSING` to a terminal state, so replaying the same row
+is not a repetition. Report `attempted`/`admitted`/`waiting` **per run**, as
+three triples, not a summary.
 
-Watched red, restored, both pasted.
-
-**P3 — Q2 is deterministic, not lucky.** Three runs, and each must be a
-**complete disposable delivery run or an independently issued fresh
-submission** — the forced-submit leg mutates a submission through `PROCESSING`
-to a terminal state, so replaying the same mutated row is not a repetition.
-Report all three observations individually.
-
-**P4 — the F36 probe stays coherent.** `:1696-1697` asserts
-`maxActiveResolverSessions` against `F36_PROBE_EXPECTED_SESSIONS` and pins the
-poll delay. If it no longer applies under the new structure, `NOT_APPLICABLE`
-is permitted **and the verdict table below defines where that lands** — v1 left
-it reaching no row.
+**P4 — F36 stays coherent.** `:1696-1697` asserts `maxActiveResolverSessions`
+against `F36_PROBE_EXPECTED_SESSIONS` and pins the poll delay. **`PASS` is the
+expected outcome.** `NOT_APPLICABLE` is permitted **only** if F36's leg is
+structurally removed or replaced by this round — not because the implementer
+judges it no longer relevant. If F36's leg still exists, P4 must pass.
 
 **P5 — the suite.** `pnpm lint`, `pnpm typecheck`, `pnpm -F api test` — 59 files
 / 299 tests on `main` today.
 
 ```
 F45_AUTHORISED=YES | NO
-F45_Q1_NATURAL_HIGHWATER=<three integers>
-F45_Q2_METHOD=BARRIER | APPLICATION_COUNTER | OTHER
-F45_Q2_ADMITTED=<integer>
-F45_Q2_SHED=<integer>
-F45_Q2_HIGHWATER=<three integers>
-F45_CAUSE=RACE_DISSOLVED | OBSERVER_TOO_SLOW | LIMITER_REGRESSION | UNDETERMINED
+F45_Q1_POLL_DELAY_MS=50
+F45_Q1_RESULT=OVERLAP_OBSERVED | OVERLAP_NOT_OBSERVED | INVALID
+F45_Q2_RUNS=<three triples: attempted/admitted/waiting>
+F45_Q2_CLAIM_REACHED_PROCESSING=3 | <integer>
+F45_Q2_TRAP_WATCHED=YES | NO
 F45_P1_DELIVERY_EXIT=<integer>
 F45_P2_RED_WATCHED=YES | NO
-F45_P2_TWO_ATTEMPTS_WITNESSED=YES | NO
+F45_P2_CEILING_ONE_TRIPLE=<attempted/admitted/waiting>
 F45_P3_THREE_OF_THREE=YES | NO
 F45_P4_F36_PROBE=PASS | FAIL | NOT_APPLICABLE
-F45_CADENCE_SITES_FOUND=<integers>
+F45_F36_LEG=PRESERVED | ADAPTED | REMOVED
+F45_CADENCE_SITES_FOUND=<line numbers, per observer>
 F45_CADENCE_CENTRALISED=YES | NO
+F45_CLUSTER_WAS_PRESENT=0 | 1
+F45_REGISTRY_WAS_PRESENT=0 | 1
 F45_SUITE=PASS | FAIL
 F45_VERDICT=GUARD_REPAIRED | LIMITER_REGRESSION_FOUND | INCONCLUSIVE
 ```
 
-**`F45_CAUSE` is constrained to the evidence that supports it**, and v1 let a
-barrier prove a cause it cannot reach:
-
-| value | admissible only from |
-|---|---|
-| `LIMITER_REGRESSION` | Q2 observing fewer than two admitted under a ceiling of two, with both attempts witnessed at the barrier |
-| `RACE_DISSOLVED` | Q1 showing the inline path terminated before the worker reached the resolver, evidenced by timestamps — **not** by a barrier, which manufactures overlap |
-| `OBSERVER_TOO_SLOW` | Q1 showing an overlap that the 2,000 ms cadence missed and a faster cadence caught |
-| `UNDETERMINED` | anything else, and this is an acceptable outcome |
+There is no `F45_CAUSE`. The round does not establish one.
 
 ## Verdict — exhaustive, first matching row
 
 | # | condition | verdict |
 |---|---|---|
-| 1 | `F45_AUTHORISED=NO` | stop before running; report only |
-| 2 | Q2 observes fewer than two admitted under a ceiling of two, both attempts witnessed | **`LIMITER_REGRESSION_FOUND`** |
-| 3 | P2 could not be watched red, or `F45_P2_TWO_ATTEMPTS_WITNESSED=NO` | `INCONCLUSIVE` |
-| 4 | `F45_P3_THREE_OF_THREE=NO` | `INCONCLUSIVE` |
-| 5 | `F45_CADENCE_CENTRALISED=NO` | `INCONCLUSIVE` |
-| 6 | `F45_P4_F36_PROBE=FAIL` | `INCONCLUSIVE` |
-| 7 | P1 or P5 fails | `INCONCLUSIVE` |
-| 8 | all of the above pass; `F45_P4_F36_PROBE` may be `PASS` **or** `NOT_APPLICABLE` | **`GUARD_REPAIRED`** |
+| 1 | `F45_AUTHORISED=NO` | `INCONCLUSIVE` — report only, run nothing |
+| 2 | any Q2 run under ceiling 2 shows `admitted < 2` with `attempted = 3` | **`LIMITER_REGRESSION_FOUND`** |
+| 3 | any Q2 run under ceiling 2 shows `admitted > 2` | **`LIMITER_REGRESSION_FOUND`** |
+| 4 | `F45_Q2_CLAIM_REACHED_PROCESSING` is not 3 | `INCONCLUSIVE` — the barrier is on the wrong relation |
+| 5 | `F45_P2_RED_WATCHED=NO`, or the ceiling-one triple is not `3/1/2` | `INCONCLUSIVE` |
+| 6 | `F45_P3_THREE_OF_THREE=NO` | `INCONCLUSIVE` |
+| 7 | `F45_CADENCE_CENTRALISED=NO` | `INCONCLUSIVE` |
+| 8 | `F45_P4_F36_PROBE=FAIL`, or `NOT_APPLICABLE` while `F45_F36_LEG` is `PRESERVED` | `INCONCLUSIVE` |
+| 9 | P1 or P5 fails, or `F45_Q2_TRAP_WATCHED=NO` | `INCONCLUSIVE` |
+| 10 | all of the above pass | **`GUARD_REPAIRED`** |
 
-Row 2 outranks everything else and is the most valuable outcome this round can
-produce. **Q1 returning `1` is not a row** — it is a diagnostic reading and
-routes nowhere.
+Rows 2 and 3 outrank everything and are the most valuable outcome this round can
+produce. **`F45_Q1_RESULT` appears in no row** — it is an observation and
+decides nothing.
 
 ## Scope
 
-**May change:** `deploy/delivery-test.sh`, including the
-`maxActiveResolverSessions === 2` assertion **once authorised**; and
-`founder docs/REPORT-F45.md` with its results.
+**May change:** `deploy/delivery-test.sh`, including F35's exact-two assertion
+at `:2246` **once authorised**; and `founder docs/REPORT-F45.md` with its
+results.
 
 **May not change:** any product source; `apps/api/src/data/binding.repository.ts`;
 any threshold in F44 or D66; anything under `founder docs/F43-baseline/`.
+
+Product instrumentation — per-attempt identities or timestamps — is **Ask
+first**, and is the only route to a cause claim. This round does not take it.
 
 ## Machine
 
 Docker socket, k3d. **The founder's stack is up on 5432, 8080, 8081 and 9000 —
 do not stop it**; use ingress `18080`.
 
-**A correction to v1, and it is mine.** v1 told you the script "left its k3d
-cluster and registry behind on the success path". It does not. Cleanup deletes
-them **only when the run did not inherit them** — `CLUSTER_WAS_PRESENT` and
+**A correction to v1, and it is mine.** v1 said the script "left its k3d cluster
+and registry behind on the success path". It does not. Cleanup deletes them
+**only when the run did not inherit them** — `CLUSTER_WAS_PRESENT` and
 `REGISTRY_WAS_PRESENT` are set at `:6012-6017` and gate the deletes at
-`:2745-2751`. My passing run on `main` inherited the cluster my earlier failing
-run had left, so it correctly did not delete it. **The open question is why the
-first run's cleanup did not remove it**, and the deletes are wrapped in
-`|| true` (`:2739-2740`), so a failure there is silent.
+**`:2745-2751`** (v2 cited `:2739-2740`, which is the Helm and namespace
+deletion — also mine). My passing run on `main` inherited the cluster my earlier
+failing run had left, so it correctly did not delete it. The open question is
+why the **failing** run's cleanup did not remove it, and those deletes are
+wrapped in `|| true`, so a failure there is silent.
 
-I then deleted both by hand without checking those flags. They were mine on the
-timestamps, but I asserted a leak I had not verified.
+I then deleted both by hand without checking those flags.
 
-So: **record `CLUSTER_WAS_PRESENT` and `REGISTRY_WAS_PRESENT` before your run
-and the result of each delete after it**, and **never delete a resource you did
-not create.** If you can see why a failing run leaves the cluster, say so.
+So: **record both flags before your run and the result of each delete after
+it**, and **never delete a resource you did not create.**
 
 `tools/agent/worktree.sh new f45-concurrency-guard`, then
 `tools/agent/dispose.sh` and the two stray-worker checks in `AGENTS.md`. Never
@@ -225,51 +276,63 @@ set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
 
 ## Report
 
-`founder docs/REPORT-F45.md`: the machine-readable block first, then Q1's three
-readings, Q2's method in full, P2 red and restored with its four assertions,
-the cadence sites you found, the cluster/registry ownership record, and **what
-you could not do.**
+`founder docs/REPORT-F45.md`: the machine-readable block first, then Q1's
+reading, Q2's three triples with the `PROCESSING` evidence and the trap, P2 red
+and restored, the cadence sites **per observer**, F36's state, the
+cluster/registry ownership record, and **what you could not do.**
 
 ## Ask first
 
-The application-counter route; any change to product source; running at all
-without the founder's authorisation above; or if this brief contradicts
-`AGENTS.md`.
+Product instrumentation of any kind; running without the founder's quoted
+authorisation; or if this brief contradicts `AGENTS.md`.
 
 ## Changed from v1
 
-Five blockers and two advisories, all upheld. The first is the premise.
+Five blockers and two advisories, all upheld.
 
-1. **Exact-two is an experimental condition, not a D28 invariant.** D28 item 3
-   defines a load-shed **ceiling**; `BRIEF-F35.md:209-213` says one "means the
-   intended race was not exercised" and that the summary is "not a new permanent
-   performance threshold"; `BRIEF-F36.md:133` calls them experimental-condition
-   gates. v1 routed the likely cause — B2 finishing the inline path before the
-   worker starts — to `CONCURRENCY_REGRESSION_FOUND`. The round is now split
-   into a diagnostic Q1 where `1` is a legitimate answer, and a gating Q2 under
-   controlled overlap. Separating them needs the `=== 2` assertion to change,
-   which v1 forbade, so this version carries an authorisation clause.
-2. **P2 could not prove the known-1 case.** `RESOLVER_CONCURRENCY_NOT_TWO` is
-   emitted for every non-two value; `:1648-1651` shows `1` and `3` both expect
-   it. A broken observer returning `0` satisfied v1's control. P2 now asserts
-   exactly one, two witnessed attempts, one admitted and one shed, and pod and
-   business-outcome validity.
-3. **Faster sampling contradicted the measurement pair.** v1 demanded a method
-   independent of sampling intervals and then offered sampling. It is now Q1
-   diagnostic only, cadence pre-committed here, with a miss routing to
-   `INCONCLUSIVE`.
-4. **The barrier was unspecified and cannot establish `RACE_DISSOLVED`** — it
-   manufactures the overlap. Fully specified for Q2 limiter capacity only, and
-   `F45_CAUSE` is now constrained to the evidence each value actually needs.
-5. **The verdict was not exhaustive.** `F45_P4_F36_PROBE=NOT_APPLICABLE` reached
-   no row. Replaced with an exhaustive table.
-6. *(advisory, taken)* P3 now requires three complete disposable runs or three
-   independently issued submissions, because the leg mutates a submission to a
-   terminal state.
-7. *(advisory, taken)* The cadence set is larger than the two sites v1 named,
-   and the **real sleep is a literal at `:1215`**. Centralisation is now a
-   verdict condition.
-8. *(advisory, taken)* The cluster-leak claim was wrong and it was mine.
-   Cleanup is conditional on inherited-resource flags; my passing run correctly
-   left an inherited cluster alone. Ownership recording is now required, and so
-   is the instruction never to delete what you did not create.
+1. **Exact-two is an experimental condition, not a D28 invariant** — D28 item 3
+   is a ceiling, `BRIEF-F35.md:209-213` says one means the race was not
+   exercised, `BRIEF-F36.md:133` calls them experimental-condition gates. v1
+   routed that to `CONCURRENCY_REGRESSION_FOUND`.
+2. **P2 accepted any non-two value**, because `RESOLVER_CONCURRENCY_NOT_TWO` is
+   the reason string for all of them (`:1648-1651`).
+3. **Faster sampling contradicted the measurement pair** — v1 demanded
+   independence from sampling intervals and then offered sampling.
+4. **The barrier was unspecified.**
+5. **The verdict was not exhaustive.**
+6. *(advisory)* P3 needed a fresh-state definition.
+7. *(advisory)* The cleanup claim needed ownership evidence.
+
+## Changed from v2
+
+Five blockers and two advisories, all upheld. The first would have made the
+round report success while `main` stayed red.
+
+1. **v2 targeted the wrong observer.** The failing leg is
+   `f35_observe_forced_failure` (`:5519`), whose sleep is `:2217` and whose
+   assertion is `:2246`. v2 authorised changing `:808` and called `:1215` the
+   real sleep; both belong to `f36_observe_valid_submit`. v1's review had
+   already told me the cadence was a set, and I named two more sites without
+   asking which observer owned them. Both observers are now tabled separately.
+2. **Q1 could not separate its two cause labels**, and the observer returns a
+   count with no identities or timestamps (`:1141`). `F45_CAUSE` is deleted; Q1
+   reports `OVERLAP_OBSERVED | OVERLAP_NOT_OBSERVED | INVALID` and claims
+   nothing. The 50 ms cadence is now a normative header field rather than a
+   number mentioned in prose.
+3. **Q2 proved admission, not the cap.** Two attempts pass under an unlimited
+   limiter. Three attempts now, with expected triples for both ceilings. And
+   P2's state was unreachable: `submit-queue.service.ts:339` acquires the
+   limiter before entering the processor, so a non-admitted attempt never
+   reaches a barrier inside the recalculation. Two witness points now —
+   attempt-arrived from pg-boss, barrier-reached from `pg_stat_activity`.
+4. **The barrier was still delegated.** It is specified here: relation, lock
+   statement, why `fact_value` and not another table, the choreography, the 20 s
+   deadline, the trap-based release, and the requirement to prove all three
+   submissions still reach `PROCESSING`.
+5. **The header could publish unsupported states.** `F45_AUTHORISED=NO` now maps
+   to `INCONCLUSIVE`; Q2's counts are three triples rather than scalars; P4's
+   `NOT_APPLICABLE` is admissible only when F36's leg is actually removed or
+   replaced, checked against `F45_F36_LEG`.
+6. *(advisory, taken)* The cleanup citation is `:2745-2751`, not `:2739-2740`.
+7. *(advisory, taken)* v2's changelog said seven findings and listed eight. The
+   v1 review was five blockers and two advisories; the list above is seven.
