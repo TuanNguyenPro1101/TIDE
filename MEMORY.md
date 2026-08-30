@@ -80,9 +80,51 @@ running B2 with **only** the snapshot arm removed: consolidated equality went
 FAIL, approved-unit equality stayed PASS — which is also the proof that an
 approved-unit fixture cannot stand in for the snapshot one.
 
-**This is still not a product change.** Statement time is a lower bound on detail
-latency, and F42 is resolver equality on two inputs, not approval-path proof —
-the decorator replaces the read repository while `withTransaction` builds a fresh
+**B2 is now product source, 2026-08-30 (F44, merged `2b813cc`).** The
+`coarse_candidates` CTE in `binding.repository.ts` is the `LATERAL DISTINCT ON`
+form. On the seeded `CASHFLOW_DEMO` workload the analysed median falls
+`5,102.838 ms` → `290.108 ms` while unanalysed is unchanged, `RATIO_CEILING` in
+the characterisation guard is committed at **1.25 directional** (was 10), and
+the API suite's own runtime falls `346 s` → `190 s`. `STRUCTURAL_CEILING` stays
+`460_000` on purpose: `factPartitionProbes` is an F29-era counter that filters on
+`fiscal_year` predicates and sums the **maximum** loops per partition, so B2
+leaves it at `381,570` while the coarse branch collapses — `846,279` `Append`
+executions to `832`.
+
+**F43 rejected B2 first, and it was my gates that were wrong.** The round stopped
+correctly on two pre-committed numbers; one measured a counter B2 never moves on
+that workload, the other was symmetric and so punished B2 for being *faster* in
+the analysed state. **D66** records the founder's decision of 2026-08-30: the
+statistics gate keeps 1.25 but becomes **directional**
+(`analysed ÷ unanalysed`), with the absolute-wall leg beside it. That leg —
+`max(candidate states) ÷ main unanalysed ≤ 1.25` — comes from F29's history, not
+`BRIEF-F30.md:201`, and it is the one that killed
+`binding_period AS NOT MATERIALIZED`.
+
+**F45, merged `02872d9`.** B2 broke `deploy/delivery-test.sh`: F35's forced-failure
+leg samples `pg_stat_activity` every 2,000 ms and requires exactly two concurrent
+resolver sessions, and B2 shortened the work below that cadence. **Exact-two is
+an experimental validity witness, not a D28 invariant** — D28 defines a load-shed
+*ceiling*, and `BRIEF-F35.md:209-213` says one "means the intended race was not
+exercised". At a 50 ms cadence the overlap **is still there**, so the race never
+dissolved; the sampler was too slow. F45 split it into a diagnostic observation
+and a real ceiling gate driven by three concurrent attempts (`3/2/1` at ceiling
+two, `3/1/2` at ceiling one), and adapted F36 to `> 2`.
+
+**Two things about that line are still unproven, and both are mine.** I could not
+complete a single local delivery run — three attempts, all dying at
+`delivery-test.sh:6849`, Keycloak's 240 s rollout, none reaching an F45 leg, and
+the third with the machine freed. So the delivery evidence is the implementer's
+alone, on a cluster it pre-created. And **nothing in F38–F45 has run on
+x86_64**; CI is the only thing that will say.
+
+**What the line has not touched at all:** concurrency. F37's C3 measured p95
+`6,021.727 ms` on the *fast* plan under five concurrent submits, and eighteen
+units submitting at period end is the pilot's real shape. `measure:f37-r2` does
+not pin the old SQL hash, so it can be re-run against B2 as it stands.
+
+Statement time is a lower bound on detail latency, and F42's equality was on two
+inputs — the decorator replaced the read repository while `withTransaction` builds a fresh
 transaction repository (`submission.repository.ts:1241`), so B2 never runs on the
 write path. Editing `binding.repository.ts` is a danger zone and **Ask first**.
 Nothing here touches the plan flip, the concurrency problem, or the x86 shape.
