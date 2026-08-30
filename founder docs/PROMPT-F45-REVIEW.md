@@ -1,4 +1,4 @@
-Review `founder docs/BRIEF-F45.md` at commit HEAD on `main`, version 1,
+Review `founder docs/BRIEF-F45.md` at commit ee4fd78 on `main`, version 1,
 against `founder docs/CODEX-REVIEW-PROMPT.md`.
 Changed since the last review: first review of F45. It follows the F44 merge,
 which put B2 into the resolver and left `deploy/delivery-test.sh` failing on
