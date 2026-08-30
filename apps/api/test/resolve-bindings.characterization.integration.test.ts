@@ -12,7 +12,7 @@ import { explainResolution, partitionMetrics } from './measurements/resolve-bind
 import { createTestDatabase } from './support/test-database';
 
 const STRUCTURAL_CEILING = 460_000;
-const RATIO_CEILING = 10;
+const RATIO_CEILING = 1.25;
 const MAX_UNANALYSED_SPREAD = 0.2;
 
 function median(values: readonly number[]): number {
