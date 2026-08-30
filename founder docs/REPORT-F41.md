@@ -182,3 +182,76 @@ case was reached.
 
 The complete attempted-run artifacts are in `founder docs/F41-results/`; the
 measurement source is `apps/api/test/measurements/resolve-bindings.f41.ts`.
+
+---
+
+# Addendum — the blocked legs, completed by the orchestrator 2026-08-30
+
+The round above is unchanged. It handed back `INCONCLUSIVE` because
+`tools/provision-pgboss.mjs` could not resolve `pg-boss`, which was my defect to
+fix and not the round's. It is fixed at `f25230b`, and the artifacts in
+`founder docs/F41-results/` are now from the completed run rather than the
+blocked one.
+
+**Machine:** Node `22.18.0`, ARM64, PostgreSQL `17.10` in the F41 worktree's
+Compose service on `127.0.0.1:15432`, fixed clock `2026-12-31T23:59:59.000Z`,
+40 observations per state after 2 discarded warm-ups, ABBA, `timingSource`
+`DETAIL`, scope `APPLICATION_SERVICE`.
+
+```
+F41_EQUALITY=PASS
+F41_MAIN_ANALYSED_DETAIL_P95_MS=10628.944
+F41_MAIN_ANALYSED_DETAIL_MAX_MS=10942.220
+F41_B2_ANALYSED_DETAIL_P95_MS=198.532
+F41_B2_ANALYSED_DETAIL_MAX_MS=199.401
+F41_MAIN_UNANALYSED_DETAIL_P95_MS=73.959
+F41_B2_UNANALYSED_DETAIL_P95_MS=76.629
+F41_UNANALYSED_REGRESSION=1.036
+F41_B2_BELOW_3000_MS=YES
+F41_B2_BELOW_2000_MS=YES
+```
+
+Equality passed in **both** statistics states: the two services returned
+identical detail results, compared as the materialised cell map and its issues,
+not as resolver rows.
+
+## Controls, each run by the orchestrator
+
+| Control | Result |
+|---|---|
+| C1 resolver hash | red on wrong SQL, restored — main `659369e6…`, B2 `e8a90c51…` |
+| C2 identity/decoy | **BROKEN — see below** |
+| C3 timer encloses the service | red for `statement` and for `explain`, restored with `materialisedCellCount: 101` |
+| C4 service-level coarse | positive witnesses first; `exists-v1` moves `voidNewest` to `#N/A`; reversed `fact_id` moves `voidTie`; both restored |
+
+**C2 fails in its restored case as well as its red one.** It builds the decoy's
+expected resolver-input witness by hand from `f37Input(fixture, SEED_IDS.unitA)`,
+and that does not match what the detail path actually constructs for a `UNIT`
+submission, so the assertion refuses before the control reaches either branch.
+It was reported `BLOCKED` by the round and therefore never executed; it is
+untested code that does not work.
+
+**What stands in its place, and what does not.** Input identity *between main and
+B2* is enforced independently of C2: the measurement decorator asserts
+`resolverInputWitnessSha256` on **every** call, and all 80 recorded observations
+plus warm-ups carry it — with `mainSqlSha256` and `B2SqlSha256` recorded per
+observation. What C2 would have added is the **decoy**: proof that a different
+entity's submission on the same template would be refused. **That remains
+unproven**, and it is the follow-up.
+
+## What this does and does not establish
+
+B2 takes the application-service detail call from p95 `10,628.944 ms` to
+`198.532 ms` at 18 entities, with no regression on the unanalysed side, and
+clears both §5b bars **at this layer** using the correct statistics — maximum
+against 3 s, p95 against 2 s.
+
+It does **not** clear §5b. `submission.controller.ts:251` is where the controller
+makes this call; everything it does afterwards, plus HTTP transfer and browser
+rendering, is outside this timer. It says nothing about the submit path, where
+R5 requires server recalculation and F37's C3 measured p95 `6,021.727 ms` on the
+*fast* plan under five concurrent submits. It says nothing about x86_64, a third
+template, or the plan flip itself.
+
+Putting B2 into `binding.repository.ts` is a danger-zone change and remains
+**Ask first**.
