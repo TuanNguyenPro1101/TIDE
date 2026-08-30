@@ -23,6 +23,7 @@ export type F43ResolverBaseline = {
   readonly templateVersionId: string;
   readonly bindingCount: number;
   readonly states: Readonly<Record<'unanalysed' | 'analysed', {
+    readonly statisticsState?: 'unanalysed' | 'analysed';
     readonly compiledSqlSha256: string;
     readonly canonicalParametersSha256: string;
     readonly canonicalResolutionSha256: string;
@@ -90,11 +91,24 @@ export function assertResolverBaseline(
   for (const state of ['unanalysed', 'analysed'] as const) {
     const expected = baseline.states[state];
     const actual = observed.states[state];
-    if (expected.compiledSqlSha256 !== actual.compiledSqlSha256
-      || expected.canonicalParametersSha256 !== actual.canonicalParametersSha256
+    if (expected.canonicalParametersSha256 !== actual.canonicalParametersSha256
       || expected.canonicalResolutionSha256 !== actual.canonicalResolutionSha256
+      || (expected.statisticsState !== undefined && expected.statisticsState !== actual.statisticsState)
       || canonicalJson(expected.resolution) !== canonicalJson(actual.resolution)) {
       throw new Error(`F43 ${baseline.caseName}/${state} baseline mismatch: ${canonicalJson({ expected, actual })}`);
+    }
+  }
+}
+
+export function assertResolverSourceIdentity(
+  baseline: F43ResolverBaseline,
+  observed: F43ResolverBaseline,
+): void {
+  for (const state of ['unanalysed', 'analysed'] as const) {
+    const expected = baseline.states[state].compiledSqlSha256;
+    const actual = observed.states[state].compiledSqlSha256;
+    if (expected !== actual) {
+      throw new Error(`F43 ${baseline.caseName}/${state} source identity mismatch: expected ${expected}, got ${actual}.`);
     }
   }
 }

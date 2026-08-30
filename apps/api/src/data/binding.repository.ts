@@ -640,11 +640,7 @@ export class PostgresBindingRepository implements BindingRepository {
                fv.component_key,
                fv.currency_code,
                fv.is_void,
-               row_number() OVER (
-                 PARTITION BY r.binding_id, fv.entity_id, fv.source_type,
-                              fv.component_key, fv.currency_code, fv.period_id
-                 ORDER BY fv.valid_from DESC, fv.fact_id DESC
-               ) AS ordinal
+               1::bigint AS ordinal
         FROM request_methods r
         JOIN binding_period bp
           ON bp.binding_id = r.binding_id
@@ -655,22 +651,37 @@ export class PostgresBindingRepository implements BindingRepository {
          AND ancestor.tenant_id = bp.tenant_id
          AND ancestor.period_id <> bp.period_id
         JOIN entity_scope es ON es.binding_id = r.binding_id
-        JOIN fact_value fv
-          ON fv.tenant_id = r.tenant_id
-         AND fv.entity_id = es.entity_id
-         AND fv.period_id = ancestor.period_id
-         AND fv.indicator_id = r.indicator_id
-         AND fv.scenario_id = ${input.scenarioId}::uuid
-         AND fv.dim_tuple_id = r.dim_tuple_id
-         AND (
-           fv.valid_from <= es.fact_watermark
-           OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
-         )
-         AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
-         AND (
-           (r.source_type IS NULL AND r.component_key IS NULL)
-           OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
-         )
+        LEFT JOIN LATERAL (
+          SELECT DISTINCT ON (fv.source_type, fv.component_key, fv.currency_code)
+                 fv.entity_id,
+                 fv.period_id,
+                 fv.fact_id,
+                 fv.source_type,
+                 fv.component_key,
+                 fv.currency_code,
+                 fv.is_void
+          FROM fact_value fv
+          WHERE fv.tenant_id = r.tenant_id
+            AND fv.entity_id = es.entity_id
+            AND fv.period_id = ancestor.period_id
+            AND fv.indicator_id = r.indicator_id
+            AND fv.scenario_id = ${input.scenarioId}::uuid
+            AND fv.dim_tuple_id = r.dim_tuple_id
+            AND (
+              fv.valid_from <= es.fact_watermark
+              OR (es.snapshot_id IS NOT NULL AND fv.snapshot_id = es.snapshot_id)
+            )
+            AND (r.currency_code IS NULL OR fv.currency_code = r.currency_code)
+            AND (
+              (r.source_type IS NULL AND r.component_key IS NULL)
+              OR (fv.source_type = r.source_type AND fv.component_key = r.component_key)
+            )
+          ORDER BY fv.source_type,
+                   fv.component_key,
+                   fv.currency_code,
+                   fv.valid_from DESC,
+                   fv.fact_id DESC
+        ) fv ON TRUE
       ),
       coarse_values AS (
         SELECT DISTINCT coarse.binding_id, coarse.currency_code

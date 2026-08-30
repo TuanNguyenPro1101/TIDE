@@ -270,7 +270,8 @@
             "fiscalYear": 2026
           }
         ]
-      }
+      },
+      "statisticsState": "unanalysed"
     },
     "analysed": {
       "compiledSqlSha256": "659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c",
@@ -536,7 +537,8 @@
             "fiscalYear": 2026
           }
         ]
-      }
+      },
+      "statisticsState": "analysed"
     }
   }
 }

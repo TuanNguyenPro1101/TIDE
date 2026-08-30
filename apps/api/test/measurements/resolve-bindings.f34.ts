@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -29,7 +30,8 @@ import {
 } from './resolve-bindings.measurement-support';
 
 const BASELINE_PATH = path.resolve(__dirname, 'resolve-bindings.f34.baseline.json');
-const EXPECTED_SOURCE_REVISION = 'f8c22a0';
+const CURRENT_SOURCE_PATH = path.resolve(__dirname, 'resolve-bindings.f44.current-source.json');
+const HISTORICAL_SOURCE_REVISION = 'f8c22a0';
 const EXPECTED_FACT_TOTAL = 159;
 const EXPECTED_BINDINGS = 101;
 const EXPECTED_RESOLVED_FACTS = 14;
@@ -79,6 +81,11 @@ type Baseline = {
   };
 };
 
+type CurrentSource = {
+  readonly schemaVersion: 1;
+  readonly compiledSqlSha256: string;
+};
+
 type RedactedProjectionNode = {
   readonly path: string;
   readonly depth: number;
@@ -120,6 +127,7 @@ type MeasurementArtifact = {
   readonly plan: {
     readonly fingerprintV2: string;
     readonly baselineFingerprintV2Match: boolean | null;
+    readonly baselineCompiledSqlMatch: boolean | null;
     readonly rawPlanSha256: string;
     readonly redactedProjection: readonly RedactedProjectionNode[];
     readonly rawPlan: ExplainPlan;
@@ -162,7 +170,7 @@ function baseline(): Baseline | null {
     throw new Error('Committed F34 baseline must be an object.');
   }
   const value = parsed as Record<string, unknown>;
-  if (value.schemaVersion !== 1 || value.sourceRevision !== EXPECTED_SOURCE_REVISION) {
+  if (value.schemaVersion !== 1 || value.sourceRevision !== HISTORICAL_SOURCE_REVISION) {
     throw new Error('Committed F34 baseline has an unexpected schema or source revision.');
   }
   const hashes = value.hashes;
@@ -172,6 +180,24 @@ function baseline(): Baseline | null {
     throw new Error('Committed F34 baseline is missing a valid V2 plan fingerprint.');
   }
   return parsed as Baseline;
+}
+
+function currentSource(): CurrentSource {
+  const parsed = JSON.parse(readFileSync(CURRENT_SOURCE_PATH, 'utf8')) as unknown;
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('Current F44 source identity must be an object.');
+  }
+  const value = parsed as Record<string, unknown>;
+  if (value.schemaVersion !== 1
+    || typeof value.compiledSqlSha256 !== 'string'
+    || !/^[0-9a-f]{64}$/i.test(value.compiledSqlSha256)) {
+    throw new Error('Current F44 source identity is invalid.');
+  }
+  return value as CurrentSource;
+}
+
+function currentRevision(): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 }
 
 function writeJson(filePath: string, value: unknown): void {
@@ -342,6 +368,7 @@ function errorMessage(error: unknown): string {
 }
 
 function buildArtifact(input: {
+  readonly sourceRevision: string;
   readonly status: ExecutionStatus;
   readonly totalWallMs: number;
   readonly phases: readonly Phase[];
@@ -358,7 +385,7 @@ function buildArtifact(input: {
   return {
     schemaVersion: 1,
     diagnostic: 'F34',
-    sourceRevision: EXPECTED_SOURCE_REVISION,
+    sourceRevision: input.sourceRevision,
     executionStatus: input.status,
     ...(input.timeoutPhase === undefined ? {} : { timeoutPhase: input.timeoutPhase }),
     ...(input.sqlState === undefined ? {} : { sqlState: input.sqlState }),
@@ -394,6 +421,7 @@ function printResult(artifact: MeasurementArtifact): void {
     rawPlanSha256: artifact.plan?.rawPlanSha256 ?? null,
     planFingerprintV2: artifact.plan?.fingerprintV2 ?? null,
     baselineFingerprintV2Match: artifact.plan?.baselineFingerprintV2Match ?? null,
+    baselineCompiledSqlMatch: artifact.plan?.baselineCompiledSqlMatch ?? null,
     offendingStatisticsRelations: artifact.offendingStatisticsRelations ?? [],
   };
   console.log(`F34_SUMMARY ${JSON.stringify(summary)}`);
@@ -405,6 +433,11 @@ function printResult(artifact: MeasurementArtifact): void {
 async function main(): Promise<void> {
   const outputPath = requiredOutputPath();
   const committedBaseline = baseline();
+  const expectedCurrentSource = currentSource();
+  const sourceRevision = currentRevision();
+  if (sourceRevision === HISTORICAL_SOURCE_REVISION) {
+    throw new Error('Current F44 artefact must not claim the historical F34 source revision.');
+  }
   const phases: Phase[] = [];
   const overallStarted = performance.now();
   let testDatabase: Awaited<ReturnType<typeof createTestDatabase>> | undefined;
@@ -423,10 +456,15 @@ async function main(): Promise<void> {
     const watermark = new Date();
     const manifest = await runPhase(phases, 'statistics-capture', () => captureDatabaseMeasurementManifest(database));
     const repository = PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant);
-    const bindings = await runPhase(phases, 'binding-load', () => repository.getBindings(
+    const loadedBindings = await runPhase(phases, 'binding-load', () => repository.getBindings(
       SEED_IDS.templateVersion,
       SEED_IDS.tenant,
     ));
+    const bindings = process.env.F34_CONTROL_MUTATE_BINDINGS === '1'
+      ? loadedBindings.map((binding, index) => index === 0
+        ? { ...binding, componentKey: `${binding.componentKey}__f44_control` }
+        : binding)
+      : loadedBindings;
     const expectedBindings = expectedBindingCount();
     if (bindings.length !== expectedBindings) {
       throw new Error(`expected ${expectedBindings}, got ${bindings.length}`);
@@ -468,6 +506,7 @@ async function main(): Promise<void> {
         canonicalResolverOutputSha256: null,
       };
       const artifact = buildArtifact({
+        sourceRevision,
         status: 'INVALID_STATISTICS_STATE',
         totalWallMs,
         phases,
@@ -499,8 +538,8 @@ async function main(): Promise<void> {
       const compiled = await runPhase(phases, 'compile', () => captureCompiledResolution(dedicated, input));
       compiledSqlSha256 = sha256(compiled.sql);
       canonicalParametersSha256 = canonicalSha256(compiled.parameters);
-      if (committedBaseline && compiledSqlSha256 !== committedBaseline.hashes.compiledSqlSha256) {
-        throw new Error(`Compiled SQL hash mismatch: expected ${committedBaseline.hashes.compiledSqlSha256}, got ${compiledSqlSha256}.`);
+      if (compiledSqlSha256 !== expectedCurrentSource.compiledSqlSha256) {
+        throw new Error(`Current compiled SQL hash mismatch: expected ${expectedCurrentSource.compiledSqlSha256}, got ${compiledSqlSha256}.`);
       }
       const executeResolver = async (): Promise<void> => {
         const resolverStartedPerf = performance.now();
@@ -565,11 +604,12 @@ async function main(): Promise<void> {
       );
     }
     if (committedBaseline) {
-      if (compiledSqlSha256 !== committedBaseline.hashes.compiledSqlSha256
-        || canonicalBindingPayloadSha256 !== committedBaseline.hashes.canonicalBindingPayloadSha256) {
+      if (compiledSqlSha256 !== expectedCurrentSource.compiledSqlSha256) {
+        throw new Error(`Current compiled SQL hash mismatch: expected ${expectedCurrentSource.compiledSqlSha256}, got ${compiledSqlSha256}.`);
+      }
+      if (canonicalBindingPayloadSha256 !== committedBaseline.hashes.canonicalBindingPayloadSha256) {
         throw new Error(
-          `Compiled SQL or binding-payload hash does not match the committed baseline: `
-          + `compiled=${compiledSqlSha256}/${committedBaseline.hashes.compiledSqlSha256}, `
+          `Binding-payload hash does not match the committed baseline: `
           + `binding=${canonicalBindingPayloadSha256}/${committedBaseline.hashes.canonicalBindingPayloadSha256}.`,
         );
       }
@@ -584,6 +624,7 @@ async function main(): Promise<void> {
     let status: ExecutionStatus = sqlState === '57014' ? 'TIMED_OUT' : 'COMPLETED';
     if (totalWallMs > MAX_WALL_MS) status = 'UNPROVED_WALL_BUDGET';
     const artifact = buildArtifact({
+      sourceRevision,
       status,
       totalWallMs,
       phases,
@@ -595,6 +636,9 @@ async function main(): Promise<void> {
         fingerprintV2: structuralFingerprintV2(plan.Plan),
         baselineFingerprintV2Match: committedBaseline
           ? structuralFingerprintV2(plan.Plan) === committedBaseline.hashes.planFingerprintV2
+          : null,
+        baselineCompiledSqlMatch: committedBaseline
+          ? compiledSqlSha256 === committedBaseline.hashes.compiledSqlSha256
           : null,
         rawPlanSha256,
         redactedProjection: projection,
@@ -620,7 +664,7 @@ async function main(): Promise<void> {
       }
       writeJson(BASELINE_PATH, {
         schemaVersion: 1,
-        sourceRevision: EXPECTED_SOURCE_REVISION,
+        sourceRevision: HISTORICAL_SOURCE_REVISION,
         workload: {
           entityId: input.entityId,
           periodId: input.periodId,
