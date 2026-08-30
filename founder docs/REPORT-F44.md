@@ -152,6 +152,13 @@ with exit 1 after the restored timeout probe failed to get an ingress response
 within five seconds; the script disposed its own cluster and reported the
 failure. This does not change the row-10 verdict.
 
+P7 receipt: with Node `22.18.0`, `pnpm lint` and `pnpm typecheck` passed, and
+the final `pnpm -F api test` passed `59` files and `299` tests. The isolated
+Compose project was then disposed with `tools/agent/dispose.sh`; its `docker
+compose ps` is empty. The required stray-process check returned no API process,
+and the founder stack retained one pg-boss client address (`172.19.0.5`, five
+connections).
+
 ## What I could not do
 
 - I did not run a second candidate, loosen any threshold, or change the
