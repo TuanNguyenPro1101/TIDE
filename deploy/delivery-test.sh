@@ -421,7 +421,7 @@ f45_prepare_q2_submissions() {
   if ! ids_line="$(node -e '
     const response = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
-    const ids = ["00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000103", "00000000-0000-0000-0000-000000000104"].map((entityId) => {
+    const ids = ["00000000-0000-4000-8000-000000000102", "00000000-0000-4000-8000-000000000103", "00000000-0000-4000-8000-000000000104"].map((entityId) => {
       const row = response.issued.find((candidate) => candidate.entityId === entityId && candidate.kind === "UNIT");
       if (!row?.submissionId) process.exit(1);
       return row.submissionId;
