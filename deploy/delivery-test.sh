@@ -777,7 +777,7 @@ f45_q2_run_case() (
     return 1
   fi
   F45_Q2_CASE_BARRIER_READY=1
-  if ! f45_capture_pod_witness; then
+  if ! f35_capture_pod_witness; then
     echo '[delivery-test] F45 Q2 could not capture the pre-submit pod witness' >&2
     return 1
   fi
