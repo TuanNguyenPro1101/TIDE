@@ -82,6 +82,21 @@ founder docs/        rationale             — not agent context
 
 ## Commands
 
+**Node `22.18.0`, selected through `fnm`, before any of these.** The version is
+pinned in three places — `.nvmrc`, `engines.node` and `packageManager`
+(`pnpm@11.18.0`) — and a different host Node changes measured numbers, so a
+round run on the wrong one is not comparable to the round before it. Several
+measurement scripts refuse outright: `resolve-bindings.f42.ts` throws on
+`process.version !== 'v22.18.0'`.
+
+```bash
+eval "$(fnm env)" && fnm use 22.18.0
+node -v                     # must print v22.18.0
+```
+
+`fnm use` applies to the current shell only, so **repeat it in every new shell**,
+including the one a background job runs in.
+
 ```bash
 pnpm install                # pnpm only — never npm or yarn
 docker compose up           # postgres + keycloak + api + web
