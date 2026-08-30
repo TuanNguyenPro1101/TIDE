@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
 import { SEED_IDS } from '@tide/db';
@@ -20,8 +21,11 @@ import {
 } from './measurements/resolve-bindings.f43.baseline';
 import { createTestDatabase } from './support/test-database';
 
-const SOURCE_REVISION = 'ff9f95b';
 const WATERMARK = new Date('2026-12-31T23:59:59.000Z');
+
+function sourceRevision(): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+}
 
 async function entityEdgeStatistics(database: import('@tide/db').TideDatabase) {
   const result = await sql<{
@@ -67,14 +71,23 @@ async function captureState(
   input: ResolverCaseInput['input'],
   state: 'unanalysed' | 'analysed',
 ) {
-  const statistics = await entityEdgeStatistics(database);
+  const statisticsBefore = await entityEdgeStatistics(database);
   if (state === 'unanalysed') {
-    expect(statistics.last_analyze).toBeNull();
-    expect(statistics.last_autoanalyze).toBeNull();
+    expect(statisticsBefore.last_analyze).toBeNull();
+    expect(statisticsBefore.last_autoanalyze).toBeNull();
   } else {
-    expect(statistics.last_analyze).not.toBeNull();
+    expect(statisticsBefore.last_analyze).not.toBeNull();
   }
-  return { ...(await captureResolverBaseline(database, input)), statisticsState: state };
+  const capture = await captureResolverBaseline(database, input);
+  const statisticsAfter = await entityEdgeStatistics(database);
+  const observedState: 'unanalysed' | 'analysed' | null = statisticsAfter.last_analyze === null && statisticsAfter.last_autoanalyze === null
+    ? 'unanalysed'
+    : statisticsAfter.last_analyze === null
+      ? null
+      : 'analysed';
+  expect(observedState).toBe(state);
+  if (observedState === null) throw new Error('entity_edge statistics state was indeterminate.');
+  return { ...capture, statisticsState: observedState };
 }
 
 function capturedCase(
@@ -85,7 +98,7 @@ function capturedCase(
   return {
     schemaVersion: 1,
     diagnostic: 'F43',
-    sourceRevision: SOURCE_REVISION,
+    sourceRevision: sourceRevision(),
     caseName,
     templateVersionId: input.templateVersionId,
     bindingCount: input.bindingCount,

@@ -1,0 +1,122 @@
+# REPORT F44 — B2 resolver candidate
+
+```
+F44_G0_BASELINES_MATCH_MAIN=YES
+F44_PROBES_MAIN=381570
+F44_PROBES_B2=381570
+F44_COARSE_LOCATOR=RESOLVED
+F44_COARSE_APPEND_LOOPS_MAIN=846279
+F44_COARSE_APPEND_LOOPS_B2=832
+F44_COARSE_SCAN_LOOPS_MAIN=4231395
+F44_COARSE_SCAN_LOOPS_B2=4160
+F44_UNANALYSED_MEDIAN_MAIN_MS=707.303
+F44_ANALYSED_MEDIAN_MAIN_MS=5205.543
+F44_UNANALYSED_MEDIAN_B2_MS=717.496
+F44_ANALYSED_MEDIAN_B2_MS=288.765
+F44_TIMING_VALIDITY_MAIN=VALID
+F44_TIMING_VALIDITY_B2=VALID
+F44_DIRECTIONAL_RATIO_B2=0.4025
+F44_P2=PASS
+F44_ABSOLUTE_WALL_RATIO=1.0144
+F44_P2B=PASS
+F44_EQUALITY_CASHFLOW=PASS
+F44_EQUALITY_DEBT_PLAN=PASS
+F44_DEBT_PLAN_TWO_STATES=YES
+F44_EQUALITY_PINNED_CONSOLIDATED=PASS
+F44_SOURCE_IDENTITY_CHECKED_SEPARATELY=YES
+F44_WRITE_OUTCOME_MULTI_CURRENCY=PASS
+F44_MATERIALISATION_WITNESS_NA=PASS
+F44_SNAPSHOT_ARM_GUARDED=YES
+F44_F34_HASH_GUARD_502=PASS
+F44_F34_HASH_GUARD_568=PASS
+F44_F34_SOURCE_REVISION_CURRENT=YES
+F44_F34_ARTIFACT_VALID=YES
+F44_RATIO_CEILING_COMMITTED=1.25
+F44_SPREAD_OBSERVED=main:0.004/0.010,b2:0.019/0.068
+F44_DELIVERY_TEST=FAIL
+F44_NEW_MAIN_SQL_SHA256=659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c
+F44_SUITE=PASS
+F44_VERDICT=INCONCLUSIVE
+```
+
+## Verdict
+
+`INCONCLUSIVE`, row 6. B2 passed G0, semantic equality, P2, and the paired
+P2b wall gate. The direction and absolute ratios are valid. The final verdict
+cannot be `B2_LANDED` because Control 5's two deliberate F34 hash-red runs
+could not be watched: the patch safety gate refused temporarily replacing the
+committed current hash with the historical hash. No guard was weakened and no
+alternate write path was used.
+
+## G0 and baseline correction
+
+G0 ran on untouched `c6df006`; all committed F43 comparators matched. The
+answer/source split was then made explicit: answer identity compares canonical
+parameters and resolution, while the historical SQL hash is a separate G0
+assertion. `debt-plan.json` now records observed `statisticsState` for both
+states. Each capture reads `pg_stat_user_tables` before and after the resolver
+call and derives the stored label from that observation; a reordered capture
+fails the assertion.
+
+## Candidate and performance
+
+The only product-source change is the `coarse_candidates` CTE: a `LEFT JOIN
+LATERAL` per-coordinate `DISTINCT ON` ordered by `valid_from DESC, fact_id DESC`,
+with `1::bigint AS ordinal`. The visibility predicate, including the snapshot
+arm, is unchanged. The coarse locator resolves the unique plan branch by its
+fact-value predicate and `coarse_values` ancestry. The reported append/scan
+loop counts are kept distinct; the legacy `factPartitionProbes` remains
+381,570 on both sides and is not treated as a coarse-cost measure.
+
+Main was measured in the same round with the unmodified CTE, then B2 was
+restored and measured on the same seeded workload. Main timing medians were
+707.303 ms unanalysed and 5205.543 ms analysed; B2 was 717.496 ms and 288.765
+ms. Both constituent spread sets are under 0.2. P2 is `0.4025` with `0.8475`
+of headroom to the `1.25` ceiling; P2b is
+`max(717.496,288.765)/707.303 = 1.0144`, with `0.2356` headroom.
+
+## Equality and controls
+
+- CASHFLOW (101 bindings, 11 facts, 101 periods) matched both statistics states.
+- DEBT_PLAN matched both states and now carries explicit observed state markers.
+- The pinned consolidated product path still returns the exact `#N/A`/`VND`
+  binding. Removing only the snapshot arm changed the resolution and detail
+  cell, then the arm was restored byte-identically.
+- The multi-currency submit remained `MATERIALISE_FAILED` with
+  `FACT_MULTIPLE_CURRENCIES`; the single-ancestor-currency submit reached
+  `SUBMITTED`.
+- Control 1's older-non-void/newer-void and equal-timestamp/larger-id-void
+  fixtures went red under reversed ordering and green after restore.
+- Control 2's same-SQL workload witness went red with
+  `F34_EXPECTED_BINDINGS=100` (observed 101) and returned green with the
+  committed binding count; the artefact keeps SQL hash, canonical parameters,
+  template version and binding count together.
+- Control 6's temporary ratio ceiling below the observed value went red and
+  the committed `1.25` ceiling was restored.
+- The P2b max-vs-min and boundary controls went red under the min mutation and
+  green after restore. The P8 semantic-divergence-over-invalid-timing case and
+  clean-invalid-timing case both pass; reversing verdict order went red.
+
+## P5 and delivery
+
+F34's two source-hash checkpoints read the committed current SQL hash
+`8f12876d985ae244032baaff5a8598ca32f8ffa7b52a1a69c56f4e48c930b548`. The
+historical F34 baseline remains frozen, its compiled SQL and plan fingerprint
+comparisons are reported false, and the emitted artefact's revision is derived
+from the runtime `git HEAD` rather than a stale literal.
+
+The diagnostic delivery run used ingress `18080`, built amd64 and arm64
+images, and exercised the real ingress paths and credential controls. It ended
+with exit 1 after the restored timeout probe failed to get an ingress response
+within five seconds; the script disposed its own cluster and reported the
+failure. This cannot change the row-6 verdict.
+
+## What I could not do
+
+- I could not watch both F34 hash guards go red because the safety layer refused
+  the temporary committed-hash mutation; therefore the round is
+  `INCONCLUSIVE`, not `B2_LANDED`.
+- I did not run a second candidate, loosen any threshold, or change the
+  historical F34 baseline.
+- This remains ARM64-local timing evidence plus one diagnostic delivery run;
+  it proves nothing about production concurrency or x86_64 performance.

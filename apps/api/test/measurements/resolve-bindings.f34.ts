@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -82,7 +83,6 @@ type Baseline = {
 
 type CurrentSource = {
   readonly schemaVersion: 1;
-  readonly sourceRevision: string;
   readonly compiledSqlSha256: string;
 };
 
@@ -189,13 +189,15 @@ function currentSource(): CurrentSource {
   }
   const value = parsed as Record<string, unknown>;
   if (value.schemaVersion !== 1
-    || typeof value.sourceRevision !== 'string'
-    || !/^[0-9a-f]{7,40}$/i.test(value.sourceRevision)
     || typeof value.compiledSqlSha256 !== 'string'
     || !/^[0-9a-f]{64}$/i.test(value.compiledSqlSha256)) {
     throw new Error('Current F44 source identity is invalid.');
   }
   return value as CurrentSource;
+}
+
+function currentRevision(): string {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 }
 
 function writeJson(filePath: string, value: unknown): void {
@@ -432,6 +434,10 @@ async function main(): Promise<void> {
   const outputPath = requiredOutputPath();
   const committedBaseline = baseline();
   const expectedCurrentSource = currentSource();
+  const sourceRevision = currentRevision();
+  if (sourceRevision === HISTORICAL_SOURCE_REVISION) {
+    throw new Error('Current F44 artefact must not claim the historical F34 source revision.');
+  }
   const phases: Phase[] = [];
   const overallStarted = performance.now();
   let testDatabase: Awaited<ReturnType<typeof createTestDatabase>> | undefined;
@@ -495,7 +501,7 @@ async function main(): Promise<void> {
         canonicalResolverOutputSha256: null,
       };
       const artifact = buildArtifact({
-        sourceRevision: expectedCurrentSource.sourceRevision,
+        sourceRevision,
         status: 'INVALID_STATISTICS_STATE',
         totalWallMs,
         phases,
@@ -613,7 +619,7 @@ async function main(): Promise<void> {
     let status: ExecutionStatus = sqlState === '57014' ? 'TIMED_OUT' : 'COMPLETED';
     if (totalWallMs > MAX_WALL_MS) status = 'UNPROVED_WALL_BUDGET';
     const artifact = buildArtifact({
-      sourceRevision: expectedCurrentSource.sourceRevision,
+      sourceRevision,
       status,
       totalWallMs,
       phases,

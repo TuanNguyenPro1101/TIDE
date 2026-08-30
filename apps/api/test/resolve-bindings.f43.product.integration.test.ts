@@ -470,6 +470,12 @@ async function currencyArtifacts(): Promise<{ readonly write: WriteArtifact; rea
     })).execute();
     const singleService = application(singleFactory, singleFileStore, SEED_IDS.unitA, 'UNIT_APPROVER');
     const singleDetail = await withFixedClock(() => singleService.detail(singleUnit.submissionId));
+    const singleSubmitted = await withFixedClock(() => singleService.submit({
+      submissionId: singleUnit.submissionId,
+      comment: 'F44 single-currency control.',
+      idempotencyKey: randomUUID(),
+    }));
+    expect(singleSubmitted.submission.state).toBe('SUBMITTED');
     const singleRepository = PostgresBindingRepository.fromDatabase(singleDatabase.database, SEED_IDS.tenant);
     const singleBindings = await singleRepository.getBindings(singleTemplate.templateVersionId, SEED_IDS.tenant);
     const singleInput = {
