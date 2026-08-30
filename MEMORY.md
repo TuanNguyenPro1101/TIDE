@@ -133,10 +133,31 @@ the third with the machine freed. **The fresh-cluster delivery path does not
 work on this laptop**, and CI is now the only place the delivery leg can be
 seen.
 
-**What the line has not touched at all:** concurrency. F37's C3 measured p95
-`6,021.727 ms` on the *fast* plan under five concurrent submits, and eighteen
-units submitting at period end is the pilot's real shape. `measure:f37-r2` does
-not pin the old SQL hash, so it can be re-run against B2 as it stands.
+**F46 closed the line, 2026-08-31, CI green on `9599da2`.** Re-running the F37
+screen with B2 against a same-session revert: C3 analysed p95 `35,661.940 ms` →
+`6,014.356 ms`, unanalysed flat. The two evidence sets were confirmed to be
+different resolvers by their compiled SQL hashes (`8f12876d` vs `659369e6`).
+
+**The screen still fails, and the wall has moved off the resolver.** Splitting
+C3 by submission path — the artifacts record it, no new instrumentation needed —
+the ten synchronous submits sit at **~724 ms**, three times inside the 2,000 ms
+budget, while all of the p95 and max come from the fifteen queued ones,
+laddering `1,966` → `6,260 ms`. Each C3 wave is five submissions and the drain
+rate is two concurrent recalculations (`SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2`
+× one Helm replica, D28 item 3), so three of every five queue. `15 / 2 × 700 ms
+≈ 5.3 s` against an observed `6.26 s` — a fit, not a proof; per-job timings do
+not exist in that harness.
+
+**So the next performance question is queue drain, and it cannot be answered
+yet:** drain rate is bought with CPU and replicas, and B3.3 has not told us what
+PTSC will give. Full write-up in `REPORT-PERFORMANCE-LINE-F38-F46.md`.
+
+**New debt from the line:** `MAX_UNANALYSED_SPREAD = 0.2` is unstable — CI run
+`33323043172` scored `0.633` on a tree whose only resolver change had already
+passed CI. Mitigated with **one retry**, threshold untouched, retry reported as
+`unanalysedRetried`. Both halves watched: restored threshold passes at `0.004`
+without retrying; an impossible threshold fires the retry and still fails. That
+is a mitigation, not an answer.
 
 Statement time is a lower bound on detail latency, and F42's equality was on two
 inputs — the decorator replaced the read repository while `withTransaction` builds a fresh
