@@ -1,13 +1,16 @@
 # BRIEF F46 — re-run the F37 screen with B2, and find out whether the pilot gate moves
 
-**Version 2.** v1 (`843a451`) was reviewed and returned `NO-GO` — six blockers
-and two advisories, **all eight upheld after I checked them against the
-source**. Measurement round. Target model: **terra**. No permanent product-source
-change and no new latency threshold.
+**Version 3.** v1 (`843a451`) and v2 (`64fb745`) were each reviewed and each
+returned `NO-GO` — six blockers and two advisories, then three blockers, **all
+eleven upheld after I checked each against the source**. Two review rounds is
+this project's limit, so v3's corrections are inline and this version ships.
+
+Measurement round. Target model: **terra**. No permanent product-source change
+and no new latency threshold.
 
 ## Revision
 
-This is **v2**. Written against `843a451` on `main`; the commit adding this
+This is **v3**. Written against `64fb745` on `main`; the commit adding this
 revision sits on top, adding only this document. CI is green on `e9d764c`,
 including the Kubernetes delivery path — the first x86_64 run of the F38–F45
 line.
@@ -121,6 +124,20 @@ semantics** — and keep three evidence sets apart:
 Run the verifier separately over each complete set. Never mix captures from two
 source variants in one set.
 
+**The reverted set is two files, and the verifier demands seven.**
+`f37-artifact-verifier.ts:572` pushes `ARTIFACT_FILE_SET_INVALID` unless the
+directory holds exactly `EXPECTED_FILES` (optionally plus `index.json`), then
+reads all seven by name. So v2 required verification of a set the verifier
+rejects, and rows 4 and 5 had no path to *verified* reverted evidence. Padding
+the set with B2 captures would break source isolation and the verifier's
+within-set SQL-hash check.
+
+**Add a C3-pair verification entrypoint** that reuses the existing artifact,
+statistics, workload and terminal checks over just
+`c3-edge-unanalysed.json` and `c3-edge-analysed.json`. **The seven-file
+requirement stays exactly as it is for the full B2 screen** — the new entrypoint
+is an addition, never a relaxation of the existing one.
+
 ## The conditional revert leg — run it only if the screen fails
 
 If the verifier's overall result is `PASS`, stop. If it fails, the next question
@@ -152,8 +169,27 @@ So report them separately, and never fuse them:
 - **`F46_PENALTY_ABSENT`** — is the analysed state still penalised relative to
   the unanalysed one, **within this round's B2 captures**?
 - **`F46_B2_BETTER_THAN_REVERTED`** — per state, is B2's C3 p95 lower than the
-  reverted source's, same session? `YES` only if **both** states improve;
-  `MIXED` if one improves and one regresses; `NO` if neither does.
+  reverted source's, same session?
+
+v2's three values left a valid measurement unclassified: reverted
+`6,000 / 8,000` against B2 `6,000 / 7,000` improves one state and ties the other,
+and matched none of them. Classify **each state** first, at the recorded
+three-decimal precision and with **no tolerance band** — a tolerance invented
+after the measurement is the post-hoc habit this project keeps catching:
+
+| per state | condition |
+|---|---|
+| `IMPROVED` | B2 p95 **<** reverted p95 |
+| `UNCHANGED` | equal at three decimals |
+| `REGRESSED` | B2 p95 **>** reverted p95 |
+
+Then the summary field, which is exhaustive over all nine combinations:
+
+| value | condition |
+|---|---|
+| `YES` | both states `IMPROVED` |
+| `MIXED` | exactly one state `IMPROVED` |
+| `NO` | neither state `IMPROVED` |
 
 **And do not attribute the residual cost.** The harness records durable terminal
 time, not a per-stage breakdown, so it cannot exclude the resolver from what
@@ -200,7 +236,10 @@ F46_C3_PATH_COUNTS_ANALYSED=<synchronous/load-shed/queued per wave>
 F46_REVERT_LEG=RUN | NOT_RUN | INVALID
 F46_REVERT_C3_UNANALYSED_P95_MS=<3 dp | NOT_RUN>
 F46_REVERT_C3_ANALYSED_P95_MS=<3 dp | NOT_RUN>
+F46_REVERT_STATE_UNANALYSED=IMPROVED | UNCHANGED | REGRESSED | NOT_RUN
+F46_REVERT_STATE_ANALYSED=IMPROVED | UNCHANGED | REGRESSED | NOT_RUN
 F46_B2_BETTER_THAN_REVERTED=YES | MIXED | NO | NOT_RUN
+F46_C3_PAIR_VERIFIER=PASS | FAIL | INVALID | NOT_RUN
 F46_SOURCE_RESTORED_CLEAN=YES | NO | NOT_APPLICABLE
 F46_R2_ARTIFACTS_UNTOUCHED=YES | NO
 F46_CONTROL1_WATCHED_RED=YES | NO
@@ -215,9 +254,16 @@ F46_VERDICT=SCREEN_PASSES | B2_BETTER_SCREEN_STILL_FAILS | B2_NOT_BETTER | INCON
 | 1 | `F46_R2_ARTIFACTS_UNTOUCHED=NO`, or `F46_SOURCE_RESTORED_CLEAN=NO` | `INCONCLUSIVE` |
 | 2 | any cell `INVALID`, `F46_CAPTURES_COMPLETE` ≠ 7, `F46_VERIFIER_OVERALL=INVALID`, either C3 terminal count < 25, or `F46_CONTROL1_WATCHED_RED=NO` | `INCONCLUSIVE` |
 | 3 | `F46_VERIFIER_OVERALL=PASS` | **`SCREEN_PASSES`** |
-| 4 | verifier `FAIL`, revert leg `RUN`, `F46_B2_BETTER_THAN_REVERTED=YES` | **`B2_BETTER_SCREEN_STILL_FAILS`** |
-| 5 | verifier `FAIL`, revert leg `RUN`, `F46_B2_BETTER_THAN_REVERTED=NO` or `MIXED` | **`B2_NOT_BETTER`** |
-| 6 | verifier `FAIL`, revert leg `NOT_RUN` or `INVALID` | `INCONCLUSIVE` |
+| 4 | verifier `FAIL`, revert leg `RUN` and its C3-pair verification `PASS`, `F46_B2_BETTER_THAN_REVERTED=YES` | **`B2_BETTER_SCREEN_STILL_FAILS`** |
+| 5 | same, `F46_B2_BETTER_THAN_REVERTED=NO` | **`B2_NOT_BETTER`** |
+| 6 | same, `F46_B2_BETTER_THAN_REVERTED=MIXED` | `INCONCLUSIVE` |
+| 7 | verifier `FAIL`, revert leg `NOT_RUN`/`INVALID`, or `F46_C3_PAIR_VERIFIER` not `PASS` | `INCONCLUSIVE` |
+
+**Row 6 is deliberate.** One state improved and the other not is a clean
+measurement whose *decision* is not determined — B2 helped somewhere and not
+elsewhere, and what follows is my judgement, not the round's. Report both
+per-state categories so that judgement has something to stand on. Calling it
+`B2_NOT_BETTER` would be a misleading headline.
 
 `F46_PENALTY_ABSENT` appears in **no row**. It is reported and it informs the
 next brief; it does not decide this one, because a closed ratio is compatible
@@ -232,11 +278,21 @@ Name in one line the row that decided.
 
 ## Controls
 
-1. **The screen can still fail — authorised negative control.** Temporarily
-   replace the budget at `f37.ts:587` with `p95Ms < 1`, confirm a passing cell
-   turns red, then restore **byte-identical**. This is the one permitted
-   exception to the "no threshold change" line in Scope; v1 demanded it while
-   forbidding it. The mutated run's output must **not** land in either evidence
+1. **The authoritative verdict can still fail — and v2's control did not test
+   it.** v2 mutated only the collector's budget. The verifier **recomputes the
+   budget itself** — `derivedSummary.p95Ms < 2_000 && derivedSummary.maxMs <
+   3_000` at `f37-artifact-verifier.ts:510` — and then cross-checks the
+   collector's status against its own at `:540`. So a cell at p95 500 ms goes
+   collector-`FAIL` under `p95Ms < 1` while the verifier computes `PASS`, and
+   verification throws `CELL_STATUS_MISMATCH`. That proves the artifacts are
+   inconsistent; it never produces a valid `localScreen=FAIL`, and it would not
+   notice a verifier stuck at `PASS`.
+
+   So mutate **both** budgets consistently — `f37.ts:587` and
+   `f37-artifact-verifier.ts:510` — to an impossible value, and require the
+   **verifier** to return `localScreen=FAIL` on a structurally valid set. Then
+   restore both **byte-identical** and require `localScreen=PASS` on the same
+   evidence. The mutated run's output must **not** land in either evidence
    directory.
 2. **The statistics states are observed, not labelled.** Record `last_analyze`
    and `last_autoanalyze` on `entity_edge` at each capture, as
@@ -250,14 +306,17 @@ Name in one line the row that decided.
 ## Scope
 
 **May change:** `founder docs/REPORT-F46.md` and `founder docs/F46-results/`;
-new measurement files under `apps/api/test/`; and the **capture output
-directory plumbing** in `apps/api/test/measurements/f37.ts` — making
-`RESULTS_DIRECTORY` configurable for writing, with no change to what is
-measured, how, or the budget.
+new measurement files under `apps/api/test/`; the **capture output directory
+plumbing** in `apps/api/test/measurements/f37.ts` — making `RESULTS_DIRECTORY`
+configurable for writing, with no change to what is measured, how, or the
+budget; and an **added C3-pair verification entrypoint** in
+`apps/api/test/measurements/f37-artifact-verifier.ts`, reusing the existing
+checks and leaving the seven-file requirement untouched.
 
 **Temporarily, restored byte-identical, never committed:** the
 `coarse_candidates` CTE in `apps/api/src/data/binding.repository.ts` for the
-conditional leg, and `f37.ts:587` for Control 1.
+conditional leg, and **both** budget sites for Control 1 — `f37.ts:587` and
+`f37-artifact-verifier.ts:510`.
 
 **May not change:** the budget's value in any recorded run; the harness's waves,
 width, terminal wait or measurement semantics; `founder docs/F37-R2-results`;
@@ -338,3 +397,29 @@ source.
 8. *(advisory, taken)* R2's `6,021.727 ms` is context only. "Screen still fails"
    is decided from this round's own measurements, not by comparing across
    sessions the brief itself forbids comparing.
+
+
+## Changed from v2
+
+Three blockers, all upheld after I checked each against the source.
+
+1. **The reverted set could not be verified.** v2 required verification of every
+   evidence set while permitting only two reverted C3 captures, and
+   `f37-artifact-verifier.ts:572` rejects any directory that is not the exact
+   seven-file set. Rows 4 and 5 therefore had no path to verified reverted
+   evidence, and padding the set would have broken source isolation. A C3-pair
+   entrypoint is now in scope, additive, with the seven-file requirement
+   untouched.
+2. **Control 1 tested the collector and not the verdict.** The verifier
+   recomputes the budget itself (`:510`) and cross-checks the collector's status
+   against its own (`:540`), so mutating only `f37.ts:587` produces
+   `CELL_STATUS_MISMATCH` — an inconsistency, not a valid `localScreen=FAIL` —
+   and would not notice a verifier stuck at `PASS`. Both budget sites are now
+   mutated consistently and the **verifier's** result is what must go red.
+3. **One improved state plus one tied state matched no value.** Reverted
+   `6,000 / 8,000` against B2 `6,000 / 7,000` is a valid measurement v2 could not
+   classify. Each state is now categorised `IMPROVED`/`UNCHANGED`/`REGRESSED` at
+   the recorded three-decimal precision with **no tolerance band**, and the
+   summary field is exhaustive over all nine combinations. `MIXED` routes to
+   `INCONCLUSIVE` rather than to `B2_NOT_BETTER`, because one-helped-one-did-not
+   is a decision for me and not a headline for the round.
