@@ -1,14 +1,17 @@
 # BRIEF F43 — put B2 into the resolver
 
-**Version 2.** v1 (`95d281f`) was reviewed and returned `NO-GO` — seven
-blockers and one advisory, **all eight upheld after I checked them against the
-source**. `apps/api/src/data/binding.repository.ts` is a danger zone
-(`AGENTS.md`), so every line is reviewed by hand and a defect found in that file
-outside the one CTE below is **reported, not fixed**.
+**Version 3.** v1 (`95d281f`) and v2 (`00176b1`) were each reviewed and each
+returned `NO-GO` — seven blockers then five, plus three advisories, **all
+fifteen upheld after I checked each against the source**. Two review rounds is
+this project's limit, so v3's corrections are inline and this version ships.
+
+`apps/api/src/data/binding.repository.ts` is a danger zone (`AGENTS.md`), so
+every line is reviewed by hand and a defect found in that file outside the one
+CTE below is **reported, not fixed**.
 
 ## Revision
 
-This is **v2**. Written against `95d281f` on `main`; the commit adding this
+This is **v3**. Written against `00176b1` on `main`; the commit adding this
 revision sits on top, so by the time you read it `main` is one commit ahead of
 the revision quoted here and that commit adds only this document.
 
@@ -20,21 +23,23 @@ returned `B2_EQUIVALENT_ON_TESTED_PINNED_INPUTS`. This round therefore has
 permission to edit that file. It has permission for **nothing else** in
 `apps/api/src/` or `packages/`.
 
-**That authorisation does not extend to the acceptance bar.** See P2: if B2
-fails the 1.25 gate, the round reports it and stops. Replacing 1.25 is a founder
+**That authorisation does not extend to the acceptance bar.** See P2 and P2b: if
+B2 fails either 1.25 gate, the round reports it and stops. Replacing 1.25 is a founder
 decision recorded in `ENGINEERING-DECISIONS.md`, never an edit to a brief.
 
 ## The two quantities
 
 - **What we want to learn:** does B2, written as product source, keep every
   answer the resolver gives identical while removing the `entity_edge`
-  statistics sensitivity — on the real seeded workbooks, on the pinned
-  consolidated read, and on the write path no measurement round could reach?
+  statistics sensitivity, **without being uniformly slower** — on the real
+  seeded workbooks, on the pinned consolidated read, and on the write path no
+  measurement round could reach?
 - **What we will measure:** equality of resolver output before and after on
   **both** seeded template versions under **both** statistics states and on a
-  **pinned consolidated** read; the fact-partition probe count and the symmetric
-  statistics ratio; and equality of a declared canonical submit/approve outcome
-  document.
+  **pinned consolidated** read, each against a **committed** before-state; the
+  fact-partition probe count, the symmetric statistics ratio and the absolute
+  wall ratio against main; and equality of a canonical write outcome plus a
+  separately labelled materialisation witness.
 - **What makes them the same:** the write path uses the *same class*.
   `PostgresSubmissionTransactionRepository` builds its binding repository with
   `PostgresBindingRepository.fromTransaction(db, tenantId)`
@@ -57,7 +62,7 @@ under `variantManifest.B2`; the generated form is `lateralFactJoin` in
 `resolve-bindings.f42.ts`.
 
 `LEFT JOIN LATERAL` is already this file's idiom — `binding.repository.ts:854` —
-and appears five more times in `apps/api/src/data/`. **Copy the neighbour.**
+and appears four more times in `apps/api/src/data/`. **Copy the neighbour.**
 
 **The predicate must survive verbatim, including this line:**
 
@@ -155,8 +160,47 @@ on a different fixture. If B2 fails, the round reports `B2_REJECTED` and stops.
 candidate.** Whether the project accepts a looser bar is the founder's decision,
 taken after seeing the number and recorded in `ENGINEERING-DECISIONS.md`.
 
-**P3 — equality.** Resolver output identical before and after, as sorted
-canonical JSON with a SHA-256 witness per side, on:
+**P2b — the absolute wall, which v2 omitted and which this project has already
+needed once.**
+
+```
+max(B2 unanalysedMedianMs, B2 analysedMedianMs) ÷ main unanalysedMedianMs ≤ 1.25
+```
+
+Same session, same machine, same workload, main measured by you — not my
+baseline above.
+
+P1 counts **loops**, not cost (`resolve-bindings.measurement-support.ts:471`
+sums node executions). P2 compares B2 only against **itself**. So a candidate at
+30,000 probes with both medians at 5,000 ms passes P1 and scores a perfect P2 of
+`1.000`, while being seven times slower than the plan we already have.
+
+**That candidate is not hypothetical.** `REPORT-F29-R3.md:10-12` records
+`binding_period AS NOT MATERIALIZED`: it *"made the 1,159-fact statistics ratio
+look excellent, but only by making both states about 25 times slower than the
+good baseline. The absolute wall-clock leg correctly killed it."* v2's gates
+would have passed it. This leg is `BRIEF-F30.md:201` — the project's own
+bounded-regression bar — and leaving it out was a count standing in for a cost,
+the substitution this file's own review prompt names first.
+
+**P3 — equality, against a baseline committed before the source changes.**
+
+**Commit the before-state first.** Before editing any product source, produce
+and commit, under `founder docs/F43-baseline/`: the canonical resolver output
+and the input witness (`compiledSqlSha256`, `canonicalParametersSha256`,
+template version id, binding count) for each of the three inputs below, measured
+on `main`. Then write the comparator **as a committed tool** that reads those
+files. v2 named the committed-artefact step only inside P4, and left P3 with no
+before-state at all.
+
+Why it matters here specifically: the existing guard compares the current
+implementation across statistics states —
+`new Set(outputs).size === 1` (`characterization.integration.test.ts:93`) — so
+**a candidate that changes every answer identically in both states stays
+green**. Control 1 must break the committed comparator, not a generated report.
+
+Resolver output identical before and after, as sorted canonical JSON with a
+SHA-256 witness per side, on:
 
 - `CASHFLOW_DEMO` (`…802`), both statistics states;
 - `DEBT_PLAN` (`…804`), both statistics states;
@@ -166,43 +210,55 @@ On `CASHFLOW_DEMO` these invariants must survive unchanged: 101 bindings, 11
 resolved facts, 101 resolved periods, and analysed output identical to
 unanalysed.
 
-**P4 — the write path, with the compared document declared here.**
+**P4 — the write path. Two documents, because one of them cannot be built from
+where v2 said it came from.**
 
-v1 said "byte equality of submit and approval outcomes". That is undefined and
-literally unreachable: `CommitResult` carries `snapshotId` and an event
-(`commit.service.ts:36-41`), and `SubmissionEventRecord` carries a generated
-`eventId` (`submission/types.ts:50-58`), so two fresh-database runs differ even
-when the behaviour is identical. An ad-hoc reduced comparison invented at
-measurement time could instead quietly omit the field that matters.
+v1 said "byte equality of submit and approval outcomes" — undefined and
+unreachable against generated ids. v2 declared a schema and got the *source*
+wrong: `submit()` returns a `SubmissionActionRecord`
+(`application.service.ts:189`), which carries no issues at all, and the failure
+path's `SubmissionCommitError` emits `code`, `sheetName`, `cellRef`,
+`messageKey`, `params` for **blocking** issues only
+(`commit.service.ts:242-252`) — **no `severity`**, which v2 required. A
+non-blocking `#N/A` warning never appears on the write call at any point.
 
-**The canonical outcome document is exactly this, and nothing else:**
+So two documents, labelled apart.
 
-| field | source | normalisation |
-|---|---|---|
-| `terminalState` | submission state after the call | — |
-| `outcome` | `COMMITTED` or the thrown error's code/status | — |
-| `factsWritten` | `CommitResult.factsWritten` | — |
-| `issues[]` | materialisation issues, sorted by `(code, location)` | keep `code`, `location`, `severity`, `parameters` |
-| `event.fromState`, `event.toState`, `event.failureCode` | `SubmissionEventRecord` | — |
+**4a — the canonical write outcome.** Only fields the write call or its thrown
+error actually emits:
+
+| field | source |
+|---|---|
+| `terminalState` | submission state after the call |
+| `outcome` | `COMMITTED`, or the thrown error's code |
+| `factsWritten` | `CommitResult.factsWritten` |
+| `issueCodes[]` | `SubmissionCommitError.params.issueCodes`, sorted |
+| `issues[]` | `code`, `sheetName`, `cellRef`, `messageKey`, `params`, sorted by `(code, sheetName, cellRef)` |
+| `event.fromState`, `event.toState`, `event.failureCode` | `SubmissionEventRecord` |
 
 Dropped as generated: `eventId`, `submissionId`, `snapshotId`, `actor`,
-`actorName`, and every timestamp. **Each retained field must be shown to detect
-a deliberate mismatch** — mutate it, watch the comparison go red, restore.
+`actorName`, every timestamp. **Each retained field must be shown to detect a
+deliberate mismatch** — mutate it, watch red, restore.
 
-Two cases, and the second is the one that matters:
+**4b — the materialisation witness, explicitly a read-path observation.** The
+single-ancestor-currency `#N/A` is a warning and is reachable only through a
+separate materialisation/detail call. Record it as its own document, **say in
+the report that it is a read-path witness**, and tie it to the write call by
+recording the same input and watermark identity on both. Do not present it as
+write-path evidence; that is the proxy substitution this project keeps making.
 
-- a coarse `#N/A` diagnostic on a binding with a single ancestor currency;
-- a binding with `currency_code = NULL`, no fact at its own period, and eligible
-  ancestor facts in **two** currencies. `binding.service.ts:788-793` counts the
-  currency of every fact row — coarse diagnostics included — **before** any
-  `errorCode` handling, so this raises `FACT_MULTIPLE_CURRENCIES` at severity
-  `ERROR` (`:207`) and `assertMaterialisationSucceeded`
-  (`commit.service.ts:237`) **rejects the submit**. A candidate that dropped one
-  diagnostic currency turns a blocking error into no error — a unit that could
-  not submit suddenly can. **Require the rejection to be identical before and
-  after**, not merely that both runs "produced errors".
+The case that carries P4's weight is the blocking one, and it lives in 4a: a
+binding with `currency_code = NULL`, no fact at its own period, and eligible
+ancestor facts in **two** currencies. `binding.service.ts:788-793` counts the
+currency of every fact row — coarse diagnostics included — **before** any
+`errorCode` handling, so this raises `FACT_MULTIPLE_CURRENCIES` at severity
+`ERROR` (`:207`) and `assertMaterialisationSucceeded` (`commit.service.ts:237`)
+**rejects the submit**. A candidate that dropped one diagnostic currency turns a
+blocking error into no error — a unit that could not submit suddenly can.
+**Require the rejection to be identical before and after**, not merely that both
+runs "produced errors".
 
-Capture the before-state on `main` into a committed JSON artefact **first**,
+Capture both before-states on `main` into committed JSON artefacts **first**,
 then change the source, then compare. That is the F33 precedent — the committed
 baseline artefact at `REPORT-F33.md:94-96`, not the frozen patch at `:31` that
 v1 cited by mistake.
@@ -225,18 +281,41 @@ CI runs `pnpm -F api measure:f34` at `.github/workflows/ci.yml:83`. **After B2
 that command exits non-zero before an artefact exists.** I read the neighbour
 and inherited its address — the exact mistake `CLAUDE.md` records.
 
-So bring F34 into scope, and keep both properties:
+**And there are two such checks, not one.** v2 cited only `:568-573`. F34 throws
+on the same comparison earlier, inside the connection block:
+
+```
+apps/api/test/measurements/resolve-bindings.f34.ts:502
+  if (committedBaseline && compiledSqlSha256 !== committedBaseline.hashes.compiledSqlSha256)
+    throw new Error(`Compiled SQL hash mismatch: …`)
+```
+
+Fixing only the block v2 named leaves CI red at the block it did not. Naming one
+instance where the file holds two is this project's most repeated defect and I
+did it again inside the fix for it.
+
+**Third, the artefact would lie about its own source.**
+`EXPECTED_SOURCE_REVISION = 'f8c22a0'` (`:32`) is stamped into every emitted
+artefact as `sourceRevision` (`:361`), and the verifier only checks that the
+field is non-empty. After F43 that labels a new plan and new SQL as the old
+product source.
+
+So bring F34 into scope and keep all of:
 
 - `resolve-bindings.f34.baseline.json` stays **frozen**. It is the record of the
   plan we are removing, and `canonicalResolverOutputSha256` and
   `canonicalBindingPayloadSha256` must still match — B2 changes neither.
 - Add a **new committed file** holding the *current* expected
-  `compiledSqlSha256`. `f34.ts` compares against that file and still throws on a
-  mismatch, so an accidental SQL change is still red; it reports the baseline
-  comparison as a truthful `false`.
-- **Watched-red fixture:** alter one character of the committed current hash,
-  run, watch it throw, restore. A guard's expected value belongs in a committed
-  file and the comparison in the tool (`AGENTS.md`).
+  `compiledSqlSha256`. **Both** checks — `:502` and `:568-573` — compare against
+  that file and still throw on a mismatch, so an accidental SQL change stays
+  red; the baseline comparison is reported as a truthful `false`.
+- **Separate the two identities.** The baseline's revision stays historical; the
+  artefact's `sourceRevision` must name the current one. Assert the emitted
+  artefact no longer claims `f8c22a0`.
+- **Watched-red fixtures, one per check:** alter one character of the committed
+  current hash, run, watch **each** of the two throw, restore. A guard's
+  expected value belongs in a committed file and the comparison in the tool
+  (`AGENTS.md`).
 
 The measurement scripts pinning the old main hash — `f38.ts`,
 `resolve-bindings.f39.ts`, `.f40.ts`, `.f41.ts`, `.f42.ts`, `.f33-run.ts`,
@@ -268,6 +347,11 @@ refresh the parent — never by hand-writing `consolidation_input` or
 and currency to change. `REPORT-F42.md:104` records the shape; F42's file is
 `apps/api/test/measurements/resolve-bindings.f42.ts`.
 
+**This is the one permitted exception to the scope line forbidding changes to
+the visibility predicate.** The break is temporary, watched red, restored
+**byte-identical**, and **never committed**. Show the restored file matching
+`main` plus the CTE change and nothing else.
+
 **P7 — the suite.** `pnpm lint`, `pnpm typecheck`, `pnpm -F api test` (54 files
 / 287 tests on `main` today, plus whatever you add).
 
@@ -285,14 +369,18 @@ F43_ANALYSED_MEDIAN_B2_MS=<3 dp>
 F43_SYMMETRIC_RATIO_MAIN=<4 dp>
 F43_SYMMETRIC_RATIO_B2=<4 dp>
 F43_P2=PASS | FAIL
-F43_EQUALITY_CASHFLOW=PASS | FAIL
-F43_EQUALITY_DEBT_PLAN=PASS | FAIL | VACUOUS
-F43_EQUALITY_PINNED_CONSOLIDATED=PASS | FAIL
+F43_ABSOLUTE_WALL_RATIO=<4 dp>
+F43_P2B=PASS | FAIL
+F43_EQUALITY_CASHFLOW=PASS | DIVERGES | INVALID
+F43_EQUALITY_DEBT_PLAN=PASS | DIVERGES | INVALID | VACUOUS
+F43_EQUALITY_PINNED_CONSOLIDATED=PASS | DIVERGES | INVALID
 F43_DEBT_PLAN_BINDINGS=<integer>
 F43_SNAPSHOT_ARM_GUARDED=YES | NO
-F43_WRITE_PATH_NA=PASS | FAIL
-F43_WRITE_PATH_MULTI_CURRENCY_BLOCKS=PASS | FAIL
-F43_F34_CURRENT_HASH_GUARD=PASS | FAIL
+F43_WRITE_OUTCOME_MULTI_CURRENCY=PASS | DIVERGES | INVALID
+F43_MATERIALISATION_WITNESS_NA=PASS | DIVERGES | INVALID
+F43_F34_HASH_GUARD_502=PASS | FAIL
+F43_F34_HASH_GUARD_568=PASS | FAIL
+F43_F34_SOURCE_REVISION_CURRENT=YES | NO
 F43_F34_ARTIFACT_VALID=YES | NO
 F43_SPREAD_OBSERVED=<values>
 F43_DELIVERY_TEST=PASS | FAIL | UNAVAILABLE
@@ -303,23 +391,32 @@ F43_VERDICT=B2_LANDED | B2_REJECTED | INCONCLUSIVE
 
 ## Verdict — exhaustive, in order; the first matching row decides
 
-v1's rules contradicted themselves twice: an unavailable delivery test forced
-`INCONCLUSIVE` while the `B2_LANDED` conditions never mentioned delivery, and a
-P1/P2 failure mapped to `INCONCLUSIVE` in the rules while the prose called it a
-rejected candidate. **The delivery test is diagnostic, not gating** — it is one
-run on ARM64 and cannot bear a verdict.
+**The delivery test is diagnostic, not gating** — it is one run on ARM64 and
+cannot bear a verdict.
+
+**`DIVERGES` and `INVALID` are different answers and v2 collapsed them.** Its
+row 1 sent any P6 failure to `B2_REJECTED` while row 5 sent an unguarded
+snapshot arm to `INCONCLUSIVE`, so a fixture that could not be built at all was
+reported as a proved divergence — the harshest possible verdict resting on no
+evidence. Every semantic field now carries three states, and **only a
+demonstrated divergence rejects the candidate.**
 
 | # | condition | verdict |
 |---|---|---|
-| 1 | any of P3, P4, P6 `FAIL` | **`B2_REJECTED`** |
-| 2 | P1 `FAIL` or P2 `FAIL` | **`B2_REJECTED`** |
-| 3 | P7 `FAIL` | `INCONCLUSIVE` |
-| 4 | P5 not satisfied — F34 guard or artefact invalid | `INCONCLUSIVE` |
-| 5 | `F43_SNAPSHOT_ARM_GUARDED=NO`, or a control could not be watched red | `INCONCLUSIVE` |
-| 6 | `F43_EQUALITY_DEBT_PLAN=VACUOUS` with its evidence | `INCONCLUSIVE` |
-| 7 | all of P1–P7 pass, every control watched red, delivery `PASS`, `FAIL` **or** `UNAVAILABLE` | **`B2_LANDED`** |
+| 1 | any semantic field is `DIVERGES` | **`B2_REJECTED`** |
+| 2 | P1, P2 or P2b `FAIL` | **`B2_REJECTED`** |
+| 3 | any semantic field is `INVALID`, `F43_SNAPSHOT_ARM_GUARDED=NO`, or a control could not be watched red | `INCONCLUSIVE` |
+| 4 | `F43_EQUALITY_DEBT_PLAN=VACUOUS` with its evidence | `INCONCLUSIVE` |
+| 5 | P5 not satisfied — either hash guard, the source revision, or the artefact | `INCONCLUSIVE` |
+| 6 | P7 `FAIL` | `INCONCLUSIVE` |
+| 7 | every semantic field `PASS`, P1/P2/P2b pass, every control watched red, delivery `PASS`, `FAIL` **or** `UNAVAILABLE` | **`B2_LANDED`** |
 
-Rule 1 outranks rule 2 deliberately: a wrong answer beats every speed number in
+The semantic fields are `F43_EQUALITY_CASHFLOW`, `F43_EQUALITY_DEBT_PLAN`,
+`F43_EQUALITY_PINNED_CONSOLIDATED`, `F43_WRITE_OUTCOME_MULTI_CURRENCY` and
+`F43_MATERIALISATION_WITNESS_NA`. `INVALID` means the fixture could not be
+built, the baseline was unavailable, or the evidence is blind — say which.
+
+Row 1 outranks row 2 deliberately: a wrong answer beats every speed number in
 this document. Name in one line the row that decided.
 
 **Never loosen a threshold in this brief.** A candidate rejected on a
@@ -341,10 +438,12 @@ pre-committed number is a good outcome delivered early.
    binding's own period and require the `#N/A` to disappear.
 5. **The multi-currency case really blocks.** Seed only one ancestor currency
    and require the submit to succeed. If both variants submit fine, the control
-   is blind and `F43_WRITE_PATH_MULTI_CURRENCY_BLOCKS` is `FAIL`.
+   is blind and `F43_WRITE_OUTCOME_MULTI_CURRENCY` is `INVALID`.
 6. **Each retained field of P4's canonical document detects a mismatch.**
    Mutate each, watch red, restore.
-7. **The F34 current-hash guard fires.** P5's watched-red.
+7. **Both F34 hash guards fire.** P5's watched-red, once per check — `:502` and
+   `:568-573` — plus the assertion that the emitted `sourceRevision` is no
+   longer `f8c22a0`.
 8. **The DEBT_PLAN leg is not vacuous.** If its bindings never reach the coarse
    branch, report `VACUOUS` with the count and the evidence rather than a green
    that means nothing.
@@ -380,13 +479,17 @@ Never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
 - `apps/api/src/data/binding.repository.ts` — the `coarse_candidates` CTE only.
 - `apps/api/test/resolve-bindings.characterization.integration.test.ts` — the
   two ceilings, and `DEBT_PLAN` coverage.
-- `apps/api/test/measurements/resolve-bindings.f34.ts` — P5 only.
+- `apps/api/test/measurements/resolve-bindings.f34.ts` — P5 only: both hash
+  checks and the source-revision identity.
 - One new committed file holding the current expected `compiledSqlSha256`.
+- `founder docs/F43-baseline/` — P3's and P4's committed before-states — and the
+  committed comparator that reads them.
 - New test, fixture and measurement files under `apps/api/test/`.
 - `founder docs/REPORT-F43.md` and its results directory.
 
 **May not change:** any other product source; `resolved_values`, `entity_scope`,
-`coarse_values`, the visibility predicate, or the `#N/A` gate; any threshold not
+`coarse_values`, or the `#N/A` gate; the visibility predicate — **except** P6's
+temporary watched-red break, restored byte-identical and never committed; any threshold not
 listed in P1/P2; `resolve-bindings.f34.baseline.json`; the F33–F42 measurement
 scripts; `AGENTS.md`; `CLAUDE.md`; any migration; anything under `packages/`.
 
@@ -465,3 +568,49 @@ source. Three corrected a premise rather than a method.
    exhaustive ordered table; the delivery test is explicitly diagnostic.
 8. *(advisory, taken)* The F33 precedent is the committed baseline artefact at
    `REPORT-F33.md:94-96`, not the frozen patch at `:31`.
+
+
+## Changed from v2
+
+Five blockers and two advisories, all upheld after I checked each against the
+source. The first is the worst: v2 would have passed a candidate this project
+has already rejected once.
+
+1. **A uniformly slow candidate passed every gate.** P1 counts loops
+   (`measurement-support.ts:471`) and P2 compares B2 only against itself, so
+   30,000 probes with both medians at 5,000 ms scored a perfect `1.000` and
+   passed. `REPORT-F29-R3.md:10-12` records exactly that shape —
+   `binding_period AS NOT MATERIALIZED` made the ratio look excellent *"by
+   making both states about 25 times slower"*, and only the absolute wall-clock
+   leg killed it. P2b restores that leg from `BRIEF-F30.md:201`.
+2. **P5 named one hash check where F34 has two, and left the artefact lying
+   about its source.** `f34.ts:502` throws on the same comparison as `:568-573`,
+   so fixing one leaves CI red; and `EXPECTED_SOURCE_REVISION = 'f8c22a0'`
+   (`:32`) is stamped into every artefact (`:361`) while the verifier only
+   checks the field is non-empty. Both checks now read the committed current-hash
+   file, the revision identity is split, and each check gets its own watched-red.
+   Naming one instance where a file holds two is this project's most repeated
+   defect, and I did it inside the fix for it.
+3. **P4's document could not be built from where v2 said it came from.**
+   `submit()` returns `SubmissionActionRecord` (`application.service.ts:189`),
+   which carries no issues; the failure path emits `code`, `sheetName`,
+   `cellRef`, `messageKey`, `params` for blocking issues only
+   (`commit.service.ts:242-252`) and **no `severity`**, which v2 required; and
+   the single-currency `#N/A` warning never reaches the write call at all. Split
+   into 4a, built only from what the write call emits, and 4b, labelled a
+   read-path materialisation witness.
+4. **P3 had no committed before-state.** v2 put that instruction inside P4 only,
+   and the existing guard compares the implementation against itself across
+   statistics states (`characterization.integration.test.ts:93`), so a candidate
+   changing every answer identically in both states stays green. The three
+   before-states and their input witnesses are now committed under
+   `founder docs/F43-baseline/` before any source edit, with a committed
+   comparator reading them.
+5. **The verdict still called an unbuildable fixture a proved divergence.**
+   Semantic fields now carry `PASS | DIVERGES | INVALID`; only `DIVERGES`
+   rejects the candidate.
+6. *(advisory, taken)* P6's watched-red contradicted the scope line forbidding
+   changes to the visibility predicate. Stated as the one permitted temporary
+   exception, restored byte-identical and never committed.
+7. *(advisory, taken)* `LEFT JOIN LATERAL` appears four more times in
+   `apps/api/src/data/`, not five.
