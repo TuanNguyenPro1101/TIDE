@@ -1,14 +1,40 @@
 import { createRequire } from 'node:module';
-import { getConstructionPlans } from 'pg-boss';
+import { pathToFileURL } from 'node:url';
 
-// The production image is a pnpm deploy of the API package. `pg` is a
-// dependency of both @tide/db and pg-boss, but it is not an API direct
-// dependency at /app/node_modules/pg. Resolve it from pg-boss's own package
-// boundary so this owner-only bootstrap uses the dependency already shipped.
-const requireFromPgBoss = createRequire(
-  createRequire(import.meta.url).resolve('pg-boss'),
-);
-const { Pool } = requireFromPgBoss('pg');
+// `pg-boss` is declared by apps/api, not by the workspace root, and pnpm's
+// isolated layout does not hoist it — so a bare `import ... from 'pg-boss'`
+// here fails whenever this file is run from the repository root, which is
+// exactly how tools/demo-reset.sh invokes it. It happened to work only where
+// something had left a root node_modules/pg-boss behind; F40 created that link
+// by hand and did not commit it, and F41 was blocked outright.
+//
+// Resolve from the package that declares the dependency instead. In the
+// production image, which is a pnpm deploy of the API package, this file sits
+// beside that package rather than above it, so try both boundaries.
+function resolvePgBoss() {
+  const candidates = [
+    new URL('../apps/api/package.json', import.meta.url),
+    import.meta.url,
+  ];
+  const failures = [];
+  for (const from of candidates) {
+    try {
+      return createRequire(from).resolve('pg-boss');
+    } catch (error) {
+      failures.push(`${from}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  throw new Error(`pg-boss could not be resolved from any known boundary:\n  ${failures.join('\n  ')}`);
+}
+
+const pgBossEntry = resolvePgBoss();
+const { getConstructionPlans } = await import(pathToFileURL(pgBossEntry).href);
+
+// `pg` is a dependency of both @tide/db and pg-boss, but it is not an API
+// direct dependency at /app/node_modules/pg. Resolve it from pg-boss's own
+// package boundary so this owner-only bootstrap uses the dependency already
+// shipped.
+const { Pool } = createRequire(pgBossEntry)('pg');
 
 const schema = process.env.PGBOSS_SCHEMA ?? 'pgboss';
 const runtimeUrlValue = process.env.RUNTIME_DATABASE_URL ?? null;
