@@ -111,12 +111,27 @@ dissolved; the sampler was too slow. F45 split it into a diagnostic observation
 and a real ceiling gate driven by three concurrent attempts (`3/2/1` at ceiling
 two, `3/1/2` at ceiling one), and adapted F36 to `> 2`.
 
-**Two things about that line are still unproven, and both are mine.** I could not
+**CI is green on `e9d764c`, 2026-08-30 — the first time this line has run on
+x86_64.** All four jobs pass, including the Kubernetes delivery path. The first
+push (`52df222`) went red there with
+`LIMITER_REGRESSION_FOUND attempted=3 admitted=1 waiting=2` and `samples=1`, and
+it was not the limiter: F45's Q2 wait loop stopped as soon as three attempts had
+arrived and three `PROCESSING` claims existed, but both happen **before** the
+worker calls `limiter.acquire()`, so it sampled an instant when only the first
+recalculation could have been admitted. My brief specified that stop condition,
+so the proxy was mine. The loop now also waits for `admitted >= expected`.
+
+The green run proves the fix does not mask anything, and the sample counts are
+the proof: ceiling-two reached `admitted=2` after **1–2** samples, while the
+ceiling-one control ran the full window — **107** samples — never reached the
+threshold, and failed as designed.
+
+**One thing about that line is still unproven, and it is mine.** I could not
 complete a single local delivery run — three attempts, all dying at
 `delivery-test.sh:6849`, Keycloak's 240 s rollout, none reaching an F45 leg, and
-the third with the machine freed. So the delivery evidence is the implementer's
-alone, on a cluster it pre-created. And **nothing in F38–F45 has run on
-x86_64**; CI is the only thing that will say.
+the third with the machine freed. **The fresh-cluster delivery path does not
+work on this laptop**, and CI is now the only place the delivery leg can be
+seen.
 
 **What the line has not touched at all:** concurrency. F37's C3 measured p95
 `6,021.727 ms` on the *fast* plan under five concurrent submits, and eighteen
