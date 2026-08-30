@@ -656,6 +656,64 @@ Làm bây giờ: gần như miễn phí. Làm sau: gỡ state ra khỏi hệ th�
 | Export xlsx | < 2 phút (bất đồng bộ) |
 | Đăng nhập → mở biểu mẫu | < 5s |
 
+### D66 — Cổng "không nhạy với thống kê" bỏ dạng đối xứng, giữ dạng có hướng
+
+**Quyết định ngày 2026-08-30, do người sáng lập chốt sau khi F43 bác B2.**
+
+Cổng cũ (`BRIEF-F30.md:203`) là **đối xứng**:
+
+```
+max(analysed, unanalysed) ÷ min(analysed, unanalysed) ≤ 1,25
+```
+
+F43 đo ứng viên B2 trên workbook `CASHFLOW_DEMO` đã seed và nó **trượt ở 2,44**
+— nhưng trượt vì nhánh *analysed* giờ **nhanh hơn** nhánh unanalysed:
+
+| | main | B2 |
+|---|---|---|
+| unanalysed median | 714,689 ms | 709,138 ms |
+| analysed median | 5.102,838 ms | **290,108 ms** |
+
+B2 nhanh hơn main ở **cả hai** trạng thái. Dạng đối xứng không phân biệt được
+"một trạng thái tệ thảm hoạ" với "một trạng thái tốt vượt trội", nên nó phạt
+một cải tiến.
+
+**Thay bằng dạng có hướng**, giữ nguyên con số 1,25:
+
+```
+analysedMedianMs ÷ unanalysedMedianMs ≤ 1,25
+```
+
+Cộng với chân **chặn hồi quy tuyệt đối** vốn đã có ở `BRIEF-F30.md:201`, và
+chính chân này mới là thứ đã giết `binding_period AS NOT MATERIALIZED` ở
+`REPORT-F29-R3.md:10-12` khi ứng viên đó làm **cả hai** trạng thái chậm đi
+khoảng 25 lần trong khi tỉ lệ trông đẹp:
+
+```
+max(analysed, unanalysed) ÷ main unanalysed cùng phiên ≤ 1,25
+```
+
+**Vì sao dạng có hướng là đủ.** Điều cần chặn là *plan lật khi thống kê đổi* —
+tức nhánh analysed xấu đi. Chiều còn lại, nhánh analysed tốt lên, không phải
+khiếm khuyết. Chân tuyệt đối đã chặn ứng viên chậm đều. Hai chân đó phủ hết cái
+mà dạng đối xứng phủ, trừ đúng chiều không phải lỗi.
+
+**Cái giá, nói thẳng.** Con số 1,25 được giữ, nhưng *dạng* của cổng đổi **sau
+khi** đã biết B2 chấm bao nhiêu. Nên nó không còn là phép thử mù cho chính B2;
+việc chấp nhận B2 là quyết định của người sáng lập, ghi ở đây, không phải kết
+luận của một phép đo. Vai trò còn lại của ngưỡng là **canh hồi quy về sau**, và
+cho vai trò đó nó vẫn dùng được.
+
+**Trần trong `RATIO_CEILING` siết từ 10 xuống 1,25** — chặt hơn 8 lần, ở đúng
+chiều báo hiệu plan lật.
+
+**`STRUCTURAL_CEILING` không siết được bằng thay đổi này.** Ứng viên B2 giữ
+nguyên 381.570 probe: `factPartitionProbes` cộng `Actual Loops` trên **mọi**
+phân vùng fact của toàn câu lệnh (`resolve-bindings.measurement-support.ts:472`),
+không riêng nhánh coarse, nên nó đứng yên trong khi nhánh coarse sụp. Giữ
+460.000 và ghi lý do lại đây, thay vì siết một con số không đo đúng thứ mình
+quan tâm.
+
 ### Hai rủi ro thực sự có thể buộc viết lại
 
 | Rủi ro | Xử lý |
