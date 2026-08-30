@@ -34,7 +34,7 @@ F44_F34_ARTIFACT_VALID=YES
 F44_RATIO_CEILING_COMMITTED=1.25
 F44_SPREAD_OBSERVED=main:0.004/0.010,b2:0.019/0.068
 F44_DELIVERY_TEST=FAIL
-F44_NEW_MAIN_SQL_SHA256=659369e6eb70fd6d42b0ef62d91957626c09f53788ade712dd029540e755d12c
+F44_NEW_MAIN_SQL_SHA256=8f12876d985ae244032baaff5a8598ca32f8ffa7b52a1a69c56f4e48c930b548
 F44_SUITE=PASS
 F44_VERDICT=B2_LANDED
 ```
@@ -148,9 +148,16 @@ artefact at `73b6693` carried full revision
 
 The diagnostic delivery run used ingress `18080`, built amd64 and arm64
 images, and exercised the real ingress paths and credential controls. It ended
-with exit 1 after the restored timeout probe failed to get an ingress response
-within five seconds; the script disposed its own cluster and reported the
-failure. This does not change the row-10 verdict.
+with exit 1; the script disposed its own cluster and reported the failure. This
+does not change the row-10 verdict.
+
+**Corrected by the orchestrator on merge, from two runs of the script.** The
+failure is not an ingress timeout: the API answered HTTP 200 for five
+consecutive probes. F35's observation was rejected as
+`RESOLVER_CONCURRENCY_NOT_TWO` with `maxActiveResolverSessions: 1`. The control
+on `main` at `51711cc` passed the whole script with
+`maxActiveResolverSessions: 2` and no invalid reasons. See the merge commit and
+`BRIEF-F45.md`.
 
 P7 receipt: with Node `22.18.0`, `pnpm lint` and `pnpm typecheck` passed, and
 the final `pnpm -F api test` passed `59` files and `299` tests. The isolated
