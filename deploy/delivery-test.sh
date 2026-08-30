@@ -64,6 +64,17 @@ F35_SUMMARY_EMITTED=0
 F35_SUMMARY_SERIALIZATION_FAILED=0
 F35_FORCED_INVALID_REASONS=()
 
+# F45 Q1 is an observation only. Keep the cadence in one fixed, pre-committed
+# value so the actual sleep and the emitted evidence cannot drift apart.
+F45_Q1_POLL_DELAY_MS=50
+F45_Q2_DEADLINE_MS=20000
+F45_Q2_POST_MAX_TIME_SECONDS=20
+F45_Q2_TRAP_WATCHED=0
+F45_Q2_RUN_RECORDS=()
+F45_Q2_CLAIM_REACHED_PROCESSING=0
+F45_Q1_RESULT='INVALID'
+F45_Q2_REGRESSION_FOUND=0
+
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
 API_AMD64_IMAGE="${API_IMAGE}-amd64"
@@ -299,6 +310,679 @@ f35_add_invalid_reason() {
     fi
   done
   F35_FORCED_INVALID_REASONS+=("$reason")
+}
+
+f45_q1_sleep() {
+  local seconds=$((F45_Q1_POLL_DELAY_MS / 1000))
+  local milliseconds=$((F45_Q1_POLL_DELAY_MS % 1000))
+  sleep "$(printf '%d.%03d' "$seconds" "$milliseconds")"
+}
+
+f45_assert_q2_counts() {
+  local label="$1"
+  local expected_admitted="$2"
+  local attempted="$3"
+  local admitted="$4"
+  local waiting="$5"
+  local expected_waiting=$((attempted - admitted))
+
+  if [ "$attempted" -ne 3 ] || [ "$admitted" -lt 0 ] || [ "$admitted" -gt "$attempted" ] \
+    || [ "$waiting" -lt 0 ] || [ "$waiting" -ne "$expected_waiting" ]; then
+    printf 'F45_Q2_COUNTS_INVALID label=%s attempted=%s admitted=%s waiting=%s\n' \
+      "$label" "$attempted" "$admitted" "$waiting" >&2
+    return 1
+  fi
+  if [ "$admitted" -ne "$expected_admitted" ]; then
+    if [[ "$label" == ceiling-two* ]]; then
+      printf 'LIMITER_REGRESSION_FOUND label=%s attempted=%s admitted=%s waiting=%s\n' \
+        "$label" "$attempted" "$admitted" "$waiting" >&2
+    else
+      printf 'RESOLVER_CONCURRENCY_NOT_TWO label=%s attempted=%s admitted=%s waiting=%s\n' \
+        "$label" "$attempted" "$admitted" "$waiting" >&2
+    fi
+    return 1
+  fi
+  printf 'F45_Q2_COUNTS_PASS label=%s attempted=%s admitted=%s waiting=%s\n' \
+    "$label" "$attempted" "$admitted" "$waiting"
+}
+
+f45_record_q1_result() {
+  local observer_status="$1"
+  if [ "$observer_status" -ne 0 ] || [ "$F35_FORCED_OBSERVATION_OUTCOME" != 'BUSINESS_REFUSAL_OBSERVED' ]; then
+    F45_Q1_RESULT='INVALID'
+  elif [ "$F35_FORCED_MAX_RESOLVER_SESSIONS" -ge 2 ]; then
+    F45_Q1_RESULT='OVERLAP_OBSERVED'
+  else
+    F45_Q1_RESULT='OVERLAP_NOT_OBSERVED'
+  fi
+  printf '[delivery-test] F45_Q1_RESULT=%s maxActiveResolverSessions=%s cadenceMs=%s\n' \
+    "$F45_Q1_RESULT" "$F35_FORCED_MAX_RESOLVER_SESSIONS" "$F45_Q1_POLL_DELAY_MS"
+}
+
+f45_prepare_q2_submissions() {
+  local parent_token="$1"
+  local run_number="$2"
+  local period_id=''
+  local period_code="F45_CONCURRENCY_${run_number}"
+  local issue_response="$TMP_DIR/f45-q2-${run_number}-issue.body"
+  local issue_error="$TMP_DIR/f45-q2-${run_number}-issue.error"
+  local issue_status=''
+  local ids_line=''
+  local unit_a_id=''
+  local unit_b_id=''
+  local unit_c_id=''
+  local unit_a_token=''
+  local unit_b_token=''
+  local unit_c_token=''
+  local patch_payload=''
+  local patch_response=''
+  local patch_error=''
+  local patch_status=''
+  local index=0
+
+  case "$run_number" in
+    1) period_id='00000000-0000-4000-8000-00000000f451' ;;
+    2) period_id='00000000-0000-4000-8000-00000000f452' ;;
+    3) period_id='00000000-0000-4000-8000-00000000f453' ;;
+    4) period_id='00000000-0000-4000-8000-00000000f454' ;;
+    5) period_id='00000000-0000-4000-8000-00000000f455' ;;
+    *)
+      echo "[delivery-test] F45 Q2 has no fresh period fixture for run=${run_number}" >&2
+      return 1
+      ;;
+  esac
+
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --set=ON_ERROR_STOP=1 --command="
+        INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id)
+        VALUES ('${period_id}'::uuid, '${F35_DELIVERY_TENANT_ID}'::uuid, 'MONTH', '${period_code}', DATE '2026-08-03', DATE '2026-08-31', 2026, NULL)
+        ON CONFLICT (period_id) DO NOTHING;
+      "
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEMO_TEMPLATE_VERSION_ID}\",\"periodId\":\"${period_id}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo "[delivery-test] F45 Q2 issuance request failed for run=${run_number}" >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != '201' ]; then
+    echo "[delivery-test] F45 Q2 issuance returned HTTP ${issue_status} for run=${run_number}" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  if ! ids_line="$(node -e '
+    const response = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const ids = ["00000000-0000-4000-8000-000000000102", "00000000-0000-4000-8000-000000000103", "00000000-0000-4000-8000-000000000104"].map((entityId) => {
+      const row = response.issued.find((candidate) => candidate.entityId === entityId && candidate.kind === "UNIT");
+      if (!row?.submissionId) process.exit(1);
+      return row.submissionId;
+    });
+    process.stdout.write(ids.join("|"));
+  ' < "$issue_response")"; then
+    echo "[delivery-test] F45 Q2 issuance response did not contain three fresh unit submissions" >&2
+    return 1
+  fi
+  IFS='|' read -r unit_a_id unit_b_id unit_c_id <<< "$ids_line"
+  for id in "$unit_a_id" "$unit_b_id" "$unit_c_id"; do
+    if ! [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+      echo "[delivery-test] F45 Q2 issuance returned an invalid submission identity" >&2
+      return 1
+    fi
+  done
+
+  unit_a_token="$(fetch_token_for_user unit-a-demo)"
+  unit_b_token="$(fetch_token_for_user unit-b-demo)"
+  unit_c_token="$(fetch_token_for_user unit-c-demo)"
+  F45_Q2_SUBMISSION_IDS=("$unit_a_id" "$unit_b_id" "$unit_c_id")
+  F45_Q2_SUBMISSION_TOKENS=("$unit_a_token" "$unit_b_token" "$unit_c_token")
+
+  for index in 0 1 2; do
+    patch_payload="$(build_six_month_input_payload \
+      "${F45_Q2_SUBMISSION_IDS[$index]}" \
+      '100,110,120,130,140,150' \
+      '20,20,20,20,20,20' \
+      '0,0,0,0,0,0')"
+    patch_response="$TMP_DIR/f45-q2-${run_number}-${index}-patch.body"
+    patch_error="$TMP_DIR/f45-q2-${run_number}-${index}-patch.error"
+    if ! patch_status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request PATCH \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${F45_Q2_SUBMISSION_TOKENS[$index]}" \
+      --data "$patch_payload" \
+      --output "$patch_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${F45_Q2_SUBMISSION_IDS[$index]}/cells" 2>"$patch_error")"; then
+      echo "[delivery-test] F45 Q2 patch request failed for run=${run_number} index=${index}" >&2
+      sed -n '1,4p' "$patch_error" >&2 || true
+      return 1
+    fi
+    if [ "$patch_status" != '200' ]; then
+      echo "[delivery-test] F45 Q2 patch returned HTTP ${patch_status} for run=${run_number} index=${index}" >&2
+      cat "$patch_response" >&2
+      return 1
+    fi
+  done
+  echo "[delivery-test] F45 Q2 fresh submissions prepared run=${run_number} period=${period_code} count=3"
+}
+
+f45_q2_post_submit() {
+  local token="$1"
+  local submission_id="$2"
+  local response_file="$3"
+  local status_file="$4"
+  local error_file="$5"
+  curl --silent --show-error \
+    --connect-timeout 2 --max-time "$F45_Q2_POST_MAX_TIME_SECONDS" \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"F45 concurrency barrier witness.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" \
+    > "$status_file" 2> "$error_file"
+}
+
+f45_q2_observer_sample() {
+  local submission_a="$1"
+  local submission_b="$2"
+  local submission_c="$3"
+  local query="WITH target_jobs AS (
+    SELECT id, state, data->>'submissionId' AS submission_id
+      FROM pgboss.job
+     WHERE name = 'tide-submit-recalc'
+       AND data->>'submissionId' IN ('${submission_a}', '${submission_b}', '${submission_c}')
+  ), target_submissions AS (
+    SELECT unnest(ARRAY['${submission_a}'::uuid, '${submission_b}'::uuid, '${submission_c}'::uuid]) AS submission_id
+  )
+  SELECT
+    (SELECT count(*)::int FROM target_jobs WHERE state IN ('created', 'active')),
+    (SELECT count(DISTINCT a.pid)::int
+       FROM pg_stat_activity a
+       JOIN pg_locks blocked_lock ON blocked_lock.pid = a.pid AND blocked_lock.granted = FALSE
+       JOIN pg_class relation ON relation.oid = blocked_lock.relation
+      WHERE relation.relname = 'fact_value'
+        AND a.datname = current_database()
+        AND a.usename = 'tide_runtime'
+        AND a.state = 'active'
+        AND a.wait_event_type = 'Lock'
+        AND a.pid <> pg_backend_pid()
+        AND a.query ILIKE '%WITH RECURSIVE%'
+        AND a.query ILIKE '%request_methods%'
+        AND a.query ILIKE '%entity_scope%'),
+    (SELECT count(DISTINCT e.submission_id)::int
+       FROM submission_event e
+       JOIN target_submissions target ON target.submission_id = e.submission_id
+      WHERE e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.from_state = 'DRAFT'
+        AND e.to_state = 'PROCESSING');"
+  if ! f35_run_observer_query "$query" 5s 1000; then
+    return 1
+  fi
+  printf '%s' "$F35_OBSERVER_QUERY_OUTPUT" | sed -n '1p' | tr -d '[:space:]'
+}
+
+f45_q2_sample_loop() {
+  set +e
+  local label="$1"
+  local submission_a="$2"
+  local submission_b="$3"
+  local submission_c="$4"
+  local sample_file="$5"
+  local stop_file="$6"
+  local started_ms=''
+  local now_ms=''
+  local elapsed_ms=0
+  local raw=''
+  : > "$sample_file"
+  if ! started_ms="$(f35_now_ms 2>/dev/null)"; then
+    printf 'INVALID\n' >> "$sample_file"
+    return 1
+  fi
+  while [ ! -e "$stop_file" ]; do
+    if ! now_ms="$(f35_now_ms 2>/dev/null)" || ! [[ "$now_ms" =~ ^[0-9]+$ ]]; then
+      printf 'INVALID\n' >> "$sample_file"
+      break
+    fi
+    elapsed_ms=$((now_ms - started_ms))
+    if [ "$elapsed_ms" -ge "$F45_Q2_DEADLINE_MS" ]; then
+      printf '%s|DEADLINE\n' "$elapsed_ms" >> "$sample_file"
+      break
+    fi
+    raw="$(f45_q2_observer_sample "$submission_a" "$submission_b" "$submission_c" 2>/dev/null || true)"
+    if [[ "$raw" =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+      printf '%s|%s\n' "$now_ms" "$raw" >> "$sample_file"
+    else
+      printf '%s|INVALID\n' "$now_ms" >> "$sample_file"
+    fi
+    f45_q1_sleep
+  done
+  printf '[delivery-test] F45 Q2 observer stopped label=%s\n' "$label" >&2
+}
+
+f45_q2_terminal_witness() {
+  local submission_a="$1"
+  local submission_b="$2"
+  local submission_c="$3"
+  local query="SELECT
+    count(*)::int,
+    count(*) FILTER (WHERE state = 'SUBMITTED')::int,
+    (SELECT count(DISTINCT e.submission_id)::int
+       FROM submission_event e
+      WHERE e.tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+        AND e.submission_id IN ('${submission_a}'::uuid, '${submission_b}'::uuid, '${submission_c}'::uuid)
+        AND e.from_state = 'PROCESSING'
+        AND e.to_state = 'SUBMITTED'),
+    count(*) FILTER (WHERE state = 'PROCESSING')::int
+    FROM submission
+   WHERE tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid
+     AND submission_id IN ('${submission_a}'::uuid, '${submission_b}'::uuid, '${submission_c}'::uuid);"
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+      psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --tuples-only --no-align --field-separator='|' --pset=pager=off \
+        --command="$query" 2>/dev/null | sed -n '1p' | tr -d '[:space:]'
+}
+
+f45_q2_barrier_release() {
+  if [ "${F45_Q2_BARRIER_FD_OPEN:-0}" -eq 1 ]; then
+    printf 'COMMIT;\n' >&9 2>/dev/null || true
+    exec 9>&- 2>/dev/null || true
+    F45_Q2_BARRIER_FD_OPEN=0
+    F45_Q2_TRAP_WATCHED=1
+    echo "[delivery-test] F45_Q2_TRAP_COMMIT=COMMIT label=${F45_Q2_CASE_LABEL:-unknown}"
+  fi
+}
+
+f45_q2_barrier_exit_trap() {
+  local exit_code=$?
+  local post_ok=1
+  local terminal_ok=0
+  local pod_stable=0
+  local barrier_rc=0
+  local terminal=''
+  local terminal_rows=0
+  local terminal_submitted=0
+  local terminal_events=0
+  local terminal_processing=0
+  local post_index=0
+  local post_status=''
+  local post_response_file=''
+  trap - EXIT ERR
+  set +e
+  if [ -n "${F45_Q2_STOP_FILE:-}" ]; then
+    : > "$F45_Q2_STOP_FILE"
+  fi
+  if [ -n "${F45_Q2_SAMPLER_PID:-}" ]; then
+    wait "$F45_Q2_SAMPLER_PID" >/dev/null 2>&1 || true
+  fi
+  f45_q2_barrier_release
+  if [ -n "${F45_Q2_BARRIER_PID:-}" ]; then
+    wait "$F45_Q2_BARRIER_PID" >/dev/null 2>&1 || barrier_rc=$?
+  fi
+  for post_index in 0 1 2; do
+    if [ -n "${F45_Q2_POST_PIDS[$post_index]:-}" ]; then
+      wait "${F45_Q2_POST_PIDS[$post_index]}" >/dev/null 2>&1 || post_ok=0
+    else
+      post_ok=0
+    fi
+    post_status=''
+    post_response_file="${F45_Q2_POST_RESPONSE_FILES[$post_index]:-}"
+    if [ -f "${F45_Q2_POST_STATUS_FILES[$post_index]:-}" ]; then
+      post_status="$(tr -d '[:space:]' < "${F45_Q2_POST_STATUS_FILES[$post_index]}")"
+    fi
+    if [ "$post_status" != '201' ] || [ -z "$post_response_file" ] || [ ! -s "$post_response_file" ] || ! node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('${post_response_file}', 'utf8'));
+      if (response.submission?.state !== 'PROCESSING' || response.event?.toState !== 'PROCESSING') process.exit(1);
+    " 2>/dev/null; then
+      post_ok=0
+    fi
+  done
+  for _ in $(seq 1 400); do
+    terminal="$(f45_q2_terminal_witness "${F45_Q2_SUBMISSION_IDS[0]}" "${F45_Q2_SUBMISSION_IDS[1]}" "${F45_Q2_SUBMISSION_IDS[2]}" 2>/dev/null || true)"
+    if [[ "$terminal" =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+      IFS='|' read -r terminal_rows terminal_submitted terminal_events terminal_processing <<< "$terminal"
+      if [ "$terminal_rows" -eq 3 ] && [ "$terminal_submitted" -eq 3 ] && [ "$terminal_events" -eq 3 ]; then
+        terminal_ok=1
+        break
+      fi
+    fi
+    f45_q1_sleep
+  done
+  if f35_capture_pod_witness; then
+    if f35_pod_witnesses_equal "$F45_Q2_POD_BEFORE_JSON" "$F35_CAPTURED_POD_WITNESS_JSON"; then
+      pod_stable=1
+    fi
+  fi
+  if [ "$post_ok" -ne 1 ] || [ "$terminal_ok" -ne 1 ] || [ "$pod_stable" -ne 1 ] || [ "$barrier_rc" -ne 0 ]; then
+    exit_code=1
+  fi
+  printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+    "$F45_Q2_CASE_LABEL" "$F45_Q2_CASE_CEILING" \
+    "${F45_Q2_CASE_ATTEMPTED:-0}" "${F45_Q2_CASE_ADMITTED:-0}" "${F45_Q2_CASE_WAITING:-0}" \
+    "${F45_Q2_CASE_CLAIMS:-0}" "${F45_Q2_CASE_PROCESSING_REACHED:-0}" \
+    "$post_ok" "$terminal_submitted" "$terminal_events" "$pod_stable" \
+    "${F45_Q2_TRAP_WATCHED:-0}" "${F45_Q2_CASE_SAMPLE_COUNT:-0}" \
+    "${F45_Q2_CASE_BARRIER_READY:-0}" "$exit_code" > "$F45_Q2_RESULT_FILE"
+  echo "[delivery-test] F45_Q2_RESULT label=${F45_Q2_CASE_LABEL} ceiling=${F45_Q2_CASE_CEILING} attempted=${F45_Q2_CASE_ATTEMPTED:-0} admitted=${F45_Q2_CASE_ADMITTED:-0} waiting=${F45_Q2_CASE_WAITING:-0} claims=${F45_Q2_CASE_CLAIMS:-0} terminalSubmitted=${terminal_submitted} podStable=${pod_stable} trapWatched=${F45_Q2_TRAP_WATCHED:-0}"
+  exit "$exit_code"
+}
+
+f45_q2_barrier_err_trap() {
+  f45_q2_barrier_release
+}
+
+f45_q2_run_case() (
+  local parent_token="$1"
+  local run_number="$2"
+  local label="$3"
+  local ceiling="$4"
+  local expected_admitted="$5"
+  local sample_file="$TMP_DIR/f45-q2-${label}.samples"
+  local stop_file="$TMP_DIR/f45-q2-${label}.stop"
+  local result_file="$TMP_DIR/f45-q2-${label}.result"
+  local barrier_fifo="$TMP_DIR/f45-q2-${label}.fifo"
+  local barrier_output="$TMP_DIR/f45-q2-${label}.barrier.out"
+  local barrier_error="$TMP_DIR/f45-q2-${label}.barrier.err"
+  local barrier_ready=0
+  local barrier_pid=''
+  local sampler_pid=''
+  local latest=''
+  local summary=''
+  local attempted=0
+  local admitted=0
+  local claims=0
+  local waiting=0
+  local reached_processing=0
+  local reached_attempts=0
+  local index=0
+  local post_response=''
+  local post_status=''
+  local post_error=''
+  local post_pid=''
+  local response_file=''
+  local status_file=''
+  local error_file=''
+  local start_ms=''
+  local now_ms=''
+  local elapsed_ms=0
+  local case_rc=1
+  local redirection=''
+
+  F45_Q2_CASE_LABEL="$label"
+  F45_Q2_CASE_CEILING="$ceiling"
+  F45_Q2_RESULT_FILE="$result_file"
+  F45_Q2_BARRIER_PID=''
+  F45_Q2_SAMPLER_PID=''
+  F45_Q2_STOP_FILE="$stop_file"
+  F45_Q2_BARRIER_FD_OPEN=0
+  F45_Q2_TRAP_WATCHED=0
+  F45_Q2_POST_PIDS=()
+  F45_Q2_POST_RESPONSE_FILES=()
+  F45_Q2_POST_STATUS_FILES=()
+  F45_Q2_POST_ERROR_FILES=()
+  F45_Q2_CASE_ATTEMPTED=0
+  F45_Q2_CASE_ADMITTED=0
+  F45_Q2_CASE_WAITING=0
+  F45_Q2_CASE_CLAIMS=0
+  F45_Q2_CASE_PROCESSING_REACHED=0
+  F45_Q2_CASE_SAMPLE_COUNT=0
+  F45_Q2_CASE_BARRIER_READY=0
+  rm -f "$result_file" "$sample_file" "$stop_file" "$barrier_fifo" "$barrier_output" "$barrier_error"
+
+  if ! f45_prepare_q2_submissions "$parent_token" "$run_number"; then
+    return 1
+  fi
+
+  trap 'f45_q2_barrier_exit_trap' EXIT
+  trap 'f45_q2_barrier_err_trap' ERR
+  if ! mkfifo "$barrier_fifo"; then
+    return 1
+  fi
+  if ! exec 9<> "$barrier_fifo"; then
+    return 1
+  fi
+  F45_Q2_BARRIER_FD_OPEN=1
+  (
+    # Do not let the barrier child inherit the parent's read/write FIFO fd;
+    # otherwise its copy keeps the FIFO open after COMMIT and psql never sees
+    # EOF, leaving the EXIT trap blocked on wait.
+    exec 9>&-
+    kubectl exec -i --namespace "$NAMESPACE" deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --tuples-only --no-align --pset=pager=off \
+        < "$barrier_fifo" > "$barrier_output" 2> "$barrier_error"
+  ) &
+  barrier_pid="$!"
+  F45_Q2_BARRIER_PID="$barrier_pid"
+  printf 'BEGIN;\nLOCK TABLE fact_value IN ACCESS EXCLUSIVE MODE;\nSELECT '\''F45_BARRIER_LOCKED'\'';\n' >&9
+  for _ in $(seq 1 400); do
+    if grep -Fq 'F45_BARRIER_LOCKED' "$barrier_output" 2>/dev/null; then
+      barrier_ready=1
+      break
+    fi
+    if ! kill -0 "$barrier_pid" 2>/dev/null; then
+      echo '[delivery-test] F45 Q2 barrier psql exited before acquiring fact_value lock' >&2
+      sed -n '1,8p' "$barrier_error" >&2 || true
+      return 1
+    fi
+    f45_q1_sleep
+  done
+  if [ "$barrier_ready" -ne 1 ]; then
+    echo '[delivery-test] F45 Q2 barrier did not report fact_value lock before deadline' >&2
+    return 1
+  fi
+  F45_Q2_CASE_BARRIER_READY=1
+  if ! f35_capture_pod_witness; then
+    echo '[delivery-test] F45 Q2 could not capture the pre-submit pod witness' >&2
+    return 1
+  fi
+  F45_Q2_POD_BEFORE_JSON="$F35_CAPTURED_POD_WITNESS_JSON"
+
+  f45_q2_sample_loop "$label" "${F45_Q2_SUBMISSION_IDS[0]}" "${F45_Q2_SUBMISSION_IDS[1]}" "${F45_Q2_SUBMISSION_IDS[2]}" "$sample_file" "$stop_file" &
+  sampler_pid="$!"
+  F45_Q2_SAMPLER_PID="$sampler_pid"
+  for index in 0 1 2; do
+    response_file="$TMP_DIR/f45-q2-${label}-${index}.response"
+    status_file="$TMP_DIR/f45-q2-${label}-${index}.status"
+    error_file="$TMP_DIR/f45-q2-${label}-${index}.error"
+    F45_Q2_POST_RESPONSE_FILES[$index]="$response_file"
+    F45_Q2_POST_STATUS_FILES[$index]="$status_file"
+    F45_Q2_POST_ERROR_FILES[$index]="$error_file"
+    f45_q2_post_submit "${F45_Q2_SUBMISSION_TOKENS[$index]}" "${F45_Q2_SUBMISSION_IDS[$index]}" "$response_file" "$status_file" "$error_file" &
+    post_pid="$!"
+    F45_Q2_POST_PIDS[$index]="$post_pid"
+  done
+
+  start_ms="$(f35_now_ms)"
+  for _ in $(seq 1 400); do
+    latest="$(tail -n 1 "$sample_file" 2>/dev/null || true)"
+    if [[ "$latest" =~ ^[0-9]+\|([0-9]+)\|([0-9]+)\|([0-9]+)$ ]]; then
+      reached_attempts="${BASH_REMATCH[1]}"
+      admitted="${BASH_REMATCH[2]}"
+      claims="${BASH_REMATCH[3]}"
+      if [ "$reached_attempts" -eq 3 ] && [ "$claims" -eq 3 ]; then
+        reached_processing=1
+        break
+      fi
+    fi
+    now_ms="$(f35_now_ms)"
+    elapsed_ms=$((now_ms - start_ms))
+    if [ "$elapsed_ms" -ge "$F45_Q2_DEADLINE_MS" ]; then
+      break
+    fi
+    f45_q1_sleep
+  done
+  : > "$stop_file"
+  if ! wait "$sampler_pid"; then :; fi
+  if ! summary="$(F45_Q2_SAMPLE_FILE="$sample_file" node -e '
+    const fs = require("node:fs");
+    const lines = fs.readFileSync(process.env.F45_Q2_SAMPLE_FILE, "utf8").trim().split(/\r?\n/u);
+    const rows = lines.map((line) => line.split("|"))
+      .filter((parts) => parts.length === 4 && parts.slice(1).every((value) => /^\d+$/u.test(value)))
+      .map((parts) => ({ attempted: Number(parts[1]), admitted: Number(parts[2]), claims: Number(parts[3]) }));
+    const max = (field) => rows.reduce((value, row) => Math.max(value, row[field]), 0);
+    process.stdout.write(`${max("attempted")}|${max("admitted")}|${max("claims")}|${rows.length}`);
+  ' 2>/dev/null)"; then
+    summary='0|0|0|0'
+  fi
+  IFS='|' read -r attempted admitted claims F45_Q2_CASE_SAMPLE_COUNT <<< "$summary"
+  waiting=$((attempted - admitted))
+  F45_Q2_CASE_ATTEMPTED="$attempted"
+  F45_Q2_CASE_ADMITTED="$admitted"
+  F45_Q2_CASE_WAITING="$waiting"
+  F45_Q2_CASE_CLAIMS="$claims"
+  F45_Q2_CASE_PROCESSING_REACHED="$reached_processing"
+  if [ "$attempted" -eq 3 ] && [ "$claims" -eq 3 ]; then
+    F45_Q2_CASE_PROCESSING_REACHED=3
+    if f45_assert_q2_counts "$label" "$expected_admitted" "$attempted" "$admitted" "$waiting"; then
+      case_rc=0
+    fi
+  else
+    echo "[delivery-test] F45 Q2 attempt-arrived/barrier sample incomplete label=${label} attempted=${attempted} claims=${claims}" >&2
+  fi
+  exit "$case_rc"
+)
+
+f45_q2_record_result() {
+  local result_file="$1"
+  local include_in_runs="${2:-1}"
+  local label=''
+  local ceiling=''
+  local attempted=''
+  local admitted=''
+  local waiting=''
+  local claims=''
+  local processing_reached=''
+  local post_ok=''
+  local terminal_submitted=''
+  local terminal_events=''
+  local pod_stable=''
+  local trap_watched=''
+  local sample_count=''
+  local barrier_ready=''
+  local case_rc=''
+  if [ ! -s "$result_file" ]; then
+    echo "[delivery-test] F45 Q2 result file missing: ${result_file}" >&2
+    return 1
+  fi
+  IFS='|' read -r label ceiling attempted admitted waiting claims processing_reached \
+    post_ok terminal_submitted terminal_events pod_stable trap_watched sample_count barrier_ready case_rc \
+    < "$result_file"
+  F45_LAST_Q2_LABEL="$label"
+  F45_LAST_Q2_CEILING="$ceiling"
+  F45_LAST_Q2_ATTEMPTED="$attempted"
+  F45_LAST_Q2_ADMITTED="$admitted"
+  F45_LAST_Q2_WAITING="$waiting"
+  F45_LAST_Q2_CLAIMS="$claims"
+  F45_LAST_Q2_PROCESSING_REACHED="$processing_reached"
+  F45_LAST_Q2_POST_OK="$post_ok"
+  F45_LAST_Q2_TERMINAL_SUBMITTED="$terminal_submitted"
+  F45_LAST_Q2_TERMINAL_EVENTS="$terminal_events"
+  F45_LAST_Q2_POD_STABLE="$pod_stable"
+  F45_LAST_Q2_TRAP_WATCHED="$trap_watched"
+  F45_LAST_Q2_SAMPLE_COUNT="$sample_count"
+  F45_LAST_Q2_BARRIER_READY="$barrier_ready"
+  F45_LAST_Q2_CASE_RC="$case_rc"
+  printf '[delivery-test] F45_Q2_RECEIPT label=%s ceiling=%s attempted=%s admitted=%s waiting=%s claims=%s processingReached=%s postOk=%s terminalSubmitted=%s terminalEvents=%s podStable=%s trapWatched=%s samples=%s barrierReady=%s caseRc=%s\n' \
+    "$label" "$ceiling" "$attempted" "$admitted" "$waiting" "$claims" "$processing_reached" \
+    "$post_ok" "$terminal_submitted" "$terminal_events" "$pod_stable" "$trap_watched" "$sample_count" "$barrier_ready" "$case_rc"
+  if [ "$include_in_runs" -eq 1 ]; then
+    F45_Q2_RUN_RECORDS+=("${attempted}/${admitted}/${waiting}")
+  fi
+  F45_Q2_CLAIM_REACHED_PROCESSING="$claims"
+  if [ "$trap_watched" -ne 1 ]; then F45_Q2_TRAP_WATCHED=0; fi
+  if [ "$post_ok" -ne 1 ] || [ "$terminal_submitted" -ne 3 ] || [ "$terminal_events" -ne 3 ] || [ "$pod_stable" -ne 1 ] || [ "$barrier_ready" -ne 1 ]; then
+    return 1
+  fi
+  return 0
+}
+
+f45_run_q2_suite() {
+  local parent_token="$1"
+  local run_number=0
+  local case_rc=0
+  local result_file=''
+  local red_rc=0
+
+  F45_Q2_RUN_RECORDS=()
+  F45_Q2_TRAP_WATCHED=1
+  F45_Q2_CLAIM_REACHED_PROCESSING=0
+  F45_P2_RED_WATCHED=0
+  F45_P2_CEILING_ONE_TRIPLE='NOT_RUN'
+  F45_P3_THREE_OF_THREE=0
+
+  for run_number in 1 2 3; do
+    result_file="$TMP_DIR/f45-q2-ceiling-two-run${run_number}.result"
+    if f45_q2_run_case "$parent_token" "$run_number" "ceiling-two-run${run_number}" 2 2; then
+      case_rc=0
+    else
+      case_rc=$?
+    fi
+    if ! f45_q2_record_result "$result_file"; then
+      echo "[delivery-test] F45 Q2 ceiling-two run ${run_number} failed terminal/pod witness validation" >&2
+      return 1
+    fi
+    if [ "$case_rc" -ne 0 ]; then
+      F45_Q2_REGRESSION_FOUND=1
+      echo "[delivery-test] LIMITER_REGRESSION_FOUND ceiling=2 run=${run_number}" >&2
+      return 2
+    fi
+  done
+  F45_P3_THREE_OF_THREE=1
+
+  if ! upgrade_submit_timeout 1 1; then
+    echo '[delivery-test] F45 Q2 could not apply the ceiling-one control setting' >&2
+    return 1
+  fi
+  result_file="$TMP_DIR/f45-q2-ceiling-one-control.result"
+  if f45_q2_run_case "$parent_token" 4 ceiling-one-control 1 2; then
+    red_rc=0
+  else
+    red_rc=$?
+  fi
+  if [ "$red_rc" -eq 0 ]; then
+    echo '[delivery-test] F45 P2 watched-red control did not fail under ceiling one' >&2
+    return 1
+  fi
+  if ! f45_q2_record_result "$result_file" 0; then
+    echo '[delivery-test] F45 P2 watched-red control lost terminal/pod witness validity' >&2
+    return 1
+  fi
+  F45_P2_RED_WATCHED=1
+  echo '[delivery-test] F45_P2_RED_WATCHED=YES reason=RESOLVER_CONCURRENCY_NOT_TWO'
+
+  result_file="$TMP_DIR/f45-q2-ceiling-one-restored.result"
+  if ! f45_q2_run_case "$parent_token" 5 ceiling-one-restored 1 1; then
+    echo '[delivery-test] F45 P2 restored ceiling-one assertion failed' >&2
+    return 1
+  fi
+  if ! f45_q2_record_result "$result_file" 0; then
+    echo '[delivery-test] F45 P2 restored ceiling-one terminal/pod witness invalid' >&2
+    return 1
+  fi
+  F45_P2_CEILING_ONE_TRIPLE="${F45_LAST_Q2_ATTEMPTED}/${F45_LAST_Q2_ADMITTED}/${F45_LAST_Q2_WAITING}"
+  if [ "$F45_P2_CEILING_ONE_TRIPLE" != '3/1/2' ]; then
+    echo "[delivery-test] F45 P2 restored ceiling-one triple invalid: ${F45_P2_CEILING_ONE_TRIPLE}" >&2
+    return 1
+  fi
+  echo "[delivery-test] F45 P2 restored ceiling-one triple=${F45_P2_CEILING_ONE_TRIPLE}"
+
+  if ! upgrade_submit_timeout 1 2; then
+    echo '[delivery-test] F45 Q2 could not restore the production ceiling before F36' >&2
+    return 1
+  fi
+  echo "[delivery-test] F45 Q2 three ceiling-two runs=${F45_Q2_RUN_RECORDS[*]} claimsReached=${F45_Q2_CLAIM_REACHED_PROCESSING}"
 }
 
 f35_capture_pod_witness() {
@@ -582,6 +1266,7 @@ f35_emit_summary() {
     F35_SUMMARY_ELAPSED_MS="$F35_FORCED_ELAPSED_MS" \
     F35_SUMMARY_SAMPLE_COUNT="$F35_FORCED_SAMPLE_COUNT" \
     F35_SUMMARY_MAX_RESOLVER_SESSIONS="$F35_FORCED_MAX_RESOLVER_SESSIONS" \
+    F35_SUMMARY_CADENCE_MS="$F45_Q1_POLL_DELAY_MS" \
     node -e '
       const nullable = (name) => process.env[name] === "" ? null : process.env[name];
       const json = (name) => JSON.parse(process.env[name]);
@@ -599,7 +1284,7 @@ f35_emit_summary() {
         detailPollsBeforeTerminal: Number(process.env.F35_SUMMARY_DETAIL_POLLS),
         elapsedMs: integerOrNull("F35_SUMMARY_ELAPSED_MS"),
         sampleCount: Number(process.env.F35_SUMMARY_SAMPLE_COUNT),
-        cadenceMs: 2000,
+        cadenceMs: Number(process.env.F35_SUMMARY_CADENCE_MS),
         deadlineMs: 100000,
         terminalSubmissionState: nullable("F35_SUMMARY_TERMINAL_SUBMISSION_STATE"),
         terminalEventFailureCode: nullable("F35_SUMMARY_TERMINAL_EVENT_FAILURE_CODE"),
@@ -805,7 +1490,11 @@ f35_classify_followup_record() {
           if (summary.detailPollsBeforeTerminal === null) add("DETAIL_POLL_COUNT_INVALID");
           else if (summary.detailPollsBeforeTerminal !== 0) add("DETAIL_POLLS_BEFORE_TERMINAL_NONZERO");
           if (summary.maxActiveResolverSessions === null) add("RESOLVER_CONCURRENCY_INVALID");
-          else if (summary.maxActiveResolverSessions !== 2) add("RESOLVER_CONCURRENCY_NOT_TWO");
+          // D28 defines this as a ceiling, not an exact-two invariant.  A
+          // high-water mark of one means the experimental overlap was not
+          // exercised, but it is still a valid F36 submit observation; only a
+          // value above the configured ceiling is invalid here.
+          else if (summary.maxActiveResolverSessions > 2) add("RESOLVER_CONCURRENCY_NOT_TWO");
           if (elapsedMs === null || (summary.deadlineMs !== null && elapsedMs > summary.deadlineMs)) {
             add("OBSERVER_DEADLINE_EXCEEDED");
           }
@@ -1646,7 +2335,7 @@ f36_observer_contract_probe() {
       mismatched-identity)
         record="$mismatch_record"; job_id="$mismatch_job"; expected_reasons='JOB_ID_OR_NAME_MISMATCH';;
       concurrency-one)
-        expected_sessions='1'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO';;
+        expected_outcome='VALID_SUBMITTED'; expected_sessions='1'; expected_reasons='';;
       concurrency-three)
         expected_sessions='3'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO';;
       pod-uid-changed)
@@ -1876,7 +2565,7 @@ f36_observer_actual_flow_probe() (
         F36_FLOW_CLOCK_VALUES=(0 120000)
         expected_after='null'
         expected_sessions=0
-        expected_rc=1; expected_outcome='INVALID'; expected_reasons='OBSERVER_DEADLINE_EXCEEDED,POD_WITNESS_INVALID,RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_rc=1; expected_outcome='INVALID'; expected_reasons='OBSERVER_DEADLINE_EXCEEDED,POD_WITNESS_INVALID'
         expected_curl_count=0; expected_order='query:completed'
         ;;
       failed-concurrency-one)
@@ -1884,7 +2573,7 @@ f36_observer_actual_flow_probe() (
         F36_FLOW_QUERY_STATES=(failed)
         F36_FLOW_QUERY_RECORDS=("$(f36_actual_make_failed_record "$job_id" 1)")
         F36_FLOW_CLOCK_VALUES=(0 10)
-        expected_rc=1; expected_outcome='INVALID'; expected_reasons='RESOLVER_CONCURRENCY_NOT_TWO'
+        expected_rc=1; expected_outcome='JOB_FAILED_57014'; expected_reasons=''
         expected_curl_count=0; expected_sessions=1; expected_order='query:failed,pod,cgroup'
         ;;
       pod-uid-changed)
@@ -2214,7 +2903,7 @@ f35_observe_forced_failure() {
         f35_emit_summary
         return 1
       fi
-      sleep 2
+      f45_q1_sleep
       continue
     fi
 
@@ -2243,10 +2932,6 @@ f35_observe_forced_failure() {
     if ! f35_pod_witnesses_equal "$F35_FORCED_POD_AFTER_ROLLOUT_JSON" "$F35_FORCED_POD_BEFORE_POST_JSON"; then
       f35_add_invalid_reason 'POD_CHANGED_BEFORE_POST'
     fi
-    if [ "$F35_FORCED_MAX_RESOLVER_SESSIONS" -ne 2 ]; then
-      f35_add_invalid_reason 'RESOLVER_CONCURRENCY_NOT_TWO'
-    fi
-
     if [ "$job_state" = 'failed' ]; then
       if [ "${#F35_FORCED_INVALID_REASONS[@]}" -eq 0 ]; then
         F35_FORCED_OBSERVATION_OUTCOME='JOB_FAILED_57014'
@@ -2567,17 +3252,22 @@ NODE
 
 upgrade_submit_timeout() {
   local timeout_ms="$1"
+  local max_concurrent_recalculations="${2:-2}"
   local old_api_pods=""
   local old_pods_remaining=1
   local old_pod=""
   local pod_probe=""
 
-  echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2)"
+  if ! [[ "$max_concurrent_recalculations" =~ ^[1-9][0-9]*$ ]]; then
+    echo "[delivery-test] invalid SUBMIT_MAX_CONCURRENT_RECALCULATIONS=${max_concurrent_recalculations}" >&2
+    return 1
+  fi
+  echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=${max_concurrent_recalculations})"
   helm upgrade "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
     --namespace "$NAMESPACE" \
     --reuse-values \
     --set-string "api.submitTimeoutMs=${timeout_ms}" \
-    --set-string api.submitMaxConcurrentRecalculations=2 \
+    --set-string "api.submitMaxConcurrentRecalculations=${max_concurrent_recalculations}" \
     --wait \
     --timeout 180s
   # ConfigMap changes do not restart envFrom consumers by themselves. Restart
@@ -2743,10 +3433,22 @@ cleanup() {
     echo "[delivery-test] retaining cluster and registry because TIDE_KEEP_CLUSTER=1"
   else
     if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
-      k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1 || true
+      if k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1; then
+        echo "[delivery-test] F45_CLUSTER_DELETE=DELETED name=${CLUSTER_NAME}"
+      else
+        echo "[delivery-test] F45_CLUSTER_DELETE=FAILED name=${CLUSTER_NAME}" >&2
+      fi
+    else
+      echo "[delivery-test] F45_CLUSTER_DELETE=SKIPPED_PREEXISTING name=${CLUSTER_NAME}"
     fi
     if [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
-      k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1 || true
+      if k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1; then
+        echo "[delivery-test] F45_REGISTRY_DELETE=DELETED name=${REGISTRY_NAME}"
+      else
+        echo "[delivery-test] F45_REGISTRY_DELETE=FAILED name=${REGISTRY_NAME}" >&2
+      fi
+    else
+      echo "[delivery-test] F45_REGISTRY_DELETE=SKIPPED_PREEXISTING name=${REGISTRY_NAME}"
     fi
     if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
       # k3d can leave the labelled Docker network behind after deleting the
@@ -5369,7 +6071,7 @@ prove_period_cycle() {
   fi
   echo "[delivery-test] D65 distinct unit B witness through ingress: HTTP 200"
 
-  prove_minimum_cash_comment "$unit_b_token" "$unit_b_submission_id"
+  prove_minimum_cash_comment "$unit_b_token" "$unit_b_submission_id" "$parent_token"
   prove_d65_consolidation "$parent_token" "$unit_a_token" "$unit_b_token" "" \
     "$unit_a_submission_id" "$unit_b_submission_id" "$unit_c_submission_id" "$consolidated_submission_id"
 
@@ -5383,6 +6085,7 @@ prove_period_cycle() {
 prove_minimum_cash_comment() {
   local unit_token="$1"
   local submission_id="$2"
+  local parent_token="${3:-}"
   local response_file="$TMP_DIR/minimum-cash-submit.body"
   local error_file="$TMP_DIR/minimum-cash-submit.error"
   local status=""
@@ -5419,12 +6122,13 @@ prove_minimum_cash_comment() {
   # browser button alone.
   echo "[delivery-test] minimum-cash submit without comment through ingress: HTTP 422 code=MIN_CASH_COMMENT_REQUIRED"
 
-  prove_forced_queue_paths "$unit_token" "$submission_id"
+  prove_forced_queue_paths "$unit_token" "$submission_id" "$parent_token"
 }
 
 prove_forced_queue_paths() {
   local unit_token="$1"
   local submission_id="$2"
+  local parent_token="${3:-}"
   local response_file="$TMP_DIR/forced-submit.body"
   local error_file="$TMP_DIR/forced-submit.error"
   local status=""
@@ -5517,6 +6221,7 @@ prove_forced_queue_paths() {
     else
       local observer_status=0
       f35_observe_forced_failure "$unit_token" "$submission_id" "$failure_key" "$F35_EXPECTED_FAILURE_CODE" || observer_status=$?
+      f45_record_q1_result "$observer_status"
       if [ "$observer_status" -ne 0 ]; then
         forced_ok=0
       fi
@@ -5528,6 +6233,13 @@ prove_forced_queue_paths() {
   fi
   if [ "$forced_ok" -eq 1 ]; then
     echo "[delivery-test] queued minimum-cash failure through ingress: HTTP 201 then DRAFT failureCode=MIN_CASH_COMMENT_REQUIRED"
+    if [ -z "$parent_token" ]; then
+      echo '[delivery-test] F45 Q2 requires the parent token from the period issuance fixture' >&2
+      forced_ok=0
+    elif ! f45_run_q2_suite "$parent_token"; then
+      echo '[delivery-test] F45 Q2 suite failed; no later observer leg is valid' >&2
+      forced_ok=0
+    fi
   else
     # F35 has already emitted a redacted result. Do not invoke the old dump:
     # it performs another detail GET and prints unredacted queue/workbook data.
@@ -5959,6 +6671,32 @@ f35_summary_serialization_probe() {
   return 0
 }
 
+f45_q2_gate_probe() {
+  local red_output=''
+  if red_output="$(f45_assert_q2_counts ceiling-one 2 3 1 2 2>&1)"; then
+    echo '[delivery-test] F45 Q2 gate probe expected the deliberately wrong ceiling-one expectation to fail' >&2
+    return 1
+  fi
+  if [[ "$red_output" != *'RESOLVER_CONCURRENCY_NOT_TWO'* ]]; then
+    echo "[delivery-test] F45 Q2 gate probe missing RESOLVER_CONCURRENCY_NOT_TWO: ${red_output}" >&2
+    return 1
+  fi
+  if ! f45_assert_q2_counts ceiling-one 1 3 1 2; then
+    echo '[delivery-test] F45 Q2 gate probe restored ceiling-one triple did not pass' >&2
+    return 1
+  fi
+  red_output=''
+  if red_output="$(f45_assert_q2_counts ceiling-two 2 3 1 2 2>&1)"; then
+    echo '[delivery-test] F45 Q2 gate probe expected a ceiling-two under-admission to fail' >&2
+    return 1
+  fi
+  if [[ "$red_output" != *'LIMITER_REGRESSION_FOUND'* ]]; then
+    echo "[delivery-test] F45 Q2 gate probe missing LIMITER_REGRESSION_FOUND: ${red_output}" >&2
+    return 1
+  fi
+  echo '[delivery-test] F45 Q2 gate probe passed: ceiling-one watched red/restored and ceiling-two regression classification.'
+}
+
 if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "$0" ]]; then
   if [[ "${TIDE_F35_SUMMARY_SERIALIZATION_PROBE:-0}" == '1' ]]; then
     if ! f35_summary_serialization_probe; then
@@ -5977,6 +6715,11 @@ if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "
   fi
   if [[ "${TIDE_F36_OBSERVER_ACTUAL_FLOW_PROBE:-0}" == '1' ]]; then
     if ! f36_observer_actual_flow_probe; then
+      return 1
+    fi
+  fi
+  if [[ "${TIDE_F45_Q2_GATE_PROBE:-0}" == '1' ]]; then
+    if ! f45_q2_gate_probe; then
       return 1
     fi
   fi
@@ -6020,6 +6763,8 @@ if [ "$CLUSTER_WAS_PRESENT" -eq 1 ] && [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
   echo "[delivery-test] refusing an existing cluster without the expected k3d registry; use a clean cluster or run cluster-setup.sh first" >&2
   exit 1
 fi
+
+echo "[delivery-test] F45_CLUSTER_WAS_PRESENT=${CLUSTER_WAS_PRESENT} F45_REGISTRY_WAS_PRESENT=${REGISTRY_WAS_PRESENT}"
 
 trap on_error ERR
 trap cleanup EXIT
