@@ -96,12 +96,15 @@ its five leaves each ran `832` loops (sum `4160`).
 
 - CASHFLOW (101 bindings, 11 facts, 101 periods) matched both statistics states.
 - DEBT_PLAN matched both states and now carries explicit observed state markers.
-- The pinned consolidated product path still returns the exact `#N/A`/`VND`
-  binding. Removing only the snapshot arm changed the resolution and detail
-  cell, then the arm was restored byte-identically.
-- The multi-currency submit remained `MATERIALISE_FAILED` with
-  `FACT_MULTIPLE_CURRENCIES`; the single-ancestor-currency submit reached
-  `SUBMITTED`.
+- Control 3 (snapshot arm) still returns the exact pinned-consolidated
+  `#N/A`/`VND` binding. Removing only that arm changed the resolution and
+  detail cell, then the arm was restored byte-identically.
+- Control 4 (write path) kept `write-multi-currency.json` at
+  `MATERIALISE_FAILED` with `FACT_MULTIPLE_CURRENCIES`; its single-ancestor-
+  currency negative control reached `SUBMITTED`. The separate
+  `materialisation-witness.json` matched the `#N/A` read-path observation.
+- The DEBT_PLAN witness has 37 bindings and matched both states; CASHFLOW has
+  101 bindings, 11 resolved facts and 101 resolved periods in both states.
 - Control 1's older-non-void/newer-void and equal-timestamp/larger-id-void
   fixtures went red under reversed ordering and green after restore.
 - Control 2 changed the first binding's `componentKey` under
@@ -122,7 +125,10 @@ F34's two source-hash checkpoints read the committed current SQL hash
 `8f12876d985ae244032baaff5a8598ca32f8ffa7b52a1a69c56f4e48c930b548`. The
 historical F34 baseline remains frozen, its compiled SQL and plan fingerprint
 comparisons are reported false, and the emitted artefact's revision is derived
-from the runtime `git HEAD` rather than a stale literal.
+from the runtime `git HEAD` rather than a stale literal. The final restored
+artefact at `73b6693` carried full revision
+`73b6693cd1f87b3406bc60af096a958f895a0053` and passed
+`F34_ARTIFACT_VALID` with `executionStatus=COMPLETED`.
 
 The diagnostic delivery run used ingress `18080`, built amd64 and arm64
 images, and exercised the real ingress paths and credential controls. It ended
