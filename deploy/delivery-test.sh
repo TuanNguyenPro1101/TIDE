@@ -753,10 +753,16 @@ f45_q2_run_case() (
     return 1
   fi
   F45_Q2_BARRIER_FD_OPEN=1
-  kubectl exec -i --namespace "$NAMESPACE" deployment/postgresql -- \
-    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
-      --set=ON_ERROR_STOP=1 --tuples-only --no-align --pset=pager=off \
-      < "$barrier_fifo" > "$barrier_output" 2> "$barrier_error" &
+  (
+    # Do not let the barrier child inherit the parent's read/write FIFO fd;
+    # otherwise its copy keeps the FIFO open after COMMIT and psql never sees
+    # EOF, leaving the EXIT trap blocked on wait.
+    exec 9>&-
+    kubectl exec -i --namespace "$NAMESPACE" deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --tuples-only --no-align --pset=pager=off \
+        < "$barrier_fifo" > "$barrier_output" 2> "$barrier_error"
+  ) &
   barrier_pid="$!"
   F45_Q2_BARRIER_PID="$barrier_pid"
   printf 'BEGIN;\nLOCK TABLE fact_value IN ACCESS EXCLUSIVE MODE;\nSELECT '\''F45_BARRIER_LOCKED'\'';\n' >&9
