@@ -1,0 +1,42 @@
+{
+  "diagnostic": "F41",
+  "variant": "B2",
+  "variantRecipe": "replace the coarse fact join with a LATERAL subquery using DISTINCT ON (source_type, component_key, currency_code) per request/ancestor/entity coordinate, ordered by valid_from DESC, fact_id DESC; retain coarse_values ordinal=1 and newest-row is_void filter",
+  "timingSource": "DETAIL",
+  "scope": "APPLICATION_SERVICE",
+  "fixedClock": "2026-12-31T23:59:59.000Z",
+  "thresholds": {
+    "unanalysedRegressionCeiling": 1.2,
+    "below3000Ms": 3000,
+    "below2000Ms": 2000
+  },
+  "outcomes": [
+    {
+      "diagnostic": "F41",
+      "variant": "B2",
+      "statisticsState": "five-tables-analysed-edge-unanalysed",
+      "equality": "UNAVAILABLE",
+      "error": "F37-R2 pg-boss provisioning failed: Command failed: /Users/zik/.local/share/fnm/node-versions/v22.18.0/installation/bin/node /Users/zik/TIDE-f41-detail-overhead/tools/provision-pgboss.mjs"
+    },
+    {
+      "diagnostic": "F41",
+      "variant": "B2",
+      "statisticsState": "five-tables-plus-edge-analysed",
+      "equality": "UNAVAILABLE",
+      "error": "F37-R2 pg-boss provisioning failed: Command failed: /Users/zik/.local/share/fnm/node-versions/v22.18.0/installation/bin/node /Users/zik/TIDE-f41-detail-overhead/tools/provision-pgboss.mjs"
+    }
+  ],
+  "decision": {
+    "equality": "NA",
+    "mainAnalysedDetailP95Ms": null,
+    "mainAnalysedDetailMaxMs": null,
+    "B2AnalysedDetailP95Ms": null,
+    "B2AnalysedDetailMaxMs": null,
+    "mainUnanalysedDetailP95Ms": null,
+    "B2UnanalysedDetailP95Ms": null,
+    "unanalysedRegression": null,
+    "B2Below3000Ms": "NA",
+    "B2Below2000Ms": "NA",
+    "verdict": "INCONCLUSIVE"
+  }
+}
