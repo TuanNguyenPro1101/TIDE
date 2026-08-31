@@ -6,6 +6,12 @@ Everything normative is in `AGENTS.md` above. Nothing below overrides it.
 
 ## Read this before starting anything
 
+**Every session, before the first brief:** `/MEMORY.md` for state, and
+`founder docs/SUPERPOWERS-ADOPTION-2026-08-31.md` for method — the second is
+short, it is where the round protocol's newest rules came from, and re-reading
+it is how the habits survive a compaction. `AGENTS.md` names it too; do not
+duplicate its content into either file.
+
 Four working rules, agreed 2026-08-08. Each carries the mistake of mine that
 earned it, because a rule without a scar is a rule nobody applies under time
 pressure.

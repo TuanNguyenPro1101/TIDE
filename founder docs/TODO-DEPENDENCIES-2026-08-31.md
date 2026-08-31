@@ -34,7 +34,7 @@ macOS. Đi hết kịch bản, không đọc lướt.
 |---|---|---|---|---|
 | **F-DATE** | **Chốt ngày diễn PoC** | F | Thứ tự của gần như mọi việc còn lại | Kỹ thuật xong từ 2026-08-28 (`poc-demo-2 = 84caf1c`). Mỗi ngày trôi là một ngày candidate xa `main` thêm |
 | **B4.2** | Tách người lập / người duyệt, enforce `role_code` | D | Bước 7 của quy trình pilot | B3.1 đã chốt. **Không chạy nếu PoC trong 2 tuần** — xem mục 5 |
-| **B1.5** | **Mới.** Tìm envelope tài nguyên nhỏ nhất làm B1.2 đạt, rồi **giao con số cho PTSC** | D + C | B1.2, B1.4 | Xem mục 4 — phần cứng xin theo nhu cầu nên hướng phụ thuộc đảo lại |
+| **B1.5** | **Mới.** Tìm envelope tài nguyên nhỏ nhất làm B1.2 đạt, rồi **giao con số cho PTSC** | D + C | B1.2, B1.4 | Kế hoạch chi tiết: `PLAN-B1-PERFORMANCE-2026-08-31.md`. **Một quyết định Ask first phải có trước:** pool database đóng cứng ở 10/tiến trình và không có biến môi trường — không mở thì phép đo đo pool chứ không đo database |
 | **B2.6** | Runbook sự cố + rota trực | F | Điều kiện vận hành pilot | Không tốn giờ dev |
 | **B5.1–B5.3** | Chủ quản nghiệp vụ · data steward · 3–5 người dùng nòng cốt | F + P | B6 đo được, B4.8 nghiệm thu được | Lead time con người, không phải kỹ thuật |
 | **B5.4** | Người review kỹ thuật độc lập | F | Giảm rủi ro của toàn bộ phần còn lại | Hiện founder vừa viết, vừa review, vừa deploy, vừa trực |
@@ -96,6 +96,7 @@ lý do B1.5 là một vòng thật, không phải một dòng trong values.yaml.
 | B4.4 | Thuộc tính dự báo trên bản ghi hợp đồng | B3.8 | |
 | B4.5 | Ghi ngược Data Platform | B3.8 | |
 | B4.6 | Ô tường thuật tự do | — | `patchDraftCells` hiện chỉ nhận ô có binding ghi được |
+| **B4.10** | **Mới, 2026-08-31.** Biểu mẫu thật thứ ba (phạm vi nói 3–5, hiện có hai) | B5.1, B5.3 | Không phải việc hiệu năng, nhưng **chặn B1.2**: không thể đo "18 thực thể × 3–5 biểu mẫu" với hai |
 | B4.7 | Provision / deprovision người dùng, mapping đơn vị | B3.6 | |
 | B4.8 | **Ban TCKT tự tạo được một biểu mẫu, không cần dev** | B5.1, B5.3 | **Tiêu chí Pass của M5** |
 | B4.9 | Nhận trạng thái duyệt từ eOffice | Backlog — chưa biết hình dạng tích hợp | **Không cần migration.** Việc bây giờ là **phủ định**: giữ phê duyệt là một chuyển trạng thái sau `commit.service.ts`, đừng tái dùng `approval.signature_ref` vào việc khác |

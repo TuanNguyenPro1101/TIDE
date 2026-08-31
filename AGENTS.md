@@ -60,6 +60,16 @@ The checker reads SPDX **expressions**, not bare identifiers: a disjunction
 is, and anything it cannot parse is rejected. It matched literal strings until
 2026-08 — and that false red is what pinned `pg-boss` five major versions back.
 
+**Working method: `founder docs/SUPERPOWERS-ADOPTION-2026-08-31.md`.** It records
+what this project took from the `obra/superpowers` methodology, what it already
+had, and what it deliberately refused — with the reason for each. Three things
+from it are now rules and live where rules live, not there: **rulings rather
+than stalls** for ordinary ambiguity (`CLAUDE.md`), the **mirror assertion** and
+**change detector** fixture failures (below), and **model choice by turn count
+rather than price** (`CLAUDE.md`). Read the record when you are about to change
+how a round is run; it is a reference, not an instruction set, and its upstream
+workspace, ledger and five-round fix loop are **not** this project's protocol.
+
 **Read `/MEMORY.md` before starting.** It carries working state and the lessons
 that cost us time — the things a compacted chat session loses. It is not a
 rulebook and never overrides this file; when a lesson there hardens into a

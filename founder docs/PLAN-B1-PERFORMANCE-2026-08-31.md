@@ -1,0 +1,171 @@
+# Kế hoạch phần 4 — hiệu năng, từ B1.5 đến B1.4
+
+Lập trên `90f7c55`, 2026-08-31. Mọi con số và tên trường dưới đây đã mở file ra
+kiểm. Chỗ nào là giả định thì ghi rõ.
+
+---
+
+## 0. Một sự thật làm đổi hình bài toán, tìm ra khi soạn kế hoạch này
+
+**Pool kết nối database bị đóng cứng ở 10 cho mỗi tiến trình API, và không có
+biến môi trường nào chỉnh được nó.** `packages/db/src/database.ts:34` đặt
+`max: options.maxConnections ?? 10`, và `apps/api/src/app.module.ts:64` gọi
+`createDatabase({ connectionString })` **không truyền `maxConnections`**. Không
+chỗ nào trong `packages/shared/src/index.ts` khai biến cho nó.
+
+Hệ quả: nếu nâng `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` lên 5 hay 8 rồi đo,
+**thứ chặn có thể là pool chứ không phải khả năng của database** — và số đo sẽ
+nói "nâng đồng thời không giúp gì" trong khi thật ra mình chưa từng thử. Đó
+đúng dạng lỗi *đo một đại lượng rồi gán cho đại lượng khác* mà tuyến F38–F46 đã
+mắc ba lần.
+
+**Nên có một việc phải quyết trước khi đo:** `packages/db/` là **danh sách vùng
+nguy hiểm** và đổi nó là **Ask first**. Đề xuất của em là thay đổi tối thiểu:
+thêm `DATABASE_MAX_CONNECTIONS` vào schema môi trường, mặc định **giữ nguyên 10**
+để không đổi hành vi hiện tại, và truyền xuống ở `app.module.ts`. Không đổi
+`statement_timeout`. **Anh đồng ý thì em brief; không thì B1.5b phải đọc là
+"đo với pool = 10" và kết luận chỉ có giá trị trong giới hạn đó.**
+
+---
+
+## 1. Đại lượng muốn biết, và đại lượng sẽ đo
+
+Viết ra hai dòng này trước, vì ba lần trong tuyến trước em đã thay một đại lượng
+bằng một đại lượng cạnh nó:
+
+- **Muốn biết:** bộ tài nguyên **nhỏ nhất** — số replica, CPU, RAM, mức đồng
+  thời — làm C3 đạt **p95 < 2.000 ms, trần 3.000 ms** ở hình dạng 18 thực thể.
+- **Sẽ đo:** thời gian tới trạng thái cuối bền vững của C3 như **hàm của mức
+  đồng thời** trên một máy, cộng với **chi phí đó nằm ở đâu** — CPU của tiến
+  trình Node hay chờ PostgreSQL.
+
+**Cái làm hai đại lượng đó khác nhau, và phải nói trước:** máy này là **ARM64**,
+production là **x86**. Nên B1.5 cho ra **hình dạng đường cong và một ứng viên
+envelope**, không cho ra con số production. Con số tuyệt đối là việc của B1.4.
+Bất kỳ báo cáo nào của B1.5 nói "đạt ngưỡng" mà không kèm chữ *trên máy này* là
+báo cáo sai.
+
+---
+
+## 2. B1.5a — chi phí của một submit nằm ở đâu
+
+**Đây là vòng quyết định, và nó rẻ.** Kết quả của nó chọn cái núm cho mọi vòng
+sau:
+
+- **Nếu bị chặn ở CPU** trong tiến trình Node (calc-engine chạy trên một luồng),
+  thì nâng đồng thời trong tiến trình **không mua được gì** — câu trả lời là
+  **thêm replica**, và mỗi replica là một pool 10 kết nối nữa về phía database.
+- **Nếu bị chặn ở database / IO**, nâng đồng thời trong tiến trình **có** giúp,
+  cho tới khi pool hoặc PostgreSQL bão hoà.
+
+**Đo gì:** với **một** submit đi hàng đợi, tách thời gian thành (a) trong
+calc-engine và JS, (b) chờ round trip database, (c) chờ limiter; kèm
+`process.cpuUsage()` trên toàn lượt chạy để biết tỉ lệ CPU trên wall-clock.
+
+**Không có ngưỡng nào phải chốt trước ở vòng này** — nó là chẩn đoán, không phải
+cổng. Nhưng phải chốt trước **cách phân loại**: CPU chiếm trên 60% wall-clock
+đọc là CPU-bound; dưới 30% đọc là IO-bound; ở giữa đọc là **hỗn hợp** và cả hai
+núm đều phải thử. Ba mốc này ghi vào brief **trước khi đo**.
+
+---
+
+## 3. B1.5b — quét mức đồng thời
+
+Chạy đúng C3 của `f37.ts` (5 đợt × 5 hồ sơ, 25 lượt) ở
+`SUBMIT_MAX_CONCURRENT_RECALCULATIONS` ∈ **{2, 3, 5, 8}**, mỗi điểm ghi:
+
+| Ghi gì | Vì sao |
+|---|---|
+| C3 p95 và max | Cổng đã chốt, không nới |
+| Tách theo đường: đồng bộ và hàng đợi | F46 cho thấy toàn bộ p95 đến từ đường hàng đợi; nếu tỉ lệ này không đổi thì cái núm không phải cái mình tưởng |
+| Số kết nối đang hoạt động và wait event phía PostgreSQL | Phân biệt "database chịu được" với "pool đã cạn" |
+| Thời gian statement dài nhất | `statement_timeout` là 30 s; chạm nó là hỏng, không phải chậm |
+| CPU của tiến trình API | Nối lại với phân loại của B1.5a |
+
+**Pool phải rộng hơn semaphore ít nhất gấp đôi ở mỗi điểm**, nếu không thì mục 0
+xảy ra và cả vòng vô nghĩa. Đây là chỗ câu trả lời Ask first ở mục 0 quyết định
+vòng này chạy được hay không.
+
+**Chốt trước khi đo, và ghi vào brief:**
+
+- Cổng vẫn là **p95 < 2.000 ms, trần 3.000 ms**. **Không nới.**
+- **Trần đồng thời** là điểm đầu tiên mà p95 **không còn cải thiện quá 10%** so
+  với điểm trước, **hoặc** xuất hiện timeout / lỗi database. Lấy điểm **trước**
+  điểm đó.
+- Một điểm chỉ được tính khi cả 25 hồ sơ đều tới trạng thái cuối. Một lượt chạy
+  có hồ sơ kẹt là **hỏng**, không phải là số chậm.
+
+---
+
+## 4. B1.5c — replica, và chỉ chạy nếu B1.5a nói CPU-bound
+
+Có điều kiện. Nếu chi phí nằm ở CPU thì đồng thời trong tiến trình không cứu
+được, và núm là `api.replicaCount` trong chart. Vòng này cần một cụm thật; delivery
+test đã dựng sẵn một cái, nên nó chạy ở đó chứ không phải trên harness local.
+
+Hai thứ phải ghi ra, vì chúng là **đầu ra giao cho PTSC**, không phải số nội bộ:
+
+- **Tổng kết nối database** = số replica × pool mỗi tiến trình. PTSC cần biết để
+  đặt `max_connections`. Với 5 replica và pool 10 là **50 kết nối** chỉ riêng
+  API, chưa tính pg-boss và job export.
+- **CPU và RAM mỗi pod**, đo chứ không đoán, ở mức đồng thời đã chọn.
+
+---
+
+## 5. Kết quả B1.5 trông như thế nào
+
+Một trang, và đây là thứ anh mang đi xin tài nguyên:
+
+```
+B1_5_VERDICT=ENVELOPE_FOUND | GATE_UNREACHABLE_ON_THIS_SHAPE | INCONCLUSIVE
+B1_5_BOTTLENECK=CPU | DATABASE | MIXED
+B1_5_REPLICAS=<n>
+B1_5_CONCURRENCY_PER_REPLICA=<n>
+B1_5_DB_POOL_PER_REPLICA=<n>
+B1_5_TOTAL_DB_CONNECTIONS=<n>
+B1_5_CPU_PER_POD=<n>
+B1_5_MEMORY_PER_POD=<n>
+B1_5_C3_P95_ON_THIS_MACHINE=<ms>
+B1_5_ARCH=arm64 — không phải số production
+```
+
+`GATE_UNREACHABLE_ON_THIS_SHAPE` là một kết quả **hợp lệ và có ích**: nó nghĩa là
+không có mức đồng thời nào trên một máy đạt được cổng, và bài toán chuyển sang
+replica hoặc sang việc giảm chi phí mỗi lần recalc. **Một vòng đo ra thất bại,
+báo cáo rõ ràng, là kết quả tốt; một vòng được làm cho đạt thì không.**
+
+---
+
+## 6. Sau đó
+
+| ID | Việc | Chặn bởi | Ghi chú |
+|---|---|---|---|
+| **B1.2** | Đo lại ở 18 thực thể × 3–5 biểu mẫu, ở đúng envelope B1.5 chọn | B1.5 | Phạm vi nói 3–5 biểu mẫu; hiện chỉ có **hai** template thật. Thiếu template thứ ba thì B1.2 vẫn chưa đóng được, và đó là việc sản phẩm chứ không phải việc hiệu năng |
+| **B1.3** | Capacity ở 1 và 5 hồ sơ đồng thời; 17 là stress | B1.2 | 5 là tải pilot anh đã chốt |
+| **B1.4** | Đo trên hạ tầng giống production, **x86** | B3.5 (chỗ đo) | Đây là chỗ con số trở thành số thật. Chưa hỏi B3.5 thì chưa có chỗ đo tách khỏi production |
+
+**Một việc nữa lộ ra khi soạn mục 6:** B1.2 đòi 3–5 biểu mẫu, mình có hai. Không
+phải việc của tuyến hiệu năng, nhưng nó **chặn** B1.2 và hiện không nằm ở đâu
+trong bảng todo. Nên thêm vào phần sản phẩm.
+
+---
+
+## 7. Thứ tự và cái em cần anh quyết
+
+| # | Việc | Chủ | Chờ gì |
+|---|---|---|---|
+| 1 | **Quyết mục 0** — có cho `DATABASE_MAX_CONNECTIONS` vào không | Anh | Ask first, `packages/db/` là vùng nguy hiểm |
+| 2 | B1.5a — chi phí nằm ở đâu | Dev, model tầng giữa | Không chờ gì |
+| 3 | B1.5b — quét đồng thời | Dev | Mục 1 và 2 |
+| 4 | B1.5c — replica, **có điều kiện** | Dev | B1.5a nói CPU-bound |
+| 5 | Giao yêu cầu tài nguyên cho PTSC | Anh | B1.5 |
+| 6 | Hỏi B3.5 — có môi trường tách production không | Anh | Không chờ gì, và nó chặn B1.4 lẫn B2.5 |
+
+**Mục 2 có thể chạy song song với mục 1** vì nó chỉ chẩn đoán, không nâng đồng
+thời. Mục 6 nên gửi cùng đợt với B3.4 và B3.6 như bảng todo đã ghi.
+
+**Một câu hỏi em tự đặt theo phê bình của superpowers:** B1.5a và B1.5b có phải
+một dispatch hay hai? Em nói **hai**, vì B1.5a là chẩn đoán không cổng và kết quả
+của nó **đổi thiết kế** của B1.5b — gộp lại sẽ thành một vòng tự chọn núm cho
+chính nó. Nhưng B1.5b và B1.5c thì **có thể là một** nếu B1.5a trả lời rõ, và em
+sẽ quyết điều đó khi đọc B1.5a.
