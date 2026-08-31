@@ -29,6 +29,7 @@ const environment = {
   EXPORT_DIRECTORY: './var/exports',
   EXPORT_STORAGE_DRIVER: 'filesystem',
   SUBMIT_MAX_CONCURRENT_RECALCULATIONS: 2,
+  DATABASE_MAX_CONNECTIONS: 10,
   SUBMIT_TIMEOUT_MS: 3_000,
 } as const;
 

@@ -91,6 +91,8 @@ export const apiEnvironmentSchema = z.object({
   EXPORT_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** D28 fallback 3 — sized from the D1 spike; queue work above this ceiling. */
   SUBMIT_MAX_CONCURRENT_RECALCULATIONS: z.coerce.number().int().positive().default(2),
+  /** Maximum connections in the API-owned database pool. */
+  DATABASE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
   /**
    * D28 fallback 4 — when to stop waiting, which is **not** the performance
    * budget. §5b's `< 3s, p95 < 2s` is the number we measure against and must
