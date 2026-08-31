@@ -32,14 +32,14 @@ scripts, accounts, periods, template values or frozen UAT expectations is **Ask
 first**, and pilot code must not quietly turn either PoC into an acceptance
 fixture.
 
-Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers
-live in `founder docs/TODO-DEPENDENCIES-2026-08-31.md`** — maintain them there.
+Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers live
+in `founder docs/TODO-DEPENDENCIES-2026-08-31.md`** — maintain them there.
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
 Full write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
-`REPORT-F48.md`. Milliseconds, run IDs and per-round tables belong to those.
-What is only here:
+`REPORT-F48.md` — milliseconds, run IDs and per-round tables belong there. Only
+what is not in them:
 
 **B2 is product source** — `coarse_candidates` in `binding.repository.ts` is the
 `LATERAL DISTINCT ON` form, on **both** entry points. F48 proves `fromDatabase`
@@ -96,7 +96,7 @@ and the only reconciler runs inside the queue service after the boss starts, so
 with pg-boss down a load-shed submit can strand. `submission` is **Ask first**.
 
 **`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
-retry, threshold untouched. If it recurs it deserves its own round.
+retry, threshold untouched; if it recurs it deserves its own round.
 
 **Every brief goes through a second model, and it keeps paying.** F47 and F48
 returned ten upheld blockers, four of them repeats of faults already in
@@ -295,7 +295,6 @@ failure (exit N)`.
 lifted two units above minimum cash, so they stopped exercising the
 mandatory-explanation predicate. Keep a separate witness per property.
 
-**Performance probes are product-critical code and need the same adversarial
-control as product code.** Pipeline exit codes, stale browser DOM, undisposed
-engine sessions, stale workbook artefacts and stray workers have each produced
-plausible but false findings.
+**Performance probes are product code and need the same adversarial control.**
+Pipeline exit codes, stale browser DOM, undisposed engine sessions, stale
+artefacts and stray workers have each produced plausible but false findings.
