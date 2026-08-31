@@ -76,8 +76,18 @@ Founder xác nhận **phần cứng xin theo nhu cầu**, nên việc đúng là
 **Bức tường đã biết nằm ở đâu, F38–F46 đã chỉ ra:** resolver không còn là vấn đề
 (analysed median `5.102,838` → `290,108 ms`). Trong C3, **mười hồ sơ nộp đồng bộ
 ở ~724 ms — trong ngân sách gấp ba** — còn toàn bộ p95 đến từ mười lăm hồ sơ đi
-hàng đợi, `1.966` → `6.260 ms`. Nhịp rút là **2 recalc đồng thời** = một replica
-× `SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2`.
+hàng đợi, `1.966` → `6.260 ms`.
+
+**Đính chính 2026-08-31, do review F49 tìm ra và em đã kiểm trên nguồn:** câu
+"nhịp rút là 2 recalc đồng thời" **sai**. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
+là **trần kết nạp** dùng chung cho cả đường đồng bộ lẫn đường hàng đợi
+(`submit-processing.service.ts:70`). Phía hàng đợi chỉ có **một** worker —
+`boss.work(...)` gọi đúng một lần, không truyền option
+(`submit-queue.service.ts:255`), pg-boss mặc định `localConcurrency = 1`
+(`attorney.js:298`) — và `process(jobs)` là **vòng `for` await tuần tự**
+(`:339`). Nên **job trong hàng đợi được rút từng cái một**; slot thứ hai của
+semaphore chỉ có thể dùng cho một submit chạy đồng bộ. Nâng semaphore làm **nhiều
+hồ sơ chạy inline hơn**, chứ không làm worker rút nhanh hơn.
 
 **Nên B1.5 là một bài toán chỉnh núm, không phải bài toán tối ưu code.** Số học
 gợi ý 5 chỗ thì cả năm hồ sơ mỗi đợt chạy đồng bộ và màn hình qua — nhưng nâng

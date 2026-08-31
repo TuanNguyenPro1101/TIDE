@@ -46,10 +46,10 @@ What is only here:
 and `fromTransaction` run the same SQL, so the pre-F44 note that "B2 never runs
 on the write path" is dead; it described F41's measurement decorator only.
 
-**`STRUCTURAL_CEILING = 460_000` is not a B2 number.** `factPartitionProbes`
-sums the **maximum** loops per `fiscal_year`-filtered partition, so it barely
-moves while the coarse branch collapses; a round reading it as B2's cost measure
-concludes the opposite of the truth.
+**`STRUCTURAL_CEILING = 460_000` is not a B2 number.** `factPartitionProbes` sums
+the **maximum** loops per `fiscal_year`-filtered partition, so it barely moves
+while the coarse branch collapses; reading it as B2's cost concludes the opposite
+of the truth.
 
 **Auto-analyse still flips the plan; B2 made it not matter, not go away.**
 Edges accumulate one set per hierarchy version, so auto-analyse fires around the
@@ -62,16 +62,21 @@ permanently unanalysed either.
 defines a load-shed *ceiling*; one session means the race was not exercised, not
 that the ceiling broke.
 
-**The wall is queue drain, and it is no longer blocked.** All of C3's p95 comes
-from the queued path while synchronous submits sit three times inside budget;
-drain rate is one Helm replica × `SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2`.
+**The wall is queue drain, and the drain is sequential — corrected 2026-08-31.**
+All of C3's p95 comes from the queued path while synchronous submits sit three
+times inside budget. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is an **admission**
+ceiling shared by both paths (`submit-processing.service.ts:70`); the queue side
+has **one** worker (`boss.work` called once, no options, pg-boss
+`localConcurrency ?? 1`) whose handler is a sequential `for await` loop
+(`submit-queue.service.ts:339`). **Queued jobs drain one at a time.** Raising the
+semaphore admits more work *inline*; it does not make the worker faster. Earlier
+notes calling the drain rate "two concurrent recalculations" are wrong.
 Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
 the envelope, measure it and hand PTSC the requirement — that is B1.5, not a
 question parked behind PTSC.
 
-**The fresh-cluster delivery path does not work on this laptop** — three
-attempts died at Keycloak's 240 s rollout, one with the machine otherwise free.
-CI is the only place that leg can be seen.
+**The fresh-cluster delivery path does not work on this laptop** — three attempts
+died at Keycloak's 240 s rollout. CI is the only place that leg can be seen.
 
 ### Since the line closed
 

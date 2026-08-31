@@ -95,6 +95,26 @@ không gộp được là F50.
 
 ---
 
+## 0c. Cái núm em tưởng, và cái núm thật — đính chính 2026-08-31
+
+**Đính chính 2026-08-31, do review F49 tìm ra và em đã kiểm trên nguồn:** câu
+"nhịp rút là 2 recalc đồng thời" **sai**. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
+là **trần kết nạp** dùng chung cho cả đường đồng bộ lẫn đường hàng đợi
+(`submit-processing.service.ts:70`). Phía hàng đợi chỉ có **một** worker —
+`boss.work(...)` gọi đúng một lần, không truyền option
+(`submit-queue.service.ts:255`), pg-boss mặc định `localConcurrency = 1`
+(`attorney.js:298`) — và `process(jobs)` là **vòng `for` await tuần tự**
+(`:339`). Nên **job trong hàng đợi được rút từng cái một**; slot thứ hai của
+semaphore chỉ có thể dùng cho một submit chạy đồng bộ. Nâng semaphore làm **nhiều
+hồ sơ chạy inline hơn**, chứ không làm worker rút nhanh hơn.
+
+Nghĩa là câu hỏi của B1.5 đổi: nâng semaphore là **đổi chính sách kết nạp**, và
+ba đường đi thật sự có thể mở nhịp rút là (i) `localConcurrency`/`batchSize` của
+pg-boss, (ii) thêm replica, (iii) làm mỗi lần recalc rẻ hơn. (i) đụng
+`submit-queue.service.ts` — chỗ vừa tìm ra B2.8 — nên nó là **Ask first**.
+
+---
+
 ## 1. Đại lượng muốn biết, và đại lượng sẽ đo
 
 Viết ra hai dòng này trước, vì ba lần trong tuyến trước em đã thay một đại lượng

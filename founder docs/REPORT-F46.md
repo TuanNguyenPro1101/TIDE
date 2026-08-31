@@ -154,3 +154,16 @@ What that means for the next round: **the remaining wall is not the resolver.**
 B2 took the analysed state from `35,661.940 ms` to `6,014.356 ms` and left the
 unanalysed state flat, which is exactly its job. The next question is queue
 drain rate, and it is a different problem with a different brief.
+
+---
+
+## Correction, 2026-08-31
+
+This report says the drain rate is two concurrent recalculations. It is not.
+`SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is an admission ceiling shared by the
+synchronous and queued paths (`submit-processing.service.ts:70`); the queue has
+one worker (`boss.work` called once with no options, pg-boss `localConcurrency`
+defaulting to 1) and its handler is a sequential `for await` loop
+(`submit-queue.service.ts:339`), so queued jobs drain one at a time. The
+measurements in this report stand; the mechanism attributed to them does not.
+Found by the F49 brief review and verified on the source.

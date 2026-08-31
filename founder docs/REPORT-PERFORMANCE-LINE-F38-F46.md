@@ -155,3 +155,25 @@ lời của PTSC.**
 resolver duy nhất đã qua CI. Đã giảm nhẹ bằng **một lần thu lại**, ngưỡng giữ
 nguyên, và retry được ghi ra chứ không giấu. **Đó là giảm nhẹ, không phải lời
 giải** — nếu tái diễn thì nó đáng một vòng riêng.
+
+---
+
+## Đính chính 2026-08-31
+
+Mục 4 viết "nhịp rút là 2 recalc đồng thời". **Sai**, và review brief F49 tìm
+ra. câu
+"nhịp rút là 2 recalc đồng thời" **sai**. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
+là **trần kết nạp** dùng chung cho cả đường đồng bộ lẫn đường hàng đợi
+(`submit-processing.service.ts:70`). Phía hàng đợi chỉ có **một** worker —
+`boss.work(...)` gọi đúng một lần, không truyền option
+(`submit-queue.service.ts:255`), pg-boss mặc định `localConcurrency = 1`
+(`attorney.js:298`) — và `process(jobs)` là **vòng `for` await tuần tự**
+(`:339`). Nên **job trong hàng đợi được rút từng cái một**; slot thứ hai của
+semaphore chỉ có thể dùng cho một submit chạy đồng bộ. Nâng semaphore làm **nhiều
+hồ sơ chạy inline hơn**, chứ không làm worker rút nhanh hơn.
+
+
+Các quan sát và con số đo được trong báo cáo này **không đổi**; chỉ cách giải
+thích cơ chế đằng sau chúng là sai. Phép tính `15 / 2 × 700 ms ≈ 5,3 s` vốn đã
+được ghi là "khớp, không phải chứng minh" — giờ nó cũng không còn là mô hình
+đúng.
