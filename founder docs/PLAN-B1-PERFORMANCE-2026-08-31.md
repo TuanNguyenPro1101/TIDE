@@ -7,11 +7,28 @@ kiểm. Chỗ nào là giả định thì ghi rõ.
 
 ## 0. Một sự thật làm đổi hình bài toán, tìm ra khi soạn kế hoạch này
 
-**Pool kết nối database bị đóng cứng ở 10 cho mỗi tiến trình API, và không có
-biến môi trường nào chỉnh được nó.** `packages/db/src/database.ts:34` đặt
-`max: options.maxConnections ?? 10`, và `apps/api/src/app.module.ts:64` gọi
-`createDatabase({ connectionString })` **không truyền `maxConnections`**. Không
-chỗ nào trong `packages/shared/src/index.ts` khai biến cho nó.
+**Một pod API mở tới 30 kết nối database chứ không phải 10, và con số 10 là một
+quyết định có chủ ý chứ không phải sơ suất.**
+
+`packages/db/src/database.ts:34` đặt `max: options.maxConnections ?? 10`, và
+comment ngay trên nó nói rõ vì sao: *"Kubernetes schedules more replicas rather
+than bigger ones, so the default is small on purpose: `max` is per process, and
+Postgres counts processes."* `apps/api/src/app.module.ts:66` gọi
+`createDatabase({ connectionString })` **không truyền `maxConnections`**, và
+`packages/shared/src/index.ts` không khai biến môi trường nào cho nó — nên tham
+số **có sẵn trên hàm** nhưng không với tới được từ ngoài.
+
+**Và 10 không phải tổng.** Mỗi pod API còn dựng **hai** thực thể `pg-boss`
+riêng, submit và export, mỗi cái `new pg.Pool(config)` **không đặt `max`**
+(`pg-boss/dist/db.js:29`), mà mặc định của `pg-pool` là **10**
+(`pg-pool/index.js:89`). Cộng lại:
+
+| Nguồn | Trần kết nối mỗi pod |
+|---|---|
+| Kysely pool của API | 10 |
+| `pg-boss` submit | 10 |
+| `pg-boss` export | 10 |
+| **Tổng** | **30** |
 
 Hệ quả: nếu nâng `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` lên 5 hay 8 rồi đo,
 **thứ chặn có thể là pool chứ không phải khả năng của database** — và số đo sẽ
@@ -83,7 +100,9 @@ Chạy đúng C3 của `f37.ts` (5 đợt × 5 hồ sơ, 25 lượt) ở
 | CPU của tiến trình API | Nối lại với phân loại của B1.5a |
 
 **Pool phải rộng hơn semaphore ít nhất gấp đôi ở mỗi điểm**, nếu không thì mục 0
-xảy ra và cả vòng vô nghĩa. Đây là chỗ câu trả lời Ask first ở mục 0 quyết định
+xảy ra và cả vòng vô nghĩa. Ở semaphore 8 với pool 10, một recalc giữ hơn một
+kết nối là đã chạm trần — nên điểm 8 gần như chắc chắn đo pool chứ không đo
+database. Đây là chỗ câu trả lời Ask first ở mục 0 quyết định
 vòng này chạy được hay không.
 
 **Chốt trước khi đo, và ghi vào brief:**
@@ -105,9 +124,11 @@ test đã dựng sẵn một cái, nên nó chạy ở đó chứ không phải 
 
 Hai thứ phải ghi ra, vì chúng là **đầu ra giao cho PTSC**, không phải số nội bộ:
 
-- **Tổng kết nối database** = số replica × pool mỗi tiến trình. PTSC cần biết để
-  đặt `max_connections`. Với 5 replica và pool 10 là **50 kết nối** chỉ riêng
-  API, chưa tính pg-boss và job export.
+- **Tổng kết nối database** = số replica × 30 (xem mục 0), không phải × 10.
+  PTSC cần con số này để đặt `max_connections`. **Năm replica là tới 150 kết
+  nối**, trong khi mặc định của PostgreSQL là **100** — nghĩa là ở 5 replica,
+  server hết chỗ trước khi API kịp bận. Đây là một trong hai con số quan trọng
+  nhất mà B1.5 giao ra.
 - **CPU và RAM mỗi pod**, đo chứ không đoán, ở mức đồng thời đã chọn.
 
 ---
