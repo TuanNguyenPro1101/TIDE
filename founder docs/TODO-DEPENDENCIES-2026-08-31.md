@@ -97,6 +97,7 @@ lý do B1.5 là một vòng thật, không phải một dòng trong values.yaml.
 | B4.5 | Ghi ngược Data Platform | B3.8 | |
 | B4.6 | Ô tường thuật tự do | — | `patchDraftCells` hiện chỉ nhận ô có binding ghi được |
 | **B4.10** | **Mới, 2026-08-31.** Biểu mẫu thật thứ ba (phạm vi nói 3–5, hiện có hai) | B5.1, B5.3 | Không phải việc hiệu năng, nhưng **chặn B1.2**: không thể đo "18 thực thể × 3–5 biểu mẫu" với hai |
+| **B4.11** | **Mới, 2026-08-31 — lỗi thật, trên đường demo.** PDF in số theo kiểu en-US (`VND 4,222,000,000`) thay vì kiểu Việt (`4.222.000.000`) | — | `layout.ts:39` dùng `XLSX.SSF.format`, vốn không theo locale. Với `.xlsx` thì vô hại — Excel render `#,##0` theo locale người đọc; với PDF thì chữ đã vẽ cứng. **Không test nào đọc chữ đã render**, nên nó lọt. `formattedCellText` còn dùng để đo bề rộng cột `.xlsx`, nên đây là một vòng chứ không phải sửa tay |
 | B4.7 | Provision / deprovision người dùng, mapping đơn vị | B3.6 | |
 | B4.8 | **Ban TCKT tự tạo được một biểu mẫu, không cần dev** | B5.1, B5.3 | **Tiêu chí Pass của M5** |
 | B4.9 | Nhận trạng thái duyệt từ eOffice | Backlog — chưa biết hình dạng tích hợp | **Không cần migration.** Việc bây giờ là **phủ định**: giữ phê duyệt là một chuyển trạng thái sau `commit.service.ts`, đừng tái dùng `approval.signature_ref` vào việc khác |

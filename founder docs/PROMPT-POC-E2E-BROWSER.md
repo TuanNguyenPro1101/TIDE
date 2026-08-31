@@ -63,10 +63,16 @@ for defects that are really documentation.
 Nine things matter most, because each is a place a green suite has been wrong
 before:
 
-1. **The sign-in card shows the full TIDE logo**, not a broken-image icon and not
-   the old blue square with a `T`. nginx answers a missing static file with
-   `index.html` and a **200**, so a logo that never shipped is a broken image and
-   no status code says why.
+1. **The sign-in card renders whatever brand mark that SHA carries, and not a
+   broken-image icon.** nginx answers a missing static file with `index.html` and
+   a **200**, so an asset that never shipped is a broken image and no status code
+   says why — that is the failure to look for. **Do not expect the full TIDE
+   lockup on a tag frozen before 2026-08-31**: the logo landed on `main` at
+   `4460c20` on that date, and the 2026-08-31 walk correctly reported the old
+   blue `T` square on `poc-demo-2` because the tag predates it. The first version
+   of this document asked for the lockup and the frozen tag in the same breath,
+   which is a contradiction the round had to spend effort on. Check the SHA you
+   are on before deciding which mark is right.
 2. **A unit can type a number and it survives.** Type into a receipt or payment
    line, watch autosave, reload the page, and confirm the figure is still there.
    Four CI jobs were green while `Number("1.000")` was `1` and
