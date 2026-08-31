@@ -95,6 +95,31 @@ không gộp được là F50.
 
 ---
 
+## 0a. KẾT QUẢ — F49 đã trả lời, và câu trả lời không phải tài nguyên
+
+**Chi phí đường hàng đợi là nhịp poll 2 giây của pg-boss, không phải recalc.**
+F49 đo queue wait `1.852,7 ms` so với processor service time `835,9 ms`, và mô
+hình `pollingInterval − processorMs = 2000 − 835,9 = 1.164,1 ms` **dự đoán 23
+khoảng dispatch đo được** — trung bình `1.185,6 ms`, lệch **1,9%**. Thời gian một
+đợt là `(số job vào hàng đợi mỗi đợt) × 2.000 ms`:
+
+| Admission | Inline / hàng đợi | p95 đo được | Mô hình |
+|---|---|---|---|
+| 2 | 10 / 15 → 3 mỗi đợt | `6.060,8 ms` | 3 × 2.000 |
+| 3 | 15 / 10 → 2 mỗi đợt | `4.003,9 ms` | 2 × 2.000 |
+| 5 | 25 / 0 → 0 | **`882,7 ms`** | trong cổng |
+
+**Admission 5 không phải cách sửa.** Hình dạng pilot là **18 đơn vị**, ở đó
+admission 5 vẫn còn 13 hồ sơ vào hàng đợi. Núm cần thử là `pollingIntervalSeconds`
+hoặc cờ `notify` của hàng đợi — cả hai là **cấu hình**, không phải tài nguyên.
+Đó là **F50**, và nó nhỏ hơn nhiều so với kế hoạch bên dưới giả định.
+
+Mọi mục dưới đây viết trước kết quả này. Giữ lại vì phần đo lường và các ràng
+buộc vẫn đúng; phần "chọn envelope tài nguyên" thì **không còn là câu hỏi đầu
+tiên**.
+
+---
+
 ## 0c. Cái núm em tưởng, và cái núm thật — đính chính 2026-08-31
 
 **Đính chính 2026-08-31, do review F49 tìm ra và em đã kiểm trên nguồn:** câu

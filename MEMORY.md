@@ -46,31 +46,31 @@ what is not in them:
 and `fromTransaction` run the same SQL, so the pre-F44 note that "B2 never runs
 on the write path" is dead; it described F41's measurement decorator only.
 
-**`STRUCTURAL_CEILING = 460_000` is not a B2 number.** `factPartitionProbes` sums
-the **maximum** loops per `fiscal_year`-filtered partition, so it barely moves
-while the coarse branch collapses; reading it as B2's cost concludes the opposite
-of the truth.
+**`STRUCTURAL_CEILING = 460_000` is not a B2 number** — `factPartitionProbes`
+sums the **maximum** loops per `fiscal_year`-filtered partition, so reading it as
+B2's cost concludes the opposite of the truth.
 
-**Auto-analyse still flips the plan; B2 made it not matter, not go away.**
-Edges accumulate one set per hierarchy version, so auto-analyse fires around the
-**fourth** org-structure version — an ordinary reorg. Two things I asserted and
-got wrong: the slow plan is not production's default via autovacuum
-(`50 + 0.1 × rows` against 17 edges never fires), and the table is not
-permanently unanalysed either.
+**Auto-analyse still flips the plan; B2 made it not matter, not go away.** Edges
+accumulate one set per hierarchy version, so it fires around the **fourth**
+org-structure version — an ordinary reorg. Two things I asserted and got wrong:
+the slow plan is not production's default via autovacuum (`50 + 0.1 × rows`
+against 17 edges never fires), nor is the table permanently unanalysed.
 
-**Exact-two concurrency in F35 is a validity witness, not a D28 invariant** —
-D28 defines a load-shed *ceiling*, so one session means the race was not
-exercised, not that the ceiling broke.
+**Exact-two concurrency in F35 is a validity witness, not a D28 invariant** — D28
+defines a load-shed *ceiling*, so one session means the race was not exercised.
 
-**The wall is queue drain, and the drain is sequential — corrected 2026-08-31.**
-All of C3's p95 comes from the queued path. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
-is an **admission** ceiling shared by both paths; the queue has **one** worker
-(`boss.work` called once with no options, pg-boss `localConcurrency ?? 1`) and a
-sequential `for await` handler (`submit-queue.service.ts:339`), so **queued jobs
-drain one at a time**. Raising the semaphore admits more work *inline*; it does
-not make the worker faster. Earlier notes calling the drain rate "two concurrent
-recalculations" are wrong, and the three knobs that could widen it are pg-boss
-concurrency, replicas, or a cheaper recalculation.
+**The queued path's cost is a two-second poll — F49, measured 2026-08-31.** Queue
+wait `1,852.7 ms` against processor service time `835.9 ms`. pg-boss defaults
+`pollingInterval` to 2,000 ms, `createQueue` is called bare so the queue's
+`notify` stays false, and the worker sleeps the remainder of the interval after
+each job. Predicted gap `2000 − 835.9 = 1,164.1`; 23 observed gaps mean
+`1,185.6`, **1.9% off**. Wave time is `(queued per wave) × 2,000 ms`: admission
+2 → 3 queued → p95 `6,060`; admission 3 → 2 → `4,004`; admission 5 → 0 → `883`,
+inside the gate. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is an **admission**
+ceiling, not a drain rate, and the queue has one worker with a sequential
+handler. **Admission 5 is not the fix**: the pilot shape is eighteen units, where
+5 still queues thirteen. The fix this points at is `pollingIntervalSeconds` or
+the notify flag, and F50 tests it.
 Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
 the envelope, measure it and hand PTSC the requirement — that is B1.5, not a
 question parked behind PTSC.
