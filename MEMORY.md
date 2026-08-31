@@ -195,6 +195,16 @@ second run marks it pre-existing and skips it. F47 left `tide-local` and
 `k3d-tide-registry` behind that way; I removed them at merge. Check `k3d cluster
 list` when closing a round that ran the delivery test more than once.
 
+**`brief-language-check` now covers `PROMPT-*` too, 2026-08-31.** Its `HANDOFF`
+regex matched `BRIEF-`/`UAT-E2E-`/`CODEX-` only, so the ten-plus
+`founder docs/PROMPT-*.md` handoffs — executed by the same five models — were
+unguarded, and a Vietnamese prompt would have reproduced J13/J14 silently. Added
+the `PROMPT-` arm, a `BRIEF_LANGUAGE_CHECK_DIRECTORY` override mirroring
+`brief-check.mjs`, and `tools/brief-language-check-{fixtures,tests}/` in the
+sibling-guard shape (green English + watched-red Vietnamese `PROMPT-FIXTURE.md`,
+folded into `pnpm brief-language-check`). Threshold and exemptions untouched;
+real tree passes at 77 documents.
+
 **New debt from the line:** `MAX_UNANALYSED_SPREAD = 0.2` is unstable — CI run
 `33323043172` scored `0.633` on a tree whose only resolver change had already
 passed CI. Mitigated with **one retry**, threshold untouched, retry reported as

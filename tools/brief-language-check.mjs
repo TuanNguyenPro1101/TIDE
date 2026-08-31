@@ -14,8 +14,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIRECTORY = 'founder docs';
-const HANDOFF = /^(BRIEF-|UAT-E2E-|CODEX-).*\.md$/;
+const DIRECTORY = process.env.BRIEF_LANGUAGE_CHECK_DIRECTORY ?? 'founder docs';
+// PROMPT-* files are handoff artefacts too: the same five models execute from
+// them, so the English rule applies identically and a Vietnamese prompt would
+// reproduce the J13/J14 failure with nothing catching it.
+const HANDOFF = /^(BRIEF-|UAT-E2E-|CODEX-|PROMPT-).*\.md$/;
 const THRESHOLD = 0.4;
 const VIETNAMESE = /[ăâđêôơưĂÂĐÊÔƠƯáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/u;
 

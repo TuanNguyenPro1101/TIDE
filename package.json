@@ -19,7 +19,7 @@
     "demo:preflight": "node tools/demo-preflight.mjs",
     "demo:preflight:test": "node tools/demo-preflight-tests/check-demo-preflight.mjs",
     "build": "pnpm -r --if-present build",
-    "brief-language-check": "node tools/brief-language-check.mjs",
+    "brief-language-check": "node tools/brief-language-check.mjs && node tools/brief-language-check-tests/check-handoff-language.mjs",
     "brief-check": "node tools/brief-check.mjs",
     "brief-check:test": "node tools/brief-check-tests/check-brief-version-identity.mjs"
   },
