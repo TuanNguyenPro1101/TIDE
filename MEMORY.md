@@ -152,6 +152,49 @@ not exist in that harness.
 yet:** drain rate is bought with CPU and replicas, and B3.3 has not told us what
 PTSC will give. Full write-up in `REPORT-PERFORMANCE-LINE-F38-F46.md`.
 
+**The logo landed, 2026-08-31 (`4460c20`).** The founder's lockup is in
+`apps/web/public/brand/`, transparent-keyed from the master. It goes on light
+surfaces only: the wordmark is the same navy as the navigation rail and vanishes
+on it, and the glyph's internal gaps are background rather than ink, so they
+close up on a dark ground — the rail gets the square mark on its own light tile
+instead. Adding a PNG to the web image needs a `container-licences.json`
+declaration with a notice file beside it, or the `images` job goes red.
+
+**F47 and F48, merged 2026-08-31 (`eac6da6`, `6cb367b`).** Both operational
+items from the assessment. Merged main is green here at 62 files / 306 tests.
+
+- **F47 added `/readyz`** with a live `select 1` and both queue startup states,
+  moved only the Helm readinessProbe, and left `/healthz` dependency-free as
+  liveness. **B2.3 is half closed, not closed:** `queueStatus` is written only
+  in the start path (`submit-queue.service.ts:85-109`) and the runtime error
+  handler at `:230` only logs, so a pg-boss connection that dies after boot
+  still reads `connected` forever. Runtime queue health needs a heartbeat round.
+- **F47 found a hazard it was told not to fix, now B2.8:**
+  `submit-coordinator.service.ts:188` commits `PROCESSING` before `:197`
+  enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`, and the only reconciler runs
+  inside the queue service after the boss starts. With pg-boss down a load-shed
+  submit can strand. `submission` state machine is Ask first.
+- **F48 closed B2.7.** The equality matrix is `resolve-bindings.f48-equality.test.ts`
+  now and vitest collects it, on a laptop and in CI, over two executors —
+  pooled and a default-isolation transaction matching production's
+  `withTransaction`, not F33's `repeatable read`. It proves executor parity,
+  **not** write-path parity; the review corrected my brief on that.
+
+**Both F47 and F48 briefs came back `NO-GO` from review, ten blockers between
+them, all upheld.** Three of F47's were faults already logged in `CLAUDE.md`: a
+proxy acceptance (the cluster leg proved the endpoint answers, not that the
+kubelet uses it), a claim about source I had not opened, and a control that
+could not fail for the reason it named. One was worse — the brief contradicted
+`apps/api/AGENTS.md`, a package file I had not read. F48's worst was mine too:
+Scope forbade the very baseline edits its own controls required.
+
+**A round that runs `delivery-test.sh` twice leaks a cluster.** The
+`CLUSTER_WAS_PRESENT` guard correctly refuses to delete what it did not create,
+but it cannot tell the founder's cluster from the round's own first run, so the
+second run marks it pre-existing and skips it. F47 left `tide-local` and
+`k3d-tide-registry` behind that way; I removed them at merge. Check `k3d cluster
+list` when closing a round that ran the delivery test more than once.
+
 **New debt from the line:** `MAX_UNANALYSED_SPREAD = 0.2` is unstable — CI run
 `33323043172` scored `0.633` on a tree whose only resolver change had already
 passed CI. Mitigated with **one retry**, threshold untouched, retry reported as
