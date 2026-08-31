@@ -7,9 +7,9 @@ F47_SCHEMA_HAS_ALL_THREE_CHECKS=YES
 F47_LASTERROR_SERIALISED=NO
 F47_HELM_READINESS_MOVED=YES
 F47_PROOF1_METHOD=CLOSED_PORT
-F47_PROOF1_HEALTHZ_STATUS=NOT_RUN
-F47_PROOF1_READYZ_STATUS=NOT_RUN
-F47_PROOF1_QUEUE_FIELDS_PRESENT=NO
+F47_PROOF1_HEALTHZ_STATUS=200
+F47_PROOF1_READYZ_STATUS=503
+F47_PROOF1_QUEUE_FIELDS_PRESENT=YES
 F47_PROOF2_RUN=NO
 F47_PROOF3_PROBE_PATHS=NOT_RUN
 F47_PROOF4_WEB_FALLBACK_HTML=NOT_RUN
@@ -44,6 +44,10 @@ readiness rule rather than a proof of this one.
 
 ## What I could not do
 
-I could not run Proof 1, the k3d delivery proofs 2–4, their watched-red
-controls, or the closed-port controls before handback. Proof 4's web-fallback
-leg still needs to be added; therefore this remains a blocked handoff.
+Closed-port Proof 1 ran with `DATABASE_URL` at `127.0.0.1:1`: `/healthz` body
+was `{"status":"ok","service":"api","version":"f47"}` with 200 and
+`/readyz` body was `{"status":"not_ready","service":"api","version":"f47","checks":{"database":{"state":"failed"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"starting"}}}` with 503. This is the same four-fact assertion as the CI leg.
+
+I could not run the k3d delivery proofs 2–4 or their watched-red controls.
+Proof 4's web-fallback leg still needs to be added; therefore this remains a
+blocked handoff.
