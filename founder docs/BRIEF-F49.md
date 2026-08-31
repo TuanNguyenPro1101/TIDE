@@ -1,21 +1,25 @@
 # BRIEF F49 — what one queued recalculation costs, and whether admitting the burst inline meets the gate
 
-**Version 2.** v1 (`b5e2b74`) was reviewed and returned `NO-GO`: six blockers and
-two advisories, **all eight upheld after I checked each against the source**.
-They were not detail faults. **v1's premise was wrong** — it called
-`SUBMIT_MAX_CONCURRENT_RECALCULATIONS` the drain rate, and it is an admission
-ceiling. The round is rebuilt around what the instrument can actually establish.
+**Version 3.** v1 (`b5e2b74`) returned `NO-GO` with six blockers and two
+advisories; v2 (`b981357`) returned `NO-GO` with four more, six of the original
+eight marked fixed. **All twelve upheld after I checked each on the source.** Two
+review rounds is this project's limit, so v3's corrections are inline and this
+version ships.
+
+Verifying v2's first blocker found the thing this whole line has been looking
+for — see "The two-second poll" below. It is the strongest reason to run the
+round, and it is now a **prediction registered before the measurement**.
 
 Measurement round with one small product change, `apps/api` + `packages/shared`.
 Target model: **terra**. Advances **B1.5**.
 
 ## Revision
 
-This is **v2**, written against `01f5136` on local `main`. **Twenty commits are
-unpushed at the time of writing** — v1 said fourteen, and at v1's own commit the
-count was ten; `git rev-list --count origin/main..main` is the command, and I did
-not run it. v1 also said its commit added only the brief; `b5e2b74` added the
-brief, the B1 plan and the review prompt.
+This is **v3**, written against `b981357` on local `main`, which is v2's own
+commit. `git rev-list --count origin/main..b981357` returns **22**; the commit
+adding v3 makes it 23. v1 claimed fourteen without running that command and
+claimed its commit held only the brief, when it held three documents — both
+corrected in v2 and stated here so the correction survives.
 
 The last green CI is `9b69b85`. Since then `main` gained the PDF number-format
 fix (`163a7fa`) and the queue-drain corrections below. No file this round reads
@@ -49,14 +53,40 @@ Two consequences v1 also missed:
 - **Admission 8 is untestable on this workload.** `f37.ts:546` runs one wave of
   five and waits for it, so nothing ever offers a sixth concurrent submission.
 
+## The two-second poll — found while checking v2's review, and now a prediction
+
+`boss.work(...)` takes the base polling interval, and pg-boss defaults
+`pollingInterval` to **2,000 ms** (`pg-boss/dist/attorney.js:499-501`). The fast
+path that would bypass it is NOTIFY, and it is active only when the **queue row**
+opted in — `notify bool NOT NULL DEFAULT false` (`pg-boss/dist/plans.js:144`),
+and `submit-queue.service.ts:253` calls `createQueue(SUBMIT_QUEUE_NAME)` with no
+options. So **notify is off and the worker falls back to the two-second poll**;
+after each job the loop delays the remainder of the interval
+(`pg-boss/dist/worker.js:76-80`).
+
+F46 measured the queued path at `1,966` → `3,963` → `6,260 ms`. Those are close
+to one, two and three two-second polls. **That fit is a hypothesis, not a
+finding** — it is also what a per-job cost near 2,000 ms would produce, which is
+exactly why it has to be measured rather than argued.
+
+**Registered before measuring, so Part A is a test and not a fishing trip:** I
+predict the queued job's **queue wait** will be the largest of Part A's four
+intervals, on the order of the polling interval, and that processor execution
+will be a minority of the queued path's wall-clock. **If the queue wait comes
+back small, this prediction is wrong and the report must say so plainly** — a
+prediction that cannot be wrong is not one.
+
+If it holds, the drain knob is neither replicas nor worker concurrency but a
+configuration value, and F50 becomes a much smaller round.
+
 ## The decision I made, and why
 
 The founder left this to me. **This round does not touch pg-boss's
 `localConcurrency` or `batchSize`.**
 
-Widening the worker is the only change that would raise the drain rate, and it
-is tempting because it is one option object. It is refused here for two reasons,
-and the first is the stronger:
+Widening the worker is **not** the only change that would raise the drain rate —
+the polling interval and the queue's notify flag are two others, and v2 said
+otherwise. It is still refused here, for two reasons:
 
 1. **We do not yet know what one queued job costs or where the cost goes.**
    Choosing a concurrency before that is the same error v1 made one level up —
@@ -64,13 +94,15 @@ and the first is the stronger:
    single-threaded process, more worker concurrency buys interleaving and no
    throughput.
 2. `submit-queue.service.ts` is where **B2.8** lives — a load-shed submit can
-   strand as `PROCESSING` when pg-boss is down. Raising concurrency in that file
-   while a stranding hazard is open makes the hazard more likely to fire and
-   harder to attribute.
+   strand as `PROCESSING` when pg-boss is down. **That is a scope boundary, not
+   a causal claim**: v2 asserted that raising concurrency makes B2.8 likelier to
+   fire and the review was right that the code does not establish it. The reason
+   to leave the file alone is that an open hazard in it makes any change there
+   harder to attribute, not that this change would trigger it.
 
-So the drain knob stays closed and this round produces the number that decides
-it. **If Part A shows the per-job cost, the required concurrency is arithmetic,
-not a sweep.**
+So every drain knob stays closed and this round produces the numbers that decide
+which one to reach for. A round that changes a setting before measuring the
+interval it governs is guessing with extra steps.
 
 ## Part A — what one queued recalculation costs, and where
 
@@ -96,25 +128,43 @@ CPU beside them, and **label a low CPU share `UNATTRIBUTED_NON_CPU`, never
 polling and the queue's own work all land in the denominator. Only the database
 interval may support a `DATABASE_BOUND` reading, and only if it dominates.
 
-**Classification, fixed before any measurement:**
+**Classification, fixed before any measurement. Note what the database interval
+is and is not:** it is *client-observed elapsed time around an awaited driver
+call*, so it includes the time Node takes to resume and process the response. A
+fast query outstanding while a long CPU callback blocks the loop shows up as a
+long database call. It is therefore never on its own evidence about PostgreSQL.
 
 | Condition | Verdict |
 |---|---|
-| database time ≥ **0.6** × processor execution | `DATABASE_BOUND` |
-| process CPU ≥ **0.6** × processor execution **and** database < 0.3 × it | `CPU_BOUND` |
+| database elapsed ≥ **0.6** × processor execution **and** CPU < **0.3** × it | `DATABASE_BOUND` |
+| database elapsed ≥ **0.6** × processor execution **and** CPU ≥ **0.3** × it | `DB_CALL_ELAPSED_DOMINANT` — the calls are long, the cause is not established |
+| process CPU ≥ **0.6** × processor execution **and** database < **0.3** × it | `CPU_BOUND` |
 | neither | `MIXED` — say which interval is largest |
 
-**The instrument carries its own control, with numeric bands.** Calibrate
-against two synthetic workloads in the harness, never on the product path:
+**High CPU and high call duration together are never reported as database-bound.**
+That combination is the counterexample the second review raised, and it is the
+one an event-loop stall produces.
 
-- a pure-CPU loop of ~1,000 ms: the CPU share must be **≥ 0.9** and the measured
-  database time **≤ 50 ms**;
-- a `SELECT pg_sleep(1)`: the database share must be **≥ 0.9** and the CPU share
-  **≤ 0.1**.
+**Every channel carries its own control, with numeric bands.** Two controls
+calibrate scale; two more calibrate the clocks the round invents. **v2 had only
+the first pair, and an instrument reporting a flat zero for queue wait and
+limiter wait would have passed both and still published four intervals.**
 
-If either band is missed the verdict is `INSTRUMENT_FAILED` and **no
-classification is reported**. An instrument that fails its own control does not
-get to name a bottleneck.
+| Control | Band |
+|---|---|
+| a pure-CPU loop of ~1,000 ms | CPU share **≥ 0.9**, database elapsed **≤ 50 ms** |
+| `SELECT pg_sleep(1)` | database share **≥ 0.9**, CPU share **≤ 0.1** |
+| **overlap**: a `pg_sleep(1)` outstanding while a ~1,000 ms CPU loop runs | both shares high; the verdict must be `DB_CALL_ELAPSED_DOMINANT`, **not** `DATABASE_BOUND` |
+| **queue wait**: enqueue, then hold the worker off for a known delay | measured queue wait within **±20%** of that delay, and **> 0** |
+| **limiter wait**: occupy the admission ceiling for a known delay, then release | measured limiter wait within **±20%** of that delay, and **> 0** |
+
+**Watch the last two fail**: zero out each channel in turn and show its control
+going red. A channel that reads zero under every condition is not a measurement,
+and a queued-job existence witness proves routing, not clocks.
+
+If any band is missed the verdict is `INSTRUMENT_FAILED` and **no classification
+is reported**. An instrument that fails its own control does not get to name a
+bottleneck.
 
 ## Part B — does admitting the whole burst inline meet the gate
 
@@ -161,14 +211,32 @@ Record per point:
   with a stranded submission is a failure, not a slow number — and it is B2.8
   showing itself. Say so; do not retry it away.
 
-## Part C — the arithmetic the sequential drain implies
+## Part C — service demand, dispatch gaps, and candidate knobs
 
-No measurement. From Part A's per-job cost `c` and the observed queued count per
-wave `q`, state what a sequential worker implies for wave completion (`q × c`
-after the inline work), and what worker concurrency `k` would be needed to bring
-a five-wide burst inside the gate. **Write it as a requirement for F50 to test,
-labelled arithmetic, not as a result.** This is the number the closed drain knob
-is waiting for.
+No new measurement; two things to write down and one to stop short of.
+
+**Define `c` as processor service time** — Part A's `processor.process()`
+interval, and nothing else. It must not include queue wait, or the first job's
+polling phase would be folded into a per-job constant and every later job
+inherits it.
+
+**`q × c` is idealised service demand, not a predicted completion.** With `q`
+the queued count per wave, `q × c` is what the work would take on a worker that
+never waited. The real sequence adds a **dispatch gap** before each job — the
+poll — and queued work can start as soon as **one** admission slot frees, not
+after all inline work ends. So:
+
+- **Record the actual dispatch gaps** from Part B's waves: handler entry of job
+  *n* minus completion of job *n−1*. That series, beside `c`, is the useful
+  output.
+- State candidate worker concurrencies `k`, and candidate polling intervals,
+  **as hypotheses for F50 to test**. Do not write "the required concurrency is
+  `k`", and do not publish a predicted p95. v2 did the first and the review was
+  right that the arithmetic does not support it.
+
+Whichever knob the numbers point at, F50 tests it against witnessed worker
+overlap and a fixed admission ceiling, with the handoff, retry and idempotency
+protections intact — a larger option value on its own is not the experiment.
 
 ## Reporting the sweep — three separate quantities, each tied to a named point
 
@@ -185,8 +253,24 @@ three quantities that cannot disagree:
   10% over the previous, or `NONE_OBSERVED` if improvement continued through the
   last point.
 
-Any point that could not be measured is `NOT_MEASURED` with its reason; a sweep
-that errored at the first point reports `NONE` for the first two.
+**An error at one point does not end the sweep.** Run every planned admission;
+a point that errors is recorded and the next one still runs, because the points
+are independent configurations and a gap in the middle is information.
+
+Every quantity is derived from **valid points only** — a point is valid when all
+25 submissions reached a terminal state and the F49 validator accepted every
+wave:
+
+- `F49_LOWEST_PASSING` and `F49_BEST_POINT` consider valid points only, and are
+  `NONE` when no valid point exists.
+- `F49_DIMINISHING_AT` needs **adjacent valid points**. If the neighbour is
+  invalid — 2 valid, 3 errored, 5 valid — it is **`NOT_DETERMINABLE`**, never
+  `NONE_OBSERVED` and never a silent comparison of 5 against 2. `NONE_OBSERVED`
+  means improvement continued across every adjacent valid pair through the last
+  one.
+- Each point is `VALID`, `FAILED_<reason>` for one that ran and did not qualify,
+  or `NOT_ATTEMPTED` for one never run. These are three different things and the
+  report keeps them apart.
 
 ## Verdict — exhaustive, first matching row
 
@@ -196,15 +280,68 @@ F49_VERDICT=INSTRUMENT_FAILED | COST_ATTRIBUTED | NO_TESTED_ADMISSION_PASSED | I
 
 | Verdict | When |
 |---|---|
-| `INSTRUMENT_FAILED` | Part A's calibration missed either band |
-| `COST_ATTRIBUTED` | Part A classified, and Part B produced at least one measured point that meets the gate |
-| `NO_TESTED_ADMISSION_PASSED` | Part A classified, every point measured cleanly, and none meets the gate |
+| `INSTRUMENT_FAILED` | Any calibration control missed its band, including the two clock controls |
+| `COST_ATTRIBUTED` | Part A classified, and Part B produced at least one **valid** point that meets the gate. It says nothing about the other points — read `F49_POINTS` for those |
+| `NO_TESTED_ADMISSION_PASSED` | Part A classified, **at least one point was valid**, and no valid point meets the gate |
 | `INCONCLUSIVE` | Anything else — name the point you could not produce |
 
 `NO_TESTED_ADMISSION_PASSED` is deliberately **not** called "unreachable on one
 process": this round tests three admission settings on one workload, and it
 cannot speak for a worker that was never widened. **A round that measures a
 failure and reports it precisely is a good round.**
+
+## Report
+
+`founder docs/REPORT-F49.md`, machine-readable block first. **v2 shipped without
+this section — the report contract was lost in the rebuild, and a round with no
+named fields writes whatever it likes.**
+
+```
+F49_VERDICT=INSTRUMENT_FAILED|COST_ATTRIBUTED|NO_TESTED_ADMISSION_PASSED|INCONCLUSIVE
+F49_BOTTLENECK=DATABASE_BOUND|DB_CALL_ELAPSED_DOMINANT|CPU_BOUND|MIXED|UNKNOWN
+F49_QUEUE_WAIT_MS=<n>
+F49_LIMITER_WAIT_MS=<n>
+F49_PROCESSOR_MS=<n>
+F49_DB_ELAPSED_MS=<n>
+F49_CPU_MS=<n>
+F49_POLL_PREDICTION=HELD|REFUTED
+F49_CAL_CPU=<ratio>
+F49_CAL_SLEEP=<ratio>
+F49_CAL_OVERLAP=<verdict it produced>
+F49_CAL_QUEUE_WAIT=<measured>/<injected>
+F49_CAL_LIMITER_WAIT=<measured>/<injected>
+F49_CAL_ZEROED_QUEUE_RED=YES|NO
+F49_CAL_ZEROED_LIMITER_RED=YES|NO
+F49_POINTS=<admission:VALID|FAILED_reason|NOT_ATTEMPTED:p95:max:inline/queued, one per point>
+F49_POOL_SIZE=<n held for the whole sweep>
+F49_POOL_WAITING_PEAK=<n>
+F49_LOWEST_PASSING=<admission>|NONE
+F49_BEST_POINT=<admission>
+F49_BEST_P95_MS=<n from that point>
+F49_BEST_MAX_MS=<n from that point>
+F49_DIMINISHING_AT=<admission>|NONE_OBSERVED|NOT_DETERMINABLE
+F49_DISPATCH_GAPS_MS=<series>
+F49_SERVICE_DEMAND_MS=<q × c, idealised>
+F49_STRANDED_SUBMISSIONS=<n>
+F49_WIRING_CONTROL_RED=YES|NO
+F49_STATS_STATE=five-tables-plus-edge-analysed
+F49_ARCH=arm64|x86_64
+F49_SUITE=PASS|FAIL
+```
+
+`F49_POLL_PREDICTION` is `REFUTED` whenever the queue wait is **not** the largest
+of Part A's four intervals. Recording a refuted prediction is the point of having
+made it.
+
+`F49_BEST_P95_MS` and `F49_BEST_MAX_MS` come from `F49_BEST_POINT` and from no
+other point. `F49_SUITE` is `pnpm lint && pnpm typecheck && pnpm -F api test` —
+the suite, not a measurement's outcome.
+
+Then: the five calibration results with their bands; the four intervals with
+their shares; the per-point table; the dispatch-gap series; the candidate knobs
+as hypotheses; the verdict row that decided; and **what you could not do.**
+
+Every millisecond is a number **on an ARM64 laptop**. Say so in those words.
 
 ## The product change, and its exact boundary
 
@@ -312,6 +449,43 @@ report must say so in those words and must not claim the pilot gate is met.
 It says nothing about three to five templates (the product has two, B4.10), about
 PTSC's hardware, or about the production connection count, which it reports as
 arithmetic and does not measure.
+
+## Changed from v2
+
+Four upheld blockers from the second review, plus what checking the first of them
+turned up.
+
+- **The two-second poll.** Checking v2's Part C blocker found pg-boss's default
+  `pollingInterval` of 2,000 ms and `notify` defaulting to false on the queue
+  row, with `createQueue` called bare. That plausibly explains F46's queued
+  ladder better than any per-job cost, so it is now a **prediction registered
+  before the measurement**, refutable, with a field of its own.
+- **Part C no longer prescribes a required concurrency.** `c` is defined as
+  processor service time, `q × c` is labelled idealised service demand, actual
+  dispatch gaps are recorded, and candidate knobs are hypotheses for F50. v2's
+  arithmetic ignored the dispatch gap entirely and could not have predicted a
+  completion.
+- **A long database call is not a PostgreSQL finding.** The interval is
+  client-observed elapsed time around an awaited driver call, so an event-loop
+  stall inflates it. High CPU with high call duration now reports
+  `DB_CALL_ELAPSED_DOMINANT`, never `DATABASE_BOUND`, and an overlap control
+  proves the instrument makes that distinction.
+- **All four channels are calibrated, and two of them watched to fail.** v2
+  calibrated CPU and SQL scale only, so an instrument reading a flat zero for
+  queue wait and limiter wait would have passed and still published four
+  intervals.
+- **An interrupted sweep has defined outcomes.** Points continue after an error;
+  every quantity derives from valid points only; a missing adjacent comparison is
+  `NOT_DETERMINABLE`; and `VALID`, `FAILED_<reason>` and `NOT_ATTEMPTED` are kept
+  apart. `COST_ATTRIBUTED` no longer implies a clean sweep.
+- **The report contract is back.** v2 lost the machine-readable block in the
+  rebuild, which the second review did not flag and I should have caught.
+- **The B2.8 causal claim is withdrawn.** The scope boundary stands — an open
+  hazard in that file makes any change there hard to attribute — but v2 asserted
+  that raising concurrency would make the hazard likelier, and the code does not
+  establish that. v2's "widening the worker is the only change that would raise
+  the drain rate" is also wrong: the polling interval and the notify flag are two
+  others.
 
 ## Changed from v1
 
