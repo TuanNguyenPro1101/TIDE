@@ -181,9 +181,9 @@ thay đổi phạm vi đã ký.
 
 | ID | Câu hỏi | Chặn cái gì |
 |---|---|---|
-| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | Bước 7, 8, 9 — và `role_code` hiện không được enforce, **cố ý**, comment tại `commit.service.ts:1020` |
-| **B3.2** | O3b — mức phân loại an toàn thông tin (1–5) | Từ mức 3 trở lên phát sinh hồ sơ bắt buộc, có thể pentest, và yêu cầu đổ vào kiến trúc |
-| **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | Toàn bộ mô hình triển khai |
+| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | **Trả lời một phần, 2026-08-31.** Trong một đơn vị tách **người lập / người duyệt**; chỉ người duyệt được trả lại; **không có uỷ quyền**; nhiều người lập và nhiều người duyệt cùng lúc. Không thêm cấp. → B4.2 co lại thành **thay đổi phân quyền, không phải sửa máy trạng thái**. **Còn mở hai chỗ:** nhiều người duyệt thì **một chữ ký có đủ không**, và **trạng thái APPROVED của TIDE đến từ đâu** khi phê duyệt pháp lý xảy ra ở eOffice |
+| **B3.2** | O3b — mức phân loại an toàn thông tin (1–5) | **Chưa hỏi được. Giả định của mình, không phải câu trả lời của PTSC: cấp ≤ 2, đi tiếp** (2026-08-31). Kèm ràng buộc đã ghi ở ASK: **không xây gì làm việc nâng cấp khó hơn** — image tự chứa, log JSON ra stdout, không thêm dịch vụ ngoài. Phải hỏi lại trước khi ký hợp đồng pilot |
+| **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | **Giả định, chưa xác nhận chính thức: namespace riêng trong cụm sẵn có** (2026-08-31). Đúng thứ chart đang giả định, không đổi gì. **Nhưng nó chưa trả lời câu mình cần cho hiệu năng:** quota CPU, RAM và số replica cho namespace đó. Không có con số ấy thì câu hỏi nhịp rút hàng đợi vẫn không đo được |
 | **B3.4** | O16 — chính sách PITR | B2.5 |
 | **B3.5** | O17 — có môi trường dev/test riêng không | Chỗ đo số Gate 3 |
 | **B3.6** | O14 — Keycloak client và role mapping trong realm sẵn có | SSO thật |
@@ -195,7 +195,7 @@ thay đổi phạm vi đã ký.
 | ID | Việc | Bước |
 |---|---|---|
 | **B4.1** | Ký số qua API của PTSC | 8 |
-| **B4.2** | Nhiều cấp duyệt + rẽ nhánh + uỷ quyền, enforce `role_code` | 7 |
+| **B4.2** | ~~Nhiều cấp duyệt + rẽ nhánh + uỷ quyền~~ → **tách người lập/người duyệt và enforce `role_code`** | 7. B3.1 bỏ uỷ quyền và không thêm cấp, nên phần còn lại là phân quyền: `workflow_route.role_code` **đã có sẵn** và seed đã đặt `UNIT_APPROVER`; `commit.service.ts:1023` cố ý chưa khớp nó. Cần thêm vai người lập, khớp vai khi duyệt, và chặn trả lại cho người duyệt. **Đổi cả đăng nhập demo và `UAT.md`** vì cả bốn tài khoản đơn vị hiện là `UNIT_APPROVER` |
 | **B4.3** | Nhắc việc / cảnh báo quá hạn qua email | 2, 10 |
 | **B4.4** | Thuộc tính dự báo trên bản ghi hợp đồng | 5 |
 | **B4.5** | Ghi ngược Data Platform | 12 |
