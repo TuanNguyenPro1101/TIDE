@@ -136,6 +136,7 @@ hành, không phải trình diễn.
 | **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **MỞ LẠI 2026-08-29 theo founder, và đang chạy.** F37-R1 `INVALID`; F37-R2 dùng đúng 18 đơn vị nhưng chỉ hai template thật, kết luận cục bộ `FAIL`, pilot gate `NO`. Từ đó tuyến F38–F46 đã chạy — xem mục "Tuyến hiệu năng F38–F46" bên dưới. Ngưỡng p95 < 2 s / trần 3 s **không nới**. F46 đang đo lại chính màn hình F37 với B2 trong source |
 | **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
+| **B1.5** | **Mới 2026-08-31.** Tìm envelope tài nguyên nhỏ nhất làm B1.2 đạt — số replica, CPU, RAM, `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` — rồi **giao con số cho PTSC cấp** | Ra một yêu cầu tài nguyên, không phải một ngưỡng mới. Ngưỡng vẫn là p95 < 2 s / trần 3 s |
 
 ### B1b — Tuyến hiệu năng F38–F46, cập nhật 2026-08-30
 
@@ -183,7 +184,7 @@ thay đổi phạm vi đã ký.
 |---|---|---|
 | **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | **Trả lời một phần, 2026-08-31.** Trong một đơn vị tách **người lập / người duyệt**; chỉ người duyệt được trả lại; **không có uỷ quyền**; nhiều người lập và nhiều người duyệt cùng lúc. Không thêm cấp. → B4.2 co lại thành **thay đổi phân quyền, không phải sửa máy trạng thái**. **Đã trả lời nốt cùng ngày:** nhiều người duyệt thì **một chữ ký là đủ** — đúng hành vi hiện tại, `workflow_route` seed đặt `is_final = TRUE` ở bước 1 nên một lần duyệt là chốt, **không phải làm gì**. Và `APPROVED` của TIDE **đích đến là (b)** — do eOffice bật — nhưng **chưa biết tích hợp thế nào nên đưa vào backlog (B4.9)**; GĐ1 duyệt trong TIDE. **B3.1 coi như đã chốt.** |
 | **B3.2** | O3b — mức phân loại an toàn thông tin (1–5) | **Chưa hỏi được. Giả định của mình, không phải câu trả lời của PTSC: cấp ≤ 2, đi tiếp** (2026-08-31). Kèm ràng buộc đã ghi ở ASK: **không xây gì làm việc nâng cấp khó hơn** — image tự chứa, log JSON ra stdout, không thêm dịch vụ ngoài. Phải hỏi lại trước khi ký hợp đồng pilot |
-| **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | **Giả định, chưa xác nhận chính thức: namespace riêng trong cụm sẵn có** (2026-08-31). Đúng thứ chart đang giả định, không đổi gì. **Nhưng nó chưa trả lời câu mình cần cho hiệu năng:** quota CPU, RAM và số replica cho namespace đó. Không có con số ấy thì câu hỏi nhịp rút hàng đợi vẫn không đo được |
+| **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | **Giả định, chưa xác nhận chính thức: namespace riêng trong cụm sẵn có** (2026-08-31). Đúng thứ chart đang giả định, không đổi gì. **Founder xác nhận phần cứng xin theo nhu cầu, nên quota không phải blocker** — hướng phụ thuộc đảo lại: mình chọn envelope, đo, rồi giao con số cho PTSC cấp. Đó là B1.5 |
 | **B3.4** | O16 — chính sách PITR | B2.5 |
 | **B3.5** | O17 — có môi trường dev/test riêng không | Chỗ đo số Gate 3 |
 | **B3.6** | O14 — Keycloak client và role mapping trong realm sẵn có | SSO thật |
@@ -256,8 +257,9 @@ không**.
 ký hợp đồng pilot. B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập phục hồi →
 B4.1/B4.2 → hai kỳ chạy thật.
 
-**Một câu hỏi mới nằm trên đường găng hiệu năng:** quota CPU/RAM và số replica
-của namespace. B3.3 cho biết mô hình triển khai chứ không cho biết con số ấy, và
-không có nó thì nhịp rút hàng đợi — bức tường còn lại sau F38–F46 — không đo được.
+**Hiệu năng không còn chờ PTSC.** Phần cứng xin theo nhu cầu, nên thay vì đợi
+một con số, mình **chọn envelope nhỏ nhất đạt ngưỡng, đo, rồi giao yêu cầu tài
+nguyên** — B1.5. Bức tường còn lại sau F38–F46 là nhịp rút hàng đợi, và đó là
+bài toán chỉnh núm cộng đo tải database, không phải tối ưu code.
 
 **Không mở pilot khi B1.2, B2.5, B5.2 chưa xong. B3.1, B4.0/D65 đã đóng.**
