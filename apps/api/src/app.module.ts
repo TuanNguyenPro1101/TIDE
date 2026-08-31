@@ -9,6 +9,7 @@ import { createWorkbookFileStore } from './binding/file-store';
 import { PostgresAppUserRepository } from './data/app-user.repository';
 import { PostgresBindingRepository } from './data/binding.repository';
 import { PostgresExportRepositoryFactory } from './data/export.repository';
+import { PostgresReadinessRepository, READINESS_REPOSITORY } from './data/readiness.repository';
 import { PostgresSubmissionRepositoryFactory } from './data/submission.repository';
 import { CatalogueModule } from './catalogue/catalogue.module';
 import { ExportModule } from './export/export.module';
@@ -28,6 +29,7 @@ import { JsonLogger } from './json.logger';
 import { IssuanceModule } from './issuance/issuance.module';
 import { LiquidityReportModule } from './reports/liquidity-report.module';
 import { MeModule } from './me/me.module';
+import { ReadinessController } from './readiness.controller';
 import { SubmissionModule } from './submission/submission.module';
 import { SubmissionSubmitQueueService } from './submission/submit-queue.service';
 import { TemplatePublishModule } from './template-publish/template-publish.module';
@@ -101,8 +103,11 @@ export class AppModule implements NestModule {
 
     return {
       module: AppModule,
-      controllers: [AppController],
-      providers: [{ provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware }],
+      controllers: [AppController, ReadinessController],
+      providers: [
+        { provide: REQUEST_CONTEXT_MIDDLEWARE, useValue: requestContextMiddleware },
+        { provide: READINESS_REPOSITORY, useValue: new PostgresReadinessRepository(database) },
+      ],
       imports: [
         AdministrationModule.forRoot({ database }),
         CatalogueModule.forRoot({ database }),

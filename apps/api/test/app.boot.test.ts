@@ -53,6 +53,7 @@ describe('the application boots with its routes mounted', () => {
 
     expect(routes).toEqual(expect.arrayContaining([
       'GET /healthz',
+      'GET /readyz',
       'GET /catalogue',
       'GET /administration',
       'GET /me',
