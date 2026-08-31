@@ -1,0 +1,22 @@
+TIDE brand assets
+=================
+
+Copyright (c) 2026 the TIDE project. All rights reserved.
+
+These files are the product's own logo, not third-party artwork, and they carry
+no open-source licence: they are redistributed inside the web image because the
+application renders them, and for no other purpose.
+
+Files
+-----
+
+tide-logo.png  Horizontal lockup — glyph and wordmark. Transparent background,
+               so it may only be placed on a light surface: the wordmark is the
+               same navy as the dark navigation rail and disappears on it.
+tide-mark.png  Square glyph on its own light tile, for the navigation chip and
+               the browser tab. The tile is deliberate — the glyph's internal
+               gaps are background, and on a dark surface they close up.
+
+Both are derived from the master supplied by the founder on 2026-08-31 by
+keying the flat studio background to alpha and trimming to the artwork; no
+colour, proportion or geometry was altered.

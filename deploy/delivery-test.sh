@@ -3613,6 +3613,56 @@ prove_spa_assets_load() {
   echo "[delivery-test] SPA bundle through ingress: $asset_path ($(wc -c < "$asset_file" | tr -d '[:space:]') bytes, not HTML)"
 }
 
+prove_brand_assets_load() {
+  # The brand files are the only images the app ships, and nginx serves this
+  # SPA with `try_files $uri $uri/ /index.html`: a file that did not make it
+  # into the image comes back as the HTML document with a 200, so the app
+  # renders a broken image and no status code anywhere says why. Enumerated
+  # from the repository, never from a list kept here — the first asset nobody
+  # remembered to add would otherwise pass in silence.
+  #
+  # What red looks like, watched on purpose: delete one PNG from
+  # apps/web/public/brand, rebuild the web image, and this reports
+  #   the ingress served HTML where a brand asset should be: /brand/<name>.png
+  local brand_dir="$REPOSITORY_ROOT/apps/web/public/brand"
+  local asset_file="$TMP_DIR/brand-asset.bin"
+  local signature=""
+  local count=0
+  local name=""
+
+  if [ ! -d "$brand_dir" ]; then
+    echo "[delivery-test] the brand asset directory is missing: $brand_dir" >&2
+    return 1
+  fi
+
+  # `find`, not a `*.png` glob: under `set -u` an unmatched glob would reach
+  # curl as the literal string `*.png`, and the failure would read as a missing
+  # asset rather than as an empty directory.
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    count=$((count + 1))
+    if ! curl --fail --silent --show-error --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --output "$asset_file" \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/brand/${name}"; then
+      echo "[delivery-test] a brand asset is not reachable through the ingress: /brand/$name" >&2
+      return 1
+    fi
+    signature="$(head -c 8 "$asset_file" | od -An -tx1 | tr -d ' \n')"
+    if [ "$signature" != "89504e470d0a1a0a" ]; then
+      echo "[delivery-test] the ingress served HTML where a brand asset should be: /brand/$name" >&2
+      echo "[delivery-test] this is the SPA fallback answering for a file that never shipped" >&2
+      return 1
+    fi
+  done <<< "$(find "$brand_dir" -maxdepth 1 -type f -name '*.png' -exec basename {} \; | sort)"
+
+  if [ "$count" -eq 0 ]; then
+    echo "[delivery-test] no brand asset was found to prove in $brand_dir" >&2
+    return 1
+  fi
+  echo "[delivery-test] brand assets through ingress: $count PNG file(s), none served as HTML"
+}
+
 assert_runtime_config() {
   local config_file="$TMP_DIR/web-runtime-config.body"
   local runtime_issuer=""
@@ -7019,5 +7069,6 @@ prove_dev_headers_rejected
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /
 prove_spa_assets_load
+prove_brand_assets_load
 
 echo "[delivery-test] step 7/7: teardown is registered and will run on exit"

@@ -21,8 +21,7 @@ function StartupFailure() {
     <main className="auth-screen">
       <section className="auth-card" aria-labelledby="startup-heading">
         <div className="brand-lockup auth-card__brand">
-          <span className="brand-mark" aria-hidden="true">{t('app.logoMark')}</span>
-          <span className="brand-word">{t('app.title')}</span>
+          <img alt={t('app.title')} className="brand-logo" src="/brand/tide-logo.png" />
         </div>
         <h1 id="startup-heading">{t('auth.configUnavailableTitle')}</h1>
         <p role="alert">{t('auth.configUnavailable')}</p>

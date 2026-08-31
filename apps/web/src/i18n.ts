@@ -7,7 +7,6 @@ export const resources = {
       app: {
         title: 'TIDE',
         productName: 'Điều phối hồ sơ',
-        logoMark: 'T',
         queue: 'Danh sách hồ sơ',
         progress: 'Theo dõi kỳ',
         detail: 'Chi tiết hồ sơ',

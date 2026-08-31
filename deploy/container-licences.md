@@ -54,6 +54,21 @@ reserved font names must not be used for an altered font, and the font file
 remains under the OFL. A document rendered with the font is not itself an OFL
 font distribution.
 
+## Brand assets
+
+`tide-logo.png` and `tide-mark.png` are the product's own logo, not third-party
+artwork, and they carry no open-source licence. They ship in the web image
+because the SPA renders them. The notice is kept beside them:
+
+- `/usr/share/nginx/html/brand/tide-logo.png` → `COPYRIGHT.txt`
+- `/usr/share/nginx/html/brand/tide-mark.png` → `COPYRIGHT.txt`
+
+Both are derived from the master supplied by the founder on 2026-08-31 by
+keying its flat background to alpha and trimming to the artwork; no colour,
+proportion or geometry was altered. The guard proves the notice travels with
+the files, not that the project owns the mark — ownership is asserted here, by
+a human.
+
 ## Explicit exclusions
 
 These files are found on disk but are not shipping Dockerfiles:

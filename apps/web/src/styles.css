@@ -157,17 +157,20 @@ a {
 }
 
 .brand-mark {
-  display: grid;
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
-  place-items: center;
   border-radius: var(--radius-sm);
-  color: var(--color-nav-text);
-  background: var(--color-accent);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-caps);
+  object-fit: contain;
+}
+
+/* The lockup's wordmark is the same navy as the navigation rail, and the
+   glyph's internal gaps are transparent, so it reads only on a light surface.
+   The rail gets the mark on its own tile instead. */
+.brand-logo {
+  width: 176px;
+  max-width: 100%;
+  height: auto;
 }
 
 .brand-word {
@@ -2339,15 +2342,9 @@ tbody tr:last-child td {
   box-shadow: var(--shadow-menu);
 }
 
-/* The mark was white on white here: it takes its colour from the navy rail it
-   normally sits on, and the sign-in card is not that rail. */
 .auth-card__brand {
   margin-bottom: var(--space-5);
   padding: 0;
-}
-
-.auth-card__brand .brand-word {
-  color: var(--color-text-primary);
 }
 
 .auth-card h1 {

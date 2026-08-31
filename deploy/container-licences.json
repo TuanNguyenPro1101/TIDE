@@ -45,7 +45,16 @@
       "packageManager": "apk",
       "baseline": "deploy/container-packages/tide-web.txt",
       "assetRoots": ["/usr/share/nginx/html"],
-      "assets": []
+      "assets": [
+        {
+          "path": "/usr/share/nginx/html/brand/tide-logo.png",
+          "licenseFile": "/usr/share/nginx/html/brand/COPYRIGHT.txt"
+        },
+        {
+          "path": "/usr/share/nginx/html/brand/tide-mark.png",
+          "licenseFile": "/usr/share/nginx/html/brand/COPYRIGHT.txt"
+        }
+      ]
     }
   ]
 }

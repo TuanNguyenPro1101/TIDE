@@ -115,8 +115,7 @@ function AuthenticationScreen({ auth }: { auth: AuthContextValue }) {
     <main className="auth-screen">
       <section className="auth-card" aria-labelledby="auth-heading">
         <div className="brand-lockup auth-card__brand">
-          <span className="brand-mark" aria-hidden="true">{t('app.logoMark')}</span>
-          <span className="brand-word">{t('app.title')}</span>
+          <img alt={t('app.title')} className="brand-logo" src="/brand/tide-logo.png" />
         </div>
         <p className="section-kicker">{t('app.productName')}</p>
         <h1 id="auth-heading">{t('auth.signInTitle')}</h1>
@@ -459,7 +458,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       />
       <aside className="side-nav" aria-label={t('app.productName')} id="primary-navigation">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">{t('app.logoMark')}</span>
+          <img alt="" aria-hidden="true" className="brand-mark" src="/brand/tide-mark.png" />
           <span className="brand-word">{t('app.title')}</span>
         </div>
 
