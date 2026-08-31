@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
-import { SEED_IDS } from '@tide/db';
+import { SEED_IDS, type TideDatabase } from '@tide/db';
 
 import type { BindingRecord } from '../../src/binding/types';
 import { InMemoryWorkbookFileStore } from '../../src/binding/file-store';
 import { loadDemoOpeningBalances } from '../../src/demo/opening-balances';
 import { publishDemoWorkbook } from '../../src/demo/publish';
 import { PostgresBindingRepository } from '../../src/data/binding.repository';
-import { createTestDatabase } from '../support/test-database';
+import { createTestDatabase, type TestDatabase } from '../support/test-database';
 
 const MATRIX_INDICATOR = '00000000-0000-4000-8000-00000000fa11';
 const MATRIX_BINDINGS = {
@@ -51,7 +48,7 @@ function matrixBinding(
   };
 }
 
-async function insertMatrixFacts(database: import('@tide/db').TideDatabase): Promise<void> {
+async function insertMatrixFacts(database: TideDatabase): Promise<void> {
   await database.insertInto('entity').values({
     entity_id: MATRIX_CHILD_ENTITY,
     tenant_id: SEED_IDS.tenant,
@@ -221,7 +218,7 @@ async function insertMatrixFacts(database: import('@tide/db').TideDatabase): Pro
       scenario_id: SEED_IDS.scenarioPlan,
       dim_tuple_id: SEED_IDS.emptyTuple,
       fiscal_year: 2026,
-      source_type: 'INPUT',
+      source_type: 'INPUT' as const,
       currency_code: 'VND',
       is_void: false,
       created_by: 'f29-batch-equality',
@@ -231,214 +228,225 @@ async function insertMatrixFacts(database: import('@tide/db').TideDatabase): Pro
   ]).execute();
 }
 
-function canonicalResult(result: Awaited<ReturnType<PostgresBindingRepository['resolveBindings']>>) {
+type ResolverResult = Awaited<ReturnType<PostgresBindingRepository['resolveBindings']>>;
+
+function canonicalResult(result: ResolverResult): { facts: readonly unknown[]; periods: readonly unknown[] } {
   return {
     facts: [...result.facts].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
     periods: [...result.periods].sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
   };
 }
 
-async function main(): Promise<void> {
+export type EqualityMatrix = {
+  readonly cases: Record<string, unknown>;
+  readonly batchCases: Record<string, unknown>;
+};
+
+export type EqualityExecutor = {
+  readonly name: 'pooled' | 'transaction';
+  execute<T>(database: TideDatabase, callback: (repository: PostgresBindingRepository) => Promise<T>): Promise<T>;
+};
+
+export const pooledExecutor: EqualityExecutor = {
+  name: 'pooled',
+  async execute(database, callback) {
+    return callback(PostgresBindingRepository.fromDatabase(database, SEED_IDS.tenant));
+  },
+};
+
+export const transactionExecutor: EqualityExecutor = {
+  name: 'transaction',
+  async execute(database, callback) {
+    return database.transaction().execute(async (transaction) => callback(
+      PostgresBindingRepository.fromTransaction(transaction, SEED_IDS.tenant),
+    ));
+  },
+};
+
+async function prepareMatrix(testDatabase: TestDatabase): Promise<void> {
+  const fileStore = new InMemoryWorkbookFileStore();
+  await publishDemoWorkbook(testDatabase.database, fileStore);
+  await loadDemoOpeningBalances(testDatabase.database, { demonstrationPeriodCode: '2026-12' });
+  await insertMatrixFacts(testDatabase.database);
+}
+
+export async function runEqualityMatrix(executor: EqualityExecutor): Promise<EqualityMatrix> {
   const testDatabase = await createTestDatabase();
   try {
-    const { database } = testDatabase;
-    const fileStore = new InMemoryWorkbookFileStore();
-    await publishDemoWorkbook(database, fileStore);
-    await loadDemoOpeningBalances(database, { demonstrationPeriodCode: '2026-12' });
-    await insertMatrixFacts(database);
+    await prepareMatrix(testDatabase);
+    return await executor.execute(testDatabase.database, async (repository) => {
+      const publishedBindings = await repository.getBindings(SEED_IDS.templateVersion, SEED_IDS.tenant);
+      const childrenBinding = publishedBindings.find((binding) => binding.bindingId === SEED_IDS.bindings[5]);
+      if (!childrenBinding) throw new Error('The published CHILDREN binding was not found.');
 
-    await database.transaction().setIsolationLevel('repeatable read').execute(async (transaction) => {
-      const repository = PostgresBindingRepository.fromTransaction(transaction, SEED_IDS.tenant);
-    const publishedBindings = await repository.getBindings(SEED_IDS.templateVersion, SEED_IDS.tenant);
-    const childrenBinding = publishedBindings.find((binding) => binding.bindingId === SEED_IDS.bindings[5]);
-    if (!childrenBinding) throw new Error('The published CHILDREN binding was not found.');
+      const resolve = async (
+        binding: BindingRecord,
+        input: {
+          readonly entityId: string;
+          readonly periodId: string;
+          readonly consolidatedSubmissionId?: string;
+        },
+      ) => {
+        const result = await repository.resolveBindings({
+          tenantId: SEED_IDS.tenant,
+          entityId: input.entityId,
+          periodId: input.periodId,
+          bindings: [binding],
+          scenarioId: SEED_IDS.scenarioPlan,
+          watermark: new Date('2026-02-05T09:00:00.000Z'),
+          ...(input.consolidatedSubmissionId === undefined
+            ? {}
+            : { consolidatedSubmissionId: input.consolidatedSubmissionId }),
+        });
+        return {
+          facts: result.facts,
+          periods: result.periods,
+        };
+      };
 
-    const resolve = async (
-      binding: BindingRecord,
-      input: {
-        readonly entityId: string;
-        readonly periodId: string;
-        readonly consolidatedSubmissionId?: string;
-      },
-    ) => {
-      const result = await repository.resolveBindings({
+      const resolveBatch = async (
+        bindings: readonly BindingRecord[],
+        input: {
+          readonly entityId: string;
+          readonly periodId: string;
+          readonly consolidatedSubmissionId?: string;
+        },
+      ) => canonicalResult(await repository.resolveBindings({
         tenantId: SEED_IDS.tenant,
         entityId: input.entityId,
         periodId: input.periodId,
-        bindings: [binding],
+        bindings,
         scenarioId: SEED_IDS.scenarioPlan,
         watermark: new Date('2026-02-05T09:00:00.000Z'),
         ...(input.consolidatedSubmissionId === undefined
           ? {}
           : { consolidatedSubmissionId: input.consolidatedSubmissionId }),
-      });
-      return {
-        facts: result.facts,
-        periods: result.periods,
-      };
-    };
+      }));
 
-    const resolveBatch = async (
-      bindings: readonly BindingRecord[],
-      input: {
-        readonly entityId: string;
-        readonly periodId: string;
-        readonly consolidatedSubmissionId?: string;
-      },
-    ) => canonicalResult(await repository.resolveBindings({
-      tenantId: SEED_IDS.tenant,
-      entityId: input.entityId,
-      periodId: input.periodId,
-      bindings,
-      scenarioId: SEED_IDS.scenarioPlan,
-      watermark: new Date('2026-02-05T09:00:00.000Z'),
-      ...(input.consolidatedSubmissionId === undefined
-        ? {}
-        : { consolidatedSubmissionId: input.consolidatedSubmissionId }),
-    }));
-
-    const cases = {
-      normal: await resolve(publishedBindings.find((binding) => binding.bindingId === SEED_IDS.bindings[7])!, {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-      nothing: await resolve(matrixBinding(MATRIX_BINDINGS.missing), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-      self: await resolve(matrixBinding(MATRIX_BINDINGS.self, {
-        indicatorId: SEED_IDS.indicators.cashOpening,
-        componentKey: 'opening-balance',
-      }), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-      parent: await resolve(matrixBinding(MATRIX_BINDINGS.parent, {
-        indicatorId: SEED_IDS.indicators.cashOpening,
-        componentKey: 'opening-balance',
-        entityScope: 'PARENT',
-      }), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.months[2],
-      }),
-      children: await resolve(childrenBinding, {
-        entityId: SEED_IDS.parent,
-        periodId: SEED_IDS.months[0],
-      }),
-      pinnedChildren: await resolve(childrenBinding, {
-        entityId: SEED_IDS.parent,
-        periodId: SEED_IDS.months[0],
-        consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
-      }),
-      voidedNewest: await resolve(matrixBinding(MATRIX_BINDINGS.voided, {
-        indicatorId: MATRIX_INDICATOR,
-        componentKey: 'matrix-voided',
-      }), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-      currencyUnconstrained: await resolve(matrixBinding(MATRIX_BINDINGS.currency, {
-        indicatorId: SEED_IDS.indicators.cashOpening,
-        componentKey: 'matrix-currency',
-      }), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-      currencyUsd: await resolve(matrixBinding(MATRIX_BINDINGS.currencyUsd, {
-        indicatorId: SEED_IDS.indicators.cashOpening,
-        componentKey: 'matrix-currency',
-        currencyCode: 'USD',
-      }), {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.januaryDays[0],
-      }),
-    };
-
-    const duplicateBinding = matrixBinding(MATRIX_BINDINGS.liveSelf, {
-      indicatorId: MATRIX_INDICATOR,
-      componentKey: 'matrix-live-self',
-      entityScope: 'SELF',
-    });
-    const batchCases = {
-      liveMixedScopes: await resolveBatch([
-        matrixBinding(MATRIX_BINDINGS.liveSelf, {
-          indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-live-self',
-          entityScope: 'SELF',
+      const cases = {
+        normal: await resolve(publishedBindings.find((binding) => binding.bindingId === SEED_IDS.bindings[7])!, {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
         }),
-        matrixBinding(MATRIX_BINDINGS.liveParent, {
-          indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-live-parent',
+        nothing: await resolve(matrixBinding(MATRIX_BINDINGS.missing), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
+        }),
+        self: await resolve(matrixBinding(MATRIX_BINDINGS.self, {
+          indicatorId: SEED_IDS.indicators.cashOpening,
+          componentKey: 'opening-balance',
+        }), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
+        }),
+        parent: await resolve(matrixBinding(MATRIX_BINDINGS.parent, {
+          indicatorId: SEED_IDS.indicators.cashOpening,
+          componentKey: 'opening-balance',
           entityScope: 'PARENT',
+        }), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.months[2],
         }),
-        matrixBinding(MATRIX_BINDINGS.liveChildren, {
+        children: await resolve(childrenBinding, {
+          entityId: SEED_IDS.parent,
+          periodId: SEED_IDS.months[0],
+        }),
+        pinnedChildren: await resolve(childrenBinding, {
+          entityId: SEED_IDS.parent,
+          periodId: SEED_IDS.months[0],
+          consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
+        }),
+        voidedNewest: await resolve(matrixBinding(MATRIX_BINDINGS.voided, {
           indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-live-children',
-          entityScope: 'CHILDREN',
+          componentKey: 'matrix-voided',
+        }), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
         }),
-        matrixBinding(MATRIX_BINDINGS.liveSubtree, {
-          indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-live-subtree',
-          entityScope: 'SUBTREE',
+        currencyUnconstrained: await resolve(matrixBinding(MATRIX_BINDINGS.currency, {
+          indicatorId: SEED_IDS.indicators.cashOpening,
+          componentKey: 'matrix-currency',
+        }), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
         }),
-      ], {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.months[0],
-      }),
-      pinnedChildren: await resolveBatch([
-        matrixBinding(MATRIX_BINDINGS.pinnedFirst, {
-          indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-pinned-first',
-          entityScope: 'CHILDREN',
+        currencyUsd: await resolve(matrixBinding(MATRIX_BINDINGS.currencyUsd, {
+          indicatorId: SEED_IDS.indicators.cashOpening,
+          componentKey: 'matrix-currency',
+          currencyCode: 'USD',
+        }), {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.januaryDays[0],
         }),
-        matrixBinding(MATRIX_BINDINGS.pinnedSecond, {
-          indicatorId: MATRIX_INDICATOR,
-          componentKey: 'matrix-pinned-second',
-          entityScope: 'CHILDREN',
-        }),
-      ], {
-        entityId: SEED_IDS.parent,
-        periodId: SEED_IDS.months[0],
-        consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
-      }),
-      duplicateBinding: await resolveBatch([
-        duplicateBinding,
-        duplicateBinding,
-      ], {
-        entityId: SEED_IDS.unitC,
-        periodId: SEED_IDS.months[0],
-      }),
-    };
+      };
 
-    if (process.env.F26_SKIP_EXPECTED !== '1') {
-      const expectedPath = path.join(__dirname, 'resolve-bindings.equality.baseline.json');
-      const expected = JSON.parse(readFileSync(expectedPath, 'utf8')) as typeof cases;
-      const equal = JSON.stringify(expected) === JSON.stringify(cases);
-      console.log(JSON.stringify({
-        kind: 'equality',
-        equal,
-        cases: Object.keys(cases),
-      }));
-      if (!equal) throw new Error(`Equality matrix differs from ${expectedPath}.`);
+      const duplicateBinding = matrixBinding(MATRIX_BINDINGS.liveSelf, {
+        indicatorId: MATRIX_INDICATOR,
+        componentKey: 'matrix-live-self',
+        entityScope: 'SELF',
+      });
+      const batchCases = {
+        liveMixedScopes: await resolveBatch([
+          matrixBinding(MATRIX_BINDINGS.liveSelf, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-live-self',
+            entityScope: 'SELF',
+          }),
+          matrixBinding(MATRIX_BINDINGS.liveParent, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-live-parent',
+            entityScope: 'PARENT',
+          }),
+          matrixBinding(MATRIX_BINDINGS.liveChildren, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-live-children',
+            entityScope: 'CHILDREN',
+          }),
+          matrixBinding(MATRIX_BINDINGS.liveSubtree, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-live-subtree',
+            entityScope: 'SUBTREE',
+          }),
+        ], {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.months[0],
+        }),
+        pinnedChildren: await resolveBatch([
+          matrixBinding(MATRIX_BINDINGS.pinnedFirst, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-pinned-first',
+            entityScope: 'CHILDREN',
+          }),
+          matrixBinding(MATRIX_BINDINGS.pinnedSecond, {
+            indicatorId: MATRIX_INDICATOR,
+            componentKey: 'matrix-pinned-second',
+            entityScope: 'CHILDREN',
+          }),
+        ], {
+          entityId: SEED_IDS.parent,
+          periodId: SEED_IDS.months[0],
+          consolidatedSubmissionId: SEED_IDS.submissions.consolidated,
+        }),
+        duplicateBinding: await resolveBatch([
+          duplicateBinding,
+          duplicateBinding,
+        ], {
+          entityId: SEED_IDS.unitC,
+          periodId: SEED_IDS.months[0],
+        }),
+      };
 
-      const batchExpectedPath = path.join(__dirname, 'resolve-bindings.batch-equality.baseline.json');
-      const batchExpected = JSON.parse(readFileSync(batchExpectedPath, 'utf8')) as typeof batchCases;
-      const batchEqual = JSON.stringify(batchExpected) === JSON.stringify(batchCases);
-      console.log(JSON.stringify({
-        kind: 'batch-equality',
-        equal: batchEqual,
-        cases: Object.keys(batchCases),
-      }));
-      if (!batchEqual) throw new Error(`Batch equality matrix differs from ${batchExpectedPath}.`);
-    }
-    console.log(JSON.stringify({ ...cases, batchCases }, null, 2));
+      return { cases, batchCases };
     });
   } finally {
     await testDatabase.cleanup();
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+export async function runPooledEqualityMatrix(): Promise<EqualityMatrix> {
+  return runEqualityMatrix(pooledExecutor);
+}
+
+export function matrixJson(matrix: EqualityMatrix): string {
+  return JSON.stringify({ ...matrix.cases, batchCases: matrix.batchCases }, null, 2);
+}
