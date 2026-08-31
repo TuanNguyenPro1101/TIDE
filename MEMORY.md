@@ -85,10 +85,9 @@ constraint is a comment beside `.brand-logo` in `styles.css`. The part no file
 states: any PNG added to the web image needs a `container-licences.json`
 declaration with a notice file beside it, or the `images` job goes red.
 
-**`/readyz` exists and B2.3 is half closed** (F47). The database leg is a live
-check; the two queue legs are **startup** facts — `queueStatus` is written only
-in the start path and the runtime error handler only logs, so a pg-boss
-connection that dies after boot still reads `connected` forever. Runtime queue
+**`/readyz` exists and B2.3 is half closed** (F47, D67). The database leg is a
+live check; the queue legs are **startup** facts that never degrade, so a
+pg-boss connection dying after boot still reads `connected`. Runtime queue
 health needs its own heartbeat round.
 
 **B2.8, found by F47 and deliberately unfixed:** `submit-coordinator.service.ts`
