@@ -3613,6 +3613,28 @@ prove_spa_assets_load() {
   echo "[delivery-test] SPA bundle through ingress: $asset_path ($(wc -c < "$asset_file" | tr -d '[:space:]') bytes, not HTML)"
 }
 
+prove_api_readiness() {
+  # What red looks like: returning 200 from the SPA fallback cannot pass this;
+  # the JSON discriminator and all three checks are required, not status alone.
+  local body="$TMP_DIR/api-readyz.json"
+  local code=""
+  code="$(curl --silent --show-error --connect-timeout 2 --max-time 10 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --output "$body" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/readyz")"
+  if [ "$code" != 200 ]; then echo "[delivery-test] readiness status expected 200, got $code" >&2; return 1; fi
+  if ! node -e "const b=require('node:fs').readFileSync('$body','utf8'); const x=JSON.parse(b); if(x.status!=='ready'||!x.checks?.database||!x.checks?.submitQueue||!x.checks?.exportQueue) process.exit(1)"; then
+    echo '[delivery-test] readiness body lacks ready discriminator or required checks' >&2; return 1
+  fi
+  echo '[delivery-test] readiness through ingress has all checks'
+}
+
+prove_api_probe_paths() {
+  # What red looks like: leaving readiness at /healthz fails here even though
+  # prove_api_readiness still passes, proving ingress is not kubelet evidence.
+  local paths
+  paths="$(kubectl get deployment "${RELEASE_NAME}-tide-api" --namespace "$NAMESPACE" -o jsonpath='{.spec.template.spec.containers[0].livenessProbe.httpGet.path} {.spec.template.spec.containers[0].readinessProbe.httpGet.path}')"
+  if [ "$paths" != '/healthz /readyz' ]; then echo "[delivery-test] API probe paths expected /healthz /readyz, got $paths" >&2; return 1; fi
+  echo "[delivery-test] API probe paths: $paths"
+}
+
 prove_brand_assets_load() {
   # The brand files are the only images the app ships, and nginx serves this
   # SPA with `try_files $uri $uri/ /index.html`: a file that did not make it
@@ -7024,6 +7046,8 @@ assert_runtime_config
 
 echo "[delivery-test] step 5/7: prove API through ingress with a real bearer token"
 wait_for_ingress api /api/healthz
+prove_api_readiness
+prove_api_probe_paths
 ACCESS_TOKEN="$(fetch_token_for_user unit-c-demo)"
 if [ -z "$ACCESS_TOKEN" ]; then
   echo "[delivery-test] direct grant returned an empty bearer token" >&2

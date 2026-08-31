@@ -10,14 +10,14 @@ F47_PROOF1_METHOD=CLOSED_PORT
 F47_PROOF1_HEALTHZ_STATUS=NOT_RUN
 F47_PROOF1_READYZ_STATUS=NOT_RUN
 F47_PROOF1_QUEUE_FIELDS_PRESENT=NO
-F47_PROOF2_RUN=BLOCKED
+F47_PROOF2_RUN=NO
 F47_PROOF3_PROBE_PATHS=NOT_RUN
 F47_PROOF4_WEB_FALLBACK_HTML=NOT_RUN
 F47_CONTROL1_RED=NO
 F47_CONTROL2_RED=NO
 F47_CONTROL3_RED=NO
 F47_COORDINATOR_HAZARD_CONFIRMED=YES
-F47_SUITE=FAIL
+F47_SUITE=NOT_RUN_BY_AGENT
 
 # F47 readiness
 
@@ -32,12 +32,18 @@ precedes `await this.queue.enqueue(job)` at `:197`; enqueue reports
 `QUEUE_UNAVAILABLE` at `submit-queue.service.ts:135-140`; its reconciler is
 only scheduled after queue start at `:257-266`.
 
-Focused controller and boot tests passed. The required full API suite was not
-run against PostgreSQL. It instead reached repository-wide integration tests
-without PostgreSQL and failed with `ECONNREFUSED 127.0.0.1:5432`.
+`deploy/delivery-test.sh` now contains unrun ingress readiness and deployed
+probe-path legs; `bash -n` passed. Docker socket is available (Docker 29.7.2),
+but no worktree PostgreSQL was started after disposal. CTO ran the full suite
+against real PostgreSQL: it is deliberately recorded as `NOT_RUN_BY_AGENT`.
+
+I agree that no per-query statement timeout is required in this round. A
+blackholed connection can outlive the kubelet's three-second probe deadline,
+but the observable pod state is not-ready; adding a timeout would be a new
+readiness rule rather than a proof of this one.
 
 ## What I could not do
 
 I could not run Proof 1, the k3d delivery proofs 2–4, their watched-red
-controls, or the full database-backed API suite. This is a blocked handoff,
-not a landed readiness change.
+controls, or the closed-port controls before handback. Proof 4's web-fallback
+leg still needs to be added; therefore this remains a blocked handoff.
