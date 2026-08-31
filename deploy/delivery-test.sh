@@ -3635,6 +3635,21 @@ prove_api_probe_paths() {
   echo "[delivery-test] API probe paths: $paths"
 }
 
+prove_readiness_rejects_web_fallback() {
+  # What red looks like: a status-only readiness check accepts this missing
+  # web path because nginx deliberately returns index.html with HTTP 200.
+  local body="$TMP_DIR/readyz-web-fallback.html"
+  local code=""
+  code="$(curl --silent --show-error --connect-timeout 2 --max-time 10 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --output "$body" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/readyz-web-fallback")"
+  if [ "$code" != 200 ] || ! head -c 200 "$body" | grep -Eqi '<!doctype|<html'; then
+    echo '[delivery-test] expected the web fallback to return 200 HTML' >&2; return 1
+  fi
+  if node -e "JSON.parse(require('node:fs').readFileSync('$body','utf8')); process.exit(0)"; then
+    echo '[delivery-test] readiness discriminator accepted web fallback HTML' >&2; return 1
+  fi
+  echo '[delivery-test] web fallback is 200 HTML and rejected by readiness JSON discriminator'
+}
+
 prove_brand_assets_load() {
   # The brand files are the only images the app ships, and nginx serves this
   # SPA with `try_files $uri $uri/ /index.html`: a file that did not make it
@@ -7094,5 +7109,6 @@ echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /
 prove_spa_assets_load
 prove_brand_assets_load
+prove_readiness_rejects_web_fallback
 
 echo "[delivery-test] step 7/7: teardown is registered and will run on exit"

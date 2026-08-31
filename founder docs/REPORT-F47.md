@@ -1,4 +1,4 @@
-F47_VERDICT=BLOCKED
+F47_VERDICT=INCONCLUSIVE
 F47_READYZ_ADDED=YES
 F47_HEALTHZ_UNCHANGED=YES
 F47_DATA_FILES_ADDED=1
@@ -48,6 +48,9 @@ Closed-port Proof 1 ran with `DATABASE_URL` at `127.0.0.1:1`: `/healthz` body
 was `{"status":"ok","service":"api","version":"f47"}` with 200 and
 `/readyz` body was `{"status":"not_ready","service":"api","version":"f47","checks":{"database":{"state":"failed"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"starting"}}}` with 503. This is the same four-fact assertion as the CI leg.
 
-I could not run the k3d delivery proofs 2–4 or their watched-red controls.
-Proof 4's web-fallback leg still needs to be added; therefore this remains a
-blocked handoff.
+The delivery legs are written and `bash -n deploy/delivery-test.sh` passes.
+The real k3d run reached a healthy v1.31.14 cluster, then stopped at registry
+push with `error getting credentials - err: signal: interrupt`; the delivery
+trap cleaned its namespace and skipped deletion of the pre-existing cluster
+and registry. Proofs 2–4 and watched-red controls were not reached. Proof 4's
+web-fallback leg is implemented but unrun.
