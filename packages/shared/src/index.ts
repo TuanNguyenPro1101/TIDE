@@ -22,6 +22,19 @@ export const healthResponseSchema = z.object({
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
+const queueStartupSchema = z.object({ startup: z.enum(['starting', 'connected', 'unavailable']) });
+
+export const apiReadinessResponseSchema = z.object({
+  status: z.enum(['ready', 'not_ready']), service: z.string().min(1), version: z.string().min(1),
+  checks: z.object({
+    database: z.object({ state: z.enum(['ok', 'failed']) }),
+    submitQueue: queueStartupSchema,
+    exportQueue: queueStartupSchema,
+  }),
+});
+
+export type ApiReadinessResponse = z.infer<typeof apiReadinessResponseSchema>;
+
 const exportS3EndpointSchema = z.string().url()
   .superRefine((value, context) => {
     const endpoint = new URL(value);

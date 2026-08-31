@@ -261,7 +261,7 @@ export class KeycloakContextAdapter {
 export function keycloakContextMiddleware(adapter: KeycloakContextAdapter): KeycloakContextMiddleware {
   return async (request, response, next) => {
     const requestPath = request.originalUrl ?? request.url ?? request.path;
-    if (request.method?.toUpperCase() === 'GET' && requestPath?.split('?')[0] === '/healthz') {
+    if (request.method?.toUpperCase() === 'GET' && ['/healthz', '/readyz'].includes(requestPath?.split('?')[0] ?? '')) {
       next();
       return;
     }

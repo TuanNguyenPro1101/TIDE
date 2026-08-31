@@ -112,12 +112,12 @@ function adapter(fetcher: typeof fetch, subject = SUBJECT) {
 }
 
 describe('Keycloak request context', () => {
-  it('does not fetch JWKS for healthz and selects the adapter lazily', async () => {
+  it.each(['/healthz', '/readyz'])('does not fetch JWKS for %s and selects the adapter lazily', async (path) => {
     const material = await signingMaterial();
     const fetcher = jwksFetcher(material.publicJwk);
     const middleware = keycloakContextMiddleware(adapter(fetcher.fetcher));
 
-    const result = await run(middleware, request(undefined, '/healthz'));
+    const result = await run(middleware, request(undefined, path));
 
     expect(result.nextCalls).toBe(1);
     expect(result.currentResponse.body).toBe('');
