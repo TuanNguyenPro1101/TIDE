@@ -361,7 +361,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `tide/no-hardcoded-display-strings` | #10 |
 | `licence-check` — a real allowlist over every workspace, with a fixture | #12. It was a *blocklist* until 2026-08: anything nobody thought to name — SIL OFL, a proprietary package, a missing `license` field — passed in silence |
 | container smoke test — image starts and answers `/healthz` | R3, and it caught a real defect |
-| `deploy/delivery-test.sh` in a real cluster on every push | The only check that has ever caught anything. It proves the API answers, **both export formats download through the ingress**, a real bearer token is accepted while `x-tide-dev-*` headers are refused, and that the SPA's own JavaScript bundle is served as JavaScript and every brand PNG as a PNG — nginx answers a missing static file with `index.html` and a **200**, so an asset that never shipped is a broken image and no status code anywhere says why. **Adding a path — a format, an endpoint, a file read from the image — means adding its proof here**: four rounds shipped green and undeployable because the new path had never run anywhere but a laptop |
+| `deploy/delivery-test.sh` in a real cluster on every push | The only check that has ever caught anything. It proves the API answers, **both export formats download through the ingress**, a real bearer token is accepted while `x-tide-dev-*` headers are refused, and that the SPA's own JavaScript bundle is served as JavaScript and every brand PNG as a PNG — nginx answers a missing static file with `index.html` and a **200**, so an asset that never shipped is a broken image and no status code anywhere says why. Since F47 it also proves `/readyz` answers `ready` through the ingress **and** that the deployed Deployment's probes read `/healthz` for liveness and `/readyz` for readiness — an ingress request proves the endpoint exists, never that the kubelet uses it. **Adding a path — a format, an endpoint, a file read from the image — means adding its proof here**: four rounds shipped green and undeployable because the new path had never run anywhere but a laptop |
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
 | `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted **as the credential the API actually runs with** | #1 — D45 moved it out of prose, and S2 (2026-08-19) moved it out of the test harness. Until then the application connected as the **schema owner**, who bypasses every revocation, while the tests proved them under a manual `SET ROLE` that production did not have. The delivery test now reads the deployed Secret, refuses if it still names the owner, checks `current_user`, and requires the forbidden write to fail |
@@ -413,13 +413,17 @@ seeded workbooks where the round was briefed on one. SQL views beside
 hand-built CTEs, and seed documents beside their siblings, are where a rule
 quietly forks.
 
-**A guard that is never run is not a guard, whatever it proves.**
-`apps/api/test/measurements/resolve-bindings.equality.ts` carries the nine scalar
-resolver cases, the batch baseline and — since F30 — a duplicate-binding control.
-It is a standalone script with a `main()`, matched by no vitest include, named by
-no package script and called by no workflow. **It has never run in CI.** The
-Round 1 characterisation guard beside it does run, because it is a `.test.ts`.
-When you add an instrument, check which of those two you have built.
+**A guard that is never run is not a guard, whatever it proves.** The nine
+scalar resolver cases and the batch baseline sat in
+`apps/api/test/measurements/resolve-bindings.equality.ts` — a standalone script
+with a `main()`, matched by no vitest include, named by no package script and
+called by no workflow. **It never ran in CI, for four months**, while the Round 1
+characterisation guard beside it ran every time, because that one is a
+`.test.ts`. F48 (2026-08-31) closed it: the matrix is now
+`resolve-bindings.f48-equality.test.ts`, vitest collects it, and it runs on a
+laptop and in CI without a workflow edit. **When you add an instrument, check
+which of those two you have built** — the difference is the file name, and
+nothing tells you when you get it wrong.
 
 **Watch a guard's margin, not only its colour.** The Gate 2.5 period-chain test
 passed CI at 59,597 ms against a 60,000 ms limit — 0.7% of headroom — for weeks,

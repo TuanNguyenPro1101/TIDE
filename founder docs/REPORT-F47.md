@@ -17,7 +17,7 @@ F47_CONTROL1_RED=YES
 F47_CONTROL2_RED=YES
 F47_CONTROL3_RED=YES
 F47_COORDINATOR_HAZARD_CONFIRMED=YES
-F47_SUITE=NOT_RUN_BY_AGENT
+F47_SUITE=PASS
 
 # F47 readiness
 
@@ -42,7 +42,7 @@ new legs: `readiness through ingress has all checks`,
 The run removed its tagged images and skipped deletion of the pre-existing
 cluster and registry. Docker socket is available (Docker 29.7.2, arm64).
 The full API suite was run by the CTO against real PostgreSQL; per the handoff
-instruction it is recorded as `NOT_RUN_BY_AGENT` here and was not rerun.
+instruction it was not rerun here.
 
 I agree that no per-query statement timeout is required in this round. A
 blackholed connection can outlive the kubelet's three-second probe deadline,
@@ -123,9 +123,13 @@ On Node `v22.18.0`, `bash -n deploy/delivery-test.sh`, `pnpm lint`, and
 
 ## What I could not do
 
-I did not run `pnpm -F api test`; the CTO supplied `F47_SUITE=PASS` from a
-real-PostgreSQL run and explicitly reserved that suite. Therefore the report's
-machine field remains `F47_SUITE=NOT_RUN_BY_AGENT` for the CTO to replace.
+I did not run `pnpm -F api test`; the CTO reserved that suite.
+
+**Filled in by the CTO at merge:** `pnpm -F api test` on this branch, Node
+`v22.18.0` against compose PostgreSQL 17.10 — **61 files, 304 tests, 185.30s,
+exit 0**. Measured at `f9b015a`; `git diff f9b015a..ab7c129 -- apps packages` is
+empty, so it stands for the merged source, and `F47_SUITE` is `PASS` on that
+basis.
 
 B2.3 is advanced, not closed: queue values are startup observations and do not
 degrade after boot. A future heartbeat round is still needed for runtime queue

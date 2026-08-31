@@ -166,11 +166,12 @@ lượt CI xanh.
 |---|---|---|
 | **B2.1** | Quyết `automountServiceAccountToken` cho pod API | Chưa set ở đâu — S5 báo, không sửa |
 | **B2.2** | Rotation credential owner + chính sách release history Helm | S5 đã thu hẹp claim: `helm rollback` dựng lại credential cũ |
-| **B2.3** | `/healthz` thật: database, pg-boss, worker | **Vẫn mở.** Kiểm lại 2026-08-30: `app.controller.ts:6-13` trả `status/service/version` từ biến môi trường, không chạm database, pg-boss hay worker |
-| **B2.4** | Readiness riêng khác liveness, + metrics backlog hàng đợi | Chưa có |
+| **B2.3** | `/healthz` thật: database, pg-boss, worker | **Tiến một nửa, chưa đóng (F47, 2026-08-31).** `/readyz` kiểm database bằng một round trip sống và chặn readiness khi hỏng. Hai chân hàng đợi **chỉ là trạng thái lúc khởi động**: `queueStatus` chỉ được ghi trong nhánh start (`submit-queue.service.ts:85-109`), còn handler lỗi runtime (`:230`) chỉ log — nên pg-boss chết sau khi boot vẫn đọc `connected`. Cần một vòng heartbeat riêng để đóng hẳn |
+| **B2.4** | Readiness riêng khác liveness, + metrics backlog hàng đợi | **Nửa đầu xong (F47).** `livenessProbe` giữ `/healthz`, `readinessProbe` chuyển sang `/readyz`, và delivery test đọc probe path từ Deployment đã deploy chứ không chỉ gọi endpoint. **Metrics backlog hàng đợi vẫn chưa có** |
 | **B2.5** | WAL/PITR + **diễn tập phục hồi thật ít nhất một lần** | `ROADMAP.md` Gate 3, chưa làm |
 | **B2.6** | Runbook sự cố + rota trực | Chưa có |
-| **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | **Vẫn mở, và đã lên `AGENTS.md`** như ví dụ của "một guard không bao giờ chạy thì không phải guard". Kiểm lại 2026-08-30: không workflow nào và không package script nào gọi nó |
+| **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | **Đóng (F48, 2026-08-31).** Ma trận giờ là `resolve-bindings.f48-equality.test.ts`, vitest thu thập nó trong `pnpm test` — chạy cả trên laptop lẫn CI, không cần sửa workflow — và chạy qua **hai executor**: pool và transaction dựng theo đúng cách production dựng. Bốn control của tôi tự chạy lại đều đỏ đúng chỗ |
+| **B2.8** | **Mới, 2026-08-31.** Submit bị load-shed có thể kẹt `PROCESSING` khi pg-boss chết | F47 tìm ra khi quyết chính sách gating, **báo cáo chứ không sửa**: `submit-coordinator.service.ts:188` commit `PROCESSING` trước, `:197` mới enqueue, và enqueue ném `QUEUE_UNAVAILABLE` (`submit-queue.service.ts:135-140`); reconciler duy nhất chỉ chạy sau khi boss start (`:257-266`). `/readyz` chặn theo `unavailable` làm giảm phơi nhiễm, **không đóng lỗ**. `submission` state machine là **Ask first** |
 
 ### B3 — Quyết định của PTSC (Ask first, lead time tính bằng tuần)
 
