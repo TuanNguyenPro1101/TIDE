@@ -114,6 +114,13 @@ The Proof 4 pair ran in the successful delivery run: the web ingress returned
 200 HTML for a missing path, and JSON parsing rejected it, producing
 `web fallback is 200 HTML and rejected by readiness JSON discriminator`.
 
+## Verification gates
+
+On Node `v22.18.0`, `bash -n deploy/delivery-test.sh`, `pnpm lint`, and
+`pnpm typecheck` passed. The focused F47 checks passed as 3 files and 15 tests:
+`readiness.controller.test.ts`, `keycloak-context.test.ts`, and
+`app.boot.test.ts`.
+
 ## What I could not do
 
 I did not run `pnpm -F api test`; the CTO supplied `F47_SUITE=PASS` from a
