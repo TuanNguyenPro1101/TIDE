@@ -10,12 +10,12 @@ F47_PROOF1_METHOD=CLOSED_PORT
 F47_PROOF1_HEALTHZ_STATUS=200
 F47_PROOF1_READYZ_STATUS=503
 F47_PROOF1_QUEUE_FIELDS_PRESENT=YES
-F47_PROOF2_RUN=NO
-F47_PROOF3_PROBE_PATHS=NOT_RUN
-F47_PROOF4_WEB_FALLBACK_HTML=NOT_RUN
-F47_CONTROL1_RED=NO
-F47_CONTROL2_RED=NO
-F47_CONTROL3_RED=NO
+F47_PROOF2_RUN=YES
+F47_PROOF3_PROBE_PATHS=/healthz /readyz
+F47_PROOF4_WEB_FALLBACK_HTML=YES
+F47_CONTROL1_RED=YES
+F47_CONTROL2_RED=YES
+F47_CONTROL3_RED=YES
 F47_COORDINATOR_HAZARD_CONFIRMED=YES
 F47_SUITE=NOT_RUN_BY_AGENT
 
@@ -32,25 +32,107 @@ precedes `await this.queue.enqueue(job)` at `:197`; enqueue reports
 `QUEUE_UNAVAILABLE` at `submit-queue.service.ts:135-140`; its reconciler is
 only scheduled after queue start at `:257-266`.
 
-`deploy/delivery-test.sh` now contains unrun ingress readiness and deployed
-probe-path legs; `bash -n` passed. Docker socket is available (Docker 29.7.2),
-but no worktree PostgreSQL was started after disposal. CTO ran the full suite
-against real PostgreSQL: it is deliberately recorded as `NOT_RUN_BY_AGENT`.
+`deploy/delivery-test.sh` contains the ingress readiness, deployed probe-path,
+and SPA-fallback legs; `bash -n deploy/delivery-test.sh` passed. A successful
+delivery run on ingress `18080` recorded `F45_CLUSTER_WAS_PRESENT=1` and
+`F45_REGISTRY_WAS_PRESENT=1`, used Kubernetes v1.31.14, and reached all three
+new legs: `readiness through ingress has all checks`,
+`API probe paths: /healthz /readyz`, and
+`web fallback is 200 HTML and rejected by readiness JSON discriminator`.
+The run removed its tagged images and skipped deletion of the pre-existing
+cluster and registry. Docker socket is available (Docker 29.7.2, arm64).
+The full API suite was run by the CTO against real PostgreSQL; per the handoff
+instruction it is recorded as `NOT_RUN_BY_AGENT` here and was not rerun.
 
 I agree that no per-query statement timeout is required in this round. A
 blackholed connection can outlive the kubelet's three-second probe deadline,
 but the observable pod state is not-ready; adding a timeout would be a new
 readiness rule rather than a proof of this one.
 
+## Proof 1 — closed port
+
+With `DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:1/tide`,
+the API returned these bodies verbatim:
+
+```
+GET /healthz 200
+{"status":"ok","service":"api","version":"f47"}
+
+GET /readyz 503
+{"status":"not_ready","service":"api","version":"f47","checks":{"database":{"state":"failed"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"starting"}}}
+```
+
+This exercises the same four facts as the CI smoke assertion: healthz remains
+200, readyz is 503, the database is failed, and both queue fields are present.
+
+The ready-state controller fixture returned this body verbatim (including an
+unavailable export startup state, which is reported but does not gate):
+
+```
+READY_BODY_STATUS=200
+READY_BODY={"status":"ready","service":"api","version":"unknown","checks":{"database":{"state":"ok"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"unavailable"}}}
+```
+
+## Watched controls
+
+Control 1 temporarily made `/readyz` unconditional and was restored:
+
+```
+CONTROL1_PROOF1_HEALTHZ=200
+CONTROL1_PROOF1_HEALTHZ_BODY={"status":"ok","service":"api","version":"unknown"}
+CONTROL1_PROOF1_READYZ_STATUS=200
+CONTROL1_PROOF1_READYZ_BODY={"status":"ready","service":"api","version":"unknown","checks":{"database":{"state":"failed"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"starting"}}}
+CONTROL1_ASSERT_EXPECTED_503=FAIL observed actual HTTP 200
+```
+
+Control 2 temporarily removed the `/readyz` middleware exemption and was
+restored. The unauthenticated probe was rejected with 401:
+
+```
+CONTROL2_HEALTHZ_STATUS=200
+CONTROL2_HEALTHZ_BODY={"status":"ok","service":"api","version":"unknown"}
+CONTROL2_READYZ_STATUS=401
+CONTROL2_READYZ_BODY={"error":{"code":"REQUEST_CONTEXT_INVALID","messageKey":"api.error.requestContextInvalid","params":{}}}
+CONTROL2_EXPECTED_401=PASS
+```
+
+Control 3 temporarily changed the chart readiness path to `/healthz` and was
+restored byte-identically. In the full delivery run, Proof 2 still passed and
+Proof 3 went red:
+
+```
+[delivery-test] readiness through ingress has all checks
+[delivery-test] API probe paths expected /healthz /readyz, got /healthz /healthz
+[delivery-test] FAILED at line 7065: return 1
+[delivery-test] F45_CLUSTER_DELETE=SKIPPED_PREEXISTING name=tide-local
+[delivery-test] F45_REGISTRY_DELETE=SKIPPED_PREEXISTING name=tide-registry
+[delivery-test] removed the images tagged delivery-bd3d775
+[delivery-test] cleanup completed after failure (exit 1)
+```
+
+The Proof 4 pair ran in the successful delivery run: the web ingress returned
+200 HTML for a missing path, and JSON parsing rejected it, producing
+`web fallback is 200 HTML and rejected by readiness JSON discriminator`.
+
 ## What I could not do
 
-Closed-port Proof 1 ran with `DATABASE_URL` at `127.0.0.1:1`: `/healthz` body
-was `{"status":"ok","service":"api","version":"f47"}` with 200 and
-`/readyz` body was `{"status":"not_ready","service":"api","version":"f47","checks":{"database":{"state":"failed"},"submitQueue":{"startup":"starting"},"exportQueue":{"startup":"starting"}}}` with 503. This is the same four-fact assertion as the CI leg.
+I did not run `pnpm -F api test`; the CTO supplied `F47_SUITE=PASS` from a
+real-PostgreSQL run and explicitly reserved that suite. Therefore the report's
+machine field remains `F47_SUITE=NOT_RUN_BY_AGENT` for the CTO to replace.
 
-The delivery legs are written and `bash -n deploy/delivery-test.sh` passes.
-The real k3d run reached a healthy v1.31.14 cluster, then stopped at registry
-push with `error getting credentials - err: signal: interrupt`; the delivery
-trap cleaned its namespace and skipped deletion of the pre-existing cluster
-and registry. Proofs 2–4 and watched-red controls were not reached. Proof 4's
-web-fallback leg is implemented but unrun.
+B2.3 is advanced, not closed: queue values are startup observations and do not
+degrade after boot. A future heartbeat round is still needed for runtime queue
+health. The coordinator hazard remains reported and unfixed at
+`submit-coordinator.service.ts:188,197`, `submit-queue.service.ts:135-140`,
+and `:257-266`. I agree that no statement timeout belongs in this round: a
+blackholed TCP connection may outlive kubelet's three-second probe deadline,
+but kubelet still observes the pod as not ready; adding a timeout would change
+the specified readiness rule.
+
+Cleanup completed from this worktree with `tools/agent/dispose.sh` (compose
+project `tide-f47-readiness`, zero untagged images removed). The stray API
+process check found no matching process. The prescribed `docker compose exec
+postgres` pg-boss check could not connect because this worktree's PostgreSQL
+service had already been disposed; the delivery namespace had also been
+cleaned, while the pre-existing `tide-local` cluster and `tide-registry` were
+left untouched as required.
