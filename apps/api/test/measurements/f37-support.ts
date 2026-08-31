@@ -179,6 +179,17 @@ function runtimeConnectionString(connectionString: string, applicationName: stri
   return url.toString();
 }
 
+export function createF37RuntimeDatabase(
+  connectionString: string,
+  applicationName: string,
+  maxConnections = 10,
+): TideDatabase {
+  return createDatabase({
+    connectionString: runtimeConnectionString(connectionString, applicationName),
+    maxConnections,
+  });
+}
+
 async function provisionPgBoss(ownerConnectionString: string, runtimeUrl: string): Promise<void> {
   const provisioner = path.resolve(__dirname, '../../../../tools/provision-pgboss.mjs');
   try {
@@ -601,7 +612,12 @@ async function assertCounts(database: TideDatabase, selectedPeriodIds: readonly 
   return { submissionCount: rows.length, submissionCoordinateSha256: canonicalSha256(rows.map((row) => ({ template: row.tv_id, entity: row.entity_id, period: row.period_id, kind: row.kind, version: row.version_no, current: row.is_current, supersedes: row.supersedes_id })).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))) };
 }
 
-export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState): Promise<F37Fixture> {
+export async function createF37Fixture(
+  cell: F37Cell,
+  state: F37StatisticsState,
+  maxConnections = 10,
+  submitMaxConcurrentRecalculations = 2,
+): Promise<F37Fixture> {
   const testDatabase = await createTestDatabase();
   let runtimeDatabase: TideDatabase | undefined;
   let queue: SubmissionSubmitQueueService | undefined;
@@ -619,7 +635,7 @@ export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState)
     const runtimeUrl = runtimeConnectionString(testDatabase.connectionString, `f37-r2-app-${cell}`);
     const queueUrl = runtimeConnectionString(testDatabase.connectionString, 'pgboss');
     await provisionPgBoss(testDatabase.connectionString, queueUrl);
-    runtimeDatabase = createDatabase({ connectionString: runtimeUrl });
+    runtimeDatabase = createF37RuntimeDatabase(testDatabase.connectionString, `f37-r2-app-${cell}`, maxConnections);
     const sourceInsert = await insertPilotSourceFacts(ownerDatabase, measuredEntityIds, selectedPeriodIds);
     const expectedValues = new Map(sourceInsert.expectedValues);
     const openingLoadCount = await loadOpeningBalances(ownerDatabase, measuredEntityIds, selectedPeriodIds);
@@ -644,7 +660,7 @@ export async function createF37Fixture(cell: F37Cell, state: F37StatisticsState)
     const debtBindings = await cashflowRepository.getBindings(SEED_IDS.debtTemplateVersion, SEED_IDS.tenant);
     if (cashflowBindings.length !== F37_CASH_BINDING_COUNT || debtBindings.length === 0) throw new Error(`F37-R2 binding identity mismatch: ${cashflowBindings.length}/${debtBindings.length}.`);
     const repositoryFactory = new PostgresSubmissionRepositoryFactory(runtimeDatabase);
-    const limiter = new SubmitRecalculationLimiter(2);
+    const limiter = new SubmitRecalculationLimiter(submitMaxConcurrentRecalculations);
     const processor = new SubmissionSubmitProcessorService(repositoryFactory, fileStore, createCalcEngine);
     const logger = new SilentMeasurementLogger();
     queue = new SubmissionSubmitQueueService(queueUrl, processor, repositoryFactory, limiter, logger);

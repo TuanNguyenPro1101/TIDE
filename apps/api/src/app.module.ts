@@ -63,7 +63,10 @@ export class AppModule implements NestModule {
    * adapter or the production Keycloak JWKS adapter.
    */
   static forEnvironment(environment: ApiEnvironment): DynamicModule {
-    const database = createDatabase({ connectionString: environment.DATABASE_URL });
+    const database = createDatabase({
+      connectionString: environment.DATABASE_URL,
+      maxConnections: environment.DATABASE_MAX_CONNECTIONS,
+    });
     const submissionRepositoryFactory = new PostgresSubmissionRepositoryFactory(database);
     const bindingRepositoryFactory = {
       forTenant: (tenantId: string) => PostgresBindingRepository.fromDatabase(database, tenantId),
