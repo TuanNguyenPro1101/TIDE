@@ -63,14 +63,14 @@ defines a load-shed *ceiling*; one session means the race was not exercised, not
 that the ceiling broke.
 
 **The wall is queue drain, and the drain is sequential — corrected 2026-08-31.**
-All of C3's p95 comes from the queued path while synchronous submits sit three
-times inside budget. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is an **admission**
-ceiling shared by both paths (`submit-processing.service.ts:70`); the queue side
-has **one** worker (`boss.work` called once, no options, pg-boss
-`localConcurrency ?? 1`) whose handler is a sequential `for await` loop
-(`submit-queue.service.ts:339`). **Queued jobs drain one at a time.** Raising the
-semaphore admits more work *inline*; it does not make the worker faster. Earlier
-notes calling the drain rate "two concurrent recalculations" are wrong.
+All of C3's p95 comes from the queued path. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
+is an **admission** ceiling shared by both paths; the queue has **one** worker
+(`boss.work` called once with no options, pg-boss `localConcurrency ?? 1`) and a
+sequential `for await` handler (`submit-queue.service.ts:339`), so **queued jobs
+drain one at a time**. Raising the semaphore admits more work *inline*; it does
+not make the worker faster. Earlier notes calling the drain rate "two concurrent
+recalculations" are wrong, and the three knobs that could widen it are pg-boss
+concurrency, replicas, or a cheaper recalculation.
 Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
 the envelope, measure it and hand PTSC the requirement — that is B1.5, not a
 question parked behind PTSC.
