@@ -83,8 +83,13 @@ Ba số gốc của Unit A, kỳ `2026-03`:
 
 ### 2.1 Đăng nhập và chọn hồ sơ
 
-1. Mở `http://localhost:8080/`. Nhìn thấy tiêu đề **`Đăng nhập TIDE`** và nút
-   **`Đăng nhập`**, rồi bấm nút.
+1. Mở `http://localhost:8080/`. Nhìn thấy **logo TIDE đầy đủ** (hình khối +
+   chữ `TIDE`) ở đầu thẻ đăng nhập — **không phải** biểu tượng ảnh vỡ, và
+   **không phải** ô vuông xanh chữ `T` của bản cũ. Bên dưới là tiêu đề
+   **`Đăng nhập TIDE`** và nút **`Đăng nhập`**, rồi bấm nút.
+   *Vì sao bước này có witness riêng:* nginx trả `index.html` kèm **200** cho
+   một tệp tĩnh không tồn tại, nên một logo chưa lọt vào image hiện ra là ảnh
+   vỡ chứ không phải lỗi 404 — không mã trạng thái nào tố cáo nó.
 2. Trên Keycloak nhập username **`unit-a-demo`**, password
    **`tide-demo-password`**. Sau khi quay về SPA, witness đúng là có thanh
    **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**; nếu vẫn ở trang login thì dừng.

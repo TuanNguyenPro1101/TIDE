@@ -890,3 +890,48 @@ Lấy file Excel thật của PTSC → tính sẵn kết quả đúng **trong Ex
 ---
 
 *Cập nhật tài liệu này mỗi khi một quyết định 🔴 hoặc 🟠 thay đổi. Ghi lại cả lý do thay đổi, không chỉ kết quả.*
+
+### D67 — Liveness giữ nguyên, readiness là endpoint riêng, và hàng đợi chỉ chặn ở một chân
+
+**Quyết định ngày 2026-08-31, thực hiện ở F47.**
+
+`/healthz` là **cùng một path** cho cả `livenessProbe` lẫn `readinessProbe`
+(`api-deployment.yaml:44-58`) và nó không chạm gì. Mục B2.3 ghi *"`/healthz`
+thật: database, pg-boss, worker"*, nhưng **làm đúng chữ đó là sai**: liveness đi
+kiểm database nghĩa là một lần database chớp sẽ **restart pod**, và một vòng lặp
+restart tệ hơn sự cố gốc. `main.ts:20-21` đã ghi sẵn ý ngược lại trong mã nguồn.
+
+**Quyết định:**
+
+| Chân | Tín hiệu | Có chặn readiness không |
+|---|---|---|
+| PostgreSQL | một `select 1` **sống**, trong `apps/api/src/data/` | **Có** |
+| submit queue | `getStatus().state`, một dữ kiện **lúc khởi động** | **Có**, và chỉ khi `unavailable` |
+| export queue | `getStatus().state`, cũng là dữ kiện khởi động | Không — chỉ báo |
+
+`/healthz` **không đổi một chữ** và giữ vai liveness. `/readyz` trả `200` khi
+sẵn sàng và `503` khi không, luôn mang đủ ba chân ở cả hai trạng thái, và
+**không bao giờ serialise `lastError`** — đó là chuỗi lỗi thô của pg-boss, có thể
+mang connection string, trên một endpoint không xác thực.
+
+**Vì sao submit queue chặn còn export queue thì không.** Bản nháp đầu tiên chốt
+"hàng đợi không bao giờ chặn", lập luận rằng chart chạy một replica nên chặn sẽ
+biến sự cố một phần thành toàn phần. Review bác, và đúng: khi pg-boss chết,
+`submit-coordinator.service.ts:188` đã commit `PROCESSING` **trước** khi `:197`
+enqueue, và reconciler duy nhất chỉ chạy sau khi boss start — nên một submit bị
+load-shed có thể **kẹt**. Đó là hỏng bàn giao quy trình, không phải một nút bị
+tắt. Export hỏng thì không kẹt gì: nó là artefact chạy lại được.
+
+**Giới hạn phải nói rõ, và B2.3 vì thế chưa đóng.** `queueStatus` chỉ được ghi
+trong nhánh start (`submit-queue.service.ts:85-109`); handler lỗi runtime ở
+`:230` chỉ log. Một kết nối pg-boss chết **sau** khi boot vẫn đọc `connected`
+vĩnh viễn. Vì vậy field trên dây tên là `startup`, không phải `state` hay
+`health` — người đọc endpoint này lúc sự cố **không được** tin nó nói hàng đợi
+đang chạy. Sức khoẻ hàng đợi lúc chạy cần một vòng heartbeat riêng.
+
+**Bằng chứng phải có cả hai phía.** Một guard chỉ thấy hệ thống lành lặn không
+phân biệt được readiness thật với `return 200`. CI khởi động ảnh API **không có
+database** (`ci.yml:189`, `Dockerfile:25` trỏ vào cổng đóng): ở đó `/healthz`
+phải `200` còn `/readyz` phải `503`. Trong cụm thật, delivery test đọc probe
+path **từ Deployment đã deploy**, không phải từ một request qua ingress — một
+request chứng minh endpoint tồn tại, không chứng minh kubelet dùng nó.

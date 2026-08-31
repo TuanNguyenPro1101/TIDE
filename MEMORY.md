@@ -23,250 +23,126 @@ Read it at the start of a session. Update it before handing the project back.
 
 ---
 
-## Current state — 2026-08-28
+## Current state — 2026-08-31
 
-**Two PoC tags are frozen and neither may move:** `poc-demo-1` (`e375657`) is
-the original demonstration, and `poc-demo-2` (`84caf1c`) is the founder-selected
-D65 + redesigned-UX demonstration. PoC 2 passed all four CI jobs and an
-exact-SHA desktop browser rehearsal on 2026-08-28; see
-`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`. Any intentional change to demo
-seed, scripts, accounts, periods, template values or frozen UAT expectations is
-**Ask first**. Pilot code must not quietly turn either PoC into its acceptance
-fixture. Each brief names the demo surfaces it may not change and requires a
-round-base diff proof.
+**Two PoC tags are frozen and neither may move:** `poc-demo-1` (`e375657`) and
+`poc-demo-2` (`84caf1c`, the founder-selected D65 + redesigned-UX demonstration,
+rehearsed by browser on its exact SHA). Any intentional change to demo seed,
+scripts, accounts, periods, template values or frozen UAT expectations is **Ask
+first**, and pilot code must not quietly turn either PoC into an acceptance
+fixture.
 
-Gate 1 and Gate 2 are closed. D65 (consolidation completeness) is accepted and
-merged. F34–F36 are accepted and merged. F37 Round 1 is `INVALID`; Round 2's
-evidence is merged but its measured verdict is **`FAIL` / pilot gate `NO`** —
-see `founder docs/REPORT-F37-R2.md`. The founder paused further performance
-rounds on 2026-08-28 and reopened them 2026-08-29 for diagnosis only.
+Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers
+live in `founder docs/TODO-DEPENDENCIES-2026-08-31.md`** — maintain them there.
 
-**What the resolver's slowness actually is, as of 2026-08-29.** It is not
-uniform slowness. The same compiled SQL runs at p95 `76 ms` with `entity_edge`
-unanalysed and `10.3 s` analysed — better statistics buy a catastrophically
-worse plan. F38 located the cost: one branch of the final `UNION ALL`
-(`coarse_values`, fed by `coarse_candidates`) burns 13.4 s of a 13.6 s statement
-and returns **zero rows**, driving the `fact_value` partitions **846,279** times.
-F39 refuted the obvious remedy: pushing both `NOT EXISTS` predicates into
-`coarse_candidates` left the loop count identical to the digit. **The 846,279
-probes are a join shape, not a missing filter.**
+### The resolver line F38–F48 — only what the reports do not carry
 
-**F40 found the fix, measured 2026-08-30.** A per-coordinate `LATERAL DISTINCT ON`
-replacing the coarse fact join takes the coarse branch from `846,279` loops and
-`13,436 ms` to **`832` loops and `131 ms`**, and the analysed statement p95 from
-`10,045 ms` to **`176 ms`**, with no unanalysed regression. Equality holds,
-including against the new void fixtures. **The same semantics written as
-`DISTINCT ON` in place changed nothing** — the win is making fact access
-per-coordinate, not removing the window. Candidate A (deferring the diagnostic to
-a second statement) hit exactly the 15-of-101 ceiling predicted in its brief and
-was ruled out by a 2.235× unanalysed regression.
+Full write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
+`REPORT-F48.md`. Milliseconds, run IDs and per-round tables belong to those.
+What is only here:
 
-**F41 confirmed it at the service layer, 2026-08-30.** Through
-`SubmissionApplicationService.detail()` with a measurement-local repository
-decorator, B2 takes the call from p95 `10,628.944 ms` to `198.532 ms`. Both §5b
-bars clear **at that layer** — remember the statistic: `max` carries the 3 s
-ceiling and `p95` the 2 s, and using p95 for both makes 19×100 ms + 1×10 s look
-green.
+**B2 is product source** — `coarse_candidates` in `binding.repository.ts` is the
+`LATERAL DISTINCT ON` form, on **both** entry points. F48 proves `fromDatabase`
+and `fromTransaction` run the same SQL, so the pre-F44 note that "B2 never runs
+on the write path" is dead; it described F41's measurement decorator only.
 
-**F42 proved the branch nobody had tested, 2026-08-30.** Every earlier equality
-ran with `entity_scope.snapshot_id` NULL, so
-`fv.snapshot_id = es.snapshot_id` (`binding.repository.ts:667`) had **never been
-taken** — a candidate that dropped it would have passed every fixture. That arm
-is reachable only through a consolidated read over pinned children;
-`SELF`, `PARENT`, ordinary `CHILDREN` and `SUBTREE` all get `NULL::uuid`, and an
-approved unit supplies the snapshot's *watermark*, not its id. F42 built that
-fixture and B2 matched the product resolver exactly on it. Verified on merge by
-running B2 with **only** the snapshot arm removed: consolidated equality went
-FAIL, approved-unit equality stayed PASS — which is also the proof that an
-approved-unit fixture cannot stand in for the snapshot one.
+**`STRUCTURAL_CEILING = 460_000` is not a B2 number.** `factPartitionProbes`
+sums the **maximum** loops per `fiscal_year`-filtered partition, so it barely
+moves while the coarse branch collapses; a round reading it as B2's cost measure
+concludes the opposite of the truth.
 
-**B2 is now product source, 2026-08-30 (F44, merged `2b813cc`).** The
-`coarse_candidates` CTE in `binding.repository.ts` is the `LATERAL DISTINCT ON`
-form. On the seeded `CASHFLOW_DEMO` workload the analysed median falls
-`5,102.838 ms` → `290.108 ms` while unanalysed is unchanged, `RATIO_CEILING` in
-the characterisation guard is committed at **1.25 directional** (was 10), and
-the API suite's own runtime falls `346 s` → `190 s`. `STRUCTURAL_CEILING` stays
-`460_000` on purpose: `factPartitionProbes` is an F29-era counter that filters on
-`fiscal_year` predicates and sums the **maximum** loops per partition, so B2
-leaves it at `381,570` while the coarse branch collapses — `846,279` `Append`
-executions to `832`.
+**Auto-analyse still flips the plan; B2 made it not matter, not go away.**
+Edges accumulate one set per hierarchy version, so auto-analyse fires around the
+**fourth** org-structure version — an ordinary reorg. Two things I asserted and
+got wrong: the slow plan is not production's default via autovacuum
+(`50 + 0.1 × rows` against 17 edges never fires), and the table is not
+permanently unanalysed either.
 
-**F43 rejected B2 first, and it was my gates that were wrong.** The round stopped
-correctly on two pre-committed numbers; one measured a counter B2 never moves on
-that workload, the other was symmetric and so punished B2 for being *faster* in
-the analysed state. **D66** records the founder's decision of 2026-08-30: the
-statistics gate keeps 1.25 but becomes **directional**
-(`analysed ÷ unanalysed`), with the absolute-wall leg beside it. That leg —
-`max(candidate states) ÷ main unanalysed ≤ 1.25` — comes from F29's history, not
-`BRIEF-F30.md:201`, and it is the one that killed
-`binding_period AS NOT MATERIALIZED`.
+**Exact-two concurrency in F35 is a validity witness, not a D28 invariant.** D28
+defines a load-shed *ceiling*; one session means the race was not exercised, not
+that the ceiling broke.
 
-**F45, merged `02872d9`.** B2 broke `deploy/delivery-test.sh`: F35's forced-failure
-leg samples `pg_stat_activity` every 2,000 ms and requires exactly two concurrent
-resolver sessions, and B2 shortened the work below that cadence. **Exact-two is
-an experimental validity witness, not a D28 invariant** — D28 defines a load-shed
-*ceiling*, and `BRIEF-F35.md:209-213` says one "means the intended race was not
-exercised". At a 50 ms cadence the overlap **is still there**, so the race never
-dissolved; the sampler was too slow. F45 split it into a diagnostic observation
-and a real ceiling gate driven by three concurrent attempts (`3/2/1` at ceiling
-two, `3/1/2` at ceiling one), and adapted F36 to `> 2`.
+**The wall is queue drain, and it is no longer blocked.** All of C3's p95 comes
+from the queued path while synchronous submits sit three times inside budget;
+drain rate is one Helm replica × `SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2`.
+Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
+the envelope, measure it and hand PTSC the requirement — that is B1.5, not a
+question parked behind PTSC.
 
-**CI is green on `e9d764c`, 2026-08-30 — the first time this line has run on
-x86_64.** All four jobs pass, including the Kubernetes delivery path. The first
-push (`52df222`) went red there with
-`LIMITER_REGRESSION_FOUND attempted=3 admitted=1 waiting=2` and `samples=1`, and
-it was not the limiter: F45's Q2 wait loop stopped as soon as three attempts had
-arrived and three `PROCESSING` claims existed, but both happen **before** the
-worker calls `limiter.acquire()`, so it sampled an instant when only the first
-recalculation could have been admitted. My brief specified that stop condition,
-so the proxy was mine. The loop now also waits for `admitted >= expected`.
+**The fresh-cluster delivery path does not work on this laptop** — three
+attempts died at Keycloak's 240 s rollout, one with the machine otherwise free.
+CI is the only place that leg can be seen.
 
-The green run proves the fix does not mask anything, and the sample counts are
-the proof: ceiling-two reached `admitted=2` after **1–2** samples, while the
-ceiling-one control ran the full window — **107** samples — never reached the
-threshold, and failed as designed.
+### Since the line closed
 
-**One thing about that line is still unproven, and it is mine.** I could not
-complete a single local delivery run — three attempts, all dying at
-`delivery-test.sh:6849`, Keycloak's 240 s rollout, none reaching an F45 leg, and
-the third with the machine freed. **The fresh-cluster delivery path does not
-work on this laptop**, and CI is now the only place the delivery leg can be
-seen.
+**The brand assets are in `apps/web/public/brand/`** (`4460c20`). The lockup goes
+on **light surfaces only** — its wordmark is the navigation rail's own navy and
+the glyph's internal gaps are background rather than ink, so both vanish on a
+dark ground; the rail gets the square mark on its own light tile. Any PNG added
+to the web image needs a `container-licences.json` declaration with a notice file
+beside it, or the `images` job goes red.
 
-**F46 closed the line, 2026-08-31, CI green on `9599da2`.** Re-running the F37
-screen with B2 against a same-session revert: C3 analysed p95 `35,661.940 ms` →
-`6,014.356 ms`, unanalysed flat. The two evidence sets were confirmed to be
-different resolvers by their compiled SQL hashes (`8f12876d` vs `659369e6`).
+**`/readyz` exists and B2.3 is half closed** (F47). The database leg is a live
+check; the two queue legs are **startup** facts — `queueStatus` is written only
+in the start path and the runtime error handler only logs, so a pg-boss
+connection that dies after boot still reads `connected` forever. Runtime queue
+health needs its own heartbeat round.
 
-**The screen still fails, and the wall has moved off the resolver.** Splitting
-C3 by submission path — the artifacts record it, no new instrumentation needed —
-the ten synchronous submits sit at **~724 ms**, three times inside the 2,000 ms
-budget, while all of the p95 and max come from the fifteen queued ones,
-laddering `1,966` → `6,260 ms`. Each C3 wave is five submissions and the drain
-rate is two concurrent recalculations (`SUBMIT_MAX_CONCURRENT_RECALCULATIONS=2`
-× one Helm replica, D28 item 3), so three of every five queue. `15 / 2 × 700 ms
-≈ 5.3 s` against an observed `6.26 s` — a fit, not a proof; per-job timings do
-not exist in that harness.
+**B2.8, found by F47 and deliberately unfixed:** `submit-coordinator.service.ts`
+commits `PROCESSING` before it enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`,
+and the only reconciler runs inside the queue service after the boss starts — so
+with pg-boss down a load-shed submit can strand. The `submission` state machine
+is **Ask first**.
 
-**So the next performance question is queue drain, and it cannot be answered
-yet:** drain rate is bought with CPU and replicas, and B3.3 has not told us what
-PTSC will give. Full write-up in `REPORT-PERFORMANCE-LINE-F38-F46.md`.
+**`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
+retry, threshold untouched. If it recurs it deserves its own round.
 
-**The logo landed, 2026-08-31 (`4460c20`).** The founder's lockup is in
-`apps/web/public/brand/`, transparent-keyed from the master. It goes on light
-surfaces only: the wordmark is the same navy as the navigation rail and vanishes
-on it, and the glyph's internal gaps are background rather than ink, so they
-close up on a dark ground — the rail gets the square mark on its own light tile
-instead. Adding a PNG to the web image needs a `container-licences.json`
-declaration with a notice file beside it, or the `images` job goes red.
-
-**F47 and F48, merged 2026-08-31 (`eac6da6`, `6cb367b`).** Both operational
-items from the assessment. Merged main is green here at 62 files / 306 tests.
-
-- **F47 added `/readyz`** with a live `select 1` and both queue startup states,
-  moved only the Helm readinessProbe, and left `/healthz` dependency-free as
-  liveness. **B2.3 is half closed, not closed:** `queueStatus` is written only
-  in the start path (`submit-queue.service.ts:85-109`) and the runtime error
-  handler at `:230` only logs, so a pg-boss connection that dies after boot
-  still reads `connected` forever. Runtime queue health needs a heartbeat round.
-- **F47 found a hazard it was told not to fix, now B2.8:**
-  `submit-coordinator.service.ts:188` commits `PROCESSING` before `:197`
-  enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`, and the only reconciler runs
-  inside the queue service after the boss starts. With pg-boss down a load-shed
-  submit can strand. `submission` state machine is Ask first.
-- **F48 closed B2.7.** The equality matrix is `resolve-bindings.f48-equality.test.ts`
-  now and vitest collects it, on a laptop and in CI, over two executors —
-  pooled and a default-isolation transaction matching production's
-  `withTransaction`, not F33's `repeatable read`. It proves executor parity,
-  **not** write-path parity; the review corrected my brief on that.
-
-**Both F47 and F48 briefs came back `NO-GO` from review, ten blockers between
-them, all upheld.** Three of F47's were faults already logged in `CLAUDE.md`: a
-proxy acceptance (the cluster leg proved the endpoint answers, not that the
-kubelet uses it), a claim about source I had not opened, and a control that
-could not fail for the reason it named. One was worse — the brief contradicted
-`apps/api/AGENTS.md`, a package file I had not read. F48's worst was mine too:
-Scope forbade the very baseline edits its own controls required.
-
-**A round that runs `delivery-test.sh` twice leaks a cluster.** The
-`CLUSTER_WAS_PRESENT` guard correctly refuses to delete what it did not create,
-but it cannot tell the founder's cluster from the round's own first run, so the
-second run marks it pre-existing and skips it. F47 left `tide-local` and
-`k3d-tide-registry` behind that way; I removed them at merge. Check `k3d cluster
-list` when closing a round that ran the delivery test more than once.
-
-**`brief-language-check` now covers `PROMPT-*` too, 2026-08-31.** Its `HANDOFF`
-regex matched `BRIEF-`/`UAT-E2E-`/`CODEX-` only, so the ten-plus
-`founder docs/PROMPT-*.md` handoffs — executed by the same five models — were
-unguarded, and a Vietnamese prompt would have reproduced J13/J14 silently. Added
-the `PROMPT-` arm, a `BRIEF_LANGUAGE_CHECK_DIRECTORY` override mirroring
-`brief-check.mjs`, and `tools/brief-language-check-{fixtures,tests}/` in the
-sibling-guard shape (green English + watched-red Vietnamese `PROMPT-FIXTURE.md`,
-folded into `pnpm brief-language-check`). Threshold and exemptions untouched;
-real tree passes at 77 documents.
-
-**New debt from the line:** `MAX_UNANALYSED_SPREAD = 0.2` is unstable — CI run
-`33323043172` scored `0.633` on a tree whose only resolver change had already
-passed CI. Mitigated with **one retry**, threshold untouched, retry reported as
-`unanalysedRetried`. Both halves watched: restored threshold passes at `0.004`
-without retrying; an impossible threshold fires the retry and still fails. That
-is a mitigation, not an answer.
-
-Statement time is a lower bound on detail latency, and F42's equality was on two
-inputs — the decorator replaced the read repository while `withTransaction` builds a fresh
-transaction repository (`submission.repository.ts:1241`), so B2 never runs on the
-write path. Editing `binding.repository.ts` is a danger zone and **Ask first**.
-Nothing here touches the plan flip, the concurrency problem, or the x86 shape.
-
-Two things that are **not** true, because I asserted both and was wrong: the
-slow plan is not production's default via autovacuum (`50 + 0.1 × rows` against
-17 edges never fires), and the table is not permanently unanalysed either —
-edges accumulate one set per hierarchy version, so auto-analyse fires around the
-**fourth** org-structure version. The likeliest trigger is an ordinary reorg.
-
-The SPA was redesigned 2026-08-27 and cleaned up 2026-08-28, then accepted for
-the desktop PoC after browser review. It is **not** accepted as enterprise-ready
-on mobile; the observed mobile debt is in `founder docs/UX-FINDINGS.md`.
+**Ten review blockers across the F47 and F48 briefs, all upheld, and four were
+repeats of faults already in `CLAUDE.md`** — including a brief that contradicted
+`apps/api/AGENTS.md`, the package file I had not read. The second-model review
+step is paying for itself; do not drop it.
 
 ### PoC readiness
 
-The current PoC 2 story was walked on its exact frozen SHA, including D65's
-negative and positive paths, consolidation refresh, cross-template flow,
-provenance, both downloads and the redesigned desktop screens; evidence is in
-`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`. The earlier full E2E record
-remains in `founder docs/REPORT-UAT-E2E-2026-08-24.md`.
+PoC 2's story was walked on its exact frozen SHA, including D65's negative and
+positive paths, consolidation refresh, cross-template flow, provenance, both
+downloads and the redesigned desktop screens
+(`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`). The earlier full E2E record is
+in `founder docs/REPORT-UAT-E2E-2026-08-24.md`.
 
 PoC performance is visible but not blocking under the measured demo shape, and
-the demo database leaves `entity_edge` **unanalysed** — which is the side of the
-plan flip below that happens to be fast there. This does **not** clear pilot
-performance.
+the demo database leaves `entity_edge` **unanalysed** — the fast side of the plan
+flip. This does **not** clear pilot performance.
 
 **The demo has a shelf life.** `demo-up.sh` derives next month and
-`working_calendar` ends 2026-12-31, so it refuses from 2026-12-01. Extend it
-only with real 2027 holiday and Tết dates — inventing them is the kind of wrong
-seed data nobody finds.
+`working_calendar` ends 2026-12-31, so it refuses from 2026-12-01. Extend it only
+with real 2027 holiday and Tết dates — inventing them is the kind of wrong seed
+data nobody finds.
 
-### Pilot critical path
+The SPA was redesigned 2026-08-27 and accepted for the **desktop** PoC only. It
+is **not** enterprise-ready on mobile; that debt is in `UX-FINDINGS.md`.
+
+### Pilot scope, still open
 
 The founder's intended pilot is parent plus 17 units; the **signed scope says
-parent plus three**. Changing that promise is Ask first — raise it with the
+parent plus three**. Changing that promise is **Ask first** — raise it with the
 client before treating 18 entities as committed scope.
 
-B3.2 (security classification) and B3.3 (cluster namespace versus separate
-infrastructure) can reshape architecture; start them first. Do not open pilot
-until the blockers at the end of `PLAN-PoC-Pilot.md` are closed — remaining are
-performance at the 18-entity shape, a real restore exercise, the approval
-matrix, and a named data steward.
+B3.2 (security classification) and B3.3 (namespace versus separate
+infrastructure) are running on the **founder's assumptions, not PTSC's answers**
+— level ≤ 2 and a namespace in the existing cluster. Re-ask both before signing
+the pilot contract. Build nothing that makes an upgrade to level 3 harder.
 
 ### Local runtime
 
 The founder's Mac uses `fnm`: TIDE and its subdirectories select Node `22.18.0`
-from `.nvmrc`; elsewhere the default is Node `26.5.0`; pnpm is `11.18.0`. A
-fresh non-interactive shell does **not** pick this up — run `eval "$(fnm env)"`
-before `pnpm test`, or the preflight fails on the Node version rather than on
-anything real. This does not speed up ARM64-to-amd64 builds or k3d startup.
+from `.nvmrc`; elsewhere the default is Node `26.5.0`; pnpm is `11.18.0`. A fresh
+non-interactive shell does **not** pick this up — run `eval "$(fnm env)"` before
+`pnpm test`, or the preflight fails on the Node version rather than on anything
+real.
 
 ---
+
 
 ## Performance evidence that still governs F31
 
@@ -304,14 +180,13 @@ figure excluded `resolveBindings` and cannot clear the real path.
 
 ### What F34–F36 settled
 
-F21 does not reproduce through the full delivery test on this laptop, so
-CI-side plans and wait states remain the authority for it; neither the runner
-class alone nor a plan flip explains it. F35 proved a real
-worker failure (`57014` under the 500m PostgreSQL cap, reconciler
-`WORKER_LOST`), not a blind poll message. F36's zero-detail run supports
-**observer amplification** under that runner condition but does not prove a sole
-cause and does not clear pilot capacity. F36 changed only the delivery
-instrument, not product performance or thresholds.
+F21 does not reproduce through the full delivery test on this laptop, so CI-side
+plans and wait states remain the authority for it; neither the runner class alone
+nor a plan flip explains it. F35 proved a **real** worker failure (`57014` under
+the 500m PostgreSQL cap, reconciler `WORKER_LOST`), not a blind poll message, and
+F36 supports **observer amplification** under that runner condition without
+proving a sole cause. F45 has since rebuilt both delivery legs; read them there,
+not in F35/F36.
 
 ### Measurement cautions specific to this work
 
@@ -386,8 +261,6 @@ restore rehearsal, incident runbook, on-call ownership — lives only in
   zero, carry forward, or invalidate the aggregate?
 - **O33** — are Univer's negative-width console warnings acceptable during the
   demonstration?
-- **O34** — does approval legally happen in TIDE or in an external e-office
-  system, and where does R6 immutability attach?
 - **O3b/O13/O14/O15/O16/O17** — classification, namespace/infrastructure,
   Keycloak mapping, network policy, PITR, environment topology. Client-facing
   wording is in `PLAN-PoC-Pilot.md` §B3.

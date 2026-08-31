@@ -285,6 +285,16 @@ jobs**, and the second one is usually a dev server from a round that ended.
 **Never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1` in a round you are
 going to hand back**, and if you set one while debugging, say so in the report.
 
+**A round that runs the delivery test twice leaks a cluster, and the guard is
+behaving correctly when it does.** `CLUSTER_WAS_PRESENT` and
+`REGISTRY_WAS_PRESENT` exist so a run never deletes what it did not create — but
+they cannot tell the founder's cluster from the round's own first run, so the
+second run marks the first one's cluster pre-existing and skips it. F47 left
+`tide-local` and `k3d-tide-registry` behind exactly that way. **If you ran the
+delivery test more than once, check `k3d cluster list` and `k3d registry list`
+by hand before you hand back**, and say in the report what you found and whether
+it was yours.
+
 Three habits, one bill. A worktree is its own compose project, so each round
 kept a postgres volume and a 570 MB image nobody deleted. The delivery test tags
 per commit, so sixty-nine runs left tagged images that *cannot* be pruned. And
@@ -297,6 +307,14 @@ Two rules about evidence, both learned the expensive way:
   fixture.** Ask of every one you write: *what wrong answer would this still
   accept?* A seed holding one daily balance made `FIRST` and `LAST` return the
   same number, and hid an indicator that was wrong by a whole period.
+- **Prove the arm, not a neighbour that looks equivalent.** Every equality
+  fixture before F42 ran with `entity_scope.snapshot_id` NULL, so the
+  `fv.snapshot_id = es.snapshot_id` arm had **never been taken** and a candidate
+  that deleted it would have passed all of them. That arm is reachable only
+  through a consolidated read over pinned children — an approved unit supplies
+  the snapshot's *watermark*, not its id, so an approved-unit fixture cannot
+  stand in for it. Ask which predicate a fixture actually reaches, and if two
+  fixtures differ only in a value, check they differ in the branch.
 - **An authorisation fixture must use a subject that has something to hide.**
   Both proofs that a unit cannot read its neighbours picked a unit with no
   approved data, so they passed for the wrong reason and missed a group total
@@ -365,7 +383,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | CI builds natively on linux/amd64 | R2, and case-sensitive imports |
 | `dep-check` — banned names **and banned scopes**, with a fixture | ORM and banned-service bans, and `@univerjs-pro/*` — which `licence-check` cannot catch, because Pro packages declare no licence at all |
 | `REVOKE UPDATE, DELETE` on `fact_value`, asserted **as the credential the API actually runs with** | #1 — D45 moved it out of prose, and S2 (2026-08-19) moved it out of the test harness. Until then the application connected as the **schema owner**, who bypasses every revocation, while the tests proved them under a manual `SET ROLE` that production did not have. The delivery test now reads the deployed Secret, refuses if it still names the owner, checks `current_user`, and requires the forbidden write to fail |
-| `brief-language-check` — handoff documents are English, keyed on a **ratio** with a watched-red fixture | `CLAUDE.md:113`. J13/J14 shipped in Vietnamese and contradicted the convention they quoted; on 2026-08-24 I did it again, four turns after reading the file. Measured over 41 handoff documents the two written in Vietnamese scored 91.2% and 84.0% while the highest English brief scored 13.7%, so the 40% threshold sits in a 70-point gap. Quoting Vietnamese UI strings stays legal — the product is Vietnamese. Two historical files are exempted by name, with the reason in the tool |
+| `brief-language-check` — handoff documents are English, keyed on a **ratio**, with a green English fixture and a watched-red Vietnamese one | `CLAUDE.md:113`. J13/J14 shipped in Vietnamese and contradicted the convention they quoted; on 2026-08-24 I did it again, four turns after reading the file. Measured over 41 handoff documents the two written in Vietnamese scored 91.2% and 84.0% while the highest English brief scored 13.7%, so the 40% threshold sits in a 70-point gap. Quoting Vietnamese UI strings stays legal — the product is Vietnamese. Two historical files are exempted by name, with the reason in the tool. **`PROMPT-*` was outside the pattern until 2026-08-31** — fifteen prompt files that the same five models execute from, unguarded, while the briefs beside them were checked |
 | `brief-check` — a brief's version agrees across its header, its Revision section and its changelogs, with three watched-red fixtures | Two rounds stopped before creating a worktree because a brief disagreed with itself or with the gate that read it. **Two checks were built and cut**: resolving citations produced ~60 false failures on documents whose citations two reviews had confirmed correct, and field symmetry is unmatchable against the `F40_<X>_FIELD` placeholder convention. Both are recorded in the tool so nobody rebuilds them — a guard that fires on things that are fine is worse than no guard |
 | **no privileged credential in the API pod's environment**, enumerated from the running pods and proved by privilege | #1 and D13, from the other side. S2 proved the application does not *use* the owner; S5 (2026-08-24) proved it cannot. The chart no longer carries the owner credential at all, a Pod-template checksum makes an upgrade actually roll the pods, and the guard walks every API pod by selector, treats every `postgres://` value as a credential, and requires **all six** revoked operations — `UPDATE`, `DELETE`, `TRUNCATE` on `fact_value` **and** `audit_log` — to be refused, each in its own transaction. It proves the **container environment** only: a ServiceAccount token is still mounted, and Helm's release history still holds the old credential |
 | `REVOKE UPDATE, DELETE` on `audit_log`, plus a trigger that computes the chain | D13, and the same runtime-credential proof as the row above. `INSERT` stays allowed on both tables: the rule is *append-only*, not *no writes*, and a guard that forbade inserts would be wrong in the other direction |

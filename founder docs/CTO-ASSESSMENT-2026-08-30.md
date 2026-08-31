@@ -3,6 +3,12 @@
 **Lập trên `ba4d71e`.** Mọi số dưới đây đọc từ mã nguồn, từ CI, hoặc từ báo cáo
 đã merge trong ngày rà soát. Chỗ nào là suy đoán, tôi ghi rõ là suy đoán.
 
+> **Đây là ảnh chụp ngày 2026-08-30 và được giữ nguyên như lịch sử.** Ba câu hỏi
+> ở mục 7 đã có trả lời ngày 2026-08-31 và bốn đề xuất ở mục 6 đã đổi thứ tự.
+> **Danh sách việc và phụ thuộc hiện hành nằm ở
+> `TODO-DEPENDENCIES-2026-08-31.md`**; trạng thái từng hạng mục ở
+> `PLAN-PoC-Pilot.md`. Đừng đọc mục 6 và 7 của tài liệu này như kế hoạch đang chạy.
+
 ---
 
 ## 1. Con số của repo hôm nay
