@@ -80,12 +80,10 @@ died at Keycloak's 240 s rollout. CI is the only place that leg can be seen.
 
 ### Since the line closed
 
-**The brand assets are in `apps/web/public/brand/`** (`4460c20`). The lockup goes
-on **light surfaces only** — its wordmark is the navigation rail's own navy and
-the glyph's internal gaps are background rather than ink, so both vanish on a
-dark ground; the rail gets the square mark on its own light tile. Any PNG added
-to the web image needs a `container-licences.json` declaration with a notice file
-beside it, or the `images` job goes red.
+**Brand assets are in `apps/web/public/brand/`** (`4460c20`); the light-surface
+constraint is a comment beside `.brand-logo` in `styles.css`. The part no file
+states: any PNG added to the web image needs a `container-licences.json`
+declaration with a notice file beside it, or the `images` job goes red.
 
 **`/readyz` exists and B2.3 is half closed** (F47). The database leg is a live
 check; the two queue legs are **startup** facts — `queueStatus` is written only
