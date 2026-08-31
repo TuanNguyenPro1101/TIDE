@@ -45,6 +45,47 @@ thêm `DATABASE_MAX_CONNECTIONS` vào schema môi trường, mặc định **gi�
 
 ---
 
+## 0b. Harness F37 làm được gì và không làm được gì — kiểm lại 2026-08-31
+
+Trước khi chốt hình dạng brief, em mở harness ra đọc. Ba điều đổi kế hoạch:
+
+**Mức đồng thời bị đóng cứng trong harness, không đọc từ môi trường.**
+`apps/api/test/measurements/f37-support.ts:647` viết
+`new SubmitRecalculationLimiter(2)`. Vòng quét vì thế **cần sửa harness**, không
+phải chỉ đặt một biến môi trường — và `DATABASE_MAX_CONNECTIONS` cũng không tự
+tới được harness, vì `createTestDatabase()` gọi `createDatabase()` không truyền
+gì.
+
+**Harness chạy in-process, không có Nest, không có HTTP, không có pg-boss.** Nó
+dựng thẳng `SubmissionApplicationService` trên một `createTestDatabase()`
+(`f37-support.ts:19-25`, `:605`). Hệ quả:
+
+- **Replica không đo được ở đây.** Một replica là một tiến trình khác; harness
+  chỉ có một. Nhánh CPU-bound phải đổi công cụ, không phải đổi tham số.
+- Con số **30 kết nối mỗi pod** ở mục 0 là sự thật của **production**, harness
+  không nhìn thấy nó: ở đây chỉ có **một** pool 10.
+
+**Harness chỉ ghi wall-clock.** `runSubmitObservation` (`f37.ts:441`) ghi
+`responseElapsedMs`, `durableTerminalElapsedMs` và `path` — **không có CPU,
+không có tách theo tầng**. Câu hỏi của B1.5a vì thế cần **dụng cụ mới**, và
+dụng cụ đo là chỗ đã ba lần cho ra phát hiện sai trong dự án này. Nên dụng cụ
+mới phải có **control của chính nó**: làm database chậm đi một cách có chủ ý và
+chứng minh phần "chờ database" tăng lên đúng chiều.
+
+**Kết luận về hình dạng:** một brief cho cả tuyến là sai, vì nhánh replica cần
+môi trường khác và có thể không chạy được trên máy agent. Hai brief:
+
+| | Nội dung | Môi trường |
+|---|---|---|
+| **F49** | Mở `DATABASE_MAX_CONNECTIONS`; đưa hai núm vào harness; thêm dụng cụ đo và control của nó; chạy **cả** chẩn đoán lẫn quét, với bảng phân loại và quy tắc dừng chốt trước | Một máy, harness local |
+| **F50** | Replica — **có điều kiện**, chỉ chạy nếu F49 nói CPU-bound hoặc trần một tiến trình nằm dưới cổng | Cụm thật hoặc nhiều tiến trình |
+
+F49 gộp được chẩn đoán và quét **vì cả hai chạy trên cùng một dụng cụ và cùng
+một máy**, và vì cái rẽ nhánh là *kết luận*, không phải *thứ được chạy*. Cái
+không gộp được là F50.
+
+---
+
 ## 1. Đại lượng muốn biết, và đại lượng sẽ đo
 
 Viết ra hai dòng này trước, vì ba lần trong tuyến trước em đã thay một đại lượng
