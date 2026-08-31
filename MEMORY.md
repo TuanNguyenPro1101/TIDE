@@ -58,9 +58,9 @@ got wrong: the slow plan is not production's default via autovacuum
 (`50 + 0.1 × rows` against 17 edges never fires), and the table is not
 permanently unanalysed either.
 
-**Exact-two concurrency in F35 is a validity witness, not a D28 invariant.** D28
-defines a load-shed *ceiling*; one session means the race was not exercised, not
-that the ceiling broke.
+**Exact-two concurrency in F35 is a validity witness, not a D28 invariant** —
+D28 defines a load-shed *ceiling*, so one session means the race was not
+exercised, not that the ceiling broke.
 
 **The wall is queue drain, and the drain is sequential — corrected 2026-08-31.**
 All of C3's p95 comes from the queued path. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS`
@@ -95,17 +95,16 @@ health needs its own heartbeat round.
 
 **B2.8, found by F47 and deliberately unfixed:** `submit-coordinator.service.ts`
 commits `PROCESSING` before it enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`,
-and the only reconciler runs inside the queue service after the boss starts — so
-with pg-boss down a load-shed submit can strand. The `submission` state machine
-is **Ask first**.
+and the only reconciler runs inside the queue service after the boss starts, so
+with pg-boss down a load-shed submit can strand. `submission` is **Ask first**.
 
 **`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
 retry, threshold untouched. If it recurs it deserves its own round.
 
-**Ten review blockers across the F47 and F48 briefs, all upheld, and four were
-repeats of faults already in `CLAUDE.md`** — including a brief that contradicted
-`apps/api/AGENTS.md`, the package file I had not read. The second-model review
-step is paying for itself; do not drop it.
+**Every brief goes through a second model, and it keeps paying.** F47 and F48
+returned ten upheld blockers, four of them repeats of faults already in
+`CLAUDE.md`; F49's review found the queue-drain premise above was wrong. Do not
+drop the step.
 
 ### PoC readiness
 
