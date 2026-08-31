@@ -30,6 +30,12 @@ function errorText(value: CellValue): string | undefined {
 /**
  * Return the text Excel/SheetJS will display after applying the cell format.
  * Widths must be based on this, not on the underlying number's raw length.
+ *
+ * `XLSX.SSF` has no locale: it renders `#,##0` with en-US separators. That is
+ * the right thing for a width, because both conventions are one character per
+ * separator, and it is harmless in an `.xlsx`, where Excel re-renders the format
+ * from the reader's own machine. **It is not the right thing for a PDF**, whose
+ * text is drawn once — see `vietnameseNumericText`.
  */
 export function formattedCellText(value: CellValue, numberFormat?: string): string {
   if (value === null) return '';
@@ -37,6 +43,25 @@ export function formattedCellText(value: CellValue, numberFormat?: string): stri
   if (error) return error;
   if (typeof value === 'string') return value;
   return XLSX.SSF.format(numberFormat ?? 'General', value);
+}
+
+/**
+ * Runs of digits with their separators, so a literal `.` inside a format's text
+ * (`Tr.đ`) is left alone.
+ */
+const NUMERIC_RUN = /\d[\d.,]*\d|\d/gu;
+
+/**
+ * Rewrite a formatted number into Vietnamese convention: `.` groups thousands
+ * and `,` marks the decimal, which is the reverse of what `XLSX.SSF` emits.
+ *
+ * The PoC browser walk of 2026-08-31 found the PDF handing a Vietnamese finance
+ * reader `VND 4,222,000,000` while the web UI showed `4.222.000.000` for the
+ * same figure through `Intl.NumberFormat('vi-VN')`. The `.xlsx` was never wrong,
+ * and no test read the drawn text, which is why it shipped.
+ */
+export function vietnameseNumericText(text: string): string {
+  return text.replace(NUMERIC_RUN, (run) => run.replace(/[.,]/gu, (character) => (character === ',' ? '.' : ',')));
 }
 
 export function displayedWidth(value: CellValue, numberFormat?: string): number {

@@ -5,6 +5,16 @@ Tài liệu này dành cho Brian chạy một mình trên máy local. Mỗi bư�
 Phạm vi của lượt này là form demo sáu tháng; các điểm chưa có bằng chứng được
 ghi rõ, không suy diễn thành PASS.
 
+**Hai điều một người đọc mới phải biết trước, ghi lại sau lượt walk 2026-08-31:**
+
+- **Tài liệu này là bản ghi đánh số 63 bước; `PLAN-PoC-Pilot.md` §A2 là kịch bản
+  10 mục người sáng lập diễn.** Hai thứ có phạm vi khác nhau và **không** mô tả
+  cùng một thứ tự. Dùng UAT để ghi nhận từng bước, dùng A2 làm mạch câu chuyện.
+- **Mọi con số trong các khối `witness` là bản ghi của một lượt đã chạy, không
+  phải giá trị kỳ vọng của lượt anh đang chạy.** Các giá trị liên kết phụ thuộc
+  vào con số anh gõ ở bước 8, nên chúng **sẽ khác**. So sánh *quan hệ* — B4 khớp
+  closing balance vừa duyệt, B6 khớp funding need — chứ đừng so chuỗi số.
+
 ## 1. Khởi động sạch
 
 Mở terminal tại thư mục gốc checkout TIDE. Đường chạy này dùng Compose và
@@ -334,7 +344,13 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     ô đã có nội dung.
 26. Chọn B26. Panel **`Nguồn hình thành số liệu`** phải cho thấy số tiền và
     component `closing-balance`. Chọn B4 để thấy nhiều component; tổng phải đúng
-    giá trị B4. Chọn B32 để kiểm component `legacy-coefficient`, lý do và actor.
+    giá trị B4.
+
+    **B32 chỉ kiểm khi bước 13 đã nhập điều chỉnh.** Bước 13 cho phép để trống,
+    và khi trống thì sản phẩm **đúng** khi nói không có nguồn — đó không phải
+    lỗi. Muốn thấy component `legacy-coefficient`, lý do và actor thì phải quay
+    lại bước 13 nhập một điều chỉnh kèm lý do trước. Ghi `NOT CAPTURED` nếu
+    không làm, đừng ghi FAIL.
 
     **PoC1 witness, 2026-08-24:** sau owner-approval của `unit-a-demo`, B26 là
     `4.910.998.990 VND`; panel hiển thị component `closing-balance`, cùng giá
@@ -372,6 +388,10 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 31. B10 **`Rút vốn vay trong kỳ`** là ô nhập, B11 là source đã khóa, B12 là
     `B9+B10-B11`, B14 là chênh lệch. Không có dòng lãi suất trong lượt này.
 
+    **Làm bước này *trước* bước 30.** Sau khi gửi duyệt, biểu mẫu thành chỉ đọc,
+    nên đi đúng thứ tự đánh số sẽ không chứng minh được B10 là ô nhập. Đây là
+    lỗi thứ tự của tài liệu, phát hiện trong lượt walk 2026-08-31.
+
 ### 2.10 Báo cáo thanh khoản toàn Tổng công ty
 
 Đăng nhập **`parent-demo`**, mở **`Báo cáo`**.
@@ -381,6 +401,12 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     **`Chưa có kỳ nào có số liệu được phê duyệt để hiển thị.`** — không mở một
     bảng toàn dòng `Chưa báo cáo` khi chưa có kỳ nào có dữ liệu. Đây là trạng
     thái đúng của demo sạch.
+
+    **Cảnh báo, 2026-08-31: trên seed hiện tại trạng thái này không tới được.**
+    Cơ sở dữ liệu sạch đã có sẵn một hồ sơ Unit C tháng 01 ở trạng thái đã
+    duyệt, nên báo cáo đầu tiên hiện `1 / 4` chứ không phải màn hình trống. Ghi
+    `NOT CAPTURED` kèm lý do; **đừng ghi FAIL**, và đừng xoá dữ liệu để dựng
+    trạng thái. Quan sát P8 bên dưới đã ghi đúng xung đột này từ 2026-08-21.
 
     **P8 observation, 2026-08-21:** `demo-up.sh` reported 20 newly issued
     submissions as `DRAFT`, but the fresh report also exposed the seeded

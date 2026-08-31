@@ -13,7 +13,7 @@ import { PERIOD_HEADER_ROW } from '@tide/shared';
 
 import type { BindingRecord, MaterialisedWorkbook, WorkbookFileStore } from '../binding/types';
 import type { SubmissionDetailRecord, SubmissionRepositoryFactory } from '../submission/types';
-import { formattedCellText, measureColumnWidths, type DisplayCell } from './layout';
+import { formattedCellText, measureColumnWidths, vietnameseNumericText, type DisplayCell } from './layout';
 import { ExportMaterialiser } from './materialiser';
 import { periodHeadersForSheet } from './period-labels';
 import { bindingCell, bindingMap, renderCellsForSheet, type RenderCell } from './render';
@@ -83,14 +83,19 @@ export interface PdfRenderModel {
 }
 
 function textCell(rendered: RenderCell): PdfCell {
+  const numeric = typeof rendered.value === 'number';
   const formatted = formattedCellText(rendered.value, rendered.numberFormat);
+  // The PDF is drawn once and carries no reader locale, so a figure has to leave
+  // here in Vietnamese convention. An `.xlsx` keeps SheetJS's output because
+  // Excel re-renders the format on the reader's machine.
+  const localised = numeric ? vietnameseNumericText(formatted) : formatted;
   return {
     col: rendered.cell.addr.col,
     // An em dash distinguishes a display-empty figure from the formatted
     // numeric zero. Do this only in the PDF renderer; XLSX keeps its native
     // blank cell semantics.
-    text: formatted === '' ? '—' : formatted,
-    numeric: typeof rendered.value === 'number',
+    text: localised === '' ? '—' : localised,
+    numeric,
   };
 }
 

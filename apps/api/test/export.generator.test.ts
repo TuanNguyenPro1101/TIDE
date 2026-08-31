@@ -32,6 +32,7 @@ import {
 } from '../src/export/pdf.generator';
 import { ExportMaterialiser } from '../src/export/materialiser';
 import { numberFormatForCell } from '../src/export/render';
+import { vietnameseNumericText } from '../src/export/layout';
 import { displayedWidth, formattedCellText } from '../src/export/layout';
 import type {
   BindingRecord,
@@ -185,6 +186,20 @@ describe('export number formats', () => {
     );
 
     expect(formattedCellText(-111_001_010, numberFormat)).toBe('VND -111,001,010');
+  });
+
+  // The PoC browser walk of 2026-08-31 found the PDF handing a Vietnamese
+  // finance reader `VND 4,222,000,000`. `XLSX.SSF` has no locale and Excel
+  // re-renders the format on the reader's machine, so the `.xlsx` was never
+  // wrong — but a PDF's text is drawn once. The assertion above is the .xlsx
+  // and width story; this is the drawn story, and they legitimately differ.
+  it('draws a figure in Vietnamese convention, which is the reverse of SheetJS', () => {
+    expect(vietnameseNumericText('VND 4,222,000,000')).toBe('VND 4.222.000.000');
+    expect(vietnameseNumericText('VND -111,001,010')).toBe('VND -111.001.010');
+    expect(vietnameseNumericText('1,234.56')).toBe('1.234,56');
+    // A literal separator in a format's text is not a number and is left alone.
+    expect(vietnameseNumericText('Tr.đ 1,200')).toBe('Tr.đ 1.200');
+    expect(vietnameseNumericText('—')).toBe('—');
   });
 });
 
@@ -516,6 +531,24 @@ describe('xlsx export generation', () => {
     expect(cell?.text).not.toBe('Tháng 01/2026');
   });
 
+  it('renders a grouped figure through the PDF model in Vietnamese convention', async () => {
+    const bindingRepository = new ExportBindingRepository();
+    bindingRepository.openingValue = 4_222_000_000;
+    bindingRepository.correctedValue = 4_222_000_000;
+    const repository = new ExportSubmissionRepository(bindingRepository);
+    const model = await pdfModel(repository);
+    const drawn = model.pages[0]?.rows.flatMap((row) => row.cells.map((item) => item.text)) ?? [];
+    const grouped = drawn.filter((text) => /\d[.,]\d{3}/u.test(text));
+
+    expect(grouped.length).toBeGreaterThan(0);
+    // Every drawn figure groups with dots. One that groups with commas is the
+    // SheetJS default reaching the page, which is the defect this guards.
+    for (const text of grouped) {
+      expect(text, `drawn figure ${text}`).not.toMatch(/\d,\d{3}/u);
+      expect(text, `drawn figure ${text}`).toMatch(/\d\.\d{3}/u);
+    }
+  });
+
   it('pins approved values, matches screen addresses, is deterministic, and materialises formulas', async () => {
     const bindingRepository = new ExportBindingRepository();
     const repository = new ExportSubmissionRepository(bindingRepository);
@@ -641,8 +674,12 @@ describe('pdf export generation', () => {
       .map((cell) => cell.text);
 
     expect(pdf.length).toBeGreaterThan(0);
-    expect(pdfFigures).toEqual(xlsxFigures);
-    expect(pdfFigures?.[0]).toBe('VND 1,000,000,000');
+    // The two agree on the figure and differ on the convention, deliberately:
+    // an `.xlsx` carries the format and Excel renders it on the reader's
+    // machine, while a PDF's text is drawn once and must already be Vietnamese.
+    expect(pdfFigures).toEqual(xlsxFigures.map(vietnameseNumericText));
+    expect(pdfFigures?.[0]).toBe('VND 1.000.000.000');
+    expect(xlsxFigures[0]).toBe('VND 1,000,000,000');
     expect(model.provenance.map((field) => field.label)).toEqual([
       'đơn vị',
       'kỳ',
