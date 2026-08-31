@@ -117,6 +117,13 @@ have closed into a claim somebody has to disprove. If a step cannot be captured,
 name the file `-not-captured` and say why — that is a good outcome, and the round
 that did it found a real defect the round that faked it missed.
 
+**Rule rather than stall on ordinary ambiguity.** If the script and the product
+disagree in a way you can settle — a label reworded, a witness that moved one
+row — decide it, and write
+`Ruling: <what I decided> — <why> — <what it costs if I am wrong>` in the report.
+Stop and ask only for something irreversible, something outside this worktree, or
+a step so broken that every reading is a guess.
+
 Report what you could not do. A step that fails, reported clearly, is a good
 outcome; a step made to pass is not.
 

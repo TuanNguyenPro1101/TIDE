@@ -63,6 +63,14 @@ agent (Codex, Grok, Kiro, DeepSeek) to control token cost. When you hand work
 off, the handoff brief must name: the scope, the package, the rule IDs that
 apply, and the **Ask first** items the other agent must not decide alone.
 
+**Name the model in every handoff, and pick it by turn count rather than by
+price.** An unnamed model inherits whatever the session is running, which is
+usually the most expensive one. The cheapest tier is right only when the brief
+already contains the thing to write — then implementation is transcription plus
+testing. For anything the agent must reason about from prose, a mid tier is the
+floor: the cheap models take two to three times the turns and cost more in the
+end. Review models scale with the diff's risk, not its size.
+
 When you review work another agent produced, review it against `AGENTS.md`, not
 against how you would have written it. Style differences are not findings;
 boundary violations are.
@@ -81,6 +89,15 @@ Claude verifies → Claude merges.
   Brian was testing from it. A script that describes a product two rounds old
   sends him hunting for defects that are really my documentation, and it makes
   the real ones look like noise.
+- **Rulings, not stalls, for ordinary ambiguity.** A stop is right for the
+  **Ask first** list, a danger zone, or a brief that contradicts itself or
+  `AGENTS.md` — those stay stops, and a correct stop is still the protocol
+  working. Everything else the agent decides and records:
+  `Ruling: <what I decided> — <why> — <what it costs if I am wrong>`, in the
+  session report. A wrong ruling costs one visible, reversible thing; a round
+  parked on a question I could have answered costs the whole round. **Put this
+  in the implement prompt, not only here** — an agent never told it may rule
+  will stop, correctly, and the cost lands on them.
 - **Max 2 round-trips per round.** If the second handback still misses, fix it
   inline rather than spending a third. Most rounds land on the first handback
   with two or three small inline fixes.

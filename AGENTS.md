@@ -315,6 +315,17 @@ Two rules about evidence, both learned the expensive way:
   the snapshot's *watermark*, not its id, so an approved-unit fixture cannot
   stand in for it. Ask which predicate a fixture actually reaches, and if two
   fixtures differ only in a value, check they differ in the branch.
+- **A fixture whose expected value came from the code under test proves
+  nothing.** `expect(build(x)).toEqual(build(x))` is always true; so is a
+  comparator that derives both sides from the same helper. F44's first brief
+  shipped exactly that shape and would have accepted the candidate F29 had
+  already rejected. **Derive the expectation by hand, or from a committed
+  literal.**
+- **A fixture only an intentional decision can break is a change detector.** It
+  fires on every redesign and sleeps through every bug. Do not assert a
+  constant's value; assert the behaviour that depends on it — not
+  `MAX_ATTEMPTS === 6`, but that the sixth failure gives up and the seventh call
+  never happens.
 - **An authorisation fixture must use a subject that has something to hide.**
   Both proofs that a unit cannot read its neighbours picked a unit with no
   approved data, so they passed for the wrong reason and missed a group total
