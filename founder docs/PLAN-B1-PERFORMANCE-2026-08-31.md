@@ -56,14 +56,23 @@ phải chỉ đặt một biến môi trường — và `DATABASE_MAX_CONNECTION
 tới được harness, vì `createTestDatabase()` gọi `createDatabase()` không truyền
 gì.
 
-**Harness chạy in-process, không có Nest, không có HTTP, không có pg-boss.** Nó
-dựng thẳng `SubmissionApplicationService` trên một `createTestDatabase()`
-(`f37-support.ts:19-25`, `:605`). Hệ quả:
+**Harness chạy in-process, không Nest và không HTTP — nhưng nó *có* pg-boss.**
+Đính chính bản nháp đầu của mục này, vốn nói ngược: `createF37Fixture` gọi
+`provisionPgBoss` (`f37-support.ts:621`), dựng
+`SubmissionSubmitQueueService` và `queue.start()` cho mọi ô trừ `c1-detail`
+(`:651-652`). Nó cũng mở **hai** Kysely: `ownerDatabase` của chủ schema và
+`runtimeDatabase` của ứng dụng (`:622`). Cộng pool của pg-boss là **tới 30 kết
+nối ngay trong harness** — đúng hình dạng của một pod, không phải một pool 10
+như em viết lần đầu.
 
-- **Replica không đo được ở đây.** Một replica là một tiến trình khác; harness
-  chỉ có một. Nhánh CPU-bound phải đổi công cụ, không phải đổi tham số.
-- Con số **30 kết nối mỗi pod** ở mục 0 là sự thật của **production**, harness
-  không nhìn thấy nó: ở đây chỉ có **một** pool 10.
+Nghĩa là harness mô phỏng production sát hơn em tưởng: có hàng đợi, có limiter,
+có ba pool. **Thứ nó không có là nhiều tiến trình.** Nên:
+
+- **Replica vẫn không đo được ở đây** — một replica là một tiến trình khác.
+  Nhánh CPU-bound phải đổi công cụ, không phải đổi tham số. Đây là phần chịu lực
+  của kết luận, và nó không đổi.
+- Cái núm pool cần chỉnh là **`runtimeDatabase` ở `f37-support.ts:622`**, không
+  phải `test-database.ts` — `ownerDatabase` chỉ dựng fixture và chứng cứ.
 
 **Harness chỉ ghi wall-clock.** `runSubmitObservation` (`f37.ts:441`) ghi
 `responseElapsedMs`, `durableTerminalElapsedMs` và `path` — **không có CPU,
