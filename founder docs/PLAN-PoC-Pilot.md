@@ -181,7 +181,7 @@ thay đổi phạm vi đã ký.
 
 | ID | Câu hỏi | Chặn cái gì |
 |---|---|---|
-| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | **Trả lời một phần, 2026-08-31.** Trong một đơn vị tách **người lập / người duyệt**; chỉ người duyệt được trả lại; **không có uỷ quyền**; nhiều người lập và nhiều người duyệt cùng lúc. Không thêm cấp. → B4.2 co lại thành **thay đổi phân quyền, không phải sửa máy trạng thái**. **Còn mở hai chỗ:** nhiều người duyệt thì **một chữ ký có đủ không**, và **trạng thái APPROVED của TIDE đến từ đâu** khi phê duyệt pháp lý xảy ra ở eOffice |
+| **B3.1** | **Ma trận phê duyệt**: mấy cấp, ai, uỷ quyền thế nào, ký lên đối tượng nào | **Trả lời một phần, 2026-08-31.** Trong một đơn vị tách **người lập / người duyệt**; chỉ người duyệt được trả lại; **không có uỷ quyền**; nhiều người lập và nhiều người duyệt cùng lúc. Không thêm cấp. → B4.2 co lại thành **thay đổi phân quyền, không phải sửa máy trạng thái**. **Đã trả lời nốt cùng ngày:** nhiều người duyệt thì **một chữ ký là đủ** — đúng hành vi hiện tại, `workflow_route` seed đặt `is_final = TRUE` ở bước 1 nên một lần duyệt là chốt, **không phải làm gì**. Và `APPROVED` của TIDE **đích đến là (b)** — do eOffice bật — nhưng **chưa biết tích hợp thế nào nên đưa vào backlog (B4.9)**; GĐ1 duyệt trong TIDE. **B3.1 coi như đã chốt.** |
 | **B3.2** | O3b — mức phân loại an toàn thông tin (1–5) | **Chưa hỏi được. Giả định của mình, không phải câu trả lời của PTSC: cấp ≤ 2, đi tiếp** (2026-08-31). Kèm ràng buộc đã ghi ở ASK: **không xây gì làm việc nâng cấp khó hơn** — image tự chứa, log JSON ra stdout, không thêm dịch vụ ngoài. Phải hỏi lại trước khi ký hợp đồng pilot |
 | **B3.3** | O13 — namespace trong cluster sẵn có hay hạ tầng riêng | **Giả định, chưa xác nhận chính thức: namespace riêng trong cụm sẵn có** (2026-08-31). Đúng thứ chart đang giả định, không đổi gì. **Nhưng nó chưa trả lời câu mình cần cho hiệu năng:** quota CPU, RAM và số replica cho namespace đó. Không có con số ấy thì câu hỏi nhịp rút hàng đợi vẫn không đo được |
 | **B3.4** | O16 — chính sách PITR | B2.5 |
@@ -195,7 +195,7 @@ thay đổi phạm vi đã ký.
 | ID | Việc | Bước |
 |---|---|---|
 | **B4.1** | Ký số qua API của PTSC | 8 |
-| **B4.2** | ~~Nhiều cấp duyệt + rẽ nhánh + uỷ quyền~~ → **tách người lập/người duyệt và enforce `role_code`** | 7. B3.1 bỏ uỷ quyền và không thêm cấp, nên phần còn lại là phân quyền: `workflow_route.role_code` **đã có sẵn** và seed đã đặt `UNIT_APPROVER`; `commit.service.ts:1023` cố ý chưa khớp nó. Cần thêm vai người lập, khớp vai khi duyệt, và chặn trả lại cho người duyệt. **Đổi cả đăng nhập demo và `UAT.md`** vì cả bốn tài khoản đơn vị hiện là `UNIT_APPROVER` |
+| **B4.2** | ~~Nhiều cấp duyệt + rẽ nhánh + uỷ quyền~~ → **tách người lập/người duyệt và enforce `role_code`** | 7. B3.1 bỏ uỷ quyền và không thêm cấp, nên phần còn lại là phân quyền: `workflow_route.role_code` **đã có sẵn** và seed đã đặt `UNIT_APPROVER`; `commit.service.ts:1023` cố ý chưa khớp nó. Cần thêm vai người lập, khớp vai khi duyệt, và chặn trả lại cho người duyệt. **Đổi cả đăng nhập demo và `UAT.md`** vì cả bốn tài khoản đơn vị hiện là `UNIT_APPROVER`. Quorum một-chữ-ký **không phát sinh việc** |
 | **B4.3** | Nhắc việc / cảnh báo quá hạn qua email | 2, 10 |
 | **B4.4** | Thuộc tính dự báo trên bản ghi hợp đồng | 5 |
 | **B4.5** | Ghi ngược Data Platform | 12 |
@@ -203,6 +203,7 @@ thay đổi phạm vi đã ký.
 | **B4.0** | **ĐÃ XONG — D65.** Vẫn phát hành `CONSOLIDATED/DRAFT` để theo dõi; chỉ cho gửi duyệt/phê duyệt khi pin khớp toàn bộ hồ sơ hiện hành đã duyệt; kiểm tra lại nguyên tử khi phê duyệt; refresh thủ công. Delivery acceptance `6da981b`, merge `f8c22a0` | 3, 11 |
 | **B4.7** | Provision / deprovision người dùng, mapping đơn vị | 10 |
 | **B4.8** | Người của Ban TCKT **tự tạo được ít nhất một biểu mẫu, không cần dev** | 1 — đây là tiêu chí Pass của M5 |
+| **B4.9** | **Mới, 2026-08-31 — backlog, không phải pilot.** Nhận trạng thái phê duyệt **từ eOffice** thay vì người bấm trong TIDE. Founder chốt đích đến là (b); GĐ1 vẫn duyệt trong TIDE vì `PTSC-Dinh-vi-Pham-vi-GD1.md:172` ghi GĐ1 chạy **trước** khi eOffice tích hợp, và luật #11/D32 cấm gọi thẳng hệ thống khác. **Việc cần làm bây giờ là không làm gì cản đường:** giữ phê duyệt là **một** chuyển trạng thái sau service (`commit.service.ts` `approve`) để một trigger ngoài sau này thay được người bấm; `approval.signature_ref` **đã có** (`0006_submission_workflow.sql:97`) và **đã thông suốt tới API** (`api-contract.ts:471` → `commit.service.ts:1031` → `submission.repository.ts:1700`) — chỉ web UI chưa gửi; `approval.actor` là `TEXT` **không FK sang `app_user`**, nên danh tính người duyệt ngoài TIDE đã lưu được. **Không cần migration nào cho (b)** | sau pilot |
 
 ### B5 — Con người
 
@@ -250,8 +251,13 @@ không**.
 đúng máy/màn chiếu/mạng → diễn. `poc-demo-1` giữ nguyên. Không có hạng mục tối
 ưu hiệu năng riêng cho PoC, nhưng một CI đỏ không được miễn.
 
-**Pilot:** B3.2 và B3.3 khởi động **ngay hôm nay** — lead time hàng tuần, và cả
-hai đổ ngược yêu cầu vào kiến trúc ‖ B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập
-phục hồi → B3.1 chốt ma trận duyệt → B4.1/B4.2 → hai kỳ chạy thật.
+**Pilot, cập nhật 2026-08-31:** B3.1 **đã chốt**; B3.2 và B3.3 đang chạy trên
+**giả định của founder, chưa phải câu trả lời của PTSC** — phải hỏi lại trước khi
+ký hợp đồng pilot. B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập phục hồi →
+B4.1/B4.2 → hai kỳ chạy thật.
 
-**Không mở pilot khi B1.2, B2.5, B3.1, B5.2 chưa xong. B4.0/D65 đã đóng.**
+**Một câu hỏi mới nằm trên đường găng hiệu năng:** quota CPU/RAM và số replica
+của namespace. B3.3 cho biết mô hình triển khai chứ không cho biết con số ấy, và
+không có nó thì nhịp rút hàng đợi — bức tường còn lại sau F38–F46 — không đo được.
+
+**Không mở pilot khi B1.2, B2.5, B5.2 chưa xong. B3.1, B4.0/D65 đã đóng.**
