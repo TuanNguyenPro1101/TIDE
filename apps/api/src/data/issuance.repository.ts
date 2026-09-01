@@ -29,6 +29,12 @@ interface TargetRow {
   kind: SubmissionKind;
 }
 
+interface UnsupportedEdgeRow {
+  child_entity_id: string;
+  parent_entity_id: string;
+  method: string;
+}
+
 interface SubmissionRow {
   submission_id: string;
 }
@@ -217,6 +223,36 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
           );
         }
         throw error;
+      }
+
+      // Every edge of the hierarchy version, not only those reachable from the
+      // entities that get submissions: the roll-up sums `entity_edge` on ids
+      // alone and applies no weight, so a `PROPORTIONAL` or `EQUITY` edge would
+      // consolidate at 100% in silence. Nothing implements those methods; refuse
+      // the issue here, in the same transaction as the insert, so it cannot race
+      // a hierarchy edited between a check and the write. Mirrors the
+      // CALENDAR_UNAVAILABLE throw above.
+      const unsupportedMethods = await sql<UnsupportedEdgeRow>`
+        SELECT child_entity_id, parent_entity_id, method
+          FROM entity_edge
+         WHERE hv_id = ${input.hvId}::uuid
+           AND tenant_id = ${input.tenantId}::uuid
+           AND method <> 'FULL'
+         ORDER BY child_entity_id, parent_entity_id
+      `.execute(transaction);
+      if (unsupportedMethods.rows.length > 0) {
+        throw new IssuanceError(
+          'CONSOLIDATION_METHOD_UNSUPPORTED',
+          `Hierarchy ${input.hvId} has ${unsupportedMethods.rows.length} edge(s) whose consolidation method is not implemented.`,
+          {
+            hvId: input.hvId,
+            edges: unsupportedMethods.rows.map((row) => ({
+              childEntityId: row.child_entity_id,
+              parentEntityId: row.parent_entity_id,
+              method: row.method,
+            })),
+          },
+        );
       }
 
       const targets = await sql<TargetRow>`

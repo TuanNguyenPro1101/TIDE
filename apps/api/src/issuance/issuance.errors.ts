@@ -2,7 +2,8 @@ export type IssuanceErrorCode =
   | 'TEMPLATE_VERSION_NOT_FOUND'
   | 'TEMPLATE_NOT_PUBLISHED'
   | 'ISSUANCE_NOT_FOUND'
-  | 'CALENDAR_UNAVAILABLE';
+  | 'CALENDAR_UNAVAILABLE'
+  | 'CONSOLIDATION_METHOD_UNSUPPORTED';
 
 export class IssuanceError extends Error {
   constructor(

@@ -674,6 +674,7 @@ export const resources = {
           workerLost: 'Tác vụ xử lý đã biến mất khỏi hàng đợi; hồ sơ đã được trả về bản nháp để bạn nộp lại.',
           consolidationNotReady: 'Hồ sơ hợp nhất chưa có đủ bộ hồ sơ đơn vị hiện hành đã phê duyệt.',
           calendarUnavailable: 'Lịch làm việc chưa đủ dữ liệu để tính hạn xử lý.',
+          consolidationMethodUnsupported: 'Không thể phát hành: có đơn vị trong sơ đồ tổ chức dùng phương pháp hợp nhất chưa được hỗ trợ (chỉ hỗ trợ hợp nhất toàn phần).',
         },
       },
       export: {
