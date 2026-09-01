@@ -90,8 +90,12 @@ hierarchy the system could legitimately hold**, not a malformed row.
 **`approval`**, **`submission_event`** and **`derivation_snapshot`**. Only
 `fact_value` (`:42`) and `audit_log` (`:47`) carry the revocations.
 
-`approval` holds `actor`, `signature_ref`, `on_behalf_of` and `decision`
-(`0006_submission_workflow.sql:88-101`). The hash-chained counterpart records a
+`approval` holds `actor`, `signature_ref` and `decision`
+(`0006_submission_workflow.sql:88-101`), plus `on_behalf_of`, which
+`0009_submission_versions_and_consolidation.sql:61` adds later — **v1 put
+`on_behalf_of` in `0006` and the round caught it.** It changed nothing about the
+three `REVOKE` lines, which is why it was reported rather than stopped on, and
+that was the right call. The hash-chained counterpart records a
 summary only — `{ snapshotId, factCount }` at
 `apps/api/src/data/submission.repository.ts:1704-1723` — so **`audit_log` can
 prove that submission X was approved against snapshot S with N facts, and the row
