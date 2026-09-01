@@ -184,3 +184,43 @@ client-address check has nothing to inspect with everything torn down.
   both watched-red controls were produced.
 - The brief's prose slip about `on_behalf_of`'s migration (noted above) was not
   worth a stop — the actionable spec was exact.
+
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. Nothing in the round's work
+changed.
+
+**Verified by running, not by reading**, at the merge commit:
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm -F api test` — 73 files, 348 tests.
+- **The grants, at the database.** Migrated a fresh database to `0024` and read
+  `information_schema.role_table_grants`: `tide_app` now holds **only `INSERT`
+  and `SELECT`** on `approval`, `submission_event`, `derivation_snapshot`,
+  `fact_value` and `audit_log`. Append-only, not no-writes, on all five.
+- **The refusal, as the application role.** `SET ROLE tide_app` then an `UPDATE
+  ... WHERE false` on each of the three tables: `permission denied for table
+  approval`, `... submission_event`, `... derivation_snapshot`. This is a local
+  `SET ROLE` check and it is **not** the proof — the round's delivery-test run
+  as the deployed runtime credential is, for the reason S2 recorded. It is a
+  second, cheaper reading that agrees.
+- **The Part A negative, broken by hand.** Changed `method <> 'FULL'` to
+  `method <> method` — accept everything — and the `PROPORTIONAL` fixture went
+  red while the twelve others passed. Restored.
+- The refusal query is the whole hierarchy version scoped by tenant, not a
+  subset reachable from the issued entities.
+
+**The migration's down direction is right in a way that usually gets sloppy.**
+It restores `UPDATE, DELETE` and deliberately not `TRUNCATE`, because `0008`
+never granted `TRUNCATE` — so the down is what `0008` left, not the inverse of
+the up. That distinction is stated in the file.
+
+**The brief's citation error is mine and is corrected on `main`.**
+`approval.on_behalf_of` is added by `0009:61`, not `0006`. The round reported it
+without stopping because the three `REVOKE` lines were exact — the right call,
+since a stop there would have cost a round-trip over a column list in prose.
+
+**All three rulings stand.** `DRAFT` fixture hierarchies rather than a second
+`ACTIVE` one, no `SET ROLE` unit test beside the runtime proof, and updating the
+`all six` → `all fifteen` count in the guard's own log line: a stale count in a
+guard's output is a small lie the next reader has to catch.
+
