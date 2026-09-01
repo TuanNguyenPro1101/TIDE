@@ -199,6 +199,46 @@ founder docs/F52-results/f52-partb-measurement.json    (new — raw artifact)
 No product source changed in Part B. The admission ceiling and the memory limit
 are untouched.
 
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. The measurements stand unchanged;
+one line was added to the instrument and two readings are recorded.
+
+**The flat curve is real, and the calibration is what proves it.** A 3.97 Mi
+spread from admission 1 to 4 looks like an instrument that cannot see the
+workload. It is not: the disabled-reader control returns `0` and the live
+calibration returns `128.54 Mi` against a touched 128 Mi allocation. **An
+instrument that resolves 128 Mi and reports 4 Mi is telling the truth about a
+4 Mi effect.** Peak is baseline-dominated — 131.16 Mi of Node runtime and image
+against 13–17 Mi of marginal C3 cost — and concurrency moves only the marginal
+part.
+
+**The work genuinely ran inside the measured container.** `strandedCount` counts
+submissions still `PROCESSING` at the end of a point and returned **0 at every
+point**, while `F52_NO_HOST_WORKER=YES` says no host worker existed to claim
+them. Something drained every queued job, and the only worker alive was in the
+container. That is the check that separates this result from the failure mode the
+brief was most worried about.
+
+**Inline fix: `stranded` is now part of the validity predicate**, not only a
+reported field. `waitTerminalViaHost` returns silently when its deadline passes,
+so a point whose queued work never finished would have read its peak early and
+still been `VALID` — understating precisely the number this instrument exists to
+produce. It did not happen here (0 at every point), and now it cannot.
+
+**`p95` in this report is response latency, not completion latency**, which is
+why admission 1 is the *fastest* row: at a ceiling of 1, four of five requests
+return `PROCESSING` immediately. The round already says the figures are not
+comparable to F50's; this is the mechanism. **Only the memory figure is the
+deliverable** — read the p95 column as evidence the container answered, nothing
+more.
+
+**Verified by running, not by reading**, at the merge commit: `pnpm lint`,
+`pnpm typecheck`, `pnpm -F api test` — 70 files, 330 tests, unchanged from Part A
+because the instrument is a standalone script by design. I read the sweep loop to
+confirm the peak is taken after every wave has been awaited to terminal, not
+after the last HTTP response.
+
 ## What I could not do
 
 - **Ship the recommendation.** Raising `submitMaxConcurrentRecalculations` to 4

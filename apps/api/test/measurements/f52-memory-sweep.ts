@@ -353,7 +353,11 @@ async function runMemoryPoint(admission: number, limitMb: number, sequentialWave
     const stranded = await strandedCount(fixture.ownerDatabase, allQueuedIds);
 
     const waveSplitExact = waves.every((w) => w.splitExact);
-    const valid = waveSplitExact && peak.bytes !== null && !sequentialWave1;
+    // `stranded` belongs in validity, not only in the report. waitTerminalViaHost
+    // returns silently when its deadline passes, so a point whose queued work
+    // never finished would otherwise read its peak early and still be VALID —
+    // understating exactly the number this instrument exists to produce.
+    const valid = waveSplitExact && peak.bytes !== null && !sequentialWave1 && stranded === 0;
     return {
       admission,
       limitMb,
