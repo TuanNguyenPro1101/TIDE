@@ -96,6 +96,10 @@ jobs:
       - name: Check brief version identity
         run: pnpm brief-check && pnpm brief-check:test
 
+      - name: Check API deployment environment surface
+        timeout-minutes: 5
+        run: pnpm deployment-surface-check && pnpm deployment-surface-check:test
+
       - name: Check migration symmetry
         run: pnpm migration-check
 

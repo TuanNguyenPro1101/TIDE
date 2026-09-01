@@ -75,6 +75,15 @@ F45_Q2_CLAIM_REACHED_PROCESSING=0
 F45_Q1_RESULT='INVALID'
 F45_Q2_REGRESSION_FOUND=0
 
+# F51 proves the deployment value was parsed by the application, then observes
+# one queued ingress submit from pg-boss created_on to started_on. Keep these
+# values separate from the older F35/F45 receipts so a proxy cannot look like a
+# worker proof.
+F51_PARSED_API_VALUES='NOT_RUN'
+F51_PARSE_CONTROL_RED=0
+F51_WORKER_TIMING_WITNESS='NOT_ATTEMPTED'
+F51_DELIVERY_FAILURE=0
+
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
 API_AMD64_IMAGE="${API_IMAGE}-amd64"
@@ -3263,13 +3272,14 @@ NODE
 upgrade_submit_timeout() {
   local timeout_ms="$1"
   local max_concurrent_recalculations="${2:-2}"
-  local old_api_pods=""
-  local old_pods_remaining=1
-  local old_pod=""
-  local pod_probe=""
+  local old_api_pod_records=""
 
   if ! [[ "$max_concurrent_recalculations" =~ ^[1-9][0-9]*$ ]]; then
     echo "[delivery-test] invalid SUBMIT_MAX_CONCURRENT_RECALCULATIONS=${max_concurrent_recalculations}" >&2
+    return 1
+  fi
+  if ! old_api_pod_records="$(api_pod_records)" || [ -z "$old_api_pod_records" ]; then
+    echo "[delivery-test] could not capture API pod UIDs before the settings upgrade" >&2
     return 1
   fi
   echo "[delivery-test] applying SUBMIT_TIMEOUT_MS=${timeout_ms} (SUBMIT_MAX_CONCURRENT_RECALCULATIONS=${max_concurrent_recalculations})"
@@ -3280,48 +3290,11 @@ upgrade_submit_timeout() {
     --set-string "api.submitMaxConcurrentRecalculations=${max_concurrent_recalculations}" \
     --wait \
     --timeout 180s
-  # ConfigMap changes do not restart envFrom consumers by themselves. Restart
-  # explicitly so this delivery proof exercises the value just applied.
-  old_api_pods="$(kubectl get pods \
-    --namespace "$NAMESPACE" \
-    --selector "app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api" \
-    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
-  if [ -z "$old_api_pods" ]; then
-    echo "[delivery-test] could not identify the API pods before the settings restart" >&2
-    return 1
-  fi
-  kubectl rollout restart deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE"
-  kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
-
-  # Rollout status can succeed while an old endpoint is still terminating.
-  # NGINX may continue routing to that pod and return 502, so wait for every
-  # pod that existed before this restart to disappear before probing ingress.
-  for _ in $(seq 1 180); do
-    old_pods_remaining=0
-    while IFS= read -r old_pod; do
-      [ -z "$old_pod" ] && continue
-      if ! pod_probe="$(kubectl get pod "$old_pod" \
-        --namespace "$NAMESPACE" \
-        --ignore-not-found \
-        --output name \
-        --request-timeout=15s 2>&1)"; then
-        echo "[delivery-test] could not determine whether old API pod ${old_pod} terminated:" >&2
-        printf '%s\n' "$pod_probe" >&2
-        return 1
-      fi
-      if [ -n "$pod_probe" ]; then
-        old_pods_remaining=1
-        break
-      fi
-    done <<< "$old_api_pods"
-    if [ "$old_pods_remaining" -eq 0 ]; then
-      break
-    fi
-    sleep 1
-  done
-  if [ "$old_pods_remaining" -ne 0 ]; then
-    echo "[delivery-test] old API pods did not terminate after the settings restart:" >&2
-    printf '%s\n' "$old_api_pods" >&2
+  # The ConfigMap checksum makes this value change roll envFrom consumers.
+  # Wait for rollout status and then require every captured old UID to be gone;
+  # a pod name can be reused, but its UID cannot.
+  if ! wait_for_old_api_pods_to_disappear "$old_api_pod_records"; then
+    echo "[delivery-test] automatic API rollout did not replace every old pod UID" >&2
     return 1
   fi
   wait_for_ingress_consecutive api /api/healthz 5
@@ -4078,6 +4051,337 @@ wait_for_old_api_pods_to_disappear() {
     return 1
   fi
   echo "[delivery-test] every old API pod UID has disappeared"
+}
+
+f51_upgrade_api_config_value() {
+  local values_path="$1"
+  local value="$2"
+  local old_api_pod_records=""
+
+  if ! old_api_pod_records="$(api_pod_records)" || [ -z "$old_api_pod_records" ]; then
+    echo "[delivery-test] F51 could not capture API pod UIDs before ${values_path} upgrade" >&2
+    return 1
+  fi
+  echo "[delivery-test] F51 applying ${values_path}=${value} for an automatic-rollout proof"
+  helm upgrade "$RELEASE_NAME" "$REPOSITORY_ROOT/deploy/helm/tide" \
+    --namespace "$NAMESPACE" \
+    --reuse-values \
+    --set-string "${values_path}=${value}" \
+    --wait \
+    --timeout 180s
+  if ! wait_for_old_api_pods_to_disappear "$old_api_pod_records"; then
+    echo "[delivery-test] F51 automatic rollout did not replace every old API pod UID" >&2
+    return 1
+  fi
+}
+
+f51_post_timing_submit() {
+  local token="$1"
+  local submission_id="$2"
+  local idempotency_key="$3"
+  local response_file="$4"
+  local status_file="$5"
+  local error_file="$6"
+  curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${idempotency_key}\",\"comment\":\"F51 queued timing witness.\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" \
+    > "$status_file" 2> "$error_file"
+}
+
+f51_wait_for_submit_queue_idle() {
+  local query="SELECT count(*)::int FROM pgboss.job WHERE name = 'tide-submit-recalc' AND state IN ('created', 'retry', 'active');"
+  local live_jobs=''
+  for _ in $(seq 1 100); do
+    live_jobs="$(kubectl exec --namespace "$NAMESPACE" --request-timeout=15s deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+        psql --host=127.0.0.1 --username=tide --dbname=tide --tuples-only --no-align --pset=pager=off \
+          --command="$query" 2>/dev/null | sed -n '1p' | tr -d '[:space:]' || true)"
+    if [ "$live_jobs" = '0' ]; then
+      return 0
+    fi
+    f45_q1_sleep
+  done
+  echo "[delivery-test] F51 could not reach an idle submit queue before the timing burst (live jobs=${live_jobs:-unknown})" >&2
+  return 1
+}
+
+f51_prepare_worker_timing_pair() {
+  local parent_token="$1"
+  local period_id='00000000-0000-4000-8000-00000000f516'
+  local issue_response="$TMP_DIR/f51-timing-issue.body"
+  local issue_error="$TMP_DIR/f51-timing-issue.error"
+  local issue_status=''
+  local ids_line=''
+  local submission_a=''
+  local submission_b=''
+  local token_a=''
+  local token_b=''
+  local patch_payload=''
+  local patch_response="$TMP_DIR/f51-timing-patch.body"
+  local patch_error="$TMP_DIR/f51-timing-patch.error"
+  local patch_status=''
+  local key_a=''
+  local key_b=''
+  local response_a="$TMP_DIR/f51-timing-a.body"
+  local response_b="$TMP_DIR/f51-timing-b.body"
+  local status_a="$TMP_DIR/f51-timing-a.status"
+  local status_b="$TMP_DIR/f51-timing-b.status"
+  local error_a="$TMP_DIR/f51-timing-a.error"
+  local error_b="$TMP_DIR/f51-timing-b.error"
+  local post_a_pid=''
+  local post_b_pid=''
+
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+      --set=ON_ERROR_STOP=1 --command="
+        INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year, parent_period_id)
+        VALUES ('${period_id}'::uuid, '${F35_DELIVERY_TENANT_ID}'::uuid, 'MONTH', 'F51_TIMING', DATE '2026-08-10', DATE '2026-08-31', 2026, NULL)
+        ON CONFLICT (period_id) DO NOTHING;
+      "
+
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${DEMO_TEMPLATE_VERSION_ID}\",\"periodId\":\"${period_id}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$issue_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo '[delivery-test] F51 timing-pair issuance could not reach the API' >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != '201' ]; then
+    echo "[delivery-test] F51 timing-pair issuance returned HTTP ${issue_status}" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  if ! ids_line="$(node -e '
+    const response = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    if (response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    const ids = ["00000000-0000-4000-8000-000000000102", "00000000-0000-4000-8000-000000000103"].map((entityId) => {
+      const row = response.issued.find((candidate) => candidate.entityId === entityId && candidate.kind === "UNIT");
+      if (!row?.submissionId) process.exit(1);
+      return row.submissionId;
+    });
+    process.stdout.write(ids.join("|"));
+  ' < "$issue_response")"; then
+    echo '[delivery-test] F51 timing-pair issuance did not contain two unit submissions' >&2
+    return 1
+  fi
+  IFS='|' read -r submission_a submission_b <<< "$ids_line"
+  token_a="$(fetch_token_for_user unit-a-demo)"
+  token_b="$(fetch_token_for_user unit-b-demo)"
+  patch_payload="$(build_six_month_input_payload "$submission_a" '100,110,120,130,140,150' '20,20,20,20,20,20' '0,0,0,0,0,0')"
+  if ! patch_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH --header 'content-type: application/json' --header "Authorization: Bearer ${token_a}" \
+    --data "$patch_payload" --output "$patch_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_a}/cells" 2>"$patch_error")" || [ "$patch_status" != '200' ]; then
+    echo "[delivery-test] F51 timing-pair exact Unit A patch failed: HTTP ${patch_status}" >&2
+    cat "$patch_response" >&2 || true
+    return 1
+  fi
+  patch_payload="$(build_six_month_input_payload "$submission_b" '100,110,120,130,140,150' '20,20,20,20,20,20' '0,0,0,0,0,0')"
+  if ! patch_status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH --header 'content-type: application/json' --header "Authorization: Bearer ${token_b}" \
+    --data "$patch_payload" --output "$patch_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_b}/cells" 2>"$patch_error")" || [ "$patch_status" != '200' ]; then
+    echo "[delivery-test] F51 timing-pair exact Unit B patch failed: HTTP ${patch_status}" >&2
+    cat "$patch_response" >&2 || true
+    return 1
+  fi
+
+  if ! f51_wait_for_submit_queue_idle; then
+    return 1
+  fi
+  key_a="$(new_idempotency_key)"
+  key_b="$(new_idempotency_key)"
+  f51_post_timing_submit "$token_a" "$submission_a" "$key_a" "$response_a" "$status_a" "$error_a" &
+  post_a_pid="$!"
+  f51_post_timing_submit "$token_b" "$submission_b" "$key_b" "$response_b" "$status_b" "$error_b" &
+  post_b_pid="$!"
+  if ! wait "$post_a_pid" || ! wait "$post_b_pid"; then
+    echo '[delivery-test] F51 timing-pair ingress submit request failed' >&2
+    sed -n '1,4p' "$error_a" >&2 || true
+    sed -n '1,4p' "$error_b" >&2 || true
+    return 1
+  fi
+  if [ "$(tr -d '[:space:]' < "$status_a")" != '201' ] || [ "$(tr -d '[:space:]' < "$status_b")" != '201' ]; then
+    echo '[delivery-test] F51 timing-pair did not return HTTP 201 for both submits' >&2
+    cat "$response_a" >&2 || true
+    cat "$response_b" >&2 || true
+    return 1
+  fi
+  if ! F51_TIMING_RESPONSE_A="$response_a" F51_TIMING_RESPONSE_B="$response_b" F51_TIMING_KEY_A="$key_a" F51_TIMING_KEY_B="$key_b" node -e '
+    const fs = require("node:fs");
+    const read = (name) => JSON.parse(fs.readFileSync(process.env[name], "utf8"));
+    for (const [response, key] of [[read("F51_TIMING_RESPONSE_A"), process.env.F51_TIMING_KEY_A], [read("F51_TIMING_RESPONSE_B"), process.env.F51_TIMING_KEY_B]]) {
+      if (response.submission?.state !== "PROCESSING" || response.event?.toState !== "PROCESSING" || response.event?.eventId !== key) process.exit(1);
+    }
+  '; then
+    echo '[delivery-test] F51 timing-pair did not prove two queued PROCESSING claims' >&2
+    return 1
+  fi
+  f51_record_worker_timing "$key_a" "$key_b"
+}
+
+f51_read_parsed_api_values() {
+  kubectl exec --namespace "$NAMESPACE" --request-timeout=15s \
+    deployment/"$RELEASE_NAME-tide-api" -- node -e '
+      const { loadEnvironment } = require("/app/dist/config.js");
+      const environment = loadEnvironment();
+      process.stdout.write(JSON.stringify({
+        DATABASE_MAX_CONNECTIONS: environment.DATABASE_MAX_CONNECTIONS,
+        SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: environment.SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS,
+        SUBMIT_QUEUE_NOTIFY: environment.SUBMIT_QUEUE_NOTIFY,
+        SUBMIT_QUEUE_BATCH_SIZE: environment.SUBMIT_QUEUE_BATCH_SIZE,
+      }));
+    '
+}
+
+f51_assert_parsed_api_values() {
+  local expected_database_max_connections="$1"
+  local actual=''
+  if ! actual="$(f51_read_parsed_api_values)"; then
+    echo '[delivery-test] F51 could not execute loadEnvironment() inside the API container' >&2
+    return 1
+  fi
+  F51_PARSED_API_VALUES="$actual"
+  echo "[delivery-test] F51 parsed API values in container: $actual"
+  if ! F51_EXPECTED_DATABASE_MAX_CONNECTIONS="$expected_database_max_connections" \
+    F51_PARSED_API_VALUES="$actual" node -e '
+      const actual = JSON.parse(process.env.F51_PARSED_API_VALUES);
+      const expected = {
+        DATABASE_MAX_CONNECTIONS: Number(process.env.F51_EXPECTED_DATABASE_MAX_CONNECTIONS),
+        SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: 0.5,
+        SUBMIT_QUEUE_NOTIFY: false,
+        SUBMIT_QUEUE_BATCH_SIZE: 1,
+      };
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        console.error(`expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+        process.exit(1);
+      }
+    '; then
+    return 1
+  fi
+}
+
+f51_prove_parsed_api_values() {
+  if ! f51_assert_parsed_api_values 10; then
+    echo '[delivery-test] F51 initial loadEnvironment() parse did not match the four decided values' >&2
+    return 1
+  fi
+
+  if ! f51_upgrade_api_config_value api.databaseMaxConnections 11; then
+    return 1
+  fi
+  local red_output=''
+  local red_output_file="$TMP_DIR/f51-parse-control-red.output"
+  if f51_assert_parsed_api_values 10 >"$red_output_file" 2>&1; then
+    echo '[delivery-test] F51 parse watched-red control did not fail after changing databaseMaxConnections' >&2
+    return 1
+  fi
+  red_output="$(<"$red_output_file")"
+  F51_PARSE_CONTROL_RED=1
+  echo '[delivery-test] F51_PARSE_CONTROL_RED=YES reason=DATABASE_MAX_CONNECTIONS_CHANGED'
+  echo "$red_output"
+
+  if ! f51_upgrade_api_config_value api.databaseMaxConnections 10; then
+    return 1
+  fi
+  if ! f51_assert_parsed_api_values 10; then
+    echo '[delivery-test] F51 parse control restore did not return the four decided values' >&2
+    return 1
+  fi
+  echo '[delivery-test] F51 parse control restored'
+}
+
+f51_record_worker_timing() {
+  local job_id_a="$1"
+  local job_id_b="$2"
+  local receipt=''
+  local query="SELECT COALESCE(json_agg(json_build_object(
+    'id', id::text,
+    'createdMs', round((extract(epoch FROM created_on) * 1000)::numeric, 3),
+    'startedMs', CASE WHEN started_on IS NULL THEN NULL ELSE round((extract(epoch FROM started_on) * 1000)::numeric, 3) END,
+    'completedMs', CASE WHEN completed_on IS NULL THEN NULL ELSE round((extract(epoch FROM completed_on) * 1000)::numeric, 3) END
+  ) ORDER BY CASE WHEN id = '${job_id_a}'::uuid THEN 0 ELSE 1 END), '[]'::json)::text
+  FROM pgboss.job
+  WHERE name = 'tide-submit-recalc' AND id IN ('${job_id_a}'::uuid, '${job_id_b}'::uuid);"
+
+  for _ in $(seq 1 200); do
+    receipt="$(kubectl exec --namespace "$NAMESPACE" --request-timeout=15s deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+        psql --host=127.0.0.1 --username=tide --dbname=tide --tuples-only --no-align --pset=pager=off \
+          --command="$query" 2>/dev/null | sed -n '1p' | tr -d '[:space:]' || true)"
+    if F51_TIMING_RECEIPT="$receipt" F51_TIMING_JOB_A="$job_id_a" F51_TIMING_JOB_B="$job_id_b" node -e '
+      const jobs = JSON.parse(process.env.F51_TIMING_RECEIPT || "[]");
+      const ids = new Set([process.env.F51_TIMING_JOB_A, process.env.F51_TIMING_JOB_B]);
+      if (jobs.length !== 2 || jobs.some((job) => !ids.has(job.id) || job.startedMs === null || job.completedMs === null)) process.exit(1);
+    ' 2>/dev/null; then
+      break
+    fi
+    f45_q1_sleep
+  done
+
+  local timing_check=''
+  if ! timing_check="$(F51_TIMING_RECEIPT="$receipt" F51_TIMING_JOB_A="$job_id_a" F51_TIMING_JOB_B="$job_id_b" node -e '
+    const jobs = JSON.parse(process.env.F51_TIMING_RECEIPT || "[]");
+    const ids = new Set([process.env.F51_TIMING_JOB_A, process.env.F51_TIMING_JOB_B]);
+    const result = { jobs };
+    const complete = jobs.length === 2
+      && jobs.every((job) => ids.has(job.id) && job.createdMs !== null && job.startedMs !== null && job.completedMs !== null);
+    if (complete) {
+      const ordered = [...jobs].sort((left, right) => left.startedMs - right.startedMs);
+      const first = ordered[0];
+      const second = ordered[1];
+      const duration = first.completedMs - first.startedMs;
+      const gap = second.startedMs - first.completedMs;
+      Object.assign(result, {
+        firstId: first.id,
+        secondId: second.id,
+        duration,
+        gap,
+        secondCreatedDuringFirst: second.createdMs < first.completedMs,
+        secondStartedAfterFirstCompletion: second.startedMs >= first.completedMs,
+        durationInExistingBand: Number.isFinite(duration) && duration >= 400 && duration <= 1000,
+        gapInExistingBand: Number.isFinite(gap) && gap >= 0 && gap < 500,
+      });
+    }
+    process.stdout.write(JSON.stringify(result));
+    if (!complete || !result.secondCreatedDuringFirst || !result.secondStartedAfterFirstCompletion
+      || !result.durationInExistingBand || !result.gapInExistingBand) process.exit(1);
+  ')"; then
+    F51_WORKER_TIMING_WITNESS='UNRELIABLE'
+    echo "[delivery-test] F51 timing receipt: $timing_check" >&2
+    echo '[delivery-test] F51 worker timing witness is UNRELIABLE: the two-job ingress phase/duration/dispatch assertions did not hold' >&2
+    return 1
+  fi
+  local timing_summary=''
+  timing_summary="$(F51_TIMING_RECEIPT="$receipt" F51_TIMING_JOB_A="$job_id_a" F51_TIMING_JOB_B="$job_id_b" node -e '
+    const jobs = JSON.parse(process.env.F51_TIMING_RECEIPT);
+    const ordered = [...jobs].sort((left, right) => left.startedMs - right.startedMs);
+    const first = ordered[0];
+    const second = ordered[1];
+    process.stdout.write(JSON.stringify({ duration: first.completedMs - first.startedMs, gap: second.startedMs - first.completedMs }));
+  ' 2>/dev/null)"
+  local duration_ms=''
+  local gap_ms=''
+  duration_ms="$(printf '%s' "$timing_summary" | node -e 'const input=JSON.parse(require("node:fs").readFileSync(0,"utf8")); process.stdout.write(String(input.duration));')"
+  gap_ms="$(printf '%s' "$timing_summary" | node -e 'const input=JSON.parse(require("node:fs").readFileSync(0,"utf8")); process.stdout.write(String(input.gap));')"
+  F51_WORKER_TIMING_WITNESS="${gap_ms}ms (first iteration ${duration_ms}ms; second job created during first; completed_on to next started_on; two queued submits through ingress)"
+  echo "[delivery-test] F51 worker timing witness: dispatch gap=${gap_ms}ms; first iteration=${duration_ms}ms; fixed 0.5s-poll band gap<500ms, iteration 400-1000ms"
 }
 
 apply_tide_release() {
@@ -6345,6 +6649,14 @@ prove_forced_queue_paths() {
     return 1
   fi
 
+  if [ "$forced_ok" -eq 1 ]; then
+    if ! f51_prepare_worker_timing_pair "$parent_token"; then
+      # Keep the existing F35/F45 state-machine proof and later cleanup running
+      # so a timing witness failure is reported as its own delivery failure.
+      F51_DELIVERY_FAILURE=1
+    fi
+  fi
+
   local submit_key=''
   if [ "$forced_ok" -eq 1 ]; then
     valid_leg_attempted=1
@@ -7041,6 +7353,8 @@ echo "[delivery-test] step 4/7: wait for API and web deployments"
 kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
 kubectl rollout status deployment/"$RELEASE_NAME-tide-web" --namespace "$NAMESPACE" --timeout=180s
 kubectl get pods --namespace "$NAMESPACE" -o wide
+echo "[delivery-test] step 4/7: prove loadEnvironment() parsed the four F51 values"
+f51_prove_parsed_api_values
 echo "[delivery-test] step 4/7: prove the API database credential is least-privileged"
 prove_runtime_database_role
 echo "[delivery-test] step 4/7: prove every API environment credential is least-privileged"
@@ -7112,3 +7426,7 @@ prove_brand_assets_load
 prove_readiness_rejects_web_fallback
 
 echo "[delivery-test] step 7/7: teardown is registered and will run on exit"
+if [ "$F51_DELIVERY_FAILURE" -ne 0 ]; then
+  echo '[delivery-test] F51 delivery witness failed; see F51_WORKER_TIMING_WITNESS and the report' >&2
+  exit 1
+fi
