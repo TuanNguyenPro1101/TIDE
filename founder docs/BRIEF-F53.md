@@ -1,6 +1,11 @@
 # BRIEF F53 — the export queue is the second copy nobody fixed
 
-**Version 1.** F49, F50 and F51 spent three rounds finding, measuring and
+**Version 2.** v1 (`d322001`) returned `NO-GO` with three blockers and seven
+advisories from an adversarial review. **I checked every one on the source and
+every one holds.** All three blockers were corrections to the brief, not to the
+round's shape. v2's corrections are inline.
+
+F49, F50 and F51 spent three rounds finding, measuring and
 deploying a fix for one fact: pg-boss defaults its worker poll to 2,000 ms, and
 the submit queue was paying it on every queued job. **The export queue still
 pays it.** `apps/api/src/export/queue.service.ts:232-233` calls `boss.work()`
@@ -17,8 +22,15 @@ This round closes that, gives the export reconciler a periodic run it currently
 lacks, and takes two one-line fixes from the same audit.
 
 Delivery round with a small product change, `apps/api` + `packages/shared` +
-`deploy/`. **Nothing is measured.** Target model: **terra**. Advances **B2.3**
-and **B2.4**.
+`deploy/`. **Nothing is measured.** Target model: **terra**.
+
+**It advances neither B2.3 nor B2.4, and v1 claimed both.** B2.3's open half
+needs a runtime heartbeat loop, because `queueStatus` is written only in the
+start branch — a pg-boss that dies after boot still reads `connected` with or
+without this round (`founder docs/PLAN-PoC-Pilot.md:170`). B2.4's open half is
+queue-backlog metrics, which are not in scope (`:171`). What C1 tightens is the
+**boot** window only. B2.8 is the item this round actually touches, and it
+narrows exposure rather than closing it.
 
 **Sequencing: this round runs after F52 merges.** F52 touches
 `apps/api/src/export/queue.service.ts` for a connection cap and a distinct
@@ -27,22 +39,47 @@ say so** rather than working around it.
 
 ## Revision
 
-This is **v1**, written against `6ad316b` on local `main`, which is F52's brief
-commit. `git rev-list --count origin/main..6ad316b` returns **3**; the commit
-adding this brief makes it 4. F52 is out for review and is not in the tree.
+This is **v2**, written against `11700a0` on local `main`, which is F52 v2's
+commit. `git rev-list --count origin/main..11700a0` returns **4**; the commit
+adding v2 makes it 5.
+
+**v1 quoted 3 and 4 here and both were stale by one** — `origin/main` had moved
+to `5f994c0`, the very commit v1 named two lines later as the last green CI. Run
+the command rather than carrying a number forward; an agent that runs it and
+gets a different answer is right to stop.
 
 The last green CI is `5f994c0`: run `33467930615`, all four jobs `success`.
 Since then `main` has gained only `founder docs` and a `UAT.md` correction.
 
 ## Danger zone, declared up front
 
-This round touches **`apps/api/src/data/export.repository.ts`** for one thing:
-adding `requested_at` to the record the reconciler reads. `columns` at `:47` is
-`export_id, tenant_id, submission_id, format, state, file_id, error` and does
-not carry it. That directory is a danger zone, so that single change gets
-line-by-line review at handback. Do not change anything else in it, and if the
-change turns out to need more than one identifier in a column list and its type,
-**stop and say so** — that would mean the brief is wrong about the shape.
+This round touches **`apps/api/src/data/export.repository.ts`** so the reconciler
+can see `requested_at`. **v1 called that "one column" and it is three sites** —
+the review opened the file and I had not:
+
+| Site | What changes |
+|---|---|
+| `ExportRequestRow` (`:21-29`) | the row interface gains `requested_at: Date` |
+| `record()` (`:35-45`) | the mapper gains `requestedAt: row.requested_at` |
+| `columns` (`:47`) | the projection gains `requested_at` |
+
+Plus **`ExportRequestRecord` in `apps/api/src/export/types.ts`**, which is
+outside the danger zone.
+
+`columns` is shared by `create()` (`:65`), `get()` (`:74`), `findPending()`
+(`:84`) and `claimQueued()` (`:113`), so all four projections widen. That is
+fine and expected — it is not a fourth decision.
+
+`requested_at` is the right anchor and it already exists:
+`packages/db/migrations/0006_submission_workflow.sql:118` declares it
+`TIMESTAMPTZ NOT NULL DEFAULT now()`, indexed at `:122`.
+
+Those three sites get **line-by-line review at handback**. Anything in
+`apps/api/src/data/` beyond them: **stop and say so.**
+
+Widening the record does **not** leak into the HTTP contract —
+`export.controller.ts:43-46` and `:80-86` project named fields into their
+response schemas — so no API surface changes.
 
 Everything else in this round is outside the danger zones.
 
@@ -74,11 +111,17 @@ shape.
      where the queue already exists the option is silently discarded — F51 found
      this the hard way and a wiring test that asserts the argument reached
      pg-boss passes while the behaviour is absent.
-   - `work(name, { pollingIntervalSeconds, batchSize }, handler)` for both
-     (`:232-233`). The poll interval is a **`work()` option, not a constructor
-     option**: `checkWorkArgs` re-applies the 2,000 ms default to the options
-     passed to `work()` (`attorney.js:325`, `:499-501`) and nothing reads the
-     constructor's value.
+   - `work(name, { pollingIntervalSeconds, batchSize }, handler)` for
+     **`EXPORT_QUEUE_NAME` only** (`:232`). The poll interval is a **`work()`
+     option, not a constructor option**: `checkWorkArgs` re-applies the 2,000 ms
+     default to the options passed to `work()` (`attorney.js:325`, `:499-501`)
+     and nothing reads the constructor's value.
+   - **`EXPORT_RETENTION_QUEUE_NAME` keeps pg-boss's 2,000 ms default** (`:233`)
+     and takes no options. v1 applied the fast poll to both, and that was wrong:
+     the retention queue is fed by `EXPORT_RETENTION_CRON = '0 3 * * *'` (`:22`)
+     — **one job per day, at 03:00**, with nobody waiting on it. Polling it four
+     times as often buys exactly nothing and doubles the idle cost this round
+     ships.
    - `useListenNotify` on the constructor **only when notify is true**.
 
 3. **Deployed values:** poll **0.5**, notify **false**, batch **1** — in
@@ -89,11 +132,17 @@ measured the *magnitude* of the saving for a 836 ms submit handler; nobody has
 measured an export handler. What F50 also proved is the *mechanism*, and the
 mechanism is a property of pg-boss 12.27.0, not of the workload: the worker
 sleeps `interval − duration` whenever that exceeds 100 ms (`worker.js:77-82`).
-A shorter interval can only reduce the wait, never increase it, and the cost —
-about `+89` idle fetches per 60 seconds per pod — is the one we already accepted
-on this same database for the submit queue. **So: certain direction, known cost,
-unmeasured magnitude.** Write that sentence in the report rather than implying
-the saving was measured.
+A shorter interval can only reduce the wait, never increase it, and the cost is
+the one we already accepted on this same database for the submit queue: 60/2 = 30
+fetches a minute becomes 60/0.5 = 120, so **about `+90` per worked queue per
+pod**. **So: certain direction, known cost, unmeasured magnitude.** Write that
+sentence in the report rather than implying the saving was measured.
+
+**That figure is per queue, and v1 imported it from `BRIEF-F51.md:47` without
+its condition** — where it was measured for the submit queue alone. Applying the
+fast poll to the export queue only, as corrected above, keeps this round's added
+cost at one queue's worth. Had v1 shipped as written it would have added roughly
+**double**, half of it on a worker that receives one job a day.
 
 **F51's surface guard does the wiring enforcement for free**, and this is what it
 was built for: add the three keys to `apiEnvironmentSchema` and
@@ -135,17 +184,36 @@ above it says why. Do the same:
   `submit_reconcile_handoff_pending`, so a stuck export is visible rather than
   silent.
 
-**Two fixtures, and the second is the one that matters:**
+**Three fixtures. v1 had two, and neither could tell whether the timer exists.**
 
-| Fixture | Must |
-|---|---|
-| A `QUEUED` export with no live job, `requested_at` **older** than the grace | be marked `FAILED / WORKER_LOST` |
-| A `QUEUED` export with no live job, `requested_at` **inside** the grace | be left untouched |
+| # | Fixture | Must |
+|---|---|---|
+| 1 | A `QUEUED` export with no live job, `requested_at` **older** than the grace | be marked `FAILED / WORKER_LOST` |
+| 2 | A `QUEUED` export with no live job, `requested_at` **inside** the grace | be left untouched |
+| 3 | Fake timers: start the service, advance **60,000 ms**, then `onApplicationShutdown()` and advance again | `findJobs` called once, then twice, then **not** a third time |
 
-The second is the control on the regression this brief exists to avoid. **Watch
+Fixture 2 is the control on the regression this brief exists to avoid. **Watch
 it red**: remove the grace check, confirm the fresh export is failed, restore.
-A round that ships the interval without that fixture has made exports flakier,
-not sturdier.
+
+**Fixture 3 is the one v1 was missing, and its absence was the bigger hole.**
+Both of v1's fixtures exercise the grace predicate *inside*
+`reconcilePendingExports` — so **a build that adds the grace and never installs
+the timer passes both of them and the whole existing suite**, which is exactly
+the defect Part B exists to fix. The round could then report
+`F53_RECONCILE_INTERVAL_MS=60000` with no periodic reconciler in the pod. That is
+the F48 shape `AGENTS.md` records: an instrument that was never run.
+
+There is no precedent to inherit — `grep` for `setInterval|clearInterval` across
+`apps/api/test/` returns nothing, so the submit queue's own timer has no fixture
+either. Fixture 3 covers the interval, its period, and the clear on shutdown, in
+one test.
+
+**Note for fixture 1:** `apps/api/test/export.queue.test.ts:333-395` already
+asserts an orphan is failed and a live-job record is left alone, and both records
+spread a shared base (`:335`, `:340`). Once the record carries `requestedAt`,
+whatever that base takes decides the existing test. **Age the orphan's own
+`requestedAt`, not the shared base** — making the base stale leaves a fixture
+that passes either way.
 
 ## Part C — two one-line fixes from the same audit
 
@@ -177,11 +245,35 @@ state and a reconciler that will retry the reconciliation. The chart runs one AP
 replica, so gating on export would turn a degraded export path into a total
 outage of submit, draft-saving and reporting.
 
-Watched red: a fixture asserting `'starting'` yields **503** — it currently
-yields 200, so write it, watch it fail against the unchanged source, then make
-the change and watch it pass.
+**State the trade, because it is real and v1 omitted it.** Today a re-armed
+`'starting'` window returns the pod to the Service endpoints for ~31 s at a
+time, so reads, drafts and reporting stay reachable while the queue is down.
+After the change the pod is **503 continuously**, and the chart runs **one**
+replica with `readinessProbe` on `/readyz`
+(`deploy/helm/tide/templates/api-deployment.yaml:53-60`). So this converts a
+degraded submit path into a total outage of that replica — the same shape the
+paragraph above uses to *exclude* export.
 
-**C2 — a guard that cannot fail.** `apps/api/src/app.module.ts:94-105` selects
+I still think the change is right: a pod that answers submits it will strand is
+worse than a pod that answers nothing, and B2.8 is open. But it ships as a
+recorded decision, not an unremarked one-liner. v1's "cannot answer" line had
+this backwards — **one replica is the case where gating is most dangerous**;
+more replicas make it safer.
+
+**Reverse the existing test deliberately, and name it.**
+`apps/api/test/readiness.controller.test.ts:15` is titled *"reports every check
+without serialising queue errors and allows startup queues"* and asserts
+`statusCode: 200` for `submitQueue: { startup: 'starting' }` at `:25-31`. That
+title records today's behaviour as **intended**. Reversing it is the decision;
+say so in the report rather than letting it read as a test that happened to
+break.
+
+Watched red: a fixture asserting `'starting'` yields **503** — write it, watch it
+fail against the unchanged source, then make the change and watch it pass.
+
+**C2 — a guard that cannot fail.** *(One reference survives outside the round's
+scope: `deploy/delivery-test.sh:4542` names the function in a comment. That file
+is Out. **Report the stale comment; do not edit it.**)* `apps/api/src/app.module.ts:94-105` selects
 the request-context middleware with a ternary on
 `environment.NODE_ENV === 'production'`, and calls
 `assertDevelopmentContextAllowed(environment)` on the non-production branch. That
@@ -209,7 +301,7 @@ F53_VERDICT=WIRED | GUARD_FAILED | REGRESSION_FOUND | INCONCLUSIVE
 |---|---|
 | `GUARD_FAILED` | Any watched-red control could not be produced, or the surface guard is red on the real tree |
 | `REGRESSION_FOUND` | The grace fixture shows the periodic reconciler failing a fresh export, and you could not make it pass without weakening the fixture |
-| `WIRED` | All of: three export knobs reaching both queues through `work`, `createQueue` **and** `updateQueue`; the periodic reconciler with its grace and **both** fixtures, the second watched red; `/readyz` returning 503 on `'starting'` with its fixture watched red; the dead guard removed; the surface guard green; and the suite green |
+| `WIRED` | All of: three export knobs reaching both queues through `work`, `createQueue` **and** `updateQueue`; the periodic reconciler with its grace and **all three** fixtures, the second watched red and the third proving the timer and its clear; the retention queue left on pg-boss's default poll; `/readyz` returning 503 on `'starting'` with its fixture watched red; the dead guard removed; the surface guard green; and the suite green |
 | `INCONCLUSIVE` | Anything else — name the step you could not produce |
 
 ## Report
@@ -230,6 +322,12 @@ F53_SURFACE_GUARD=PASS|FAIL
 F53_SURFACE_GUARD_RED_FIRST=YES|NO
 F53_RECONCILE_INTERVAL_MS=60000
 F53_RECONCILE_GRACE_MS=120000
+F53_TIMER_FIXTURE_PROVES_INTERVAL=YES|NO
+F53_TIMER_FIXTURE_PROVES_CLEAR=YES|NO
+F53_RETENTION_QUEUE_POLL_UNCHANGED=YES|NO
+F53_READINESS_TRADE_RECORDED=YES|NO
+F53_EXISTING_READINESS_TEST_REVERSED=YES|NO
+F53_STALE_DELIVERY_TEST_COMMENT_REPORTED=YES|NO
 F53_GRACE_FIXTURE_STALE_FAILED=YES|NO
 F53_GRACE_FIXTURE_FRESH_UNTOUCHED=YES|NO
 F53_GRACE_CONTROL_RED=YES|NO
@@ -260,7 +358,7 @@ you could not do**.
 tokens, module, application service if the grace needs it);
 `apps/api/src/app.module.ts`; `apps/api/src/readiness.controller.ts`;
 `apps/api/src/http/development-context.middleware.ts` (deletion);
-`apps/api/src/data/export.repository.ts` (**one column**, declared above);
+`apps/api/src/export/types.ts`; `apps/api/src/data/export.repository.ts` (**the three sites declared above**);
 `tools/deployment-surface-check.mjs` (three rows); `deploy/helm/tide/values.yaml`;
 `deploy/helm/tide/templates/configmap.yaml`; `docker-compose.yml`; new and
 updated tests; `founder docs/REPORT-F53.md`. Test call sites that construct
@@ -270,7 +368,7 @@ trusting this list.
 **Out, and a defect found in any of these is reported, not fixed:**
 `packages/db/`, `packages/calc-engine/`, the submit queue's drain configuration,
 the submission state machine, `audit_log`, `deploy/delivery-test.sh`, `.github/`,
-and everything in `apps/api/src/data/` except the one column named above.
+and everything in `apps/api/src/data/` except the three sites named above.
 
 **Explicitly not done here**, each because it belongs to a named later round:
 
@@ -314,15 +412,56 @@ the one column declared above, for a brief that contradicts itself or
 - Changing any shipped default other than the export poll decided above.
 - Any change to the submission state machine, or to `audit_log`.
 - Any new queue job type, or any new dependency.
-- Any change in `apps/api/src/data/` beyond the one declared column.
+- Any change in `apps/api/src/data/` beyond the three declared sites.
 
 ## What this round cannot answer
 
 - **How much the export poll actually costs.** The direction is certain and the
   magnitude is unmeasured; measuring it would need an export-latency round and
   the knob is cheap enough not to wait for one.
-- **Whether the pod's readiness policy is right under more than one replica.**
-  The chart runs one, and the asymmetry argument above assumes it.
+- **Whether the readiness change is right in a real outage.** The trade is
+  stated above and taken deliberately; nothing here measures it.
+- **Whether a periodic reconciler can fire mid-generation on a long export.**
+  `queue/job-state.ts:1` counts only `created`, `retry` and `active` as live, and
+  pg-boss's default `expire_seconds` is fifteen minutes (`plans.js:47`). An
+  export whose job expires while the handler still runs leaves a `RUNNING` row
+  with a non-live job; a boot-only reconciler could never see it, a 60-second one
+  can, and a `requested_at` grace of 120 s does not cover it — `markDone` would
+  then throw (`export.repository.ts:128-130`). **Nobody has measured export
+  generation time and this round measures nothing**, so this is a named risk, not
+  a finding. If you see it in a fixture, report it.
 - **Anything about `ownership_pct`, consolidation methods, or the resource
   envelope.** F54 and F52.
 - **x86 production-like infrastructure.** Still blocked on **B3.5**.
+
+## Changed from v1
+
+All three blockers and seven advisories were checked on the source and all hold.
+
+1. **The retention queue is no longer given the fast poll.** It is fed by
+   `EXPORT_RETENTION_CRON = '0 3 * * *'` — one job a day, nobody waiting — so
+   polling it four times as often buys nothing. v1 would have added roughly
+   double the intended idle load, half of it pure waste, in the same paragraph
+   that justified the value by quoting a cost measured for **one** queue.
+2. **A third fixture proves the timer exists.** v1's two fixtures both exercised
+   the grace predicate inside `reconcilePendingExports`, so a build with the
+   grace and no `setInterval` passed both and the whole suite — the exact defect
+   Part B exists to fix. Fake timers now cover the interval, its period and the
+   clear on shutdown.
+3. **The danger-zone touch is three sites, not one.** `ExportRequestRow`,
+   `record()` and `columns` all change, plus `ExportRequestRecord` outside the
+   zone. v1's stop rule would have fired on its own instruction and cost a
+   round-trip.
+4. **The readiness trade is stated** — one replica means 503 continuously rather
+   than intermittently — and v1's "cannot answer" line had it backwards.
+5. **The existing readiness test is named**, so reversing an assertion titled
+   *"allows startup queues"* reads as a decision, not an accident.
+6. **The existing export reconciler test is flagged**: age the orphan's own
+   `requestedAt`, not the shared base.
+7. **A named risk added**: a periodic reconciler can now see a `RUNNING` row
+   whose job expired mid-generation, which the grace does not cover.
+8. **The B2.3 / B2.4 claim is withdrawn.** Neither open half is in scope.
+9. **The Revision counts are corrected**; v1's were stale by one against the
+   very commit it named as the last green CI.
+10. **The stale `delivery-test.sh` comment** referencing the deleted function is
+    to be reported, not edited — that file is Out.
