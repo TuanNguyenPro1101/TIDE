@@ -1,0 +1,1013 @@
+{
+  "round": "F52-PartB",
+  "machine": "ARM64 Apple-silicon laptop, Docker Desktop Linux VM, Compose PostgreSQL 17",
+  "image": "tide-f52-memory-sweep-api:latest",
+  "probe": false,
+  "limitMb": 512,
+  "headroomRule": 0.7,
+  "calibration": {
+    "disabled": {
+      "deltaMb": 0,
+      "passed": false
+    },
+    "live": {
+      "deltaMb": 128.54,
+      "passed": true
+    },
+    "band": [
+      112,
+      160
+    ]
+  },
+  "sequentialNegative": {
+    "wave": {
+      "wave": 1,
+      "inline": 5,
+      "queued": 0,
+      "splitExact": false,
+      "observations": [
+        {
+          "submissionId": "fd713be9-bbfd-4426-b3bc-e7da72df7531",
+          "path": "inline",
+          "responseMs": 902.846,
+          "httpStatus": 201,
+          "responseState": "SUBMITTED"
+        },
+        {
+          "submissionId": "4cca8bcf-bca0-42fe-bf6c-b33b0778d297",
+          "path": "inline",
+          "responseMs": 830.394,
+          "httpStatus": 201,
+          "responseState": "SUBMITTED"
+        },
+        {
+          "submissionId": "bfae3254-5b80-4a0b-a868-3f7af2de9346",
+          "path": "inline",
+          "responseMs": 811.203,
+          "httpStatus": 201,
+          "responseState": "SUBMITTED"
+        },
+        {
+          "submissionId": "2f96cef6-b2bb-4e96-b622-1d7775790efe",
+          "path": "inline",
+          "responseMs": 809.692,
+          "httpStatus": 201,
+          "responseState": "SUBMITTED"
+        },
+        {
+          "submissionId": "e95c61d7-3139-4402-a252-00fd222188f6",
+          "path": "inline",
+          "responseMs": 823.84,
+          "httpStatus": 201,
+          "responseState": "SUBMITTED"
+        }
+      ]
+    },
+    "red": true
+  },
+  "points": [
+    {
+      "admission": 1,
+      "limitMb": 512,
+      "peakBytes": 151101440,
+      "peakMb": 144.1,
+      "cgroupFile": "memory.peak",
+      "oomKilled": false,
+      "oomEvents": 0,
+      "waves": [
+        {
+          "wave": 1,
+          "inline": 1,
+          "queued": 4,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "d12d9140-5314-4520-913d-e1163db6d6f9",
+              "path": "queued",
+              "responseMs": 37.399,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "b1c41e59-4710-4221-85ae-1b2b3cb70811",
+              "path": "queued",
+              "responseMs": 44.521,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "3dc6c9ce-961e-4b2a-a92a-479a748b14f0",
+              "path": "inline",
+              "responseMs": 883.411,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "09c8a4dc-6d17-42f2-82d1-a18aef55431d",
+              "path": "queued",
+              "responseMs": 42.064,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "4407e0b6-cd5d-4c1d-b44e-f880d85670ae",
+              "path": "queued",
+              "responseMs": 43.967,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "inline": 1,
+          "queued": 4,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "9c9b8168-5c9e-479f-b454-7f34d74d1643",
+              "path": "inline",
+              "responseMs": 841.432,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "83824795-8bea-4e72-be5f-59b9dc6511ef",
+              "path": "queued",
+              "responseMs": 30.934,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "8e25f770-c15d-4444-88ba-890a6ad38d29",
+              "path": "queued",
+              "responseMs": 31.834,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "2b8e7cc7-e496-49ec-9e7e-935db29cc317",
+              "path": "queued",
+              "responseMs": 29.831,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "158de309-9110-4abf-b037-93ee8438e877",
+              "path": "queued",
+              "responseMs": 32.625,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "inline": 1,
+          "queued": 4,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "1a24553f-6af6-4ed4-b792-412f4e56849d",
+              "path": "queued",
+              "responseMs": 30.561,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "1aa9e32a-63bd-4c3c-be4d-3cf38b496759",
+              "path": "inline",
+              "responseMs": 846.933,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "040469ad-f82e-4878-abab-b87bded8d443",
+              "path": "queued",
+              "responseMs": 45.448,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "3ab8f10b-961f-4a1b-934d-a14a691b6c36",
+              "path": "queued",
+              "responseMs": 30.042,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "0965e252-480d-4196-9467-4398097c866e",
+              "path": "queued",
+              "responseMs": 29.788,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "inline": 1,
+          "queued": 4,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "24e0d7e9-7c6a-4a72-8206-c4096b861165",
+              "path": "queued",
+              "responseMs": 46.203,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "139d73a6-062e-4a08-9d1f-c9b9bfa8a3ef",
+              "path": "inline",
+              "responseMs": 831.567,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "5467d74e-ee0a-43aa-9252-dfe5ee671cf3",
+              "path": "queued",
+              "responseMs": 46.472,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "82d120ff-f038-429b-96b9-527d1f9dd45e",
+              "path": "queued",
+              "responseMs": 44.448,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "009650b0-2cd6-4add-b51c-059de9e56265",
+              "path": "queued",
+              "responseMs": 46.267,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "inline": 1,
+          "queued": 4,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "af1d6789-f7ad-43b8-a1f7-ace0c6270a57",
+              "path": "inline",
+              "responseMs": 830.235,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "19e84715-ea39-49ce-aac9-65a372cdafc0",
+              "path": "queued",
+              "responseMs": 35.892,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "9ee4b29e-acdd-4be5-ba1e-76bfc83a9bf2",
+              "path": "queued",
+              "responseMs": 36.178,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "85ee4a65-0322-4b22-b4f0-3c8b46a70947",
+              "path": "queued",
+              "responseMs": 53.075,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "f9fd802b-b30b-4611-b282-3bc0abed8148",
+              "path": "queued",
+              "responseMs": 53.417,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        }
+      ],
+      "waveSplitExact": true,
+      "p95Ms": 846.933,
+      "maxMs": 883.411,
+      "strandedSubmissions": 0,
+      "containerNodeEnv": "development",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "admission": 2,
+      "limitMb": 512,
+      "peakBytes": 151285760,
+      "peakMb": 144.28,
+      "cgroupFile": "memory.peak",
+      "oomKilled": false,
+      "oomEvents": 0,
+      "waves": [
+        {
+          "wave": 1,
+          "inline": 2,
+          "queued": 3,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "b07d911e-9b7c-4a4f-a8f7-8a3aee59260c",
+              "path": "inline",
+              "responseMs": 900.055,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "ff937937-6ee4-479b-9aef-e96bfddbe812",
+              "path": "queued",
+              "responseMs": 63.389,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "060af276-d01b-4ab0-9035-0185e022b7a5",
+              "path": "inline",
+              "responseMs": 898.913,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "c56414dc-9ddf-4aa7-9265-79157a9b8f0e",
+              "path": "queued",
+              "responseMs": 61.226,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "9c991211-6bab-43d8-bc97-cf9b3b0b82fc",
+              "path": "queued",
+              "responseMs": 63.406,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "inline": 2,
+          "queued": 3,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "483631df-a23a-463c-ab05-7f5965275331",
+              "path": "inline",
+              "responseMs": 821.039,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "e392e769-4ac5-4c11-a1af-d997ea27d656",
+              "path": "inline",
+              "responseMs": 820.134,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "234dc161-890d-4e5f-bf13-243e334a5509",
+              "path": "queued",
+              "responseMs": 19.269,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "c826dc51-3030-458b-849f-41de15325595",
+              "path": "queued",
+              "responseMs": 19.66,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "23e9a0e1-cd97-4178-b3a2-298b57d7921d",
+              "path": "queued",
+              "responseMs": 19.318,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "inline": 2,
+          "queued": 3,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "8096701f-09c7-42f3-ac95-07367d5b746c",
+              "path": "inline",
+              "responseMs": 831.868,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "67308168-7184-4f87-8dd0-a0c7fc37d509",
+              "path": "inline",
+              "responseMs": 830.46,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "b05b85f8-f618-4d1c-b96d-f03eb147c83e",
+              "path": "queued",
+              "responseMs": 33.923,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "03790fea-8d9a-4c8e-8986-32e1d9ab93b3",
+              "path": "queued",
+              "responseMs": 32.32,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "73ba5818-d99a-4cac-bc50-40953de7d047",
+              "path": "queued",
+              "responseMs": 34.04,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "inline": 2,
+          "queued": 3,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "9ae33d70-bd21-4e17-9552-06aa229f16b1",
+              "path": "inline",
+              "responseMs": 819.962,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "cc8fd85e-e137-4409-b157-37c947d50832",
+              "path": "inline",
+              "responseMs": 818.767,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "d01b0be6-fc6f-455a-8e6d-e569a6df5c60",
+              "path": "queued",
+              "responseMs": 31.877,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "03a44d75-4f77-4957-bc44-1d3958551a72",
+              "path": "queued",
+              "responseMs": 45.889,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "a0ca9f19-4196-4eae-8bd2-62b2b61c5b29",
+              "path": "queued",
+              "responseMs": 31.293,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "inline": 2,
+          "queued": 3,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "45df32f3-04f5-4ce0-9a19-19ace868b00b",
+              "path": "inline",
+              "responseMs": 824.085,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "7b127127-6254-49c3-8819-90a871c5c030",
+              "path": "queued",
+              "responseMs": 33.815,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "d2993698-05e2-4ec4-bbe2-8ab85d50b61a",
+              "path": "queued",
+              "responseMs": 31.141,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "c9b7c6fe-8063-4acf-addb-e8ea8f288e28",
+              "path": "inline",
+              "responseMs": 823.896,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "bfd4b0f1-5d3f-42ed-8e47-7befa8c5d759",
+              "path": "queued",
+              "responseMs": 32.388,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        }
+      ],
+      "waveSplitExact": true,
+      "p95Ms": 898.913,
+      "maxMs": 900.055,
+      "strandedSubmissions": 0,
+      "containerNodeEnv": "development",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "admission": 3,
+      "limitMb": 512,
+      "peakBytes": 154247168,
+      "peakMb": 147.1,
+      "cgroupFile": "memory.peak",
+      "oomKilled": false,
+      "oomEvents": 0,
+      "waves": [
+        {
+          "wave": 1,
+          "inline": 3,
+          "queued": 2,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "4145aae1-f608-4fea-bdd7-24f84bb78a1c",
+              "path": "queued",
+              "responseMs": 58.465,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "c694030d-c95f-45bb-aa1f-ac74e351d554",
+              "path": "inline",
+              "responseMs": 910.649,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "6672ce45-9836-40ca-b523-0f806cdf2cde",
+              "path": "inline",
+              "responseMs": 911.291,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "62602074-c8de-42ce-91dc-04a83e3e60f5",
+              "path": "inline",
+              "responseMs": 910.961,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "4539440d-e9e4-42b7-8c2b-3427f0632fda",
+              "path": "queued",
+              "responseMs": 59.153,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "inline": 3,
+          "queued": 2,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "b2641306-72a7-4e64-af7e-ffd6845a1f54",
+              "path": "inline",
+              "responseMs": 841.792,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "b519fc19-52ad-4c8b-8ad7-cbae8ef291f4",
+              "path": "queued",
+              "responseMs": 33.823,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "87bc86e9-1c16-40ad-90d1-8752e7ca2691",
+              "path": "inline",
+              "responseMs": 839.945,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "44466cd8-376f-45a7-bc2f-04e1adff994c",
+              "path": "inline",
+              "responseMs": 840.48,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "acf18ab6-66f1-4680-99e7-5f949f4c17ed",
+              "path": "queued",
+              "responseMs": 33.973,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "inline": 3,
+          "queued": 2,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "ee0b6ba9-e977-40b9-8f6b-ee0fe0b3725a",
+              "path": "queued",
+              "responseMs": 33.206,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "d460e94c-e6ae-4038-bca4-3309303be914",
+              "path": "inline",
+              "responseMs": 839.686,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "8c695b72-96cc-40c7-b663-8130fbcd02dc",
+              "path": "inline",
+              "responseMs": 838.759,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "0b0fa22b-4294-4ed7-ac79-cd13e4a76ca1",
+              "path": "inline",
+              "responseMs": 839.635,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "2ff913b5-649a-4440-93f9-b85fb7e20199",
+              "path": "queued",
+              "responseMs": 32.614,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "inline": 3,
+          "queued": 2,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "2fd544ed-3f9e-4983-a9c4-56b825ae4d2b",
+              "path": "inline",
+              "responseMs": 833.654,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "e7c120f9-3be9-4e87-830d-57706217d2a7",
+              "path": "inline",
+              "responseMs": 833.66,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "0ed773e5-2b7f-457e-8432-fd03d2d42704",
+              "path": "inline",
+              "responseMs": 833.712,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "04568319-1203-4423-ad9e-faebccba9682",
+              "path": "queued",
+              "responseMs": 34.213,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "935abdd6-f172-4ad4-8ca8-359452afc9a7",
+              "path": "queued",
+              "responseMs": 32.777,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "inline": 3,
+          "queued": 2,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "5d36457e-506a-4815-bc21-7c0eea4039de",
+              "path": "inline",
+              "responseMs": 830.592,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "0d2e45fa-e7e9-4b94-a1c4-c5d3700e3caa",
+              "path": "inline",
+              "responseMs": 831.184,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "b45b6d0a-780c-46b8-aa19-906000d1722c",
+              "path": "inline",
+              "responseMs": 830.48,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "cf52dc3f-54ba-4bcb-9d41-344e62614b9d",
+              "path": "queued",
+              "responseMs": 37.985,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "4771ce1f-542b-4bb9-9942-7c38122e98b4",
+              "path": "queued",
+              "responseMs": 37.318,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            }
+          ]
+        }
+      ],
+      "waveSplitExact": true,
+      "p95Ms": 910.961,
+      "maxMs": 911.291,
+      "strandedSubmissions": 0,
+      "containerNodeEnv": "development",
+      "valid": true,
+      "invalidReason": null
+    },
+    {
+      "admission": 4,
+      "limitMb": 512,
+      "peakBytes": 155258880,
+      "peakMb": 148.07,
+      "cgroupFile": "memory.peak",
+      "oomKilled": false,
+      "oomEvents": 0,
+      "waves": [
+        {
+          "wave": 1,
+          "inline": 4,
+          "queued": 1,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "39cdf7fa-eb74-4eb2-8403-591ffb947632",
+              "path": "inline",
+              "responseMs": 924.374,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "3c85cb8e-f0ef-4016-8e29-10070048bd2c",
+              "path": "queued",
+              "responseMs": 54.967,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "b878c337-8793-4aa1-97e1-77528a2ce46a",
+              "path": "inline",
+              "responseMs": 924.398,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "8bd08687-a737-4807-8b8d-cbd4e20da901",
+              "path": "inline",
+              "responseMs": 925.825,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "f929b50d-37b2-4cf2-9f65-6b73f7cc1a69",
+              "path": "inline",
+              "responseMs": 924.82,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "inline": 4,
+          "queued": 1,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "06a594c2-b7cd-45cb-b87b-b72f96375508",
+              "path": "inline",
+              "responseMs": 863.324,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "9e13809a-286b-414f-b600-ab7342b962a7",
+              "path": "queued",
+              "responseMs": 36.615,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "fdacd41a-0f31-4c88-8db3-0661f2fac5ea",
+              "path": "inline",
+              "responseMs": 860.185,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "83e87782-572e-416a-aebe-96c806c614db",
+              "path": "inline",
+              "responseMs": 861.235,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "5b765a9f-bbd2-4b9b-a6e6-2e0c836445cf",
+              "path": "inline",
+              "responseMs": 860.561,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "inline": 4,
+          "queued": 1,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "48761168-25e0-4849-b621-e60993890e26",
+              "path": "inline",
+              "responseMs": 835.94,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "5e8acf6d-b0e1-4f93-b75a-d4188431f5cc",
+              "path": "inline",
+              "responseMs": 835.174,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "3ca3808a-29d9-4f84-b32b-f647c1e24c0a",
+              "path": "queued",
+              "responseMs": 21.742,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "292dccce-50e7-4331-b977-883a0b4be050",
+              "path": "inline",
+              "responseMs": 834.259,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "83d4c93f-2813-4e7a-bc92-6c42e901fb2a",
+              "path": "inline",
+              "responseMs": 835.092,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "inline": 4,
+          "queued": 1,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "d2a45f10-3d6e-41ef-a376-0ed42d117070",
+              "path": "inline",
+              "responseMs": 846.942,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "77051181-a865-42aa-baee-6ff1b3ff917a",
+              "path": "inline",
+              "responseMs": 846.436,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "4dac60eb-2a92-49aa-a608-d9e20f3ee141",
+              "path": "queued",
+              "responseMs": 36.746,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "992ee7b1-2e99-4388-b214-0e17cc48d143",
+              "path": "inline",
+              "responseMs": 846.664,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "7b878173-40cc-479f-9cf2-037850781ce6",
+              "path": "inline",
+              "responseMs": 845.205,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "inline": 4,
+          "queued": 1,
+          "splitExact": true,
+          "observations": [
+            {
+              "submissionId": "5564e75c-e065-4a05-a9e0-104f96c1cf61",
+              "path": "queued",
+              "responseMs": 33.438,
+              "httpStatus": 201,
+              "responseState": "PROCESSING"
+            },
+            {
+              "submissionId": "5ef298cb-23ef-433a-ab0d-aa6cfe879911",
+              "path": "inline",
+              "responseMs": 844.507,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "4ca2e08e-4775-4cad-8323-1ab91c305032",
+              "path": "inline",
+              "responseMs": 845.091,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "d2565692-4248-4cc2-9dae-a66919c88920",
+              "path": "inline",
+              "responseMs": 844.645,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            },
+            {
+              "submissionId": "8f10e683-7646-4bda-b4f0-e6050c674f9a",
+              "path": "inline",
+              "responseMs": 844.71,
+              "httpStatus": 201,
+              "responseState": "SUBMITTED"
+            }
+          ]
+        }
+      ],
+      "waveSplitExact": true,
+      "p95Ms": 924.82,
+      "maxMs": 925.825,
+      "strandedSubmissions": 0,
+      "containerNodeEnv": "development",
+      "valid": true,
+      "invalidReason": null
+    }
+  ],
+  "diagnostic": null,
+  "decision": {
+    "p4Basis": 148.07,
+    "p4Row": "FITS",
+    "p2Row": "FITS"
+  },
+  "idleBaseline": {
+    "peakMb": 131.16,
+    "cgroupFile": "memory.peak",
+    "note": "container booted and healthy, no waves driven; separate --idle run, same revision"
+  }
+}
