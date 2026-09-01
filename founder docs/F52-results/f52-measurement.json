@@ -1,0 +1,63 @@
+{
+  "round": "F52",
+  "briefVersion": 3,
+  "briefCommit": "ddd94f4",
+  "branch": "feature/f52-resource-envelope",
+  "headCommit": "f550db9",
+  "scope": "Part A only — Part B (container memory sweep) deferred to its own round by founder decision 2026-09-01",
+  "machine": {
+    "arch": "arm64",
+    "note": "ARM64 Apple-silicon laptop, Docker Desktop Linux VM, Compose PostgreSQL 17 on 127.0.0.1:15432",
+    "node": "v22.18.0",
+    "pnpm": "11.18.0"
+  },
+  "validity": "INCOMPLETE",
+  "memory": "MEMORY_NOT_MEASURED",
+  "memoryDecisionSource": "NONE",
+  "partA": {
+    "configuredMaxConnectionBudget": {
+      "formulaShipped": "R * (DATABASE_MAX_CONNECTIONS + SUBMIT_QUEUE_MAX_CONNECTIONS + EXPORT_QUEUE_MAX_CONNECTIONS) = R * (10 + 10 + 10) = R * 30",
+      "formulaNotifyEnabled": "R * 30 + R * 1 = R * 31  (one dedicated LISTEN connection, submit client only, when SUBMIT_QUEUE_NOTIFY=true; ships false)",
+      "worked": {
+        "R1": { "shipped": 30, "notifyEnabled": 31 },
+        "R2": { "shipped": 60, "notifyEnabled": 62 },
+        "R3": { "shipped": 90, "notifyEnabled": 93 }
+      },
+      "additionalDemandNotFolded": "Keycloak, interactive admin sessions, and PostgreSQL superuser_reserved_connections (default 3) are separate and additive. PostgreSQL max_connections default 100; nothing in deploy/ sets it."
+    },
+    "observedC3ConnectionDemand": {
+      "method": "both pg-boss clients booted at the shipped max=10 with the production application names; synthetic 8+8 concurrent send() burst; pg_stat_activity sampled every 25 ms; datname + usename + application_name predicates",
+      "note": "NOT the C3 HTTP sweep — that per-client demand is a Part B deliverable",
+      "peak": { "pgboss-submit": 8, "pgboss-export": 8 }
+    },
+    "capProof": {
+      "mechanism": "raw pg-boss client at a distinctive cap; owner transaction holds ACCESS EXCLUSIVE on pgboss.job; 6 concurrent send() contend; pg_stat_activity for the client's application_name sampled at 25 ms; lock released and all 6 required to complete",
+      "cap3": { "peakSessions": 3, "allSixCompleted": true },
+      "cap6": { "peakSessions": 6, "allSixCompleted": true },
+      "watchedRed": "cap-3 assertion (expect peakSessions === 3) applied to the cap-6 run: FAILED 'expected 6 to be 3'",
+      "restoredGreen": true
+    },
+    "wiringControlsRed": [
+      { "negative": "AppModule hardcodes submitQueueMaxConnections: 10", "observed": "expected 10 to be 17", "restored": true },
+      { "negative": "SubmissionModule provides SUBMIT_QUEUE_MAX_CONNECTIONS useValue: 10", "observed": "expected 10 to be 17", "restored": true },
+      { "negative": "ExportModule provides EXPORT_QUEUE_MAX_CONNECTIONS useValue: 10", "observed": "expected 10 to be 19", "restored": true },
+      { "negative": "submit-queue.service drops application_name from new PgBoss options", "observed": "exactly one new PgBoss({ application_name: 'pgboss-submit' }): expected [] to have a length of 1 but got +0; and [ 'pgboss-export', undefined ] to include 'pgboss-submit'", "restored": true }
+    ],
+    "surfaceGuard": { "result": "PASS", "redFirst": "schema key SUBMIT_QUEUE_MAX_CONNECTIONS is neither mapped nor excluded on Helm" },
+    "renameConsumersUpdated": [
+      "AGENTS.md hygiene query (application_name like 'pgboss%')",
+      "deploy/delivery-test.sh:3375-3376 (NOT LIKE 'pgboss%' / LIKE 'pgboss%')",
+      "apps/api/test/measurements/f37.ts:736,741 (application_name LIKE 'pgboss%')",
+      "apps/api/test/measurements/f50.ts:583 (application_name LIKE 'pgboss%')",
+      "apps/api/test/measurements/f50-pool-instrumentation.ts:55 (String(...).startsWith('pgboss'))"
+    ],
+    "agentsMdHygieneQueryUpdated": true,
+    "dbaDocUpdated": true,
+    "capAndAdmissionDefaultsUnchanged": true,
+    "sessionLabelsChanged": true,
+    "imageBuilt": "tide-f52-resource-envelope-api:latest (574MB) — built successfully; not used, Part B out of scope this round",
+    "suite": "PASS (pnpm lint && pnpm typecheck && pnpm -F api test — 70 files / 330 tests)"
+  },
+  "partB": "NOT_RUN — deferred to its own round",
+  "b12StillOpen": true
+}
