@@ -203,12 +203,15 @@ above it says why. Do the same:
 |---|---|---|
 | 1 | A `QUEUED` export with no live job, `requested_at` **older** than the grace | be marked `FAILED / WORKER_LOST` |
 | 2 | A `QUEUED` export with no live job, `requested_at` **inside** the grace | be left untouched |
-| 3 | Fake timers: start the service, advance **60,000 ms**, then `onApplicationShutdown()` and advance again | `findJobs` called once, then twice, then **not** a third time |
+| 3 | Fake timers: start, advance **60,000 ms**, advance **again**, then `onApplicationShutdown()` and advance once more | `findJobs` called once, then twice, then **three times**, then **not** a fourth |
 
 Fixture 2 is the control on the regression this brief exists to avoid. **Watch
 it red**: remove the grace check, confirm the fresh export is failed, restore.
 
 **Fixture 3 is the one v1 was missing, and its absence was the bigger hole.**
+**Two advances before shutdown, not one** — with a single advance a `setTimeout`,
+which fires once and is exactly the defect this fixture guards, satisfies every
+assertion. That was found at F53's merge by breaking the source by hand.
 Both of v1's fixtures exercise the grace predicate *inside*
 `reconcilePendingExports` — so **a build that adds the grace and never installs
 the timer passes both of them and the whole existing suite**, which is exactly
@@ -284,6 +287,14 @@ break.
 Watched red: a fixture asserting `'starting'` yields **503** — write it, watch it
 fail against the unchanged source, then make the change and watch it pass.
 
+**C2 — a guard that cannot fail. DESCOPED 2026-09-01**, after the implementing
+session's Edit classifier refused the deletion as weakening a production guard.
+It is **not** part of `WIRED`: report it as a confirmed finding with
+`F53_DEAD_GUARD_REMOVED=NO` and a one-line reason. The real safety property is
+the ternary and the check that bites is `prove_dev_headers_rejected`, so nothing
+about the system changes either way. What follows is the finding, kept for the
+round that picks it up.
+
 **C2 — a guard that cannot fail.** *(One reference survives outside the round's
 scope: `deploy/delivery-test.sh:4542` names the function in a comment. That file
 is Out. **Report the stale comment; do not edit it.**)* `apps/api/src/app.module.ts:94-105` selects
@@ -342,7 +353,7 @@ F53_VERDICT=WIRED | GUARD_FAILED | REGRESSION_FOUND | INCONCLUSIVE
 |---|---|
 | `GUARD_FAILED` | Any watched-red control could not be produced, or the surface guard is red on the real tree |
 | `REGRESSION_FOUND` | The grace fixture shows the periodic reconciler failing a fresh export, and you could not make it pass without weakening the fixture |
-| `WIRED` | All of: three export knobs reaching both queues through `work`, `createQueue` **and** `updateQueue`; the periodic reconciler with its grace and **all three** fixtures, the second watched red and the third proving the timer and its clear; the retention queue left on pg-boss's default poll; `/readyz` returning 503 on `'starting'` with its fixture watched red; the dead guard removed; the surface guard green; and the suite green |
+| `WIRED` | All of: three export knobs reaching both queues through `work`, `createQueue` **and** `updateQueue`; the periodic reconciler with its grace and **all three** fixtures, the second watched red and the third proving the timer and its clear; the retention queue left on pg-boss's default poll; `/readyz` returning 503 on `'starting'` with its fixture watched red; the surface guard green; and the suite green |
 | `INCONCLUSIVE` | Anything else — name the step you could not produce |
 
 ## Report
