@@ -1,51 +1,55 @@
 # BRIEF F52 — what one pod actually costs, in memory and in connections
 
-**Version 1.** F50 found the admission ceiling that meets the gate: **4**, at
-`p95 1,660.581 ms`. F51 gave the drain configuration a deployment surface but
-deliberately left the ceiling at **2**, because nothing in F49 or F50 measured
-memory and the API container is capped at 512Mi. This round measures it, and
-decides on a threshold fixed before any number exists.
+**Version 2.** v1 (`6ad316b`) returned `NO-GO` with six blockers and four
+advisories. **I checked every one on the source and every one holds.** Two review
+rounds is this project's limit, so v2's corrections are inline and this version
+ships.
 
-It also closes a hole an adversarial audit found on 2026-09-01: **a pod can hold
-30 database connections and nothing anywhere writes that number down.** Two of
-the three pools are invisible from the chart. B1.5 lists the envelope as
-"replicas, CPU, RAM, admission ceiling" and omits connections entirely, so the
-envelope it produces would be measured against a ceiling nobody declared.
+Three of them changed the round rather than its wording:
+
+- **v1's memory formula double-counted.** It measured a container's idle
+  footprint as a "constant" and then added the harness process's full peak RSS —
+  but the idle container reading *already contains* an idle Node RSS. It also
+  added a macOS process to a Linux container as though allocator behaviour were
+  a load-independent constant. **The sum is deleted, not weakened.** v2 measures
+  the container directly or reports no recommendation at all.
+- **v1's memory instrument had no control.** A sampler that reported the idle
+  value throughout, or missed every short peak, produced every required field
+  and a `CEILING_FITS` verdict. The only mandatory watched-red controls were
+  about pg-boss wiring.
+- **v1's connection proof could not observe the export pool.** The C3 fixture
+  constructs only `SubmissionSubmitQueueService` (`f37-support.ts:668`) and
+  never `ExportQueueService`, so the observation v1 asked for cannot exist. And
+  an observed peak below 10 does not prove a cap of 10 — a wrongly wired 20
+  produces the same reading. That is my own "what wrong answer would this still
+  accept?" rule, failed on my own brief.
 
 Measurement round with a small product change, `apps/api` + `packages/shared` +
-`deploy/`. Target model: **terra**. Advances **B1.2** (the C3 cell), **B1.3**
-and **B1.5**.
+`deploy/`. Target model: **terra**. Advances **B1.3** and **B1.5**.
+**It does not close B1.2** — see below.
 
 ## Revision
 
-This is **v1**, written against `279af3b` on local `main`.
-`git rev-list --count origin/main..279af3b` returns **1**; the commit adding
-this brief makes it 2. Nothing else is in flight.
+This is **v2**, written against `d322001` on local `main`.
+`git rev-list --count origin/main..d322001` returns **4**; the commit adding v2
+makes it 5. F53's brief is in the tree; no implementation round is in flight.
 
-The last green CI is `5f994c0`: run `33467930615`, all four jobs `success`. That
-run was the first to carry F50 and F51 through the delivery path on x86_64.
-Since then `main` has gained only a `UAT.md` correction.
+The last green CI is `5f994c0`: run `33467930615`, all four jobs `success`.
+Since then `main` has gained only `founder docs` and a `UAT.md` correction.
 
-## The remit changed, and I am saying so rather than quietly dropping half of it
+## What v1 claimed about B1.2, and why that was wrong
 
-`founder docs/BRIEF-F51.md` pre-committed F52's remit as: measure peak container
-memory under F50's C3 workload, **and** compare `1 pod × admission 4` against
-`2 pods × admission 2`. **This brief keeps the first and moves the second.**
+v1 said a good memory result would close **B1.2's C3 cell**. It would not.
+B1.2 requires measurement at **18 entities × 3–5 templates**
+(`founder docs/PLAN-PoC-Pilot.md:136`), and C3's workload is
+`cashflowSubmissions` filtered to five `UNIT` rows
+(`f37-support.ts:685-686`) — **one template**. The fixture seeds `DEBT_PLAN` too,
+so the database shape is not single-template, but the *measured submissions* are.
 
-The reason is that the two are not the same question. Two pods at admission 2
-are, per pod, exactly what runs today — so the replica configuration raises no
-**memory** question at all. What it raises is a **throughput** question: two
-pg-boss workers competing for one queue, which F50 explicitly never measured.
-Answering that faithfully needs the C3 workload driven **through the ingress**
-against a real two-replica deployment, because the in-process harness has one
-worker and an in-process start barrier. Building that driver is a round's work
-on its own, and bundling it here would mean neither half is done properly.
-
-So: **the replica comparison becomes its own round**, and this brief is written
-so that it may not be needed. If admission 4 fits the memory budget with
-headroom, the ceiling rises on one replica, B1.2's C3 cell closes, and the
-replica question becomes an optimisation rather than a blocker. If it does not
-fit, the replica round is the next thing that runs and this round says so.
+So: **F52 advances B1.3 and B1.5 for the CASHFLOW C3 workload. B1.2 stays open**
+until a three-to-five-template shape exists — B4.10 has not delivered a third
+template — and is measured. Say that in the report in those words; do not let a
+green memory result acquire a headline it did not earn.
 
 ## What is already known, and under which conditions
 
@@ -59,11 +63,7 @@ Node `v22.18.0`, Compose PostgreSQL 17.10, pool max 10, statistics state
 | 3 | 3 / 2 | 2507.851 | 2516.559 | `FAILED_GATE` |
 | 4 | 4 / 1 | 1660.581 | 1671.233 | **`VALID`** |
 
-Pool `waitingCount` peak was **0** at every point and stranded submissions were
-**0**. Those numbers were taken with the F50 drain configuration
-(`pollingIntervalSeconds 0.5`), which is now the deployed default
-(`deploy/helm/tide/values.yaml:36`).
-
+Pool `waitingCount` peak was **0** at every point; stranded submissions **0**.
 **No memory figure exists at any admission ceiling.** That is the gap.
 
 ## The connection arithmetic, verified on the source
@@ -72,182 +72,249 @@ Three independent pools per API pod:
 
 1. **The application pool.** `packages/db/src/database.ts:34` —
    `max: options.maxConnections ?? 10`, fed by `DATABASE_MAX_CONNECTIONS`
-   (`packages/shared/src/index.ts:95`, default 10; chart default 10 at
+   (`packages/shared/src/index.ts:95`; chart default 10 at
    `deploy/helm/tide/values.yaml:31`). Declared, deployed, visible.
 2. **The submit queue's pool.** `apps/api/src/submission/submit-queue.service.ts:231`
    constructs `new PgBoss({...})` with no `max`.
 3. **The export queue's pool.** `apps/api/src/export/queue.service.ts:188`
    constructs a **second** `new PgBoss({...})`, also with no `max`.
 
-pg-boss builds its own pool and passes its whole config object through:
-`getConfig` spreads `{ ...value }` and adds keys without stripping any
+pg-boss passes its whole config object to the pool: `getConfig` spreads
+`{ ...value }` and adds keys without stripping any
 (`pg-boss/dist/attorney.js:346-356`), and `Db.open()` does
 `this.pool = new pg.Pool(this.config)` (`pg-boss/dist/db.js:29`). **So a `max`
-placed in the PgBoss constructor options reaches the pool** — that is the whole
-fix, and it is one property per client.
+in the PgBoss constructor options reaches the pool** — one property per client.
 
-Without it, node-postgres applies its own default: `max: 10`
-(`pg@8.22.0`, `lib/defaults.js:42`). **10 + 10 + 10 = 30 connections per pod**,
-plus one dedicated LISTEN connection per client if `SUBMIT_QUEUE_NOTIFY` is ever
-turned on.
+Without it, node-postgres applies `max: 10` (`pg@8.22.0`,
+`lib/defaults.js:42`). **10 + 10 + 10 = 30 per pod at the shipped defaults.**
+
+**Two formulae, not one — v1 conflated them.** `SUBMIT_QUEUE_NOTIFY` ships
+`false` (`deploy/helm/tide/values.yaml:37`) and only the submit queue has a
+notify setting today, so:
+
+- **shipped:** `R × 30`
+- **notify-enabled:** `R × 31` — one dedicated LISTEN connection for the submit
+  client only
+
+v1 wrote "~93 for three replicas", which is the notify-enabled number presented
+as the current one. Three replicas at the shipped defaults is **90**. Keycloak,
+admin sessions and PostgreSQL's own superuser reserve are **separate demand** and
+must be added separately, not folded in.
 
 `deploy/database-roles.md` — the document a DBA provisions from — says nothing
-about connections. A `grep` for `max_connections` across `deploy/` returns
-nothing. PostgreSQL's own default is 100 with 3 reserved, and in the Compose
-topology Keycloak shares the same server.
-
-**Three replicas would be ~93 connections against a default ceiling of 97.** The
-wall arrives as `FATAL: sorry, too many clients already` in whichever component
-asks last, which is usually not the one that caused it.
+about connections, and a `grep` for `max_connections` across `deploy/` returns
+nothing. PostgreSQL's default is 100 with 3 reserved, and in the Compose
+topology Keycloak shares the server.
 
 ## Part A — the connection budget
 
-**Product change, defaults preserving today's behaviour exactly.**
+### A1. The product change, defaults preserving today's behaviour
 
-1. `packages/shared/src/index.ts` — two fields beside `DATABASE_MAX_CONNECTIONS`
-   (`:95`): `SUBMIT_QUEUE_MAX_CONNECTIONS` and `EXPORT_QUEUE_MAX_CONNECTIONS`,
-   positive integers defaulting to **10** each. Ten is not a new choice; it is
-   the value node-postgres already applies, so the default changes nothing.
+1. **`packages/shared/src/index.ts`** — `SUBMIT_QUEUE_MAX_CONNECTIONS` and
+   `EXPORT_QUEUE_MAX_CONNECTIONS`, positive integers defaulting to **10** each.
+   Ten is not a new choice; it is what node-postgres already applies.
 2. Pass each as `max` in the corresponding `new PgBoss({...})`
-   (`submit-queue.service.ts:231`, `export/queue.service.ts:188`), threaded
-   through the same token-and-module path `SUBMIT_QUEUE_DRAIN_CONFIGURATION`
-   already uses. Every constructor parameter names its token
-   (`apps/api/AGENTS.md`); do not rely on inferred metadata.
-3. `deploy/helm/tide/values.yaml`, `templates/configmap.yaml`,
-   `docker-compose.yml` — the two keys, at 10.
+   (`submit-queue.service.ts:231`, `export/queue.service.ts:188`), and set a
+   **distinct `application_name` per client** in the same options — pg-boss only
+   defaults it (`config.application_name = config.application_name || 'pgboss'`,
+   `db.js:18`), so a supplied name wins. Both clients call themselves `pgboss`
+   today, which is why no observation can currently tell them apart.
+3. Thread both through the token-and-module path
+   `SUBMIT_QUEUE_DRAIN_CONFIGURATION` already uses. **`export/export.module.ts`
+   is in scope** — `ExportQueueService`'s dependencies come through
+   `ExportModule.forRoot()` (`:25-44`), which v1's Scope omitted while requiring
+   the cap.
+4. **`apps/api/src/app.module.ts`** — pass both values from `environment`.
+5. `deploy/helm/tide/values.yaml`, `templates/configmap.yaml`,
+   `docker-compose.yml` — the two keys at 10. Add the two rows to
+   `HELM_MAPPING` and `COMPOSE_EXPECTED` in `tools/deployment-surface-check.mjs`
+   and **watch that guard go red first**.
 
-**F51's guard does the rest for free**, and this is the first time it earns its
-keep: `tools/deployment-surface-check.mjs` enumerates from
-`apiEnvironmentSchema`, so adding a schema key without wiring it to the chart
-and Compose **fails the build**. Add the two rows to `HELM_MAPPING` and
-`COMPOSE_EXPECTED` and watch the guard go red first if you want to see it work.
+### A2. The wiring proof must cover the middle link, which nothing covers today
 
-**Then prove the caps hold, by measurement rather than assertion.** During the
-C3 workload at the highest admission point, sample
+F51's guard proves *schema key → rendered ConfigMap/Compose → container
+`envFrom`*. A queue-service test with a mocked pg-boss proves *injected value →
+`new PgBoss`*. **Neither proves `AppModule` passes the environment value
+through**, so `AppModule` could hardcode `10` and both stay green. That is the
+exact middle-link hole this project keeps finding elsewhere.
+
+Write one collected `.test.ts` that drives a **distinctive, non-default
+sentinel** — `SUBMIT_QUEUE_MAX_CONNECTIONS=17`, `EXPORT_QUEUE_MAX_CONNECTIONS=19`
+— through `apiEnvironmentSchema` to `AppModule.forEnvironment` (`:65`), to both
+module providers, to both `new PgBoss({...})` calls, asserting `max` and the
+distinct `application_name` arrive at each.
+
+**Watched red, four negatives, each restored:** hardcode `10` in `AppModule`;
+drop the value in `SubmissionModule`; drop it in `ExportModule`; drop the
+`application_name`. Record each.
+
+### A3. Proving the cap, and observing demand — two different things
+
+**v1 asked for one measurement and called it both. It is neither.**
+
+- **`F52_CONFIGURED_MAX_CONNECTION_BUDGET`** comes from **configuration**, not
+  observation: the worst case a pod can reach, as a formula in the three
+  variables, evaluated at the shipped defaults and at `R` = 1, 2, 3. **This is
+  the number PTSC provisions against.** An observed peak under load is not a
+  substitute — a workload that opens two connections cannot tell a cap of 10
+  from a cap of 20.
+- **The cap itself is proved by breaking it**, not by staying under it. Boot a
+  queue client with a distinctive small cap — **3** — then hold more concurrent
+  queries than that against it and show `pg_stat_activity` for that client's
+  `application_name` **never exceeds 3** while the extra work still completes.
+  Watched red: raise the cap to 6 with the assertion unchanged and watch the
+  count exceed 3.
+- **`F52_OBSERVED_C3_CONNECTION_DEMAND`** is what the C3 workload actually asks
+  for. Because the C3 fixture starts no export client, **boot both real queue
+  services against the test database for this observation** rather than reading
+  it off the C3 run. Label it *demand under one workload*, never as a cap proof.
+
+Sample every **25 ms** — the cadence F49's pool observer already uses — with
 
 ```sql
-SELECT application_name, count(*) FROM pg_stat_activity GROUP BY application_name;
+SELECT application_name, count(*)
+  FROM pg_stat_activity
+ WHERE datname = current_database()
+   AND usename = current_user
+ GROUP BY application_name;
 ```
 
-and report the peak per client. The submit and export clients both set
-`application_name = 'pgboss'` (`pg-boss/dist/db.js:18`), so **they cannot be
-told apart by name** — set a distinct `application_name` per client in the
-constructor config, which passes through the same way `max` does, and say in the
-report that you did. Without that, the proof cannot attribute a connection to a
-pool and is not a proof.
+The `datname` and `usename` predicates are not optional: v1's SQL was
+server-global and would have counted the founder's other databases.
 
-**Watched red:** a collected `.test.ts` asserting both `max` values and both
-distinct application names reach their `new PgBoss({...})` call — break each,
-watch it fail, restore, and record all of them. `f50-wiring.test.ts` is the
-shape to copy.
+### A4. The deliverable PTSC receives
 
-**Finally, write the arithmetic where a DBA will read it.** Add a section to
-`deploy/database-roles.md` giving the per-pod total as a formula in the
-configured variables, the worked number at the shipped defaults, and the number
-at the replica counts B1.5 might ask for. **This is the deliverable PTSC
-receives**, not a comment in a chart.
+Add a section to `deploy/database-roles.md`: both formulae — shipped `R × 30`,
+notify-enabled `R × 31` — the worked numbers at `R` = 1, 2, 3, an explicit note
+that Keycloak, admin sessions and the superuser reserve are additional, and the
+observed C3 demand beside them as context. **A comment in a chart is not this.**
 
 ## Part B — memory against the ceiling
 
-### The instrument, and where it is a sum rather than a measurement
+### The instrument, and the sum that is no longer in this brief
 
-The C3 harness is an in-process Node run against Compose PostgreSQL
-(`f37-support.ts:666` constructs the real `SubmissionSubmitQueueService`). **It
-is not a container**, so it cannot report container memory directly. Say this
-plainly in the report rather than letting a number imply otherwise.
+The decision is stated on **container** memory, so the round measures container
+memory or it makes no recommendation. There is no derived `P4` in v2.
 
-- **Measured, primary:** process memory during the workload — `process.memoryUsage()`
-  sampled at a fixed interval, reporting peak `rss` and peak `heapUsed`
-  separately, plus the idle baseline before the first wave. Sample at **50 ms**;
-  the reuse hook is `runPoint(admission, { onStarted })`
-  (`f49-support.ts:780-785`), whose `onStarted` fires once the fixture is up.
-- **Measured, calibration:** the constant between "Node RSS" and "container
-  memory". Run the built `tide-api` image with `--memory=512m`, idle, and read
-  the container's memory from its cgroup — not from `docker stats`, which
-  reports a moving average. Record the reading and the exact command.
-- **Derived:** estimated peak container memory = measured peak RSS + measured
-  constant. **Label it a sum in every place it appears**, and give the
-  calibration's conditions beside it.
+**Primary instrument.** Build the API image from the worktree
+(`docker compose build api`, so `dispose.sh` owns it), and for **each admission
+point** run a **fresh container** with:
 
-If you find a way to measure the container under the real C3 workload directly —
-cheaper than building an ingress driver — take it, say exactly what you did, and
-report both numbers. A direct measurement beats the sum and the round should
-prefer it.
+- a memory limit of **512Mi**, matching `deploy/helm/tide/values.yaml:51`;
+- `DATABASE_URL` pointing at the fixture's own test database in the worktree's
+  Compose PostgreSQL;
+- `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` set to that point's ceiling;
+- its API port published to the host.
+
+Build the C3 fixture in-process as today (`createF37Fixture('c3-five-way', …)`),
+then drive the five-wide waves **over HTTP against the container**, five
+concurrent submits released together per wave, using the development-context
+headers (`x-tide-dev-tenant`, `-user`, `-entity`;
+`development-context.middleware.ts:30-32`) — the container must therefore run
+with `NODE_ENV` **not** `production`. Say in the report that it did.
+
+Read the peak from the **kernel's own high-water mark**, not from polling:
+`memory.peak` under cgroup v2, falling back to
+`memory.max_usage_in_bytes` under v1. **Report which one you read.** A 50 ms
+poll — which v1 asked for — is a lower bound that can miss the peak that
+OOMKills a pod.
+
+**A fresh container per point is mandatory.** v1 allowed one process for the
+whole sweep, which lets retained V8 heap and native allocations from admission 1
+bias admission 4.
+
+**Watched red on the instrument itself**, because v1 had none and a blind
+sampler passes every field:
+
+| Control | Must |
+|---|---|
+| Allocate a known large buffer inside the container | `memory.peak` rises by roughly that amount |
+| Disable or zero the reader | the point fails rather than reporting a plausible number |
+
+Record both. **An instrument with no negative is not an instrument.**
+
+**The pre-committed fallback.** If the container path cannot be made to work in
+this round — the image will not build, the cgroup file is unreadable on this
+host, the HTTP drive cannot reproduce a five-wide wave — **stop and report
+attribution only**: per-point process RSS, clearly labelled as process memory,
+`F52_MEMORY_DECISION_SOURCE=NONE`, verdict `MEMORY_NOT_MEASURED`, and **no
+`CEILING_*` recommendation**. That is an honest outcome and it is better than a
+number the decision cannot rest on. **Do not reconstruct v1's sum.**
 
 ### The sweep
 
 Admission **1, 2, 3, 4**, five waves of five at each point, pool max 10, drain
 configuration at the shipped defaults, statistics state
 `five-tables-plus-edge-analysed`. Every point must have a real queued
-observation in every wave — the F50 validator already requires this; do not
-weaken it.
+observation in every wave; do not weaken that check.
 
-Report per point: peak RSS, peak heapUsed, idle baseline, estimated container
-memory, p95, max, inline/queued split, pool `waitingCount` peak, peak connection
-count per application name, and stranded submissions.
-
-Admission 1 and 2 matter as much as 4: **if today's shipped ceiling of 2 is
-already close to the limit, that is a finding about the current deployment**
-and it is independent of whether the ceiling rises.
+Report per point: `memory.peak`, the container limit, p95 and max from the HTTP
+observations, inline/queued split, and stranded submissions. Admission 1 and 2
+matter as much as 4 — **if today's shipped ceiling of 2 is already close to the
+limit, that is a finding about the current deployment**, independent of whether
+the ceiling rises.
 
 ### The decision rule — fixed here, before any number exists
 
-Let `L` be the API container's memory limit, **512Mi**
-(`deploy/helm/tide/values.yaml:51`), and `P4` the estimated peak container
-memory at admission 4.
+Let `L` = **512Mi** (`deploy/helm/tide/values.yaml:51`) and `P4` = the **directly
+measured** `memory.peak` at admission 4.
 
 | Condition | Recommendation |
 |---|---|
-| `P4 ≤ 0.70 × L` (**≤ 358Mi**) | Raise the ceiling to 4 at the current limit. B1.2's C3 cell closes on one replica |
-| `0.70 × L < P4 ≤ L` | Raise the ceiling to 4 **and** the limit to the smallest multiple of 64Mi that puts `P4` at or under 70%. Name it |
-| `P4 > L` | Admission 4 is refused at 512Mi. Report the limit it would need at 70%, and hand the replica round the question |
+| `P4 ≤ 0.70 × L` (**≤ 358Mi**) | Raise the ceiling to 4 at the current limit |
+| `0.70 × L < P4 ≤ L` | Raise the ceiling to 4 **and** the limit to the smallest multiple of 64Mi putting `P4` at or under 70%. Name it |
+| `P4 > L` | Admission 4 is refused at 512Mi. Report the limit it would need at 70% |
 
-**70% is a headroom allowance, not a measurement**, and it is fixed now so it
-cannot be chosen afterwards. It exists because a peak sampled every 50 ms is a
-lower bound on the true peak, because the calibration constant has its own
-error, and because a container at its limit is OOMKilled rather than slowed —
-and an OOMKill during a submit lands in **B2.8**'s still-open
+**70% is a headroom allowance, not a measurement**, fixed now so it cannot be
+chosen afterwards. It exists because a container at its limit is OOMKilled
+rather than slowed, and an OOMKill during a submit lands in **B2.8**'s still-open
 stranded-`PROCESSING` hole. If you believe 70% is wrong, **stop and say so
-before you measure**, not after.
+before you measure.**
 
-Apply the same rule to admission 2 with `P2`, and report which row it falls in.
+Apply the same rule to `P2` and report which row it falls in.
 
 **This round recommends; it does not ship the value.** Changing a deployed
-default is **Ask first**. The chart still leaves `submitMaxConcurrentRecalculations`
-at 2 when this round ends.
+default is **Ask first**, and the chart still leaves
+`submitMaxConcurrentRecalculations` at 2 when this round ends.
 
 ## The quantity this round exists to learn, and the quantity it measures
 
-- **To learn:** whether the admission ceiling can rise to 4 without putting the
-  API pod at risk of an OOMKill, and how many database connections PTSC must
-  provision per pod.
-- **To measure:** peak process RSS across an admission sweep on the C3 workload,
-  plus a container-idle calibration constant; and peak `pg_stat_activity` counts
-  per named client under load, with the caps configured.
+- **To learn:** whether the admission ceiling can rise to 4 without risking an
+  OOMKill, and how many connections PTSC must provision per pod.
+- **To measure:** the container's kernel high-water memory at each admission
+  ceiling under the C3 workload driven over HTTP; and the configured connection
+  worst case, with the cap proved by exceeding it and demand observed separately.
 
-**What makes them the same:** the workload is the one B1.2 and F50 already use
-at the shape B1.3 fixed; the ceiling is the only thing varying across the sweep;
-and the connection count is measured at the database rather than inferred from
-configuration.
+**What makes them the same:** the decision is stated on container memory and
+container memory is what is read; the ceiling is the only thing varying across
+the sweep; and the provisioning number comes from configuration rather than from
+one workload's demand.
 
-**Where they could come apart, and say so if it happens:** RSS plus a constant
-is not container memory, and an idle calibration may understate the constant
-under load. If the two-part construction is the weakest link in the answer, that
-belongs in the report's headline, not a footnote.
+**Where they could come apart, and say so if it happens:** this is an ARM64
+laptop and a Docker Desktop Linux VM, not a production node. If the HTTP drive
+changes the workload's shape relative to F50's in-process run — different
+concurrency, different serialisation — that is a limit on comparability with
+F50's latency numbers and it belongs in the report's headline.
 
-## Verdict — exhaustive, first matching row
+## Verdict — two axes, both reported
 
 ```
-F52_VERDICT=INSTRUMENT_FAILED | CEILING_FITS | CEILING_NEEDS_MORE_MEMORY | CEILING_REFUSED | INCONCLUSIVE
+F52_VALIDITY=VALID | INSTRUMENT_FAILED | INCOMPLETE
+F52_MEMORY=CEILING_FITS | CEILING_NEEDS_MORE_MEMORY | CEILING_REFUSED | MEMORY_NOT_MEASURED
 ```
 
-| Verdict | When |
-|---|---|
-| `INSTRUMENT_FAILED` | A wiring control could not be watched red, the connection proof could not attribute connections to a named client, or a sweep point produced no queued observation |
-| `CEILING_FITS` | `P4 ≤ 0.70 × L` and every point was valid |
-| `CEILING_NEEDS_MORE_MEMORY` | `0.70 × L < P4 ≤ L`, with the named limit |
-| `CEILING_REFUSED` | `P4 > L` |
-| `INCONCLUSIVE` | Anything else — name the point you could not produce |
+`F52_VALIDITY` is **`VALID` only if all of**: every sweep point valid with a
+queued observation in every wave; all four A2 wiring negatives watched red; the
+A3 cap control watched red; both B instrument controls watched red;
+`F52_SURFACE_GUARD=PASS`; `F52_DBA_DOC_UPDATED=YES`;
+`F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED=YES`; and `F52_SUITE=PASS`. Otherwise
+`INSTRUMENT_FAILED` when a named control failed, `INCOMPLETE` when a step was
+not reached — name it.
+
+**A `CEILING_*` value is a recommendation only when `F52_VALIDITY=VALID`.**
+v1 let `CEILING_FITS` stand as a headline while the runtime knobs were unwired
+and the suite was red. If validity is not `VALID`, the memory axis is reported as
+an observation and the report says explicitly that no recommendation is made.
 
 ## Report
 
@@ -256,72 +323,87 @@ F52_VERDICT=INSTRUMENT_FAILED | CEILING_FITS | CEILING_NEEDS_MORE_MEMORY | CEILI
 reached is `NOT_RUN`.
 
 ```
-F52_VERDICT=INSTRUMENT_FAILED|CEILING_FITS|CEILING_NEEDS_MORE_MEMORY|CEILING_REFUSED|INCONCLUSIVE
+F52_VALIDITY=VALID|INSTRUMENT_FAILED|INCOMPLETE
+F52_MEMORY=CEILING_FITS|CEILING_NEEDS_MORE_MEMORY|CEILING_REFUSED|MEMORY_NOT_MEASURED
+F52_MEMORY_DECISION_SOURCE=DIRECT|NONE
+F52_CGROUP_FILE=memory.peak|memory.max_usage_in_bytes|UNREADABLE
+F52_CONTAINER_NODE_ENV=<value the container ran with>
 F52_POINTS=<admission:VALID|INVALID_reason:p95:max:inline/queued, one per point>
-F52_RSS_PEAK_MB=<admission:peak, one per point>
-F52_HEAP_PEAK_MB=<admission:peak, one per point>
-F52_RSS_IDLE_MB=<admission:baseline, one per point>
-F52_CONTAINER_CONSTANT_MB=<measured>
-F52_CONTAINER_CONSTANT_METHOD=<exact command and conditions>
-F52_ESTIMATED_CONTAINER_MB=<admission:sum, one per point>
-F52_DIRECT_CONTAINER_MEASUREMENT=<value and method>|NOT_ATTEMPTED
+F52_PEAK_MB=<admission:peak, one per point>
 F52_LIMIT_MB=512
+F52_FRESH_CONTAINER_PER_POINT=YES|NO
 F52_HEADROOM_RULE=0.70
-F52_P4_ROW=FITS|NEEDS_MORE|REFUSED
-F52_P2_ROW=FITS|NEEDS_MORE|REFUSED
-F52_RECOMMENDED_LIMIT_MB=<n>|UNCHANGED
-F52_POOL_WAITING_PEAK=<admission:peak, one per point>
-F52_CONNECTIONS_PEAK=<application_name:peak, one per client>
-F52_CONNECTION_CAPS_HELD=YES|NO
+F52_P4_ROW=FITS|NEEDS_MORE|REFUSED|NOT_MEASURED
+F52_P2_ROW=FITS|NEEDS_MORE|REFUSED|NOT_MEASURED
+F52_RECOMMENDED_LIMIT_MB=<n>|UNCHANGED|NO_RECOMMENDATION
+F52_MEMORY_CONTROL_ALLOCATION_RED=YES|NO
+F52_MEMORY_CONTROL_DISABLED_RED=YES|NO
+F52_CONFIGURED_MAX_CONNECTION_BUDGET=<formula; worked at R=1,2,3, shipped and notify-enabled>
+F52_OBSERVED_C3_CONNECTION_DEMAND=<application_name:peak, one per client>
+F52_BOTH_QUEUE_CLIENTS_STARTED=YES|NO
+F52_CAP_PROOF_RED=YES|NO
 F52_APPLICATION_NAMES_DISTINCT=YES|NO
-F52_WIRING_CONTROLS_RED=<n watched red>
+F52_CONNECTION_SAMPLE_CADENCE_MS=25
+F52_WIRING_CONTROLS_RED=<n watched red, and what each was>
 F52_SURFACE_GUARD=PASS|FAIL
+F52_SURFACE_GUARD_RED_FIRST=YES|NO
 F52_DBA_DOC_UPDATED=YES|NO
-F52_PER_POD_CONNECTIONS=<formula and worked number at shipped defaults>
+F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED=YES|NO
+F52_SESSION_LABELS_CHANGED=YES
+F52_POOL_WAITING_PEAK=<admission:peak, one per point>
 F52_STRANDED_SUBMISSIONS=<n>
-F52_DEFAULTS_UNCHANGED=YES|NO
+F52_IMAGE_REMOVED_AFTER_DISPOSE=YES|NO
+F52_B12_STILL_OPEN=YES
 F52_STATS_STATE=five-tables-plus-edge-analysed
 F52_ARCH=arm64|x86_64
 F52_SUITE=PASS|FAIL
 ```
 
-`F52_DEFAULTS_UNCHANGED` is `YES` only if a checkout with no environment
-variables set behaves exactly as `279af3b` does, admission ceiling **2**
-included. `F52_SUITE` is exactly
-`pnpm lint && pnpm typecheck && pnpm -F api test`.
+`F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED` covers the three caps and the
+admission ceiling only. **`F52_SESSION_LABELS_CHANGED` is always `YES`** —
+giving each client a distinct `application_name` deliberately changes observable
+no-environment behaviour, and v1's blanket "defaults unchanged" field could not
+have been true. Two facts, two fields.
 
-Then, in prose: the per-point table; the calibration with its command and
-conditions, and how far the sum can be trusted; the decision row and the
-recommendation; the connection table with the caps; every watched-red control;
-and **what you could not do**.
+`F52_SUITE` is exactly `pnpm lint && pnpm typecheck && pnpm -F api test`.
 
-Every megabyte and millisecond is a number **on an ARM64 laptop**. Say so in
-those words.
+Then, in prose: the per-point table with the cgroup file named; both memory
+instrument controls; the decision row, or the explicit statement that no
+recommendation is made; the configured budget beside the observed demand, with
+the difference between them stated; the cap proof and its watched red; all four
+wiring negatives; the `database-roles.md` section; and **what you could not do**.
+
+Every megabyte and millisecond is a number **on an ARM64 laptop in a Docker
+Desktop Linux VM**. Say so in those words.
 
 ## Scope
 
 **In:** `packages/shared/src/index.ts`; `apps/api/src/submission/` tokens,
-module and queue service; `apps/api/src/export/queue.service.ts` (the pool cap
-and application name **only**); `apps/api/src/app.module.ts`;
+module and queue service; `apps/api/src/export/queue.service.ts` **and**
+`apps/api/src/export/export.module.ts` and its tokens (the pool cap and
+application name only); `apps/api/src/app.module.ts`;
 `deploy/helm/tide/values.yaml`; `deploy/helm/tide/templates/configmap.yaml`;
-`docker-compose.yml`; `tools/deployment-surface-check.mjs` (the two new rows);
-`deploy/database-roles.md`; new `f52*` measurement files; `REPORT-F52.md` and
-its artifact. Test call sites that construct the queue services directly must be
-updated — `grep` for them rather than trusting this list.
+`docker-compose.yml`; `tools/deployment-surface-check.mjs` (two rows);
+`deploy/database-roles.md`; new `f52*` measurement and test files;
+`REPORT-F52.md` and its artifact. Test call sites constructing either queue
+service directly must be updated — `grep` for them rather than trusting this
+list.
 
 **Out, and a defect found in any of these is reported, not fixed:**
 `packages/db/`, `apps/api/src/data/`, `packages/calc-engine/`, the submission
 state machine, `audit_log`, `deploy/delivery-test.sh`, `.github/`.
 
-**Explicitly not done here**, each because it belongs to a named later round:
+**Explicitly not done here:**
 
-- **Raising the admission ceiling.** This round recommends; the chart still ships 2.
-- **The export queue's drain knobs** — its bare `boss.work()` still takes
-  pg-boss's 2,000 ms default. That is F53. Touch that file only for the pool cap
-  and application name, and **say in the report that the poll is still there**
-  so the next round does not assume this one fixed it.
-- **The replica comparison**, for the reason given above.
-- **Anything about `ownership_pct`.**
+- **Raising the admission ceiling or the memory limit.** This round recommends
+  both; the chart ships neither.
+- **The export queue's drain knobs.** Its bare `boss.work()` still takes
+  pg-boss's 2,000 ms default. That is **F53**. Touch that file only for the pool
+  cap and application name, and **say in the report that the poll is still
+  there** so the next round does not assume this one fixed it.
+- **The replica throughput comparison**, which needs the same HTTP drive this
+  round builds and is its own round afterwards.
+- **Anything about `ownership_pct`** — F54.
 
 **Do not loosen the gate.** `p95 < 2,000 ms` and `max < 3,000 ms` predate this
 round.
@@ -332,17 +414,25 @@ Free, and I checked rather than assumed: nothing listening on 5432, 8080, 8081,
 9000 or 15432, `docker ps` empty, one worktree.
 
 - `eval "$(fnm env)" && fnm use 22.18.0`, then `node -v` must print `v22.18.0`,
-  in **every** shell including a background job's. Several measurement scripts
-  refuse other versions outright.
+  in **every** shell including a background job's.
 - `tools/agent/worktree.sh new f52-resource-envelope`.
-- Bring up your own Compose PostgreSQL from that worktree; F50 and F51 used
-  `127.0.0.1:15432` and it is free.
-- **The calibration needs a Docker socket and a built `tide-api` image.** It
-  does **not** need k3d, a cluster, the delivery test, or git history. If the
-  image build is blocked, say so — a blocked step is my debt, not yours.
+- Bring up your own Compose PostgreSQL from that worktree; `127.0.0.1:15432` is
+  free and is what F50–F51 used.
+- **Build the image with `docker compose build api` from your worktree**, so it
+  belongs to your Compose project and `dispose.sh` removes it. Do not
+  `docker build` a separately tagged image — `dispose.sh` is not guaranteed to
+  clear one. **After disposal, confirm the image is gone** and report
+  `F52_IMAGE_REMOVED_AFTER_DISPOSE`.
+- Publish the container's API port on a host port you choose; **8080 and 5432
+  are the founder's** and `demo-up.sh` binds 8080.
+- You need a Docker socket. You do **not** need k3d, a cluster, the delivery
+  test, or git history. If the image build is blocked, say so — a blocked step
+  is my debt, not yours.
 - Before handing back: `tools/agent/dispose.sh` from your worktree, plus the
-  stray-process and `pgboss` client-address checks in `AGENTS.md`. One address
-  is correct. Never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
+  stray-process and `pgboss` client-address checks in `AGENTS.md`. **Note that
+  this round gives the clients distinct application names**, so expect those
+  names rather than `pgboss` and say what you saw.
+- Never set `TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
 
 ## Rulings, not stalls
 
@@ -362,15 +452,53 @@ headroom rule is wrong — before you measure, not after.**
 
 ## What this round cannot answer
 
-- **x86 production-like infrastructure.** One ARM64 laptop. CI builds and runs
-  the delivery test natively on linux/amd64, which is the x86 coverage this
-  project has; B1.4 wants a production-like environment and stays blocked on
-  **B3.5**.
-- **Whether two replicas at admission 2 beat one at admission 4.** Its own
-  round, and possibly unnecessary — see the top of this brief.
-- **Whether PostgreSQL's `max_connections` is adequate.** This round produces
-  the number TIDE needs; what the server is configured to allow is PTSC's, and
-  the point of writing it into `database-roles.md` is that they can be asked.
-- **Memory under a third template**, which B4.10 has not delivered, or at the
-  18-unit stress shape.
-- **Whether the export queue's own drain costs anything.** F53.
+- **B1.2.** One template, not three to five. It stays open.
+- **x86 production-like infrastructure.** An ARM64 laptop and a Docker Desktop
+  Linux VM. B1.4 stays blocked on **B3.5**.
+- **Whether two replicas at admission 2 beat one at admission 4.** Its own round,
+  and possibly unnecessary if admission 4 fits with headroom.
+- **Whether PostgreSQL's `max_connections` is adequate.** This round produces the
+  number TIDE needs; what the server allows is PTSC's, and writing it into
+  `database-roles.md` is what lets them be asked.
+- **What the export queue's own drain costs.** F53.
+
+## Changed from v1
+
+All six blockers and four advisories were checked on the source and all hold.
+
+1. **The memory sum double-counted and is deleted.** An idle container reading
+   already contains an idle Node RSS, and a macOS process plus a Linux container
+   is not a load-independent constant. v2 measures the container directly —
+   fresh container per point, real image, HTTP-driven C3 — or reports
+   `MEMORY_NOT_MEASURED` and makes no recommendation. There is no derived `P4`.
+2. **The memory instrument now has controls**, because v1 had none and a blind
+   sampler produced every field and a verdict: a known-allocation control and a
+   disabled-reader control, both watched red. Peak comes from the kernel
+   high-water mark, not a 50 ms poll, and each point gets a fresh container.
+3. **Connections: configured budget and observed demand are separated.** The
+   provisioning number comes from configuration; the cap is proved by exceeding
+   a distinctive small cap, not by staying under 10; the observation boots both
+   real queue clients, because the C3 fixture starts none for export; and the
+   SQL gained `datname`/`usename` predicates and a pre-committed 25 ms cadence.
+4. **The middle link is guarded.** A sentinel test now runs schema to
+   `AppModule.forEnvironment` to both module providers to both `new PgBoss`,
+   with four watched-red negatives — `AppModule` could previously hardcode `10`
+   with both existing guards green. `export/export.module.ts` is in scope, which
+   v1 omitted while requiring the export cap.
+5. **The verdict is two axes.** A `CEILING_*` value is a recommendation only when
+   `F52_VALIDITY=VALID`, which requires every control, the surface guard, the
+   DBA doc, unchanged defaults and a green suite.
+6. **The B1.2 claim is withdrawn.** C3 measures one template; B1.2 needs three to
+   five. F52 advances B1.3 and B1.5 only, and `F52_B12_STILL_OPEN=YES` is in the
+   header.
+7. **The connection arithmetic is two formulae** — shipped `R × 30`,
+   notify-enabled `R × 31` — with Keycloak, admin and reserve demand stated
+   separately. v1's "~93 for three replicas" was the notify-enabled number
+   presented as the current one.
+8. **`F52_DEFAULTS_UNCHANGED` was impossible** and is split into
+   `F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED` and a mandatory
+   `F52_SESSION_LABELS_CHANGED=YES`.
+9. **One citation corrected:** the queue is constructed at `f37-support.ts:668`;
+   `:666` is the processor.
+10. **Image cleanup is fail-closed:** build through the worktree Compose project
+    and confirm removal after `dispose.sh`.
