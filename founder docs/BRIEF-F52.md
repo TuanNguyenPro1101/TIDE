@@ -1,11 +1,26 @@
 # BRIEF F52 — what one pod actually costs, in memory and in connections
 
-**Version 2.** v1 (`6ad316b`) returned `NO-GO` with six blockers and four
-advisories. **I checked every one on the source and every one holds.** Two review
-rounds is this project's limit, so v2's corrections are inline and this version
-ships.
+**Version 3.** v1 (`6ad316b`) returned `NO-GO` with six blockers; v2 (`11700a0`)
+returned `NO-GO` with six more. **I checked all twelve on the source and all
+twelve hold.** Two review rounds is this project's limit, so v3's corrections are
+inline and this version ships.
 
-Three of them changed the round rather than its wording:
+**Read "Changed from v2" before anything else.** v2's replacement instrument was
+not executable as written: the fixture publishes workbooks to an *in-memory*
+store the container cannot read, and it starts its own submit worker that would
+have claimed the container's jobs and run the recalculation **outside the
+measured cgroup** — producing a low container peak while the work happened
+somewhere else. And giving the pg-boss clients distinct names would have broken
+**five** active consumers of the exact string `pgboss`, including the mandatory
+stray-worker check in `AGENTS.md:288`, all of which v2 placed out of scope.
+
+**Order of work is now fixed: Part A first, complete and green, before Part B is
+started.** Part A produces the number PTSC provisions against and it is the
+round's guaranteed deliverable. Part B is the harder half; finishing this round
+with Part A complete and `F52_MEMORY=MEMORY_NOT_MEASURED` is a **good outcome**,
+not a failure.
+
+v1's three shape-changing findings, for the record:
 
 - **v1's memory formula double-counted.** It measured a container's idle
   footprint as a "constant" and then added the harness process's full peak RSS —
@@ -30,9 +45,16 @@ Measurement round with a small product change, `apps/api` + `packages/shared` +
 
 ## Revision
 
-This is **v2**, written against `d322001` on local `main`.
-`git rev-list --count origin/main..d322001` returns **4**; the commit adding v2
-makes it 5. F53's brief is in the tree; no implementation round is in flight.
+This is **v3**, written against `fd004d5` on local `main`, which is F53 v2's
+commit — documentation only, no product source. Run
+`git rev-list --count origin/main..fd004d5` yourself rather than trusting a
+number here; **v2 quoted 4 and 5 for `d322001` and the true values were 3 and
+4.** I have now got that arithmetic wrong in two consecutive briefs, which is
+why this line tells you to run the command instead.
+
+No implementation round is in flight. F53's brief is in the tree and **waits for
+this round to merge** — it touches the same `export/queue.service.ts`
+constructor.
 
 The last green CI is `5f994c0`: run `33467930615`, all four jobs `success`.
 Since then `main` has gained only `founder docs` and a `UAT.md` correction.
@@ -119,6 +141,26 @@ topology Keycloak shares the server.
    defaults it (`config.application_name = config.application_name || 'pgboss'`,
    `db.js:18`), so a supplied name wins. Both clients call themselves `pgboss`
    today, which is why no observation can currently tell them apart.
+
+   **The names are `pgboss-submit` and `pgboss-export`, and the prefix is
+   load-bearing.** Five active places consume the exact string `pgboss`, and v2
+   put every one of them out of scope while renaming underneath them:
+
+   | Consumer | What breaks on a bare rename |
+   |---|---|
+   | `AGENTS.md:288` | the **mandatory** stray-worker check returns zero rows and certifies a dirty machine |
+   | `deploy/delivery-test.sh:3375-3376` | both queue pools get counted as application-pool connections |
+   | `apps/api/test/measurements/f37.ts:736`, `:741` | queue lifecycle observation goes blind |
+   | `apps/api/test/measurements/f50.ts:583` | the connection count goes blind |
+   | `apps/api/test/measurements/f50-pool-instrumentation.ts:55` | the query-instrumentation gate never fires |
+
+   **All five are in scope for this round**, and each predicate becomes
+   `LIKE 'pgboss%'` — which is why the names keep the prefix rather than becoming
+   `submit-queue` and `export-queue`. Historical reports are not touched.
+
+   `AGENTS.md` is edited for one thing only: the query in the hygiene command.
+   **Say in the report that you changed it**, because a round that quietly edits
+   the rule file is worse than one that breaks a guard.
 3. Thread both through the token-and-module path
    `SUBMIT_QUEUE_DRAIN_CONFIGURATION` already uses. **`export/export.module.ts`
    is in scope** — `ExportQueueService`'s dependencies come through
@@ -158,12 +200,25 @@ drop the value in `SubmissionModule`; drop it in `ExportModule`; drop the
   the number PTSC provisions against.** An observed peak under load is not a
   substitute — a workload that opens two connections cannot tell a cap of 10
   from a cap of 20.
-- **The cap itself is proved by breaking it**, not by staying under it. Boot a
-  queue client with a distinctive small cap — **3** — then hold more concurrent
-  queries than that against it and show `pg_stat_activity` for that client's
-  `application_name` **never exceeds 3** while the extra work still completes.
-  Watched red: raise the cap to 6 with the assertion unchanged and watch the
-  count exceed 3.
+- **The cap itself is proved by breaking it**, not by staying under it — and v2
+  never said how to saturate the pool. pg-boss exposes queue operations, not an
+  arbitrary-query method, so "hold more concurrent queries" is not an
+  instruction. Use a **lock-backed saturation**:
+
+  1. Boot a queue client with a distinctive cap of **3**.
+  2. From an **owner** connection, take a transaction lock that blocks the row
+     or advisory key six concurrent unique `send()` operations will contend on.
+  3. Launch all six. Observe `pg_stat_activity` for that client's
+     `application_name` and require **exactly 3** runtime sessions while all six
+     are outstanding — proof the fourth is queued in the pool, not at the server.
+  4. Release the lock and require **all six operations to complete**. A cap that
+     deadlocks is not a cap that works.
+  5. **Watched red:** repeat at cap **6** with the `≤ 3` assertion unchanged and
+     watch it fail. Then restore cap 3 and require the assertion green again —
+     `F52_CAP_PROOF_RESTORED_GREEN`.
+
+  Without step 2 the cap-6 negative can stay green simply because only three
+  sessions were ever needed, which is a control that cannot fail.
 - **`F52_OBSERVED_C3_CONNECTION_DEMAND`** is what the C3 workload actually asks
   for. Because the C3 fixture starts no export client, **boot both real queue
   services against the test database for this observation** rather than reading
@@ -174,13 +229,18 @@ Sample every **25 ms** — the cadence F49's pool observer already uses — with
 ```sql
 SELECT application_name, count(*)
   FROM pg_stat_activity
- WHERE datname = current_database()
-   AND usename = current_user
+ WHERE datname = <the fixture's database>
+   AND usename = <the runtime user the queue clients authenticate as>
  GROUP BY application_name;
 ```
 
-The `datname` and `usename` predicates are not optional: v1's SQL was
-server-global and would have counted the founder's other databases.
+The `datname` predicate is not optional: v1's SQL was server-global and would
+have counted the founder's other databases. **But v2's `usename = current_user`
+was wrong in the other direction** — F37 observes through the *owner* database
+while the queue clients authenticate as `tide_runtime`
+(`f37-support.ts` builds `runtimeConnectionString`), so that predicate would have
+excluded every connection under test and reported zero. **Capture the runtime
+username explicitly and filter on it**; do not use the observer's own identity.
 
 ### A4. The deliverable PTSC receives
 
@@ -206,12 +266,62 @@ point** run a **fresh container** with:
 - `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` set to that point's ceiling;
 - its API port published to the host.
 
-Build the C3 fixture in-process as today (`createF37Fixture('c3-five-way', …)`),
-then drive the five-wide waves **over HTTP against the container**, five
-concurrent submits released together per wave, using the development-context
-headers (`x-tide-dev-tenant`, `-user`, `-entity`;
-`development-context.middleware.ts:30-32`) — the container must therefore run
-with `NODE_ENV` **not** `production`. Say in the report that it did.
+**Do Part A first. If Part A is not complete and green, do not start Part B** —
+report `MEMORY_NOT_MEASURED` and hand back. Part A is the deliverable PTSC needs.
+
+### Bridging the fixture to the container — v2 said "as today" and that cannot work
+
+Three things stand between `createF37Fixture` and a container that can run the
+workload. v2 named none of them.
+
+1. **The workbook lives in memory.** `f37-support.ts:629` constructs an
+   `InMemoryWorkbookFileStore`, and the container builds its own filesystem or
+   MinIO store (`app.module.ts:74`). Sharing only `DATABASE_URL` leaves the
+   container **unable to read the published workbook at all**. Copy the required
+   workbook JSON into a filesystem store the container mounts, and point the
+   container at it.
+2. **The fixture starts its own submit worker** (`f37-support.ts:668`, `:676`).
+   That host worker will claim jobs the container created and run their
+   recalculation **outside the measured cgroup** — the round would report a low
+   container peak while the work happened elsewhere. **Stop the fixture's queue
+   before the container boots, and assert no host-side queue session remains**
+   (`pg_stat_activity` for `pgboss%` on that database, from the owner
+   connection). Record it as `F52_NO_HOST_WORKER=YES`; without it every memory
+   number is worthless.
+3. **The cells are not editable until prepared.** `runPoint()` calls
+   `prepareCashSubmission()` (`f49-support.ts:802`); an HTTP drive that skips it
+   submits nothing meaningful. Prepare the five submissions per point.
+
+Use a **fresh fixture per admission point**, alongside the fresh container.
+
+### Reproducing F50's overlap, not merely five parallel requests
+
+F50 does not fire five calls and hope: every submit waits on a `StartBarrier`
+before entering the coordinator (`f49-support.ts:529`, inside `runWave`). **`Promise.all` over five
+HTTP requests is not that**, and v2 asked only for one queued observation per
+wave — a wave with two genuinely overlapping recalculations satisfies that while
+materially understating admission-4 memory.
+
+So:
+
+- Use a **client-side barrier**: all five requests prepared, then released on one
+  signal.
+- Require the **exact per-wave split**: `inline = admission`, `queued = 5 − admission`.
+  Anything else is `INVALID`, not `FAILED_GATE`.
+- **Watched red:** drive one wave **sequentially** and require the split witness
+  to fail. A witness a sequential drive can satisfy is not a witness.
+
+**Observe terminal state through the host fixture's repository and pg-boss job
+tables — never through `GET /submissions/:id`.** That detail route runs
+`BindingService.materialise()` (`application.service.ts:96`) inside the measured
+container, adding observer recalculations to the number being measured. That is
+the observer-amplification class F35/F36 spent two rounds removing; do not
+reintroduce it inside the instrument.
+
+The container runs with the development-context headers
+(`x-tide-dev-tenant`, `-user`, `-entity`;
+`development-context.middleware.ts:30-32`), so `NODE_ENV` must **not** be
+`production`. Say in the report that it was not.
 
 Read the peak from the **kernel's own high-water mark**, not from polling:
 `memory.peak` under cgroup v2, falling back to
@@ -226,12 +336,33 @@ bias admission 4.
 **Watched red on the instrument itself**, because v1 had none and a blind
 sampler passes every field:
 
-| Control | Must |
-|---|---|
-| Allocate a known large buffer inside the container | `memory.peak` rises by roughly that amount |
-| Disable or zero the reader | the point fails rather than reporting a plausible number |
+| Control | Must | Band |
+|---|---|---|
+| In a **fresh calibration container**, allocate **and touch** exactly **128 MiB** | `memory.peak` rises by that amount | delta in **112–160 MiB** |
+| Disable or zero the reader | the point fails rather than reporting a plausible number | — |
+| Restore the reader | the calibration passes again | `F52_MEMORY_OBSERVER_RESTORED_GREEN` |
 
-Record both. **An instrument with no negative is not an instrument.**
+**v2 said "roughly that amount" with no size and no band**, which a reader
+reporting half the real increase satisfies. The buffer must be *touched*, not
+merely allocated, or the pages are never faulted in and the cgroup never sees
+them.
+
+Record all three. **An instrument with no negative is not an instrument, and one
+whose negative was never restored is not a working instrument.**
+
+### If the container is OOM-killed, that is the answer, not a failed point
+
+`CEILING_REFUSED` requires `P4 > L` — but a container at its limit is
+**OOM-killed**, so admission 4 would not produce all its terminal submissions,
+and `F52_VALIDITY=VALID` requires every point valid. **v2 routed the strongest
+possible refusal evidence into "invalid".**
+
+So: record `docker inspect --format '{{.State.OOMKilled}}'` and the cgroup's
+`memory.events` for every point. **A confirmed OOM kill at admission 4 is a valid
+`CEILING_REFUSED`**, and the incomplete submissions at that point do not make the
+sweep invalid — say so explicitly in the report. If the recommendation needs a
+named limit, rerun admission 4 once at a **pre-committed diagnostic limit of
+1024Mi** and report the peak there as the basis for the number.
 
 **The pre-committed fallback.** If the container path cannot be made to work in
 this round — the image will not build, the cgroup file is unreadable on this
@@ -248,8 +379,11 @@ configuration at the shipped defaults, statistics state
 `five-tables-plus-edge-analysed`. Every point must have a real queued
 observation in every wave; do not weaken that check.
 
-Report per point: `memory.peak`, the container limit, p95 and max from the HTTP
-observations, inline/queued split, and stranded submissions. Admission 1 and 2
+Report per point: `memory.peak`, the container limit, whether it was OOM-killed,
+p95 and max from the HTTP observations, the exact inline/queued split, and
+stranded submissions. **There is no pool-`waitingCount` field** — v2 kept one
+from v1, but the application pool now lives in another process with no seam
+exposing it, so it was not producible by the work specified. Admission 1 and 2
 matter as much as 4 — **if today's shipped ceiling of 2 is already close to the
 limit, that is a finding about the current deployment**, independent of whether
 the ceiling rises.
@@ -303,13 +437,27 @@ F52_VALIDITY=VALID | INSTRUMENT_FAILED | INCOMPLETE
 F52_MEMORY=CEILING_FITS | CEILING_NEEDS_MORE_MEMORY | CEILING_REFUSED | MEMORY_NOT_MEASURED
 ```
 
-`F52_VALIDITY` is **`VALID` only if all of**: every sweep point valid with a
-queued observation in every wave; all four A2 wiring negatives watched red; the
-A3 cap control watched red; both B instrument controls watched red;
-`F52_SURFACE_GUARD=PASS`; `F52_DBA_DOC_UPDATED=YES`;
-`F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED=YES`; and `F52_SUITE=PASS`. Otherwise
-`INSTRUMENT_FAILED` when a named control failed, `INCOMPLETE` when a step was
-not reached — name it.
+Evaluate in this order — v2's two invalid outcomes overlapped:
+
+1. **`INSTRUMENT_FAILED`** — a control was attempted and failed, or a negative
+   was watched red and its restored path did not come back green.
+2. **`INCOMPLETE`** — a prerequisite prevented a mandatory step from being
+   attempted at all (no cgroup file, no image, Part A unfinished).
+3. **`VALID`** — every field below is green.
+
+`F52_VALIDITY=VALID` requires **all** of: `F52_NO_HOST_WORKER=YES`;
+`F52_BOTH_QUEUE_CLIENTS_STARTED=YES`; `F52_APPLICATION_NAMES_DISTINCT=YES`;
+`F52_OBSERVED_C3_CONNECTION_DEMAND` complete for both clients; all four A2 wiring
+negatives watched red; `F52_CAP_PROOF_RED=YES` **and**
+`F52_CAP_PROOF_RESTORED_GREEN=YES`; every B instrument control watched red **and**
+`F52_MEMORY_OBSERVER_RESTORED_GREEN=YES`; the sequential-drive negative failing
+the split witness; every sweep point valid with the exact per-wave split;
+`F52_SURFACE_GUARD=PASS`; `F52_RENAME_CONSUMERS_UPDATED=5`;
+`F52_AGENTS_MD_HYGIENE_QUERY_UPDATED=YES`; `F52_DBA_DOC_UPDATED=YES`;
+`F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED=YES`; and `F52_SUITE=PASS`.
+
+**A confirmed OOM kill at admission 4 does not make the sweep invalid** — see
+Part B. It is a valid `CEILING_REFUSED`.
 
 **A `CEILING_*` value is a recommendation only when `F52_VALIDITY=VALID`.**
 v1 let `CEILING_FITS` stand as a headline while the runtime knobs were unwired
@@ -336,21 +484,32 @@ F52_HEADROOM_RULE=0.70
 F52_P4_ROW=FITS|NEEDS_MORE|REFUSED|NOT_MEASURED
 F52_P2_ROW=FITS|NEEDS_MORE|REFUSED|NOT_MEASURED
 F52_RECOMMENDED_LIMIT_MB=<n>|UNCHANGED|NO_RECOMMENDATION
-F52_MEMORY_CONTROL_ALLOCATION_RED=YES|NO
+F52_MEMORY_CONTROL_ALLOCATION_DELTA_MB=<n, band 112-160>
 F52_MEMORY_CONTROL_DISABLED_RED=YES|NO
+F52_MEMORY_OBSERVER_RESTORED_GREEN=YES|NO
+F52_OOM_KILLED=<admission:true|false, one per point>
+F52_MEMORY_EVENTS=<admission:oom_kill count, one per point>
+F52_DIAGNOSTIC_RERUN_LIMIT_MB=1024|NOT_RUN
+F52_NO_HOST_WORKER=YES|NO
+F52_WAVE_SPLIT_EXACT=YES|NO
+F52_SEQUENTIAL_DRIVE_NEGATIVE_RED=YES|NO
+F52_TERMINAL_OBSERVED_VIA=repository|job-table|API_DETAIL_GET
 F52_CONFIGURED_MAX_CONNECTION_BUDGET=<formula; worked at R=1,2,3, shipped and notify-enabled>
 F52_OBSERVED_C3_CONNECTION_DEMAND=<application_name:peak, one per client>
 F52_BOTH_QUEUE_CLIENTS_STARTED=YES|NO
 F52_CAP_PROOF_RED=YES|NO
+F52_CAP_PROOF_RESTORED_GREEN=YES|NO
+F52_CAP_SATURATION_ALL_SIX_COMPLETED=YES|NO
 F52_APPLICATION_NAMES_DISTINCT=YES|NO
 F52_CONNECTION_SAMPLE_CADENCE_MS=25
 F52_WIRING_CONTROLS_RED=<n watched red, and what each was>
 F52_SURFACE_GUARD=PASS|FAIL
 F52_SURFACE_GUARD_RED_FIRST=YES|NO
+F52_RENAME_CONSUMERS_UPDATED=<n of 5>
+F52_AGENTS_MD_HYGIENE_QUERY_UPDATED=YES|NO
 F52_DBA_DOC_UPDATED=YES|NO
 F52_CAP_AND_ADMISSION_DEFAULTS_UNCHANGED=YES|NO
 F52_SESSION_LABELS_CHANGED=YES
-F52_POOL_WAITING_PEAK=<admission:peak, one per point>
 F52_STRANDED_SUBMISSIONS=<n>
 F52_IMAGE_REMOVED_AFTER_DISPOSE=YES|NO
 F52_B12_STILL_OPEN=YES
@@ -384,14 +543,21 @@ module and queue service; `apps/api/src/export/queue.service.ts` **and**
 application name only); `apps/api/src/app.module.ts`;
 `deploy/helm/tide/values.yaml`; `deploy/helm/tide/templates/configmap.yaml`;
 `docker-compose.yml`; `tools/deployment-surface-check.mjs` (two rows);
-`deploy/database-roles.md`; new `f52*` measurement and test files;
+`deploy/database-roles.md`; **the five exact-`pgboss` consumers listed in A1** —
+`AGENTS.md:288` (the hygiene query only), `deploy/delivery-test.sh:3375-3376`,
+`apps/api/test/measurements/f37.ts:736,741`,
+`apps/api/test/measurements/f50.ts:583`,
+`apps/api/test/measurements/f50-pool-instrumentation.ts:55` — each changed to a
+`LIKE 'pgboss%'` predicate and nothing else; new `f52*` measurement and test
+files;
 `REPORT-F52.md` and its artifact. Test call sites constructing either queue
 service directly must be updated — `grep` for them rather than trusting this
 list.
 
 **Out, and a defect found in any of these is reported, not fixed:**
 `packages/db/`, `apps/api/src/data/`, `packages/calc-engine/`, the submission
-state machine, `audit_log`, `deploy/delivery-test.sh`, `.github/`.
+state machine, `audit_log`, `.github/`, and everything in
+`deploy/delivery-test.sh` **except the two predicate lines named above**.
 
 **Explicitly not done here:**
 
@@ -502,3 +668,56 @@ All six blockers and four advisories were checked on the source and all hold.
    `:666` is the processor.
 10. **Image cleanup is fail-closed:** build through the worktree Compose project
     and confirm removal after `dispose.sh`.
+
+## Changed from v2
+
+All six of v2's blockers and its advisory were checked on the source and all
+hold. Four changed the round.
+
+1. **The container could not have consumed the fixture.** `f37-support.ts:629`
+   publishes into an `InMemoryWorkbookFileStore` the container cannot read, and
+   `runPoint()` prepares the editable cells only at `f49-support.ts:802`. v3
+   prescribes a mounted filesystem store, a fresh fixture per point, and the
+   preparation step.
+2. **The fixture's own worker would have executed the measured jobs.**
+   `f37-support.ts:668`/`:676` start a submit queue on the host, which would
+   claim the container's jobs and recalculate **outside the measured cgroup** —
+   a low peak with the work done elsewhere, which is the misleading-headline
+   failure in its purest form. The fixture's queue is now stopped before the
+   container boots and `F52_NO_HOST_WORKER` proves no host session remains.
+3. **Five parallel HTTP calls are not F50's barrier.** F50 gates every submit on
+   a `StartBarrier` (`f49-support.ts:529`, inside `runWave`), and v2 required only one queued
+   observation per wave — which a wave with two real overlaps satisfies while
+   understating admission-4 memory. v3 requires a client barrier, the exact
+   `inline = admission` / `queued = 5 − admission` split, and a sequential-drive
+   negative that must fail the witness. Terminal state is read from the host's
+   tables, never from `GET /submissions/:id`, which would run `materialise()`
+   inside the measured container.
+4. **The rename would have broken five active consumers of the exact string
+   `pgboss`**, all of which v2 placed out of scope — including the **mandatory**
+   stray-worker check at `AGENTS.md:288`, which would have returned zero rows and
+   certified a dirty machine. The names keep a `pgboss-` prefix, all five
+   consumers are in scope, and each predicate becomes `LIKE 'pgboss%'`. This is
+   the third time this session that a fix had a second copy; the difference is
+   that this one was caught before the round ran.
+5. **The cap proof had no saturation mechanism**, so its cap-6 negative could
+   stay green because only three sessions were ever needed. v3 specifies a
+   lock-backed saturation, requires all six operations to complete after release,
+   and adds a restored-green field. The observer SQL's `usename = current_user`
+   was also wrong in the opposite direction from v1's missing predicate — F37
+   observes as the owner while the clients authenticate as `tide_runtime`, so it
+   would have excluded every connection under test.
+6. **The memory control had no size and no band** — "roughly that amount" is
+   satisfied by a reader reporting half. Now a touched 128 MiB with a
+   112–160 MiB band, plus a restored-green field. And **an OOM kill at admission
+   4 is now a valid `CEILING_REFUSED`** rather than an invalid point; v2 routed
+   the strongest refusal evidence into "invalid".
+7. **The verdict is fail-closed and ordered.** `INSTRUMENT_FAILED` before
+   `INCOMPLETE` before `VALID`; live-client, name-distinctness, demand
+   completeness and both restored-green paths are now required for `VALID`; and
+   `F52_POOL_WAITING_PEAK` is removed because the application pool moved to
+   another process with no seam exposing it.
+8. **Part A is ordered first and is the round's guaranteed deliverable.**
+   Finishing with Part A green and `MEMORY_NOT_MEASURED` is a good outcome.
+9. **The revision arithmetic is corrected**, and the brief now tells the round to
+   run the command rather than trust a number — I have got it wrong twice.
