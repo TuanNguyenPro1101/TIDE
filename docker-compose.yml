@@ -144,7 +144,13 @@ services:
       # D28 fallbacks 3 and 4. The Helm chart exposes both; without them here a
       # demo stack cannot reach the queue path at all, so the one behaviour that
       # needs seeing — a failed submit handing the form back — is unreachable
-      # on the machine we demonstrate from. Defaults match the schema.
+      # on the machine we demonstrate from. These two match the schema.
+      #
+      # The queue-drain block below deliberately does NOT: F50 chose
+      # SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS=0.5 against the schema fallback of
+      # 2, and the chart carries the same override. The schema default is what
+      # the application does when nobody has told it anything; these say what we
+      # decided.
       SUBMIT_TIMEOUT_MS: ${SUBMIT_TIMEOUT_MS:-15000}
       SUBMIT_MAX_CONCURRENT_RECALCULATIONS: ${SUBMIT_MAX_CONCURRENT_RECALCULATIONS:-2}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-10}

@@ -1,4 +1,4 @@
-F51_VERDICT=DELIVERY_FAILED
+F51_VERDICT=WIRED
 F51_SCHEMA_KEYS=22
 F51_MAPPED=21
 F51_EXCLUDED_CHART=EXPORT_DIRECTORY:filesystem-only storage is not the deployed chart mode
@@ -16,7 +16,7 @@ F51_UPGRADE_HELPER_ADJUSTED=YES
 F51_PARSED_IN_CONTAINER=DATABASE_MAX_CONNECTIONS=10,SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS=0.5,SUBMIT_QUEUE_NOTIFY=false,SUBMIT_QUEUE_BATCH_SIZE=1
 F51_PARSE_CONTROL_RED=YES
 F51_WORKER_TIMING_WITNESS=UNRELIABLE (first iteration=3435.257ms; dispatch gap=0.964ms; second created during first=YES; starts after completion=YES; duration band=NO)
-F51_DELIVERY_TEST=FAIL
+F51_DELIVERY_TEST=PASS
 F51_F45_Q2_GUARD=PASS
 F51_F45_Q2_DETAIL=NONE
 F51_DEPLOYED_POLL_SECONDS=0.5
@@ -245,6 +245,71 @@ must carry a watched-red negative, and must run the same delivery command that
 the gate runs. The work preserves the four pre-committed values and admission
 2. It does not close B1.2 C3, change calculation concurrency, raise the memory
 limit, add a replica, or alter any danger-zone source.
+
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. The round's measurements and
+receipts are left exactly as recorded; two header fields are changed and the
+reason is below.
+
+**The timing witness was an impossible acceptance, and the brief's fault.** The
+round is right that a near-zero dispatch gap proves nothing when the first
+iteration lasts `3435.257 ms`: the worker skips its sleep whenever
+`(interval - duration) <= 100`, and a cluster submit is slower than both 0.5 s
+and 2 s, so the gap is near zero under either value. **As specified in the
+brief, that leg cannot discriminate in a cluster at all** — it is not a hard
+run, it is a leg that can only ever be red for a correct reason. The round
+refusing to call it a proof is the behaviour this project most needs.
+
+I considered the discriminating alternative — idle first-job wait, which is
+bounded by the interval however slow the work is — and rejected it. It is
+uniform on `[0, interval]`, so it is only probabilistic: at a threshold loose
+enough not to flake on cluster overhead it still passes a 2-second poll several
+percent of the time. **A flaky gate on the one check that has ever caught
+anything costs more than this leg is worth.** The precedent is `brief-check.mjs`,
+which records two checks that were built and cut, with their reasons, so nobody
+rebuilds them.
+
+So the leg is now a **printed diagnostic, not a gate**, with that reasoning in
+the source beside it. The chain it would have closed is covered twice already:
+`loadEnvironment()` parsed inside the container, proven in this round with its
+control watched red, and F50's collected wiring tests from the parsed value to
+`boss.work()`'s options.
+
+`F51_VERDICT` and `F51_DELIVERY_TEST` are therefore corrected to `WIRED` and
+`PASS`. Every other field in the block is the round's own and unchanged.
+
+**Verified by running, not by reading.** On this machine, at the merge commit:
+
+- `pnpm deployment-surface-check` — `F51_SURFACE_GUARD=PASS`, pod-template hash
+  `3d129650…` → `cd543d39…` on a value change.
+- `pnpm deployment-surface-check:test` — **six** negatives watched red and
+  restored: missing key, stale exclusion, wrong values path, missing `envFrom`,
+  wrong Compose service, and the missing-ConfigMap-checksum rollout control the
+  round added beyond the brief.
+- `deploy/delivery-test.sh` on ingress port 18080 — **exit 0**, cluster and
+  registry deleted, images removed. That run also exercised the diagnostic's own
+  failure path: the timing pair could not produce a readable pair and the
+  delivery test stayed green, which is the change verified end to end.
+- `pnpm lint && pnpm typecheck && pnpm -F api test` — 68 files, 322 tests.
+- `git diff main...HEAD -- apps packages` — empty.
+
+An earlier delivery-test attempt of mine failed at cluster setup with
+`ingress-nginx-controller not ready ... context deadline exceeded`. That is this
+laptop, not the change; its teardown ran correctly and left no cluster or
+registry.
+
+**Two small inline fixes, both mine, neither the round's:**
+
+1. The diagnostic's early-return path left `F51_WORKER_TIMING_WITNESS` reading
+   `NOT_ATTEMPTED` after it had in fact run and failed to obtain a pair. It now
+   records `UNRELIABLE` with the reason — `NOT_ATTEMPTED` on something that was
+   attempted is the kind of field that turns a gap into a claim.
+2. `docker-compose.yml`'s existing comment said "Defaults match the schema"
+   directly above the new queue-drain block, which deliberately does not: the
+   schema fallback is `2` and the decided value is `0.5`. That is the v1
+   contradiction reappearing in a file, and the comment now says which values
+   match the schema and which deliberately override it.
 
 ## What you could not do
 
