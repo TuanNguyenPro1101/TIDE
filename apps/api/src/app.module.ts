@@ -142,6 +142,11 @@ export class AppModule implements NestModule {
           databaseUrl: environment.DATABASE_URL,
           retentionDays: environment.EXPORT_RETENTION_DAYS,
           maxConnections: environment.EXPORT_QUEUE_MAX_CONNECTIONS,
+          drainConfiguration: {
+            pollingIntervalSeconds: environment.EXPORT_QUEUE_POLLING_INTERVAL_SECONDS,
+            notify: environment.EXPORT_QUEUE_NOTIFY,
+            batchSize: environment.EXPORT_QUEUE_BATCH_SIZE,
+          },
           logger: new JsonLogger(),
         }),
         TemplatePublishModule.forRoot({

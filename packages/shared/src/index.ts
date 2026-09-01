@@ -104,6 +104,17 @@ export const apiEnvironmentSchema = z.object({
   /** Number of submit jobs fetched by one worker callback. */
   SUBMIT_QUEUE_BATCH_SIZE: z.coerce.number().int().positive().default(1),
   /**
+   * Base interval between export-queue worker polls, in seconds. pg-boss
+   * asserts this is at least 0.5 (`attorney.js:498`); rejecting it here fails
+   * boot with a named variable instead of a library assertion. The schema
+   * default matches pg-boss's own 2 s — the deployment overrides it to 0.5.
+   */
+  EXPORT_QUEUE_POLLING_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
+  /** Enable PostgreSQL LISTEN/NOTIFY wakeups for the export queue. */
+  EXPORT_QUEUE_NOTIFY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  /** Number of export jobs fetched by one worker callback. */
+  EXPORT_QUEUE_BATCH_SIZE: z.coerce.number().int().positive().default(1),
+  /**
    * Maximum connections in each pg-boss client's own pool. pg-boss passes its
    * whole config object to `new pg.Pool`, so a `max` set in the constructor
    * options reaches the pool. Without it node-postgres applies its own `max: 10`

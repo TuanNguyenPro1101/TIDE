@@ -36,6 +36,22 @@ echo "disposing of compose project $project"
 docker compose --project-directory "$repo_root" --project-name "$project" \
 	down --volumes --rmi local >/dev/null 2>&1 || true
 
+# `down --rmi local` only removes an image when it is tearing down a container
+# for the service that owns it. A service built with `docker compose build <svc>`
+# and never `up`-ed has no container, so `down` never evaluates its image — and
+# with nothing else up, `down` reports "no resource to remove" and exits before
+# touching any image at all. The built image survives every dispose: F52's round
+# hit exactly this and removed `<project>-api:latest` by hand. Compose names its
+# build output `<project>-<service>`, so this reference filter is precisely this
+# project's built images and nothing else — the third-party images carry their
+# own repository names (postgres:*, quay.io/keycloak/*, minio/*) and never match.
+built=$(docker images --filter "reference=${project}-*" --format '{{.ID}}' | sort -u)
+if [[ -n $built ]]; then
+	# shellcheck disable=SC2086
+	docker rmi $built >/dev/null 2>&1 || true
+	echo "removed $(wc -w <<<"$built" | tr -d ' ') built image(s) for $project"
+fi
+
 # Untagged images are unreferenced by definition, so this is the safe prune.
 # It is NOT scoped to TIDE: a dangling image another project left behind goes
 # too. That is the intended behaviour of `image prune` and why the aggressive
