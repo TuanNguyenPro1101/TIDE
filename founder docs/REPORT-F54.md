@@ -177,3 +177,38 @@ Guard and its six-fixture test are green after the bump. `F54_SURFACE_GUARD=PASS
   operational evidence, per the brief.
 - **What the backlog looks like under real load** — this round exposes the
   number; nobody has watched it yet.
+
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. Nothing in the round's work
+changed; two things are settled.
+
+**Ruling 3 is upheld, and the brief was wrong, not the round.** I wrote that
+`deployment-surface-check` "should never go red — no schema keys change in this
+round". It pins Compose **values** as well as schema keys, and F51 built it that
+way on purpose: `COMPOSE_EXPECTED` is what `docker-compose.yml` must resolve to,
+so changing the deployed ceiling necessarily changes the expectation. Bumping it
+to `4` is the correct change, not a workaround, and leaving it at `2` would have
+made CI red on a correct deployment. The round was right to touch a file outside
+the In-scope list, right to rule rather than stall, and right to flag it.
+
+**Verified by running, not by reading**, at the merge commit:
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm -F api test` — 73 files, 346 tests.
+- `pnpm deployment-surface-check` — `F51_SURFACE_GUARD=PASS`, pod-template hash
+  moving on a value change.
+- **The non-gating fixture, broken by hand.** I added
+  `&& submitHealth.heartbeat !== 'failed'` to the `ready` expression and the
+  `heartbeat: 'failed'` case went red, then restored. That is the fixture doing
+  the job the brief asked of it: proving the heartbeat is reported *and* that it
+  deliberately does not gate.
+- `ready` reads `databaseReady && submitHealth.startup === 'connected'`,
+  byte-identical to F53's, with the deferral reasoning commented beside it.
+- `values.yaml` carries the reason, the two measurements and the founder's date,
+  and states that the schema default stays 2.
+
+**Rulings 1 and 2 stand as taken.** One nullable `backlog` object is the better
+shape — "null before the first sample" is one fact, not four — and no eager
+sample means `unknown` can persist for up to 60 s after boot, which is honest and
+which nothing gates on.
+
