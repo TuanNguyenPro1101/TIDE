@@ -4,9 +4,13 @@ import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-b
 import { JsonLogger } from '../json.logger';
 import { isLivePgBossJob } from '../queue/job-state';
 import {
+  QUEUE_HEARTBEAT_INTERVAL_MS,
   QUEUE_START_MAX_ATTEMPTS,
   startWithRetry,
   toQueueStartStatus,
+  type QueueBacklog,
+  type QueueHealth,
+  type QueueHeartbeat,
   type QueueStartStatus,
 } from '../queue/start-retry';
 import { ExportError } from './export.errors';
@@ -90,6 +94,12 @@ interface BossClient {
   // so on any database where the queue already exists `notify` is silently
   // discarded. updateQueue is what actually applies it.
   updateQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
+  getQueue(name: string): Promise<{
+    readonly queuedCount: number;
+    readonly activeCount: number;
+    readonly readyCount: number;
+    readonly deferredCount: number;
+  } | null>;
   work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
   work<T>(
     name: string,
@@ -120,6 +130,11 @@ export class ExportQueueService {
   private boss: BossClient | undefined;
   private startPromise: Promise<void> | undefined;
   private reconciliationTimer: ReturnType<typeof setInterval> | undefined;
+  private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  private heartbeat: QueueHeartbeat = 'unknown';
+  // Logged like `lastError`, and like it never serialised into the response body.
+  private heartbeatError: string | null = null;
+  private backlog: QueueBacklog | null = null;
   private queueStatus: QueueStartStatus = toQueueStartStatus('unavailable', 0, null);
 
   constructor(
@@ -143,6 +158,57 @@ export class ExportQueueService {
 
   getStatus(): QueueStartStatus {
     return { ...this.queueStatus };
+  }
+
+  getHealth(): QueueHealth {
+    return {
+      startup: this.queueStatus.state,
+      heartbeat: this.heartbeat,
+      backlog: this.backlog === null ? null : { ...this.backlog },
+    };
+  }
+
+  /**
+   * A real round trip through the boss client — `getQueue` resolves with the
+   * backlog counts (one call for B2.3 and B2.4) or throws / returns null when
+   * the client is unhealthy. Samples the worked queue only; the retention queue
+   * is a once-a-day cron whose backlog carries no operational signal. Nothing
+   * gates on this.
+   */
+  private async sampleHeartbeat(boss: BossClient): Promise<void> {
+    try {
+      const queue = await boss.getQueue(EXPORT_QUEUE_NAME);
+      if (queue === null) {
+        throw new Error(`pg-boss has no queue named ${EXPORT_QUEUE_NAME}`);
+      }
+      this.heartbeat = 'ok';
+      this.heartbeatError = null;
+      this.backlog = {
+        queuedCount: queue.queuedCount,
+        activeCount: queue.activeCount,
+        // The runnable backlog: queuedCount minus future-dated deferred jobs.
+        readyCount: queue.readyCount,
+        deferredCount: queue.deferredCount,
+      };
+      this.logger.log(
+        {
+          event: 'export_queue_backlog',
+          queue: EXPORT_QUEUE_NAME,
+          queuedCount: this.backlog.queuedCount,
+          activeCount: this.backlog.activeCount,
+          readyCount: this.backlog.readyCount,
+          deferredCount: this.backlog.deferredCount,
+        },
+        'ExportQueue',
+      );
+    } catch (error) {
+      this.heartbeat = 'failed';
+      this.heartbeatError = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        { event: 'export_queue_heartbeat_failed', queue: EXPORT_QUEUE_NAME, error: this.heartbeatError },
+        'ExportQueue',
+      );
+    }
   }
 
   async start(): Promise<void> {
@@ -215,6 +281,8 @@ export class ExportQueueService {
     this.boss = undefined;
     if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
     this.reconciliationTimer = undefined;
+    if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = undefined;
     if (!boss) return;
     await boss.stop({ graceful: true, timeout: 30_000 });
   }
@@ -259,6 +327,8 @@ export class ExportQueueService {
       this.boss = undefined;
       if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
       this.reconciliationTimer = undefined;
+      if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
@@ -317,6 +387,12 @@ export class ExportQueueService {
       });
     }, EXPORT_RECONCILE_INTERVAL_MS);
     this.reconciliationTimer.unref?.();
+    // Runtime health beside `startup`. `unref`'d, cleared on shutdown, and it
+    // does not gate readiness — see readiness.controller.ts.
+    this.heartbeatTimer = setInterval(() => {
+      void this.sampleHeartbeat(boss);
+    }, QUEUE_HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer.unref?.();
   }
 
   private async process(jobs: BossJob<ExportJob>[]): Promise<void> {

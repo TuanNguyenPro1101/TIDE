@@ -60,7 +60,9 @@ const COMPOSE_EXPECTED = Object.freeze({
   EXPORT_S3_REGION: 'us-east-1',
   EXPORT_S3_ACCESS_KEY_ID: 'tide-minio',
   EXPORT_S3_SECRET_ACCESS_KEY: 'tide_minio_password',
-  SUBMIT_MAX_CONCURRENT_RECALCULATIONS: '2',
+  // F54: the deployed admission ceiling. The schema default stays 2; this
+  // pins what docker-compose.yml actually resolves to.
+  SUBMIT_MAX_CONCURRENT_RECALCULATIONS: '4',
   DATABASE_MAX_CONNECTIONS: '10',
   SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: '0.5',
   SUBMIT_QUEUE_NOTIFY: 'false',
