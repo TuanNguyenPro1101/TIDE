@@ -115,6 +115,16 @@ The suite never writes to the development database. CI runs it against a
   `entity`, `period`, `indicator`, `scenario`, `currency` keep their own tables.
 - The org tree is versioned — `hierarchy_version` + `entity_edge` with
   `ownership_pct`. **Never a `parent_id` column on `entity`** (D2).
+- **Cash-flow consolidation is `FULL` regardless of `ownership_pct`** — founder,
+  from PTSC, 2026-09-01. A 51%-owned unit contributes **100%** of its cash flow
+  to the parent. So `ownership_pct` is **not** a multiplier anywhere in the
+  roll-up, and the unweighted `SUM` in the resolver is correct rather than
+  provisional. The column is a true fact about the org, kept for reporting that
+  does not exist yet; it is not a consolidation input, whatever
+  `founder docs/BRIEF-ADM1.md` said when the Administration screen was built.
+  `entity_edge.method` still permits `PROPORTIONAL` and `EQUITY` and **nothing
+  implements them**, which is the live hazard: set a unit to `PROPORTIONAL` and
+  it consolidates at 100% in silence. The refusal belongs at issuance.
 - `indicator.agg_method` is **NOT NULL** (D3). Missing it makes every time
   roll-up silently wrong, which is worse than a crash.
 - Facts store **native currency** plus the code. **Never store a converted
