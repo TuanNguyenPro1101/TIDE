@@ -28,6 +28,14 @@ api:
   exportRetentionDays: 30
   submitMaxConcurrentRecalculations: 2
   submitTimeoutMs: 15000
+  databaseMaxConnections: 10
+  # The worker sleeps only when (interval - duration) > 100. `duration` is the
+  # complete worker iteration: fetch, callback and everything in it. At 0.5s,
+  # the sleep returns when a complete worker iteration drops below roughly
+  # 400 ms, not when "recalculation gets faster".
+  submitQueuePollingIntervalSeconds: 0.5
+  submitQueueNotify: false
+  submitQueueBatchSize: 1
   exportS3Endpoint: https://minio.example.internal:9000
   exportS3Bucket: tide-exports
   exportS3Region: us-east-1

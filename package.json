@@ -21,7 +21,9 @@
     "build": "pnpm -r --if-present build",
     "brief-language-check": "node tools/brief-language-check.mjs && node tools/brief-language-check-tests/check-handoff-language.mjs",
     "brief-check": "node tools/brief-check.mjs",
-    "brief-check:test": "node tools/brief-check-tests/check-brief-version-identity.mjs"
+    "brief-check:test": "node tools/brief-check-tests/check-brief-version-identity.mjs",
+    "deployment-surface-check": "node tools/deployment-surface-check.mjs",
+    "deployment-surface-check:test": "node tools/deployment-surface-check-tests/check-deployment-surface.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "^8.33.1",
