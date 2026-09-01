@@ -3995,6 +3995,15 @@ TRUNCATE fact_value|TRUNCATE fact_value;
 UPDATE audit_log|UPDATE audit_log SET seq = seq WHERE false;
 DELETE audit_log|DELETE FROM audit_log WHERE false;
 TRUNCATE audit_log|TRUNCATE audit_log;
+UPDATE approval|UPDATE approval SET decision = decision WHERE false;
+DELETE approval|DELETE FROM approval WHERE false;
+TRUNCATE approval|TRUNCATE approval;
+UPDATE submission_event|UPDATE submission_event SET to_state = to_state WHERE false;
+DELETE submission_event|DELETE FROM submission_event WHERE false;
+TRUNCATE submission_event|TRUNCATE submission_event;
+UPDATE derivation_snapshot|UPDATE derivation_snapshot SET fact_watermark = fact_watermark WHERE false;
+DELETE derivation_snapshot|DELETE FROM derivation_snapshot WHERE false;
+TRUNCATE derivation_snapshot|TRUNCATE derivation_snapshot;
 OPERATIONS
           ;;
       esac
@@ -4007,7 +4016,7 @@ OPERATIONS
     echo "[delivery-test] no PostgreSQL credentials found in API pod environments" >&2
     return 1
   fi
-  echo "[delivery-test] API environment credential guard: pods=${pod_count} variables=${total_env_count} roles=${distinct_roles}; all six forbidden operations refused"
+  echo "[delivery-test] API environment credential guard: pods=${pod_count} variables=${total_env_count} roles=${distinct_roles}; all fifteen forbidden operations refused"
 }
 
 api_pod_records() {

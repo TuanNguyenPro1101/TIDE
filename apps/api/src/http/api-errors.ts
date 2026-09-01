@@ -64,6 +64,8 @@ const ISSUANCE_ERROR_DEFINITIONS: Readonly<Record<IssuanceError['code'], ErrorDe
   TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },
   ISSUANCE_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'submission.error.notFound' },
   CALENDAR_UNAVAILABLE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.calendarUnavailable' },
+  // 422, not 400: the request is well-formed, the org data behind it is not.
+  CONSOLIDATION_METHOD_UNSUPPORTED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.consolidationMethodUnsupported' },
 };
 
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {

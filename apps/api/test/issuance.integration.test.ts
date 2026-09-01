@@ -29,6 +29,10 @@ const FOREIGN_CHILD_ID = '00000000-0000-4000-8000-00000000d206';
 const FOREIGN_PERIOD_ID = '00000000-0000-4000-8000-00000000d207';
 const FOREIGN_SCENARIO_ID = '00000000-0000-4000-8000-00000000d208';
 const FOREIGN_ROUTE_ID = '00000000-0000-4000-8000-00000000d209';
+const METHOD_HV_ID = '00000000-0000-4000-8000-00000000d301';
+const METHOD_FULL_HV_ID = '00000000-0000-4000-8000-00000000d302';
+const METHOD_PARENT_ID = '00000000-0000-4000-8000-00000000d303';
+const METHOD_CHILD_ID = '00000000-0000-4000-8000-00000000d304';
 
 const PERIODS = [
   [PLAIN_PERIOD_ID, 'FIXTURE_PLAIN', '2026-01-29', '2026-01-31'],
@@ -280,6 +284,73 @@ describe('period issuance against seeded PostgreSQL', () => {
       .select('submission_id')
       .where('tenant_id', '=', FOREIGN_TENANT_ID)
       .execute()).resolves.toHaveLength(0);
+  });
+
+  // F55 Part A. entity_edge.method permits PROPORTIONAL and EQUITY and nothing
+  // implements them — the roll-up sums on ids alone, so such an edge consolidates
+  // at 100% in silence. Issuance refuses it. The negative is a hierarchy the
+  // system could legitimately hold: a PROPORTIONAL edge passes the column CHECK.
+  async function seedMethodHierarchy(hvId: string, method: 'FULL' | 'PROPORTIONAL'): Promise<void> {
+    await testDatabase.database.insertInto('entity').values([
+      { entity_id: METHOD_PARENT_ID, tenant_id: SEED_IDS.tenant, code: `M_PARENT_${method}`, name: 'Method Parent', entity_type: 'PARENT', valid_from: '2026-01-01' },
+      { entity_id: METHOD_CHILD_ID, tenant_id: SEED_IDS.tenant, code: `M_CHILD_${method}`, name: 'Method Child', entity_type: 'MEMBER_UNIT', valid_from: '2026-01-01' },
+    ]).onConflict((oc) => oc.columns(['entity_id']).doNothing()).execute();
+    // DRAFT, not ACTIVE: issue() does not filter on status, and a second ACTIVE
+    // hierarchy would change which one getPeriods() picks for other tests.
+    await sql`
+      INSERT INTO hierarchy_version (hv_id, tenant_id, code, status, valid_from)
+      VALUES (${hvId}::uuid, ${SEED_IDS.tenant}::uuid, ${`METHOD_HV_${method}`}, 'DRAFT', DATE '2026-01-01')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity_edge (hv_id, child_entity_id, parent_entity_id, tenant_id, ownership_pct, method)
+      VALUES (${hvId}::uuid, ${METHOD_CHILD_ID}::uuid, ${METHOD_PARENT_ID}::uuid, ${SEED_IDS.tenant}::uuid, 60, ${method})
+    `.execute(testDatabase.database);
+  }
+
+  it('refuses issuance against a hierarchy whose edge uses an unimplemented consolidation method, naming the edge', async () => {
+    await seedMethodHierarchy(METHOD_HV_ID, 'PROPORTIONAL');
+
+    await expect(service(testDatabase.database).issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: REPEAT_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: METHOD_HV_ID,
+    })).rejects.toMatchObject({
+      code: 'CONSOLIDATION_METHOD_UNSUPPORTED',
+      params: {
+        hvId: METHOD_HV_ID,
+        edges: [{ childEntityId: METHOD_CHILD_ID, parentEntityId: METHOD_PARENT_ID, method: 'PROPORTIONAL' }],
+      },
+    });
+
+    await expect(testDatabase.database
+      .selectFrom('submission')
+      .select('submission_id')
+      .where('entity_id', 'in', [METHOD_PARENT_ID, METHOD_CHILD_ID])
+      .execute()).resolves.toHaveLength(0);
+  });
+
+  it('issues normally against a hierarchy whose edges are all FULL', async () => {
+    await seedMethodHierarchy(METHOD_FULL_HV_ID, 'FULL');
+
+    const result = await service(testDatabase.database).issue({
+      tvId: SEED_IDS.templateVersion,
+      periodId: SHAPE_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: METHOD_FULL_HV_ID,
+    });
+
+    expect(result.issued.length).toBeGreaterThan(0);
+    expect(result.issued.map((row) => row.entityId)).toEqual(
+      expect.arrayContaining([METHOD_PARENT_ID, METHOD_CHILD_ID]),
+    );
+
+    // Leave the shared period as it was for later tests in this file.
+    await sql`
+      DELETE FROM submission
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND entity_id IN (${METHOD_PARENT_ID}::uuid, ${METHOD_CHILD_ID}::uuid)
+    `.execute(testDatabase.database);
   });
 
   it('refuses to fall back to wall-clock time when the calendar has no coverage', async () => {
