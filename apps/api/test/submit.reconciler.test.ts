@@ -180,6 +180,7 @@ function reconcilerFixture() {
     repositoryFactory,
     new SubmitRecalculationLimiter(1),
     new JsonLogger(),
+    { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
   );
   const boss = {
     findJobs: vi.fn(async () => [{

@@ -122,6 +122,11 @@ export class AppModule implements NestModule {
           databaseUrl: environment.DATABASE_URL,
           submitMaxConcurrentRecalculations: environment.SUBMIT_MAX_CONCURRENT_RECALCULATIONS,
           submitTimeoutMs: environment.SUBMIT_TIMEOUT_MS,
+          submitQueueDrainConfiguration: {
+            pollingIntervalSeconds: environment.SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS,
+            notify: environment.SUBMIT_QUEUE_NOTIFY,
+            batchSize: environment.SUBMIT_QUEUE_BATCH_SIZE,
+          },
           logger: new JsonLogger(),
         }),
         IssuanceModule.forRoot({ database }),

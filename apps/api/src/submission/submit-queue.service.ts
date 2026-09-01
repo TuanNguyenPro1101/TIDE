@@ -15,8 +15,10 @@ import {
   SUBMISSION_REPOSITORY_FACTORY,
   SUBMIT_RECALCULATION_LIMITER,
   SUBMIT_QUEUE_DATABASE_URL,
+  SUBMIT_QUEUE_DRAIN_CONFIGURATION,
   SUBMIT_QUEUE_LOGGER,
 } from './tokens';
+import type { SubmitQueueDrainConfiguration } from './tokens';
 import { SubmitRecalculationLimiter } from './submit-processing.service';
 import type { SubmissionSubmitJob } from './types';
 import type { SubmissionRepositoryFactory, SubmissionSubmitRecovery } from './types';
@@ -39,8 +41,13 @@ interface BossClient {
   on(event: string, listener: (value: unknown) => void): void;
   start(): Promise<BossClient>;
   stop(options?: StopOptions): Promise<void>;
-  createQueue(name: string): Promise<void>;
-  work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  createQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
+  updateQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
+  work<T>(
+    name: string,
+    options: { readonly pollingIntervalSeconds: number; readonly batchSize: number },
+    handler: (jobs: BossJob<T>[]) => Promise<void>,
+  ): Promise<string>;
   getJobById<T>(name: string, id: string): Promise<JobWithMetadata<T> | null>;
   findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(
@@ -74,6 +81,8 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     private readonly limiter: SubmitRecalculationLimiter,
     @Inject(SUBMIT_QUEUE_LOGGER)
     private readonly logger: JsonLogger,
+    @Inject(SUBMIT_QUEUE_DRAIN_CONFIGURATION)
+    private readonly drainConfiguration: SubmitQueueDrainConfiguration,
   ) {}
 
   getStatus(): QueueStartStatus {
@@ -226,6 +235,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       // Keep pg-boss supervision in the API; the provisioning helper grants
       // the queue/job DML that expiry and retention use.
       supervise: true,
+      ...(this.drainConfiguration.notify ? { useListenNotify: true } : {}),
     });
     boss.on('error', (error) => {
       this.logger.error(
@@ -250,9 +260,17 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
 
   private async startWithClient(boss: BossClient): Promise<void> {
     await boss.start();
-    await boss.createQueue(SUBMIT_QUEUE_NAME);
+    await boss.createQueue(SUBMIT_QUEUE_NAME, { notify: this.drainConfiguration.notify });
+    await boss.updateQueue(SUBMIT_QUEUE_NAME, { notify: this.drainConfiguration.notify });
     await this.reconcilePendingSubmissions(boss);
-    await boss.work<SubmissionSubmitJob>(SUBMIT_QUEUE_NAME, async (jobs) => this.process(jobs));
+    await boss.work<SubmissionSubmitJob>(
+      SUBMIT_QUEUE_NAME,
+      {
+        pollingIntervalSeconds: this.drainConfiguration.pollingIntervalSeconds,
+        batchSize: this.drainConfiguration.batchSize,
+      },
+      async (jobs) => this.process(jobs),
+    );
     this.boss = boss;
     this.reconciliationTimer = setInterval(() => {
       void this.reconcilePendingSubmissions(boss).catch((error: unknown) => {

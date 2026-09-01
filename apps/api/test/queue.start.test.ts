@@ -34,6 +34,7 @@ function submitQueue(logger = new JsonLogger()): SubmissionSubmitQueueService {
     { listTenantIds: vi.fn(), forTenant: vi.fn() } as never,
     new SubmitRecalculationLimiter(1),
     logger,
+    { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
   );
 }
 
