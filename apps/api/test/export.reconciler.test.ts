@@ -126,9 +126,16 @@ describe('F53 export periodic reconciler', () => {
       await vi.advanceTimersByTimeAsync(EXPORT_RECONCILE_INTERVAL_MS);
       expect(findJobs).toHaveBeenCalledTimes(2); // one periodic tick at 60s
 
+      // A second tick, and this is the assertion that makes the fixture about
+      // periodicity. With only the first advance, a setTimeout — which fires
+      // once and is exactly the pre-round defect — satisfies every other line
+      // here. Watched red by swapping setInterval for setTimeout in the source.
+      await vi.advanceTimersByTimeAsync(EXPORT_RECONCILE_INTERVAL_MS);
+      expect(findJobs).toHaveBeenCalledTimes(3); // it repeats, not fires once
+
       await (queue as unknown as { onApplicationShutdown(): Promise<void> }).onApplicationShutdown();
       await vi.advanceTimersByTimeAsync(EXPORT_RECONCILE_INTERVAL_MS * 3);
-      expect(findJobs).toHaveBeenCalledTimes(2); // cleared — no third call
+      expect(findJobs).toHaveBeenCalledTimes(3); // cleared — no fourth call
     } finally {
       vi.useRealTimers();
     }

@@ -4,7 +4,7 @@ Round run against `BRIEF-F53.md` **v3** at `7d790a1`. Worktree
 `feature/f53-export-drain`. Implementer, not orchestrator.
 
 ```
-F53_VERDICT=INCONCLUSIVE
+F53_VERDICT=WIRED
 F53_F52_MERGED=YES
 F53_EXPORT_POLL_SECONDS=0.5
 F53_EXPORT_NOTIFY=false
@@ -38,9 +38,12 @@ F53_DEFAULTS_UNCHANGED_IN_SCHEMA=YES
 F53_SUITE=PASS
 ```
 
-`F53_VERDICT=INCONCLUSIVE`, and the single unproduced step is **C2's dead-guard
-deletion** — refused by the Edit tool's classifier, descoped by the orchestrator
-(details in Part C2 below). Every other WIRED criterion is met: the three export
+`F53_VERDICT=WIRED` **as settled by the orchestrator at merge** — this round
+recorded `INCONCLUSIVE`, correctly, because the brief's `WIRED` row still listed
+the dead guard removed and a report does not get to redefine its own acceptance.
+The single unproduced step is **C2's dead-guard deletion** — refused by the Edit
+tool's classifier, descoped by the orchestrator (details in Part C2 below), and
+now removed from the acceptance it was descoped from. Every other WIRED criterion is met: the three export
 knobs reach both queues through `work` / `createQueue` / `updateQueue`; the
 periodic reconciler has its 120 s grace and all three fixtures, fixture 2 watched
 red and fixture 3 proving the interval and its clear; the retention queue keeps
@@ -306,3 +309,37 @@ built image(s)`, image GONE, third-party images still present.
   cover; `markDone` would then throw at `export.repository.ts:128-130`. Nobody
   has measured export generation time and this round measures nothing, so this
   stays a named risk. It did not surface in any fixture.
+
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. The round's own results stand;
+one fixture was strengthened and one verdict field is settled.
+
+**1 — fixture 3 did not prove periodicity, and that was my brief's gap.** I broke
+`setInterval` to `setTimeout` in the source — the pre-round defect exactly, a
+reconciler that fires once and never again — and **the fixture stayed green**. It
+asserted one advance, then shutdown, then a further advance: a one-shot timer
+satisfies every line of that.
+
+The shape came from the review that produced v2 and I adopted it verbatim without
+asking what wrong answer it would still accept, which is the one question this
+project has a written rule about. The round implemented what was specified.
+
+Fixed inline: a **second** 60 s advance before shutdown, asserting a third call.
+Watched red — green with `setInterval`, red with `setTimeout`, restored, and the
+full suite re-run at 72 files and 338 tests.
+
+**2 — the verdict is `WIRED`, not `INCONCLUSIVE`.** The round was right to refuse
+to grade itself against a criterion I descoped in conversation rather than in the
+brief; a report does not get to redefine its own acceptance. But C2 was descoped
+by me, on the record, because its edit was refused by tooling and its value is
+tidiness — the real safety property is the ternary at `app.module.ts:94` and the
+check that bites is `prove_dev_headers_rejected`. **The brief's `WIRED` row no
+longer requires the dead guard removed**; `F53_DEAD_GUARD_REMOVED=NO` stands as a
+recorded finding for a later round.
+
+**Verified by running, not by reading**, at the merge commit: `pnpm lint`,
+`pnpm typecheck`, `pnpm -F api test` — 72 files, 338 tests; the danger-zone diff
+is exactly the three declared sites and nothing else; and the timer control
+above, broken and restored by hand.
+
