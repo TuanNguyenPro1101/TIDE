@@ -1,6 +1,10 @@
 # BRIEF F53 — the export queue is the second copy nobody fixed
 
-**Version 2.** v1 (`d322001`) returned `NO-GO` with three blockers and seven
+**Version 3.** v2 added one item at the founder's direction on 2026-09-01: the
+`dispose.sh` image leak in Part D below. Nothing else changed; the review
+corrections that produced v2 stand.
+
+v1 (`d322001`) returned `NO-GO` with three blockers and seven
 advisories from an adversarial review. **I checked every one on the source and
 every one holds.** All three blockers were corrections to the brief, not to the
 round's shape. v2's corrections are inline.
@@ -39,7 +43,16 @@ say so** rather than working around it.
 
 ## Revision
 
-This is **v2**, written against `11700a0` on local `main`, which is F52 v2's
+This is **v3**. **F52 Part A has merged** (`204197d`), so this round's
+sequencing dependency is discharged — start immediately. Part A renamed the
+pg-boss clients to `pgboss-submit` and `pgboss-export` and added per-client pool
+caps, so `export/queue.service.ts` has moved since v2 was written: **read it
+before you edit it.**
+
+Run `git rev-list --count origin/main..HEAD` yourself rather than trusting a
+number here.
+
+v2 was written against `11700a0` on local `main`, which is F52 v2's
 commit. `git rev-list --count origin/main..11700a0` returns **4**; the commit
 adding v2 makes it 5.
 
@@ -291,6 +304,34 @@ Deleting a test looks like losing coverage and is not: `AGENTS.md` records that
 *"a fixture only an intentional decision can break is a change detector"*, and
 this one cannot be broken even by an intentional decision.
 
+## Part D — the `dispose.sh` image leak, added by the founder
+
+`tools/agent/dispose.sh` runs `docker compose down --volumes --rmi local`
+(`:37`), whose comment at `:33-35` says it removes images with no custom tag —
+which is what Compose builds for the `api` and `web` services. **It did not.**
+F52's round built with `docker compose build api` from its worktree, ran
+`dispose.sh`, and found `tide-f52-resource-envelope-api:latest` still present;
+it had to be removed with an explicit `docker rmi`.
+
+Every round that builds an image walks into this, and disposal that silently
+leaves a 574 MB image behind is how forty gigabytes accumulated once already.
+
+**Reproduce it before you fix it, and report the mechanism you actually found —
+do not take mine, because I do not have one.** In order:
+
+1. From your worktree, `docker compose build api`, then `docker images` and
+   record the exact repository and tag.
+2. Run `tools/agent/dispose.sh` and record whether that image survives. **This
+   is the watched-red**: the leak must be observed, not assumed.
+3. Fix it in `dispose.sh`. Keep the existing scoping discipline — the script
+   deliberately never uses `image prune -a` (`:41-43`), and it must go on
+   leaving Postgres, Keycloak and MinIO alone.
+4. Rebuild, dispose again, and show the image is gone.
+5. Say in the report **why** `--rmi local` missed it. If you cannot establish the
+   mechanism, say that too and describe the fix as empirical.
+
+`tools/agent/dispose.sh` is in scope for this round for that change only.
+
 ## Verdict — exhaustive, first matching row
 
 ```
@@ -328,6 +369,10 @@ F53_RETENTION_QUEUE_POLL_UNCHANGED=YES|NO
 F53_READINESS_TRADE_RECORDED=YES|NO
 F53_EXISTING_READINESS_TEST_REVERSED=YES|NO
 F53_STALE_DELIVERY_TEST_COMMENT_REPORTED=YES|NO
+F53_DISPOSE_LEAK_REPRODUCED=YES|NO
+F53_DISPOSE_LEAK_IMAGE=<exact repository:tag observed surviving>
+F53_DISPOSE_LEAK_MECHANISM=<why --rmi local missed it>|EMPIRICAL_FIX_ONLY
+F53_DISPOSE_LEAK_FIXED=YES|NO
 F53_GRACE_FIXTURE_STALE_FAILED=YES|NO
 F53_GRACE_FIXTURE_FRESH_UNTOUCHED=YES|NO
 F53_GRACE_CONTROL_RED=YES|NO
@@ -358,6 +403,7 @@ you could not do**.
 tokens, module, application service if the grace needs it);
 `apps/api/src/app.module.ts`; `apps/api/src/readiness.controller.ts`;
 `apps/api/src/http/development-context.middleware.ts` (deletion);
+`tools/agent/dispose.sh` (Part D only);
 `apps/api/src/export/types.ts`; `apps/api/src/data/export.repository.ts` (**the three sites declared above**);
 `tools/deployment-surface-check.mjs` (three rows); `deploy/helm/tide/values.yaml`;
 `deploy/helm/tide/templates/configmap.yaml`; `docker-compose.yml`; new and
@@ -465,3 +511,17 @@ All three blockers and seven advisories were checked on the source and all hold.
    very commit it named as the last green CI.
 10. **The stale `delivery-test.sh` comment** referencing the deleted function is
     to be reported, not edited — that file is Out.
+
+## Changed from v2
+
+One addition, at the founder's direction on 2026-09-01: **Part D**, the
+`dispose.sh` image leak F52's round hit. It is specified as reproduce, then fix,
+then prove — the round reports the mechanism rather than inheriting a guess I do
+not have.
+
+Also recorded: **F52 Part A merged at `204197d`**, so this round's sequencing
+dependency on F52 is discharged. Part A renamed the pg-boss clients and added
+per-client pool caps, so `export/queue.service.ts` differs from what v2 was
+written against. Read it before editing it.
+
+Every review correction that produced v2 stands unchanged.
