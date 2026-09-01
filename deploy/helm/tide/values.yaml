@@ -26,7 +26,13 @@ api:
   hostAliases: []
   exportStorageDriver: minio
   exportRetentionDays: 30
-  submitMaxConcurrentRecalculations: 2
+  # 4 is the lowest admission F50 measured that meets the gate with queuing
+  # exercised; F52 Part B then measured its container memory peak at 148.07 Mi
+  # against a 358.4 Mi allowance (0.70 x 512Mi), the whole 1->4 sweep spanning
+  # 3.97 Mi — memory was never the constraint. Founder-approved 2026-09-01. The
+  # schema default in packages/shared stays 2: this is the deployed override,
+  # not what the app does when nobody has said anything.
+  submitMaxConcurrentRecalculations: 4
   submitTimeoutMs: 15000
   databaseMaxConnections: 10
   # The worker sleeps only when (interval - duration) > 100. `duration` is the

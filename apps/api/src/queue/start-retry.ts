@@ -10,6 +10,31 @@ export interface QueueStartStatus {
   readonly lastError: string | null;
 }
 
+// A second dimension beside `startup`. `startup` is a boot fact and F47 kept it
+// honest by never writing it after boot; the heartbeat is the runtime signal it
+// deliberately is not. `unknown` is the value before the first sample lands and
+// is not the same as `failed`.
+export type QueueHeartbeat = 'ok' | 'failed' | 'unknown';
+
+export interface QueueBacklog {
+  readonly queuedCount: number;
+  readonly activeCount: number;
+  readonly readyCount: number;
+  readonly deferredCount: number;
+}
+
+export interface QueueHealth {
+  readonly startup: QueueStartState;
+  readonly heartbeat: QueueHeartbeat;
+  /** The last sample's counts, or null before the first sample. */
+  readonly backlog: QueueBacklog | null;
+}
+
+// One interval for both queues: a real round trip through `boss.getQueue`, which
+// returns the backlog counts in the same call. Nothing gates on it, so a signal
+// that lags a minute is fine. `unref`'d and cleared on shutdown by each service.
+export const QUEUE_HEARTBEAT_INTERVAL_MS = 60_000;
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

@@ -4,9 +4,13 @@ import type { ConstructorOptions, Job, JobWithMetadata, StopOptions } from 'pg-b
 import { JsonLogger } from '../json.logger';
 import { isLivePgBossJob } from '../queue/job-state';
 import {
+  QUEUE_HEARTBEAT_INTERVAL_MS,
   QUEUE_START_MAX_ATTEMPTS,
   startWithRetry,
   toQueueStartStatus,
+  type QueueBacklog,
+  type QueueHealth,
+  type QueueHeartbeat,
   type QueueStartStatus,
 } from '../queue/start-retry';
 import { SubmissionCommitError } from './commit.service';
@@ -49,6 +53,12 @@ interface BossClient {
   stop(options?: StopOptions): Promise<void>;
   createQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
   updateQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
+  getQueue(name: string): Promise<{
+    readonly queuedCount: number;
+    readonly activeCount: number;
+    readonly readyCount: number;
+    readonly deferredCount: number;
+  } | null>;
   work<T>(
     name: string,
     options: { readonly pollingIntervalSeconds: number; readonly batchSize: number },
@@ -74,6 +84,12 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
   private boss: BossClient | undefined;
   private startPromise: Promise<void> | undefined;
   private reconciliationTimer: ReturnType<typeof setInterval> | undefined;
+  private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  private heartbeat: QueueHeartbeat = 'unknown';
+  // The heartbeat failure message is logged the way `lastError` is, and like it
+  // is never serialised into the readiness response body.
+  private heartbeatError: string | null = null;
+  private backlog: QueueBacklog | null = null;
   private queueStatus: QueueStartStatus = toQueueStartStatus('unavailable', 0, null);
 
   constructor(
@@ -95,6 +111,56 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
 
   getStatus(): QueueStartStatus {
     return { ...this.queueStatus };
+  }
+
+  getHealth(): QueueHealth {
+    return {
+      startup: this.queueStatus.state,
+      heartbeat: this.heartbeat,
+      backlog: this.backlog === null ? null : { ...this.backlog },
+    };
+  }
+
+  /**
+   * A real round trip through the boss client, not a flag: `getQueue` resolves
+   * with the backlog counts (one call answers B2.3 and B2.4), or throws / returns
+   * null if the client is unhealthy. Runs on an interval; nothing gates on it.
+   */
+  private async sampleHeartbeat(boss: BossClient): Promise<void> {
+    try {
+      const queue = await boss.getQueue(SUBMIT_QUEUE_NAME);
+      if (queue === null) {
+        throw new Error(`pg-boss has no queue named ${SUBMIT_QUEUE_NAME}`);
+      }
+      this.heartbeat = 'ok';
+      this.heartbeatError = null;
+      this.backlog = {
+        queuedCount: queue.queuedCount,
+        activeCount: queue.activeCount,
+        // The runnable backlog: queuedCount minus future-dated deferred jobs.
+        // This is the number that tells an operator whether the drain keeps up.
+        readyCount: queue.readyCount,
+        deferredCount: queue.deferredCount,
+      };
+      this.logger.log(
+        {
+          event: 'submit_queue_backlog',
+          queue: SUBMIT_QUEUE_NAME,
+          queuedCount: this.backlog.queuedCount,
+          activeCount: this.backlog.activeCount,
+          readyCount: this.backlog.readyCount,
+          deferredCount: this.backlog.deferredCount,
+        },
+        'SubmitQueue',
+      );
+    } catch (error) {
+      this.heartbeat = 'failed';
+      this.heartbeatError = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        { event: 'submit_queue_heartbeat_failed', queue: SUBMIT_QUEUE_NAME, error: this.heartbeatError },
+        'SubmitQueue',
+      );
+    }
   }
 
   async start(): Promise<void> {
@@ -228,6 +294,8 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     this.boss = undefined;
     if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
     this.reconciliationTimer = undefined;
+    if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = undefined;
     if (!boss) return;
     await boss.stop({ graceful: true, timeout: 30_000 });
   }
@@ -267,6 +335,8 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       this.boss = undefined;
       if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
       this.reconciliationTimer = undefined;
+      if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
@@ -295,6 +365,12 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       });
     }, SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS);
     this.reconciliationTimer.unref?.();
+    // Runtime health, a dimension beside `startup`. `unref`'d, cleared on
+    // shutdown, and it does not gate readiness — see readiness.controller.ts.
+    this.heartbeatTimer = setInterval(() => {
+      void this.sampleHeartbeat(boss);
+    }, QUEUE_HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer.unref?.();
   }
 
   private async reconcilePendingSubmissions(boss: BossClient): Promise<void> {

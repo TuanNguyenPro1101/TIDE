@@ -144,7 +144,8 @@ services:
       # D28 fallbacks 3 and 4. The Helm chart exposes both; without them here a
       # demo stack cannot reach the queue path at all, so the one behaviour that
       # needs seeing — a failed submit handing the form back — is unreachable
-      # on the machine we demonstrate from. These two match the schema.
+      # on the machine we demonstrate from. SUBMIT_TIMEOUT_MS matches the schema;
+      # the admission ceiling is a deployed override (see the note on it below).
       #
       # The queue-drain block below deliberately does NOT: F50 chose
       # SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS=0.5 against the schema fallback of
@@ -152,7 +153,10 @@ services:
       # the application does when nobody has told it anything; these say what we
       # decided.
       SUBMIT_TIMEOUT_MS: ${SUBMIT_TIMEOUT_MS:-15000}
-      SUBMIT_MAX_CONCURRENT_RECALCULATIONS: ${SUBMIT_MAX_CONCURRENT_RECALCULATIONS:-2}
+      # F54: admission ceiling 4 is a deployed override, like the poll below —
+      # the schema default stays 2. F50 measured 4 meets the gate; F52 Part B
+      # measured its memory peak at 148.07 Mi against 358.4 Mi.
+      SUBMIT_MAX_CONCURRENT_RECALCULATIONS: ${SUBMIT_MAX_CONCURRENT_RECALCULATIONS:-4}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-10}
       SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: ${SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS:-0.5}
       SUBMIT_QUEUE_NOTIFY: ${SUBMIT_QUEUE_NOTIFY:-false}

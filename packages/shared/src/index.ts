@@ -22,14 +22,28 @@ export const healthResponseSchema = z.object({
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
-const queueStartupSchema = z.object({ startup: z.enum(['starting', 'connected', 'unavailable']) });
+// `startup` is the boot fact; `heartbeat` is the runtime one, a second
+// dimension rather than an overload of the first. `backlog` is the cached
+// sample from the same heartbeat call, null before the first sample. Nothing
+// here gates readiness — `status` still turns only on the database and
+// `submitQueue.startup === 'connected'`.
+const queueHealthSchema = z.object({
+  startup: z.enum(['starting', 'connected', 'unavailable']),
+  heartbeat: z.enum(['ok', 'failed', 'unknown']),
+  backlog: z.object({
+    queuedCount: z.number().int().nonnegative(),
+    activeCount: z.number().int().nonnegative(),
+    readyCount: z.number().int().nonnegative(),
+    deferredCount: z.number().int().nonnegative(),
+  }).nullable(),
+});
 
 export const apiReadinessResponseSchema = z.object({
   status: z.enum(['ready', 'not_ready']), service: z.string().min(1), version: z.string().min(1),
   checks: z.object({
     database: z.object({ state: z.enum(['ok', 'failed']) }),
-    submitQueue: queueStartupSchema,
-    exportQueue: queueStartupSchema,
+    submitQueue: queueHealthSchema,
+    exportQueue: queueHealthSchema,
   }),
 });
 
