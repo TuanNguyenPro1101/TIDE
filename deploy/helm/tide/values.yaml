@@ -36,6 +36,12 @@ api:
   submitQueuePollingIntervalSeconds: 0.5
   submitQueueNotify: false
   submitQueueBatchSize: 1
+  # Each pg-boss client owns its own connection pool. 10 is what node-postgres
+  # applies when unset, named here so the per-pod budget is legible:
+  # replicas x (databaseMaxConnections + submitQueueMaxConnections +
+  # exportQueueMaxConnections). See deploy/database-roles.md.
+  submitQueueMaxConnections: 10
+  exportQueueMaxConnections: 10
   exportS3Endpoint: https://minio.example.internal:9000
   exportS3Bucket: tide-exports
   exportS3Region: us-east-1

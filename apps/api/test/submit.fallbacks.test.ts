@@ -333,6 +333,7 @@ describe('D28 submit fallbacks', () => {
       new SubmitRecalculationLimiter(1),
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      10,
     );
     (queue as unknown as {
       boss: { send: typeof send; getJobById: typeof getJobById };
@@ -381,6 +382,7 @@ describe('D28 submit fallbacks', () => {
       new SubmitRecalculationLimiter(1),
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      10,
     );
     (queue as unknown as {
       boss: { send: typeof send; getJobById: typeof getJobById };
@@ -530,6 +532,7 @@ describe('D28 submit fallbacks', () => {
       new SubmitRecalculationLimiter(1),
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      10,
     );
 
     await (queue as unknown as {
@@ -592,6 +595,7 @@ describe('D28 submit fallbacks', () => {
       new SubmitRecalculationLimiter(1),
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      10,
     );
     const job = {
       tenantId: IDS.tenant,

@@ -3372,8 +3372,8 @@ diagnostics() {
   diagnostics_db_query \
     'PostgreSQL connection count against the API pool max of 10 (pg-boss is separate)' \
     "SELECT 10 AS configured_pool_max,
-            count(*) FILTER (WHERE usename = 'tide_runtime' AND coalesce(application_name, '') <> 'pgboss') AS api_database_pool_connections,
-            count(*) FILTER (WHERE usename = 'tide_runtime' AND application_name = 'pgboss') AS pgboss_pool_connections,
+            count(*) FILTER (WHERE usename = 'tide_runtime' AND coalesce(application_name, '') NOT LIKE 'pgboss%') AS api_database_pool_connections,
+            count(*) FILTER (WHERE usename = 'tide_runtime' AND application_name LIKE 'pgboss%') AS pgboss_pool_connections,
             count(*) FILTER (WHERE usename = 'tide_runtime') AS runtime_user_connections,
             count(*) FILTER (WHERE usename = 'tide') AS owner_connections,
             count(*) AS all_client_connections

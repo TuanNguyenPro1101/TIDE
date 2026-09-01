@@ -17,6 +17,7 @@ import {
   SUBMIT_QUEUE_DATABASE_URL,
   SUBMIT_QUEUE_DRAIN_CONFIGURATION,
   SUBMIT_QUEUE_LOGGER,
+  SUBMIT_QUEUE_MAX_CONNECTIONS,
 } from './tokens';
 import type { SubmitQueueDrainConfiguration } from './tokens';
 import { SubmitRecalculationLimiter } from './submit-processing.service';
@@ -25,6 +26,11 @@ import type { SubmissionRepositoryFactory, SubmissionSubmitRecovery } from './ty
 import type { SubmissionSubmitProcessor } from './submit-processing.service';
 
 export const SUBMIT_QUEUE_NAME = 'tide-submit-recalc';
+// pg-boss defaults every client's `application_name` to the bare string
+// `pgboss` (`db.js:18`), so the submit and export pools are indistinguishable
+// in `pg_stat_activity` today. A supplied name wins. The `pgboss-` prefix is
+// load-bearing: five guards match `LIKE 'pgboss%'` so both pools stay counted.
+export const SUBMIT_QUEUE_APPLICATION_NAME = 'pgboss-submit';
 export const SUBMIT_PROCESSING_RECONCILE_INTERVAL_MS = 60_000;
 // Claiming PROCESSING and inserting the pg-boss row are separate commits. Keep
 // a just-claimed row out of worker-loss recovery for two scans: this is long
@@ -83,6 +89,8 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
     private readonly logger: JsonLogger,
     @Inject(SUBMIT_QUEUE_DRAIN_CONFIGURATION)
     private readonly drainConfiguration: SubmitQueueDrainConfiguration,
+    @Inject(SUBMIT_QUEUE_MAX_CONNECTIONS)
+    private readonly maxConnections: number,
   ) {}
 
   getStatus(): QueueStartStatus {
@@ -235,6 +243,12 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
       // Keep pg-boss supervision in the API; the provisioning helper grants
       // the queue/job DML that expiry and retention use.
       supervise: true,
+      // pg-boss forwards its whole config to `new pg.Pool` (`db.js:29`), so
+      // `max` here bounds this client's own pool; without it node-postgres
+      // applies 10. `application_name` is what makes this pool distinguishable
+      // from the export pool in `pg_stat_activity`.
+      max: this.maxConnections,
+      application_name: SUBMIT_QUEUE_APPLICATION_NAME,
       ...(this.drainConfiguration.notify ? { useListenNotify: true } : {}),
     });
     boss.on('error', (error) => {

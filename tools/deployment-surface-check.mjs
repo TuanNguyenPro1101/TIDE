@@ -33,6 +33,8 @@ const HELM_MAPPING = Object.freeze({
   SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: { valuesPath: 'api.submitQueuePollingIntervalSeconds', resource: 'ConfigMap' },
   SUBMIT_QUEUE_NOTIFY: { valuesPath: 'api.submitQueueNotify', resource: 'ConfigMap' },
   SUBMIT_QUEUE_BATCH_SIZE: { valuesPath: 'api.submitQueueBatchSize', resource: 'ConfigMap' },
+  SUBMIT_QUEUE_MAX_CONNECTIONS: { valuesPath: 'api.submitQueueMaxConnections', resource: 'ConfigMap' },
+  EXPORT_QUEUE_MAX_CONNECTIONS: { valuesPath: 'api.exportQueueMaxConnections', resource: 'ConfigMap' },
   SUBMIT_TIMEOUT_MS: { valuesPath: 'api.submitTimeoutMs', resource: 'ConfigMap' },
 });
 
@@ -60,6 +62,8 @@ const COMPOSE_EXPECTED = Object.freeze({
   SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: '0.5',
   SUBMIT_QUEUE_NOTIFY: 'false',
   SUBMIT_QUEUE_BATCH_SIZE: '1',
+  SUBMIT_QUEUE_MAX_CONNECTIONS: '10',
+  EXPORT_QUEUE_MAX_CONNECTIONS: '10',
   SUBMIT_TIMEOUT_MS: '15000',
 });
 
@@ -272,6 +276,8 @@ function composeEnvironment(configuredComposePath) {
     'SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS',
     'SUBMIT_QUEUE_NOTIFY',
     'SUBMIT_QUEUE_BATCH_SIZE',
+    'SUBMIT_QUEUE_MAX_CONNECTIONS',
+    'EXPORT_QUEUE_MAX_CONNECTIONS',
   ]) delete environment[key];
 
   const result = spawnSync('docker', [

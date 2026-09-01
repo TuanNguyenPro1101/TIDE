@@ -35,6 +35,7 @@ function submitQueue(logger = new JsonLogger()): SubmissionSubmitQueueService {
     new SubmitRecalculationLimiter(1),
     logger,
     { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+    10,
   );
 }
 
@@ -46,6 +47,7 @@ function exportQueue(logger = new JsonLogger()): ExportQueueService {
     new InMemoryExportFileStore(),
     30,
     logger,
+    10,
   );
 }
 

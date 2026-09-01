@@ -285,7 +285,7 @@ hand back:
 ```bash
 ps aux | grep -E "tsx.*src/main.ts|node.*apps/api" | grep -v grep
 docker compose exec -T postgres psql -U tide -d tide \
-  -c "select client_addr, count(*) from pg_stat_activity where application_name='pgboss' group by client_addr;"
+  -c "select client_addr, count(*) from pg_stat_activity where application_name like 'pgboss%' group by client_addr;"
 ```
 
 One `pgboss` client address is correct. **Two means someone else is eating your

@@ -111,6 +111,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       new JsonLogger(),
+      10,
     );
 
     await (queue as unknown as {
@@ -140,6 +141,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      10,
     );
 
     await (queue as unknown as {
@@ -162,6 +164,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       logger,
+      10,
     );
 
     await (queue as unknown as {
@@ -196,6 +199,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       logger,
+      10,
     );
 
     await (queue as unknown as {
@@ -226,6 +230,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       logger,
+      10,
     );
 
     await (queue as unknown as {
@@ -262,6 +267,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       logger,
+      10,
     );
 
     await expect((queue as unknown as {
@@ -288,6 +294,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      10,
     );
 
     await expect((queue as unknown as {
@@ -369,6 +376,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      10,
     );
     const boss = {
       findJobs: vi.fn().mockResolvedValue([
@@ -410,6 +418,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      10,
     );
     const calls: string[] = [];
     const boss = {
@@ -475,6 +484,7 @@ describe('xlsx export queue boundary', () => {
       store,
       30,
       new JsonLogger(),
+      10,
     );
 
     await (queue as unknown as {

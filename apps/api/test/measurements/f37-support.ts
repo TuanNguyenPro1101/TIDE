@@ -672,6 +672,7 @@ export async function createF37Fixture(
       limiter,
       logger,
       drainConfiguration ?? { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      maxConnections,
     );
     if (queueExpected) await queue.start();
     const coordinator = new SubmissionSubmitCoordinatorService(repositoryFactory, fileStore, createCalcEngine, processor, queue, limiter, 15_000, logger);

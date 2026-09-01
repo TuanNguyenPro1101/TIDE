@@ -39,6 +39,7 @@ describe('D65 queued submit recovery', () => {
       new SubmitRecalculationLimiter(1),
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+      10,
     );
 
     await (queue as unknown as {
