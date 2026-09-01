@@ -73,6 +73,20 @@ describe('F50 queue-drain configuration', () => {
     expect(enabled.SUBMIT_QUEUE_NOTIFY).toBe(true);
   });
 
+  it('refuses a polling interval pg-boss would assert on', () => {
+    // pg-boss asserts pollingIntervalSeconds >= 0.5 (attorney.js:498). Without
+    // this bound the pod boots and then dies inside the library, naming no
+    // variable. Assert the behaviour at the boundary, not the constant.
+    expect(() => apiEnvironmentSchema.parse({
+      ...environmentBase,
+      SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: '0.25',
+    })).toThrow();
+    expect(apiEnvironmentSchema.parse({
+      ...environmentBase,
+      SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: '0.5',
+    }).SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS).toBe(0.5);
+  });
+
   it('passes all three values to the real pg-boss construction seam', async () => {
     const queue = queueService({ pollingIntervalSeconds: 1.5, notify: true, batchSize: 3 });
 

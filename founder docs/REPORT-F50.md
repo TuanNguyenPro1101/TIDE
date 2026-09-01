@@ -142,6 +142,58 @@ The collected f50-wiring.test.ts was run once per deliberate source perturbation
 
 The product change preserves today's defaults and proposes no production value. deploy/helm/tide/templates/configmap.yaml, deploy/helm/tide/values.yaml, and docker-compose.yml do not carry the new variables; F50 is therefore code-only and applying a recommendation needs a separate deployment round. The existing F49 DATABASE_MAX_CONNECTIONS omission from those surfaces is recorded for that round and was not fixed here.
 
+## Orchestrator corrections at merge
+
+Added by Claude while verifying this handback. The measurements above are left
+exactly as the round recorded them; what follows corrects two readings of them
+and records one inline source fix.
+
+**1 — the Part B screening row labelled `A4` did not run arm A4.**
+
+Arm A4 is defined in the brief as notify plus
+`{ pollingIntervalSeconds: 0.5, notifyPollingIntervalSeconds: 0.5 }`. The
+product change carries three values — `pollingIntervalSeconds`, `notify`,
+`batchSize` — and `notifyPollingIntervalSeconds` appears nowhere in it; it
+exists only in Part A's own arm table (`f50.ts:72`). So on the product path that
+row ran with notify on, a 500 ms base poll, and `notifyPollingInterval` left at
+its default `Math.max(30000, 500)` = **30,000 ms**.
+
+The artifact shows exactly that. Its fifteen queued completions were:
+
+```text
+1626, 1631, 1660, 1689, 1716, 2452, 2469, 2470, 2478,
+30919, 32470, 32518, 32524, 32526, 60919
+```
+
+Nine drain promptly; the rest sit on one or two thirty-second backstops. **That
+is P3's mechanism reappearing on the product path, not a defect in A4**, and the
+sentence a reader would otherwise take from the table — "notify with a fast poll
+is catastrophic" — is not supported by anything measured here. That combination
+remains untested on the product path, and testing it would first require the
+product to be able to express it.
+
+`F50_SCREENING`'s `A4` entry should therefore be read as
+`notify + 0.5 s base poll + 30 s notify backstop`. It does not change the
+verdict: A2 was selected, and A2 has notify off.
+
+**2 — `F50_DISPATCH_GAPS_MS` at admission 4 contains no intra-wave gap.**
+
+A gap is `handler entry of job n − processor exit of job n−1`. At admission 4
+one job queues per wave over five waves, so all four recorded gaps
+(`887.331, 833.835, 854.295, 832.849`) cross a wave boundary and measure the
+workload's own cadence, not drain latency. The intra-wave gaps for the selected
+arm are the `2–5 ms` values in the admission-2 and admission-3 series. Read the
+passing point's series as wave spacing.
+
+**3 — inline fix: the polling interval now refuses a value pg-boss would assert
+on.** `SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS` was `z.coerce.number().positive()`
+while pg-boss asserts `>= 0.5` (`attorney.js:498`), so `0.25` passed zod and
+would have killed the pod inside the library, naming no variable. Now
+`.min(0.5)`, with a case in `f50-wiring.test.ts` asserting both the refusal at
+`0.25` and acceptance at `0.5`. **Watched red**: with the bound removed the new
+case fails and the other three pass; restored, all four pass. That gap was the
+brief's, not the round's.
+
 ## What you could not do
 
 This round did not measure x86_64 production hardware, multiple API replicas or worker processes, the 18-unit stress shape, localConcurrency, burstWhenReadyExceeds, notify behavior across rolling upgrades or dropped listeners, or the export queue. It did not prove deployment readiness. No required local step was blocked.
