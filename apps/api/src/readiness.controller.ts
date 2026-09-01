@@ -19,7 +19,19 @@ export class ReadinessController {
     const databaseReady = await this.readiness.check();
     const submitStartup = this.submitQueue.getStatus().state;
     const exportStartup = this.exportQueue.getStatus().state;
-    const ready = databaseReady && submitStartup !== 'unavailable';
+    // Gate on the submit queue being fully connected, not merely "not
+    // unavailable". A 'starting' window lasts ~31 s (six retries with backoff)
+    // and re-arms on the next enqueue, so `!== 'unavailable'` reported ready
+    // for exactly the window in which a load-shed submit strands: it commits
+    // PROCESSING and then the enqueue that follows fails, so a pod that answers
+    // during 'starting' actively creates broken state.
+    //
+    // exportStartup stays computed and reported but out of `ready` on purpose.
+    // A dead export queue fails exports cleanly with a recorded state and a
+    // reconciler that retries — no broken state is created — and the chart runs
+    // one API replica, so gating on it would turn a degraded export path into a
+    // total outage of submit, drafts and reporting.
+    const ready = databaseReady && submitStartup === 'connected';
     response.status(ready ? 200 : 503).json(apiReadinessResponseSchema.parse({
       status: ready ? 'ready' : 'not_ready', service: 'api', version: process.env.TIDE_REVISION ?? 'unknown',
       checks: { database: { state: databaseReady ? 'ok' : 'failed' }, submitQueue: { startup: submitStartup }, exportQueue: { startup: exportStartup } },

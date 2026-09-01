@@ -18,6 +18,7 @@ export const EXPORT_GENERATORS = Symbol('EXPORT_GENERATORS');
 export const EXPORT_FILE_STORE = Symbol('EXPORT_FILE_STORE');
 export const EXPORT_RETENTION_DAYS = Symbol('EXPORT_RETENTION_DAYS');
 export const EXPORT_QUEUE_MAX_CONNECTIONS = Symbol('EXPORT_QUEUE_MAX_CONNECTIONS');
+export const EXPORT_QUEUE_DRAIN_CONFIGURATION = Symbol('EXPORT_QUEUE_DRAIN_CONFIGURATION');
 export const EXPORT_QUEUE_NAME = 'tide-export-xlsx';
 // pg-boss defaults `application_name` to the bare string `pgboss`; a supplied
 // name wins. The `pgboss-` prefix keeps the five `LIKE 'pgboss%'` guards
@@ -33,6 +34,22 @@ const EXPORT_RETENTION_CRON = '0 3 * * *';
  * working; naming the zone is what makes that true.
  */
 const EXPORT_RETENTION_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+// Mirrors the submit queue (`submit-queue.service.ts:34-39`). A boot-only
+// reconcile leaves an export whose worker died after start stuck QUEUED/RUNNING
+// until the pod restarts; a periodic run closes that.
+export const EXPORT_RECONCILE_INTERVAL_MS = 60_000;
+// `create()` writes the export_request row and then enqueues, in two separate
+// commits (`application.service.ts:39` then `:50`). A reconcile tick landing
+// between them sees a QUEUED row with no live job. Keep a just-requested export
+// out of worker-loss recovery for two scans so a normal handoff is not failed.
+export const EXPORT_HANDOFF_GRACE_MS = EXPORT_RECONCILE_INTERVAL_MS * 2;
+
+export type ExportQueueDrainConfiguration = {
+  readonly pollingIntervalSeconds: number;
+  readonly notify: boolean;
+  readonly batchSize: number;
+};
 
 type RetentionJob = Record<string, never>;
 type BossJob<T> = Job<T>;
@@ -68,8 +85,17 @@ interface BossClient {
   on(event: string, listener: (value: unknown) => void): void;
   start(): Promise<BossClient>;
   stop(options?: StopOptions): Promise<void>;
-  createQueue(name: string): Promise<void>;
+  createQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
+  // createQueue's SQL ends `ON CONFLICT DO NOTHING` (pg-boss/dist/plans.js:523),
+  // so on any database where the queue already exists `notify` is silently
+  // discarded. updateQueue is what actually applies it.
+  updateQueue(name: string, options?: { readonly notify?: boolean }): Promise<void>;
   work<T>(name: string, handler: (jobs: BossJob<T>[]) => Promise<void>): Promise<string>;
+  work<T>(
+    name: string,
+    options: { readonly pollingIntervalSeconds: number; readonly batchSize: number },
+    handler: (jobs: BossJob<T>[]) => Promise<void>,
+  ): Promise<string>;
   findJobs<T>(name: string): Promise<JobWithMetadata<T>[]>;
   send(name: string, data: ExportJob, options: { readonly retryLimit: number }): Promise<string | null>;
   schedule(
@@ -93,6 +119,7 @@ interface BossModule {
 export class ExportQueueService {
   private boss: BossClient | undefined;
   private startPromise: Promise<void> | undefined;
+  private reconciliationTimer: ReturnType<typeof setInterval> | undefined;
   private queueStatus: QueueStartStatus = toQueueStartStatus('unavailable', 0, null);
 
   constructor(
@@ -108,6 +135,8 @@ export class ExportQueueService {
     private readonly retentionDays: number,
     @Inject(JsonLogger)
     private readonly logger: JsonLogger,
+    @Inject(EXPORT_QUEUE_DRAIN_CONFIGURATION)
+    private readonly drainConfiguration: ExportQueueDrainConfiguration,
     @Inject(EXPORT_QUEUE_MAX_CONNECTIONS)
     private readonly maxConnections: number,
   ) {}
@@ -184,6 +213,8 @@ export class ExportQueueService {
     if (this.startPromise) await this.startPromise;
     const boss = this.boss;
     this.boss = undefined;
+    if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
+    this.reconciliationTimer = undefined;
     if (!boss) return;
     await boss.stop({ graceful: true, timeout: 30_000 });
   }
@@ -205,6 +236,9 @@ export class ExportQueueService {
       // `pg_stat_activity`.
       max: this.maxConnections,
       application_name: EXPORT_QUEUE_APPLICATION_NAME,
+      // LISTEN/NOTIFY wakeups are a constructor-level opt-in; only add the key
+      // when enabled so the default construction is byte-identical to before.
+      ...(this.drainConfiguration.notify ? { useListenNotify: true } : {}),
     });
     boss.on('error', (error) => {
       this.logger.error(
@@ -223,6 +257,8 @@ export class ExportQueueService {
       );
     } catch (error) {
       this.boss = undefined;
+      if (this.reconciliationTimer !== undefined) clearInterval(this.reconciliationTimer);
+      this.reconciliationTimer = undefined;
       await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
       throw error;
     }
@@ -238,11 +274,28 @@ export class ExportQueueService {
     await boss.start();
     // pg-boss 12 fetches a batch for every handler invocation. The queue is
     // created explicitly before both work and send; relying on implicit
-    // queue creation was the v7 behaviour we are removing.
-    await boss.createQueue(EXPORT_QUEUE_NAME);
-    await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME);
+    // queue creation was the v7 behaviour we are removing. createQueue's SQL
+    // ends `ON CONFLICT DO NOTHING`, so updateQueue is what applies `notify`
+    // on a database where the queue already exists.
+    const notify = { notify: this.drainConfiguration.notify };
+    await boss.createQueue(EXPORT_QUEUE_NAME, notify);
+    await boss.updateQueue(EXPORT_QUEUE_NAME, notify);
+    await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME, notify);
+    await boss.updateQueue(EXPORT_RETENTION_QUEUE_NAME, notify);
     await this.reconcilePendingExports(boss);
-    await boss.work<ExportJob>(EXPORT_QUEUE_NAME, async (jobs) => this.process(jobs));
+    // The poll interval is a `work()` option, not a constructor option:
+    // `checkWorkArgs` re-applies pg-boss's 2,000 ms default to whatever is
+    // passed to `work()` (attorney.js:325, :499-501). The retention queue is
+    // fed by a once-a-day cron with nobody waiting, so it keeps that default
+    // and takes no options.
+    await boss.work<ExportJob>(
+      EXPORT_QUEUE_NAME,
+      {
+        pollingIntervalSeconds: this.drainConfiguration.pollingIntervalSeconds,
+        batchSize: this.drainConfiguration.batchSize,
+      },
+      async (jobs) => this.process(jobs),
+    );
     await boss.work<RetentionJob>(EXPORT_RETENTION_QUEUE_NAME, async (jobs) => this.processRetention(jobs));
     // schedule is an upsert in pg-boss. Calling it on every API start keeps
     // the schedule present and is safe when several API pods start together.
@@ -253,6 +306,17 @@ export class ExportQueueService {
       { tz: EXPORT_RETENTION_TIMEZONE },
     );
     this.boss = boss;
+    // A boot-only reconcile cannot see a worker that dies after start. Match
+    // the submit queue's 60-second periodic run (submit-queue.service.ts:289).
+    this.reconciliationTimer = setInterval(() => {
+      void this.reconcilePendingExports(boss).catch((error: unknown) => {
+        this.logger.error(
+          { event: 'export_reconcile_failed', error: error instanceof Error ? error.message : String(error) },
+          'ExportQueue',
+        );
+      });
+    }, EXPORT_RECONCILE_INTERVAL_MS);
+    this.reconciliationTimer.unref?.();
   }
 
   private async process(jobs: BossJob<ExportJob>[]): Promise<void> {
@@ -321,6 +385,24 @@ export class ExportQueueService {
       for (const pending of await repository.findPending()) {
         const key = `${tenantId}:${pending.exportId}`;
         if (liveExports.has(key)) continue;
+        // The row was written before its pg-boss job; a periodic tick can land
+        // in that gap. Skip a just-requested export so a normal handoff is not
+        // failed, and log it so a genuinely stuck one is still visible.
+        const handoffAgeMs = Date.now() - pending.requestedAt.getTime();
+        if (handoffAgeMs < EXPORT_HANDOFF_GRACE_MS) {
+          this.logger.log(
+            {
+              event: 'export_reconcile_handoff_pending',
+              exportId: pending.exportId,
+              tenantId,
+              requestedAt: pending.requestedAt.toISOString(),
+              handoffAgeMs,
+              handoffGraceMs: EXPORT_HANDOFF_GRACE_MS,
+            },
+            'ExportQueue',
+          );
+          continue;
+        }
         await repository.markFailed(pending.exportId, 'WORKER_LOST');
         this.logger.warn(
           { event: 'export_reconciled_worker_lost', exportId: pending.exportId, tenantId },

@@ -26,6 +26,7 @@ interface ExportRequestRow {
   state: string;
   file_id: string | null;
   error: string | null;
+  requested_at: Date;
 }
 
 function uuid(value: string): unknown {
@@ -41,10 +42,11 @@ function record(row: ExportRequestRow): ExportRequestRecord {
     state: exportStateSchema.parse(row.state),
     fileId: row.file_id,
     error: row.error,
+    requestedAt: row.requested_at,
   };
 }
 
-const columns = sql`export_id, tenant_id, submission_id, format, state, file_id, error`;
+const columns = sql`export_id, tenant_id, submission_id, format, state, file_id, error, requested_at`;
 
 export class PostgresExportRepository implements TenantExportRepository {
   constructor(

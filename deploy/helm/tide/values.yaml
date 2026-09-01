@@ -36,6 +36,13 @@ api:
   submitQueuePollingIntervalSeconds: 0.5
   submitQueueNotify: false
   submitQueueBatchSize: 1
+  # The export queue pays the same 2 s idle poll the submit queue did before
+  # F50. 0.5 can only shorten the wait, never lengthen it; the cost is about
+  # +90 fetches/min on this one worked queue. The retention queue keeps
+  # pg-boss's default — a once-a-day cron with nobody waiting on it.
+  exportQueuePollingIntervalSeconds: 0.5
+  exportQueueNotify: false
+  exportQueueBatchSize: 1
   # Each pg-boss client owns its own connection pool. 10 is what node-postgres
   # applies when unset, named here so the per-pod budget is legible:
   # replicas x (databaseMaxConnections + submitQueueMaxConnections +

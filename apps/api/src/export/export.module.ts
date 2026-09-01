@@ -13,10 +13,12 @@ import {
   EXPORT_FILE_STORE,
   EXPORT_GENERATORS,
   EXPORT_QUEUE_DATABASE_URL,
+  EXPORT_QUEUE_DRAIN_CONFIGURATION,
   EXPORT_QUEUE_MAX_CONNECTIONS,
   EXPORT_RETENTION_DAYS,
   EXPORT_REPOSITORY_FACTORY,
   ExportQueueService,
+  type ExportQueueDrainConfiguration,
 } from './queue.service';
 import { EXPORT_SUBMISSION_REPOSITORY_FACTORY } from './export.tokens';
 import type { ExportFileStore, ExportGenerator, ExportRepositoryFactory } from './types';
@@ -32,6 +34,7 @@ export interface ExportModuleOptions {
   readonly databaseUrl: string;
   readonly retentionDays: number;
   readonly maxConnections: number;
+  readonly drainConfiguration: ExportQueueDrainConfiguration;
   readonly logger: JsonLogger;
 }
 
@@ -49,6 +52,7 @@ export class ExportModule {
         { provide: EXPORT_WORKBOOK_FILE_STORE, useValue: options.workbookFileStore },
         { provide: EXPORT_CALC_ENGINE_FACTORY, useValue: options.engineFactory },
         { provide: EXPORT_QUEUE_DATABASE_URL, useValue: options.databaseUrl },
+        { provide: EXPORT_QUEUE_DRAIN_CONFIGURATION, useValue: options.drainConfiguration },
         { provide: EXPORT_QUEUE_MAX_CONNECTIONS, useValue: options.maxConnections },
         { provide: EXPORT_RETENTION_DAYS, useValue: options.retentionDays },
         { provide: EXPORT_FILE_STORE, useValue: options.exportFileStore },

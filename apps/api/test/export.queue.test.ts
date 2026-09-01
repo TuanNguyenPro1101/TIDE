@@ -66,6 +66,10 @@ class FakeExportRepository implements TenantExportRepository {
     state: 'QUEUED',
     fileId: null,
     error: null,
+    // Recent on purpose: the reconciler's handoff grace keys on this, and a
+    // fixture that ages the shared base would pass whether or not the grace
+    // works. A test that needs an orphan past the grace ages its own row.
+    requestedAt: new Date(),
   };
 
   async create(): Promise<ExportRequestRecord> { return this.record; }
@@ -111,6 +115,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -141,6 +146,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -164,6 +170,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       logger,
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -199,6 +206,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       logger,
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -230,6 +238,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       logger,
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -267,6 +276,7 @@ describe('xlsx export queue boundary', () => {
       fileStore,
       30,
       logger,
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -294,6 +304,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 
@@ -342,6 +353,9 @@ describe('xlsx export queue boundary', () => {
       ...new FakeExportRepository().record,
       exportId: IDS.exportId,
       state: 'RUNNING',
+      // Older than the handoff grace so worker-loss recovery applies. Aged on
+      // this row, not the shared base — a stale base would pass either way.
+      requestedAt: new Date(Date.now() - 10 * 60_000),
     };
     const fresh: ExportRequestRecord = {
       ...new FakeExportRepository().record,
@@ -376,6 +390,7 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
     const boss = {
@@ -418,20 +433,26 @@ describe('xlsx export queue boundary', () => {
       new InMemoryExportFileStore(),
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
     const calls: string[] = [];
     const boss = {
       start: vi.fn(async () => { calls.push('start'); }),
       createQueue: vi.fn(async (name: string) => { calls.push(`createQueue:${name}`); }),
+      updateQueue: vi.fn(async (name: string) => { calls.push(`updateQueue:${name}`); }),
       findJobs: vi.fn(async () => { calls.push('findJobs'); return []; }),
       work: vi.fn(async (name: string) => { calls.push(`work:${name}`); return 'worker'; }),
       schedule: vi.fn(async () => { calls.push('schedule'); }),
+      stop: vi.fn(async () => { calls.push('stop'); }),
     };
 
     await (queue as unknown as {
       startWithClient(value: typeof boss): Promise<void>;
     }).startWithClient(boss);
+    // startWithClient arms the 60s periodic reconciler; stop it so it cannot
+    // fire into a later test in this file.
+    await (queue as unknown as { onApplicationShutdown(): Promise<void> }).onApplicationShutdown();
 
     expect(boss.schedule).toHaveBeenCalledWith(
       'tide-export-retention',
@@ -444,6 +465,11 @@ describe('xlsx export queue boundary', () => {
     // process starts adding to it.
     expect(calls.indexOf('createQueue:tide-export-xlsx')).toBeLessThan(calls.indexOf('findJobs'));
     expect(calls.indexOf('findJobs')).toBeLessThan(calls.indexOf('work:tide-export-xlsx'));
+    // notify reaches both createQueue and updateQueue for both queues.
+    expect(boss.createQueue).toHaveBeenCalledWith('tide-export-xlsx', { notify: false });
+    expect(boss.updateQueue).toHaveBeenCalledWith('tide-export-xlsx', { notify: false });
+    expect(boss.createQueue).toHaveBeenCalledWith('tide-export-retention', { notify: false });
+    expect(boss.updateQueue).toHaveBeenCalledWith('tide-export-retention', { notify: false });
   });
 
   it('expires old DONE objects, keeps young objects readable, and preserves file_id in the row', async () => {
@@ -484,6 +510,7 @@ describe('xlsx export queue boundary', () => {
       store,
       30,
       new JsonLogger(),
+      { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
     );
 

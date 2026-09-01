@@ -19,6 +19,9 @@ data:
   SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: {{ .Values.api.submitQueuePollingIntervalSeconds | quote }}
   SUBMIT_QUEUE_NOTIFY: {{ .Values.api.submitQueueNotify | quote }}
   SUBMIT_QUEUE_BATCH_SIZE: {{ .Values.api.submitQueueBatchSize | quote }}
+  EXPORT_QUEUE_POLLING_INTERVAL_SECONDS: {{ .Values.api.exportQueuePollingIntervalSeconds | quote }}
+  EXPORT_QUEUE_NOTIFY: {{ .Values.api.exportQueueNotify | quote }}
+  EXPORT_QUEUE_BATCH_SIZE: {{ .Values.api.exportQueueBatchSize | quote }}
   SUBMIT_QUEUE_MAX_CONNECTIONS: {{ .Values.api.submitQueueMaxConnections | quote }}
   EXPORT_QUEUE_MAX_CONNECTIONS: {{ .Values.api.exportQueueMaxConnections | quote }}
   SUBMIT_TIMEOUT_MS: {{ .Values.api.submitTimeoutMs | quote }}

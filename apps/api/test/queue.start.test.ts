@@ -47,6 +47,7 @@ function exportQueue(logger = new JsonLogger()): ExportQueueService {
     new InMemoryExportFileStore(),
     30,
     logger,
+    { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
     10,
   );
 }

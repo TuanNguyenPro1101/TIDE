@@ -10,6 +10,8 @@ export interface ExportRequestRecord {
   readonly fileId: string | null;
   /** A stable error code, never an exception message. */
   readonly error: string | null;
+  /** When the request row was written. The reconciler's handoff-grace anchor. */
+  readonly requestedAt: Date;
 }
 
 export interface CreateExportRecordInput {
