@@ -22,6 +22,7 @@ import { SubmissionSubmitProcessorService, SubmitRecalculationLimiter } from '..
 import { SubmissionSubmitQueueService, SUBMIT_QUEUE_NAME } from '../../src/submission/submit-queue.service';
 import { RequestContextProvider } from '../../src/http/request-context';
 import type { SubmissionSubmitJob } from '../../src/submission/types';
+import type { SubmitQueueDrainConfiguration } from '../../src/submission/tokens';
 import { createTestDatabase, type TestDatabase } from '../support/test-database';
 import {
   captureDatabaseMeasurementManifest,
@@ -617,6 +618,7 @@ export async function createF37Fixture(
   state: F37StatisticsState,
   maxConnections = 10,
   submitMaxConcurrentRecalculations = 2,
+  drainConfiguration?: SubmitQueueDrainConfiguration,
 ): Promise<F37Fixture> {
   const testDatabase = await createTestDatabase();
   let runtimeDatabase: TideDatabase | undefined;
@@ -663,7 +665,14 @@ export async function createF37Fixture(
     const limiter = new SubmitRecalculationLimiter(submitMaxConcurrentRecalculations);
     const processor = new SubmissionSubmitProcessorService(repositoryFactory, fileStore, createCalcEngine);
     const logger = new SilentMeasurementLogger();
-    queue = new SubmissionSubmitQueueService(queueUrl, processor, repositoryFactory, limiter, logger);
+    queue = new SubmissionSubmitQueueService(
+      queueUrl,
+      processor,
+      repositoryFactory,
+      limiter,
+      logger,
+      drainConfiguration ?? { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
+    );
     if (queueExpected) await queue.start();
     const coordinator = new SubmissionSubmitCoordinatorService(repositoryFactory, fileStore, createCalcEngine, processor, queue, limiter, 15_000, logger);
     const sourceManifest = await assertLiveSourceCoordinates(ownerDatabase, measuredEntityIds, selectedPeriodIds, expectedValues, receiptCount, sourceInsert.directInsertCount, openingLoadCount);

@@ -94,6 +94,16 @@ export const apiEnvironmentSchema = z.object({
   /** Maximum connections in the API-owned database pool. */
   DATABASE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
   /**
+   * Base interval between submit-queue worker polls, in seconds. pg-boss
+   * asserts this is at least 0.5 (`attorney.js:498`); rejecting it here fails
+   * boot with a named variable instead of a library assertion.
+   */
+  SUBMIT_QUEUE_POLLING_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
+  /** Enable PostgreSQL LISTEN/NOTIFY wakeups for the submit queue. */
+  SUBMIT_QUEUE_NOTIFY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  /** Number of submit jobs fetched by one worker callback. */
+  SUBMIT_QUEUE_BATCH_SIZE: z.coerce.number().int().positive().default(1),
+  /**
    * D28 fallback 4 — when to stop waiting, which is **not** the performance
    * budget. §5b's `< 3s, p95 < 2s` is the number we measure against and must
    * never loosen; this is the point at which a request is handed to the queue

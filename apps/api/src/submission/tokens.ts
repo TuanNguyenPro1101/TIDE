@@ -8,4 +8,11 @@ export const SUBMIT_RECALCULATION_LIMITER = Symbol('SUBMIT_RECALCULATION_LIMITER
 export const SUBMIT_MAX_CONCURRENT_RECALCULATIONS = Symbol('SUBMIT_MAX_CONCURRENT_RECALCULATIONS');
 export const SUBMIT_TIMEOUT_MS = Symbol('SUBMIT_TIMEOUT_MS');
 export const SUBMIT_QUEUE_DATABASE_URL = Symbol('SUBMIT_QUEUE_DATABASE_URL');
+export const SUBMIT_QUEUE_DRAIN_CONFIGURATION = Symbol('SUBMIT_QUEUE_DRAIN_CONFIGURATION');
 export const SUBMIT_QUEUE_LOGGER = Symbol('SUBMIT_QUEUE_LOGGER');
+
+export type SubmitQueueDrainConfiguration = {
+  readonly pollingIntervalSeconds: number;
+  readonly notify: boolean;
+  readonly batchSize: number;
+};

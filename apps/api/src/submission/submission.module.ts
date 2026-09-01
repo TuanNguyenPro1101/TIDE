@@ -12,12 +12,14 @@ import {
   SUBMISSION_SUBMIT_QUEUE,
   SUBMIT_MAX_CONCURRENT_RECALCULATIONS,
   SUBMIT_QUEUE_DATABASE_URL,
+  SUBMIT_QUEUE_DRAIN_CONFIGURATION,
   SUBMIT_QUEUE_LOGGER,
   SUBMIT_RECALCULATION_LIMITER,
   SUBMIT_TIMEOUT_MS,
   SUBMISSION_REPOSITORY_FACTORY,
   WORKBOOK_FILE_STORE,
 } from './tokens';
+import type { SubmitQueueDrainConfiguration } from './tokens';
 import { SubmissionSubmitCoordinatorService } from './submit-coordinator.service';
 import { SubmissionSubmitProcessorService, SubmitRecalculationLimiter } from './submit-processing.service';
 import { SubmissionSubmitQueueService } from './submit-queue.service';
@@ -31,6 +33,7 @@ export interface SubmissionModuleOptions {
   readonly databaseUrl: string;
   readonly submitMaxConcurrentRecalculations: number;
   readonly submitTimeoutMs: number;
+  readonly submitQueueDrainConfiguration: SubmitQueueDrainConfiguration;
   readonly logger: JsonLogger;
 }
 
@@ -64,6 +67,7 @@ export class SubmissionModule {
           useValue: options.submitMaxConcurrentRecalculations,
         },
         { provide: SUBMIT_TIMEOUT_MS, useValue: options.submitTimeoutMs },
+        { provide: SUBMIT_QUEUE_DRAIN_CONFIGURATION, useValue: options.submitQueueDrainConfiguration },
         { provide: SUBMIT_QUEUE_DATABASE_URL, useValue: options.databaseUrl },
         { provide: SUBMIT_QUEUE_LOGGER, useValue: options.logger },
       ],
