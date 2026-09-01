@@ -127,6 +127,7 @@ export class AppModule implements NestModule {
             notify: environment.SUBMIT_QUEUE_NOTIFY,
             batchSize: environment.SUBMIT_QUEUE_BATCH_SIZE,
           },
+          submitQueueMaxConnections: environment.SUBMIT_QUEUE_MAX_CONNECTIONS,
           logger: new JsonLogger(),
         }),
         IssuanceModule.forRoot({ database }),
@@ -140,6 +141,7 @@ export class AppModule implements NestModule {
           engineFactory: createCalcEngine,
           databaseUrl: environment.DATABASE_URL,
           retentionDays: environment.EXPORT_RETENTION_DAYS,
+          maxConnections: environment.EXPORT_QUEUE_MAX_CONNECTIONS,
           logger: new JsonLogger(),
         }),
         TemplatePublishModule.forRoot({

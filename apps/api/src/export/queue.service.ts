@@ -17,7 +17,12 @@ export const EXPORT_REPOSITORY_FACTORY = Symbol('EXPORT_REPOSITORY_FACTORY');
 export const EXPORT_GENERATORS = Symbol('EXPORT_GENERATORS');
 export const EXPORT_FILE_STORE = Symbol('EXPORT_FILE_STORE');
 export const EXPORT_RETENTION_DAYS = Symbol('EXPORT_RETENTION_DAYS');
+export const EXPORT_QUEUE_MAX_CONNECTIONS = Symbol('EXPORT_QUEUE_MAX_CONNECTIONS');
 export const EXPORT_QUEUE_NAME = 'tide-export-xlsx';
+// pg-boss defaults `application_name` to the bare string `pgboss`; a supplied
+// name wins. The `pgboss-` prefix keeps the five `LIKE 'pgboss%'` guards
+// counting this pool. Paired with `pgboss-submit` in submit-queue.service.ts.
+export const EXPORT_QUEUE_APPLICATION_NAME = 'pgboss-export';
 export const EXPORT_RETENTION_QUEUE_NAME = 'tide-export-retention';
 const EXPORT_RETENTION_CRON = '0 3 * * *';
 /**
@@ -103,6 +108,8 @@ export class ExportQueueService {
     private readonly retentionDays: number,
     @Inject(JsonLogger)
     private readonly logger: JsonLogger,
+    @Inject(EXPORT_QUEUE_MAX_CONNECTIONS)
+    private readonly maxConnections: number,
   ) {}
 
   getStatus(): QueueStartStatus {
@@ -192,6 +199,12 @@ export class ExportQueueService {
       // The API keeps pg-boss's maintenance loop. Its queue/job grants are
       // provisioned beside the schema, so expiry and retention still run here.
       supervise: true,
+      // pg-boss forwards its whole config to `new pg.Pool` (`db.js:29`); `max`
+      // bounds this client's own pool (node-postgres would otherwise apply 10),
+      // and `application_name` separates it from the submit pool in
+      // `pg_stat_activity`.
+      max: this.maxConnections,
+      application_name: EXPORT_QUEUE_APPLICATION_NAME,
     });
     boss.on('error', (error) => {
       this.logger.error(

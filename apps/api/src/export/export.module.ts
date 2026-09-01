@@ -13,6 +13,7 @@ import {
   EXPORT_FILE_STORE,
   EXPORT_GENERATORS,
   EXPORT_QUEUE_DATABASE_URL,
+  EXPORT_QUEUE_MAX_CONNECTIONS,
   EXPORT_RETENTION_DAYS,
   EXPORT_REPOSITORY_FACTORY,
   ExportQueueService,
@@ -30,6 +31,7 @@ export interface ExportModuleOptions {
   readonly engineFactory: () => ICalcEngine;
   readonly databaseUrl: string;
   readonly retentionDays: number;
+  readonly maxConnections: number;
   readonly logger: JsonLogger;
 }
 
@@ -47,6 +49,7 @@ export class ExportModule {
         { provide: EXPORT_WORKBOOK_FILE_STORE, useValue: options.workbookFileStore },
         { provide: EXPORT_CALC_ENGINE_FACTORY, useValue: options.engineFactory },
         { provide: EXPORT_QUEUE_DATABASE_URL, useValue: options.databaseUrl },
+        { provide: EXPORT_QUEUE_MAX_CONNECTIONS, useValue: options.maxConnections },
         { provide: EXPORT_RETENTION_DAYS, useValue: options.retentionDays },
         { provide: EXPORT_FILE_STORE, useValue: options.exportFileStore },
         { provide: JsonLogger, useValue: options.logger },

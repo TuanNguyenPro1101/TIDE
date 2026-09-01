@@ -580,7 +580,7 @@ async function countPgbossConnections(database: TideDatabase): Promise<number> {
   const result = await sql<{ readonly count: number }>`
     SELECT count(*)::int AS count
     FROM pg_stat_activity
-    WHERE application_name = 'pgboss'
+    WHERE application_name LIKE 'pgboss%'
   `.execute(database);
   return Number(result.rows[0]?.count ?? 0);
 }

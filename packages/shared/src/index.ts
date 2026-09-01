@@ -104,6 +104,15 @@ export const apiEnvironmentSchema = z.object({
   /** Number of submit jobs fetched by one worker callback. */
   SUBMIT_QUEUE_BATCH_SIZE: z.coerce.number().int().positive().default(1),
   /**
+   * Maximum connections in each pg-boss client's own pool. pg-boss passes its
+   * whole config object to `new pg.Pool`, so a `max` set in the constructor
+   * options reaches the pool. Without it node-postgres applies its own `max: 10`
+   * — so 10 is the value already in force today, named here so a DBA can see it
+   * and PTSC can provision `R × (application + submit-queue + export-queue)`.
+   */
+  SUBMIT_QUEUE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
+  EXPORT_QUEUE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
+  /**
    * D28 fallback 4 — when to stop waiting, which is **not** the performance
    * budget. §5b's `< 3s, p95 < 2s` is the number we measure against and must
    * never loosen; this is the point at which a request is handed to the queue

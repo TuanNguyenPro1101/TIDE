@@ -64,3 +64,57 @@ production did not have.
 deployed Secret, refuses if it still names the owner, checks `current_user`, and
 requires the forbidden writes to fail. If that assertion ever goes green against
 an owner credential it has stopped being a control.
+
+## How many connections a pod opens — what to size `max_connections` for
+
+Each API pod holds **three independent connection pools**, one per client:
+
+| Pool | Config key | Chart default |
+|---|---|---|
+| application (Kysely) | `DATABASE_MAX_CONNECTIONS` | 10 |
+| submit queue (pg-boss) | `SUBMIT_QUEUE_MAX_CONNECTIONS` | 10 |
+| export queue (pg-boss) | `EXPORT_QUEUE_MAX_CONNECTIONS` | 10 |
+
+pg-boss forwards its whole constructor config to `new pg.Pool`, so the `max` set
+in each `new PgBoss({...})` bounds that client's pool. Before F52 neither queue
+client set one and node-postgres applied its own `max: 10` — so 10 was already
+the value in force; F52 only made it a named, provisionable number.
+
+**Configured worst case, per pod:**
+
+```
+per replica (shipped)        = DATABASE_MAX_CONNECTIONS
+                             + SUBMIT_QUEUE_MAX_CONNECTIONS
+                             + EXPORT_QUEUE_MAX_CONNECTIONS
+                             = 10 + 10 + 10 = 30
+
+per replica (notify-enabled) = 30 + 1
+```
+
+The `+1` applies only when `SUBMIT_QUEUE_NOTIFY=true`: pg-boss then holds one
+dedicated `LISTEN` connection, and only the submit client has a notify setting
+today. It ships `false`.
+
+| Replicas `R` | Shipped (`R × 30`) | Notify-enabled (`R × 31`) |
+|---:|---:|---:|
+| 1 | 30 | 31 |
+| 2 | 60 | 62 |
+| 3 | 90 | 93 |
+
+This is the number the API alone can demand. **Keycloak, interactive admin
+sessions and PostgreSQL's own superuser reserve (`superuser_reserved_connections`,
+default 3) are additional and must be added on top.** In the Compose topology
+Keycloak shares the same PostgreSQL server; in production it may not.
+
+PostgreSQL's `max_connections` defaults to 100. Nothing in `deploy/` sets it, so
+whoever provisions the server must confirm it clears `R × 30` plus the demand
+above — for the pilot's expected replica count that is a server setting, not a
+TIDE one.
+
+**Observed demand (context, not a cap):** with both pg-boss clients booted at
+the shipped `max: 10` and an 8-send concurrent burst driven at each, the submit
+pool peaked at **8** sessions and the export pool at **8**, sampled every 25 ms
+(`apps/api/test/measurements/f52-connection-budget.test.ts`, ARM64 laptop,
+Compose PostgreSQL 17). That is demand under one synthetic workload; it says
+nothing about the cap, which is proved separately by exceeding a distinctive
+small cap and watching the pool refuse the fourth session.

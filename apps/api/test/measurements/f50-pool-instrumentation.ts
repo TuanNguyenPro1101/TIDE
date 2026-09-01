@@ -52,7 +52,7 @@ export function installF50FetchCounter(counter: F50FetchCounter): () => void {
   };
   const originalQuery = prototype.query;
   prototype.query = function query(this: PgPool, ...args: unknown[]): unknown {
-    if (this.options?.application_name === 'pgboss' && isF50WorkerFetch(args[0])) {
+    if (String(this.options?.application_name ?? '').startsWith('pgboss') && isF50WorkerFetch(args[0])) {
       counter.fetches += 1;
     }
     return originalQuery.apply(this, args);

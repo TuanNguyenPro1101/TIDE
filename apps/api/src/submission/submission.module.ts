@@ -14,6 +14,7 @@ import {
   SUBMIT_QUEUE_DATABASE_URL,
   SUBMIT_QUEUE_DRAIN_CONFIGURATION,
   SUBMIT_QUEUE_LOGGER,
+  SUBMIT_QUEUE_MAX_CONNECTIONS,
   SUBMIT_RECALCULATION_LIMITER,
   SUBMIT_TIMEOUT_MS,
   SUBMISSION_REPOSITORY_FACTORY,
@@ -34,6 +35,7 @@ export interface SubmissionModuleOptions {
   readonly submitMaxConcurrentRecalculations: number;
   readonly submitTimeoutMs: number;
   readonly submitQueueDrainConfiguration: SubmitQueueDrainConfiguration;
+  readonly submitQueueMaxConnections: number;
   readonly logger: JsonLogger;
 }
 
@@ -68,6 +70,7 @@ export class SubmissionModule {
         },
         { provide: SUBMIT_TIMEOUT_MS, useValue: options.submitTimeoutMs },
         { provide: SUBMIT_QUEUE_DRAIN_CONFIGURATION, useValue: options.submitQueueDrainConfiguration },
+        { provide: SUBMIT_QUEUE_MAX_CONNECTIONS, useValue: options.submitQueueMaxConnections },
         { provide: SUBMIT_QUEUE_DATABASE_URL, useValue: options.databaseUrl },
         { provide: SUBMIT_QUEUE_LOGGER, useValue: options.logger },
       ],

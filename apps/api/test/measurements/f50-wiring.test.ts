@@ -45,6 +45,7 @@ function queueService(configuration: { readonly pollingIntervalSeconds: number; 
     new SubmitRecalculationLimiter(1),
     new JsonLogger(),
     configuration,
+    10,
   );
 }
 

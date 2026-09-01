@@ -733,12 +733,12 @@ async function runCell(cell: F37Cell, state: F37StatisticsState): Promise<F37Art
     console.log(JSON.stringify({ kind: 'f37-r2-cell', cell, statisticsState: state, status: artifact.status, outputPath, entityCount: environment.entityCount, directEdgeCount: environment.directEdgeCount, periodCount: environment.periodCount, factCount: environment.factCount, submissionCount: environment.submissionCount, bindingCounts: environment.bindingCounts, workloadCount: fixture.workloadSubmissions.length, c1: c1 ? { cashflow: c1.cashflow.summary, debtPlan: c1.debtPlan.summary, childrenReceiptWitness: c1.cashflow.childrenReceiptWitness } : null, c2: c2?.cell.summary ?? null, c3: c3?.cell.summary ?? null, c4: c4?.cell.summary ?? null, c3StatusCounts: c3?.cell.aggregateStatusCounts ?? null, c4StatusCounts: c4?.cell.aggregateStatusCounts ?? null, reconciliationWitness: reconciliation }));
     return artifact;
   } finally {
-    const live = await sql<{ readonly client_addr: string | null; readonly count: number }>`SELECT client_addr, count(*)::int AS count FROM pg_stat_activity WHERE application_name = 'pgboss' AND datname = current_database() GROUP BY client_addr`.execute(fixture.ownerDatabase).catch(() => ({ rows: [] as { client_addr: string | null; count: number }[] }));
+    const live = await sql<{ readonly client_addr: string | null; readonly count: number }>`SELECT client_addr, count(*)::int AS count FROM pg_stat_activity WHERE application_name LIKE 'pgboss%' AND datname = current_database() GROUP BY client_addr`.execute(fixture.ownerDatabase).catch(() => ({ rows: [] as { client_addr: string | null; count: number }[] }));
     console.log(JSON.stringify({ kind: 'f37-r2-pgboss-live-before-shutdown', rows: live.rows.map((row) => ({ addressPresent: row.client_addr !== null, count: Number(row.count) })) }));
     const holdMs = Number(process.env.F37_R2_HOLD_BEFORE_SHUTDOWN_MS ?? 0);
     if (Number.isSafeInteger(holdMs) && holdMs > 0) await wait(holdMs);
     await fixture.stopQueue();
-    const after = await sql<{ readonly client_addr: string | null; readonly count: number }>`SELECT client_addr, count(*)::int AS count FROM pg_stat_activity WHERE application_name = 'pgboss' AND datname = current_database() GROUP BY client_addr`.execute(fixture.ownerDatabase).catch(() => ({ rows: [] as { client_addr: string | null; count: number }[] }));
+    const after = await sql<{ readonly client_addr: string | null; readonly count: number }>`SELECT client_addr, count(*)::int AS count FROM pg_stat_activity WHERE application_name LIKE 'pgboss%' AND datname = current_database() GROUP BY client_addr`.execute(fixture.ownerDatabase).catch(() => ({ rows: [] as { client_addr: string | null; count: number }[] }));
     console.log(JSON.stringify({ kind: 'f37-r2-pgboss-after-shutdown', rows: after.rows.map((row) => ({ addressPresent: row.client_addr !== null, count: Number(row.count) })) }));
     await fixture.close();
   }
