@@ -1,7 +1,15 @@
 # Kế hoạch ba việc kế tiếp — B2.6, B4.2, C2-FIX
 
-Viết 2026-09-02 tại `520ee76`. Thay phần định cỡ của ba dòng tương ứng trong
+**Phiên bản 2**, 2026-09-02, sau khi founder trả lời ba câu ở mục 5 của v1. Viết
+tại `931f577`. Thay phần định cỡ của ba dòng tương ứng trong
 `TODO-DEPENDENCIES-2026-09-02.md`.
+
+## Revision
+
+v2 đổi ba điều so với v1: **mục 1b mới** trả lời đầy đủ câu hỏi snapshot ở góc độ
+người dùng cuối và quản trị, và ghi lại phán quyết của founder · **công cụ kiểm
+chuỗi được duyệt**, chuyển từ "khuyến nghị" sang "trong kế hoạch" · **B4.2 chạy
+trước buổi diễn PoC** vì ngày diễn còn xa, nên thứ tự ở mục 4 đảo lại.
 
 **Hai trong ba việc bị định cỡ sai trong bảng todos**, và em tìm ra khi mở source
 để lên plan chứ không phải khi làm. Cả hai đều lớn hơn, không nhỏ hơn.
@@ -82,7 +90,8 @@ làm gãy chuỗi"** — và điều đó chỉ có giá trị khi có người 
   mới chạy. Một can thiệp vào dữ liệu đã ký là không đảo ngược được, nên nó không
   bao giờ đi thẳng từ mô tả sang thực thi.
 
-**Phần 2 — công cụ kiểm chuỗi.** Một vòng. `tools/audit-verify.mjs`:
+**Phần 2 — công cụ kiểm chuỗi. Founder đã duyệt 2026-09-02.** Một vòng.
+`tools/audit-verify.mjs`:
 
 - Đi hết `audit_log` theo `seq`, tính lại `payload_hash` và `entry_hash` **đúng
   công thức trigger dùng** (`0007:41-49`), báo dòng đầu tiên lệch.
@@ -101,6 +110,109 @@ nào có mặt, và điều gì thì **không** làm ngoài giờ. Viết thật
 | | Bảng todos nói | Thực tế |
 |---|---|---|
 | B2.6 | "Một vòng, không tốn giờ dev" | **Phần 1 không tốn giờ dev** (em viết, anh duyệt). **Phần 2 là một vòng thật** và nó chạm `packages/db/` ở mức đọc. **Phần 1 có một nhánh cần anh quyết** — snapshot đã ghim — và nhánh đó là **Ask first** |
+
+---
+
+## 1b. Sửa số trong hồ sơ đã duyệt — cơ chế, và hai góc nhìn
+
+### Phán quyết của founder, 2026-09-02
+
+> *Freeze-on-approve là đúng đối với user. Với quyền admin thì có thể thay đổi
+> tuỳ ý, nhưng điều kiện phải có protocol / ghi lại log để trace back nếu cần.*
+
+Ghi vào đây làm chốt. Phần dưới là **cách thực hiện nó cho đúng**, vì "thay đổi
+tuỳ ý" có ba đường kỹ thuật rất khác nhau và chúng khác nhau ở đúng chỗ anh quan
+tâm: **cái gì để lại vết**.
+
+### Cơ chế thật, đọc từ source
+
+`derivation_snapshot` **không lưu bản sao các con số**. Nó lưu một
+`fact_watermark TIMESTAMPTZ` (`0003_fact_store.sql:124`). Số của một hồ sơ đã
+duyệt được **dựng lại** bằng cách giải các fact **tính đến mốc thời gian đó** —
+resolver lọc `fv.valid_from <= es.fact_watermark`
+(`binding.repository.ts:576` và `:671`).
+
+Và `fact_value.valid_from` mặc định `now()` (`0003_fact_store.sql:39`) nhưng
+**là cột ghi được**.
+
+Ba hệ quả, và chúng là toàn bộ câu trả lời:
+
+**Đường A — chèn fact mới, `valid_from` bình thường.** `valid_from = now()` lớn
+hơn watermark, nên **hồ sơ đã duyệt không nhúc nhích**. Đây chính là
+freeze-on-approve, và nó đúng ở tầng cơ chế chứ không phải ở tầng chính sách.
+Con số mới có hiệu lực cho mọi thứ giải sau đó: hồ sơ nháp, số dư đầu kỳ của kỳ
+sau, `DEBT_PLAN` duyệt sau thời điểm sửa.
+
+**Đường B — dời watermark của snapshot đã ghim.** `UPDATE derivation_snapshot`.
+Bị chặn với `tide_app` từ F55/`0024`, owner vẫn làm được. Báo cáo đã ký **đổi số
+hồi tố**.
+
+**Đường C — chèn fact mới với `valid_from` lùi về trước watermark.** Cùng hiệu
+quả nhìn thấy như B — báo cáo đã ký đổi số — nhưng **không sửa bản ghi phê duyệt
+nào**, chỉ thêm một dòng vào một bảng append-only.
+
+### Người dùng cuối thấy gì
+
+| | Hồ sơ đã duyệt | Kỳ sau / báo cáo giải sau | Bảng `Nguồn hình thành số liệu` |
+|---|---|---|---|
+| **A** | Không đổi | Đổi | **Không hiện** dòng sửa — cell history bị chặn theo watermark, comment ở `submission.repository.ts:889-891` nói thẳng là "giữ các sửa chữa muộn ra ngoài lịch sử" |
+| **B** | Đổi hồi tố | Đổi | **Không hiện gì cả**. Không có sự kiện mới, không có dòng mới. Người dùng mở lại hồ sơ mình đã ký và thấy một con số khác, không có gì trên màn hình giải thích |
+| **C** | Đổi hồi tố | Đổi | **Có hiện** — dòng sửa nằm trong watermark nên cell history nhặt được nó, kèm `created_by` và `reason` (`fact_value` có sẵn hai cột đó) |
+
+### Quản trị viên để lại vết gì
+
+Đây là chỗ ba đường khác nhau nhiều nhất, và **cả hai đường hồi tố đều không tự
+tố cáo mình**:
+
+- **A** — dòng mới trong bảng append-only, `valid_from` thật, không có gì mờ ám.
+- **B** — `UPDATE` một dòng `derivation_snapshot`. Bảng không có lịch sử, nên
+  watermark cũ **biến mất hoàn toàn**. Nhìn vào database sau đó không có cách nào
+  biết nó từng là giá trị khác. Và nó xoá đúng thứ `0024` vừa bảo vệ: bản ghi nói
+  hồ sơ đã được duyệt **dựa trên cái gì**.
+- **C** — dòng mới, nhưng `fact_value` **không có cột nào ghi thời điểm chèn vật
+  lý** tách khỏi `valid_from`. Một dòng lùi ngày trông y hệt một dòng lịch sử
+  thật. Nhìn vào bảng không phân biệt được.
+
+**Kết luận quan trọng nhất của mục này:** với cả B và C, **`audit_log` là bằng
+chứng duy nhất**. Dữ liệu tự nó không tố cáo. Nên điều kiện anh đặt ra —
+*protocol + ghi lại log* — không phải một thủ tục hành chính kèm theo; **nó là
+toàn bộ cơ chế kiểm soát**. Và một `audit_log` chưa ai kiểm chuỗi thì chưa phải
+bằng chứng, đó là lý do Phần 2 của B2.6 tồn tại.
+
+### Khuyến nghị của CTO
+
+**A là mặc định.** Phần lớn yêu cầu sửa thật ra là "số này sai, sửa cho đúng từ
+giờ" — A làm đúng việc đó, không đụng gì đến chữ ký, và không cần quyền đặc biệt
+nào ngoài việc chèn fact.
+
+**Khi thật sự cần đổi số đã ký thì dùng C, không dùng B.** Ba lý do:
+
+1. C **thêm một dòng** vào bảng append-only; B **xoá** giá trị cũ của một bản ghi
+   phê duyệt, và bản ghi đó không có lịch sử để phục hồi.
+2. C hiện ra trong bảng `Nguồn hình thành số liệu` của chính ô đó, kèm `reason`.
+   B không hiện ở đâu hết.
+3. `0024` vừa thu hồi `UPDATE` trên `derivation_snapshot` với lý do viết rõ trong
+   migration. Dùng owner để làm đúng việc migration vừa cấm là đi ngược quyết
+   định của chính mình, và nó sẽ được lặp lại lần sau.
+
+**B chỉ dùng khi C không làm được** — em chưa nghĩ ra ca nào, và nếu gặp thì em
+sẽ trình bày trước chứ không tự quyết.
+
+### Ba điều thủ tục phải bắt buộc, cho cả B và C
+
+1. **Báo cho đơn vị bị ảnh hưởng.** Với C người dùng có thể tự thấy nếu mở đúng
+   ô; với B thì không có gì. Một con số đã ký đổi mà người ký không được báo là
+   vấn đề nghiệp vụ, không phải vấn đề kỹ thuật.
+2. **`reason` phải điền**, và điền cùng nội dung với `audit_log.payload`.
+3. **`audit_log.object_id` trỏ vào `submission_id`**, để sau này màn hình có thể
+   hiện "ô này đã được sửa ngày X bởi Y vì Z" mà không phải đi tìm.
+
+### Một câu bỏ ngỏ, và em không tự quyết
+
+Sau một lần sửa hồi tố, hồ sơ có cần **duyệt lại** không? Hiện tại không có đường
+sản phẩm nào làm việc đó (`APPROVED → DRAFT` bị `commit.service.ts:145` từ chối
+và không có writer cho `supersedes_id`). Em đề nghị **chưa mở** — nhưng ghi lại
+đây để pilot trả lời, vì đó là câu Ban TCKT sẽ hỏi.
 
 ---
 
@@ -189,30 +301,45 @@ mới là check thật, và nó phải còn xanh sau khi xoá.
 
 ---
 
-## 4. Thứ tự đề nghị, và vì sao
+## 4. Thứ tự, sau khi founder trả lời
 
-**1 — B2.6 Phần 1 (thủ tục), ngay bây giờ.** Yêu cầu sửa đột xuất đầu tiên có thể
-đến ngày mai, và thứ đắt nhất là can thiệp lần đầu **trước khi** có thủ tục. Không
-tốn giờ dev. Em viết, anh đọc, phần nào cần anh quyết em đánh dấu riêng.
+Ngày diễn PoC **còn xa**, nên điều kiện lịch của B4.2 không còn ràng buộc — nó
+chạy trước, và đó là thứ tự tốt hơn: B4.2 mở khoá B4.8 nghiệm thu, còn buổi diễn
+chạy ở tag `poc-demo-2` nên không bị nó chạm.
 
-**2 — B2.6 Phần 2 (công cụ kiểm chuỗi), một vòng.** Ngay sau đó, vì Phần 1 hứa
-một tính chất mà chỉ Phần 2 chứng minh được. Hứa mà không chứng minh được thì đến
-lúc cần trace back mới biết là không trace được.
+**1 — B2.6 Phần 1, thủ tục can thiệp tay. Ngay bây giờ, không tốn giờ dev.**
+Yêu cầu sửa đột xuất đầu tiên có thể đến ngày mai, và thứ đắt nhất là can thiệp
+lần đầu **trước khi** có thủ tục. Em viết `deploy/manual-intervention-runbook.md`
+theo mục 1b, anh đọc và duyệt.
 
-**3 — B4.2 + C2-FIX, một vòng.** Sau khi anh chốt ngày diễn PoC, để biết chắc
-không phải gắn tag mới sau khi nó merge.
+**2 — B4.2 + C2-FIX, một vòng.** Chạy song song được với việc anh đọc Phần 1, vì
+nó không đụng gì đến `audit_log` hay `fact_value`. Điều kiện duy nhất còn lại:
+`UAT.md` phải ghi rõ phần nào áp cho tag nào, và **không gắn tag mới cho buổi
+diễn sau khi vòng này merge**.
+
+**3 — B2.6 Phần 2, công cụ kiểm chuỗi. Một vòng.** Sau B4.2 chứ không trước, vì
+Phần 1 đã đủ để một can thiệp tay được thực hiện đúng và để lại vết; Phần 2 là
+thứ biến vết đó thành bằng chứng kiểm chứng được. Cần nó **trước khi pilot mở**,
+không cần nó trước can thiệp đầu tiên.
 
 **Không xen B2.8 vào đây.** Nó vẫn hoãn.
 
 ---
 
-## 5. Ba điều em muốn anh quyết trước khi em bắt đầu
+## 5. Ba câu hỏi của v1 — đã có trả lời
 
-1. **Sửa một con số trong hồ sơ đã phê duyệt thì `derivation_snapshot` đã ghim có
-   được đổi theo không?** Không đổi = báo cáo đã ký giữ nguyên số cũ, dòng
-   `fact_value` mới chỉ ảnh hưởng kỳ sau. Có đổi = chạm freeze-on-approve (D6) và
-   snapshot pinning (D7), cả hai là danger zone. **Em không tự quyết cái này.**
-2. **Công cụ kiểm chuỗi có làm không** — nó là ranh giới giữa "có log" và "chứng
-   minh được log không bị sửa". Em khuyến nghị làm.
-3. **B4.2 chạy trước hay sau ngày diễn PoC** — em nghiêng về sau, nhưng nếu ngày
-   diễn còn xa thì chạy trước tốt hơn, vì nó là việc mở khoá cho B4.8 nghiệm thu.
+| | Câu | Trả lời của founder |
+|---|---|---|
+| 1 | Snapshot đã ghim có đổi theo không | **Freeze-on-approve đúng với user; admin đổi được tuỳ ý, điều kiện là có protocol và log để trace back.** Cách thực hiện ở mục 1b: đường A mặc định, đường C khi cần hồi tố, **không dùng** đường B |
+| 2 | Có làm công cụ kiểm chuỗi không | **Có** — theo đề xuất của CTO |
+| 3 | B4.2 trước hay sau ngày diễn | **Trước** — ngày diễn còn xa |
+
+## 6. Việc em cần anh làm tiếp
+
+Không có gì chặn em bắt đầu. Hai thứ đến sau, khi có sản phẩm để đọc:
+
+1. **Duyệt `deploy/manual-intervention-runbook.md`** khi em viết xong — đặc biệt
+   bảng phân loại thay đổi, vì đó là chỗ quyết loại yêu cầu nào đi đường A và
+   loại nào đủ nghiêm trọng để đi đường C.
+2. **Trả lời câu bỏ ngỏ ở cuối mục 1b** khi pilot chạm tới nó: sau một lần sửa
+   hồi tố, hồ sơ có phải duyệt lại không.
