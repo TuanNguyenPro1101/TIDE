@@ -33,7 +33,7 @@ first**, and pilot code must not quietly turn either PoC into an acceptance
 fixture.
 
 Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers live
-in `founder docs/TODO-DEPENDENCIES-2026-08-31.md`** — maintain them there.
+in `founder docs/TODO-DEPENDENCIES-2026-09-02.md`** — maintain them there.
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
