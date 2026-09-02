@@ -1,5 +1,53 @@
 # BRIEF-F56 — the submit that was claimed but never queued
 
+> **WITHDRAWN, 2026-09-02, before implementation. Do not run this brief.**
+>
+> A review returned `NO-GO` with seven blockers and two advisories, and every one
+> held on the source. Four of them invalidate the design rather than the wording,
+> so the brief is kept as a record of what was tried and why it does not work —
+> not as a specification.
+>
+> **1. An enqueue exception does not prove no job exists.** `boss.send()` runs an
+> autocommitted `INSERT` on pg-boss's own pool
+> (`pg-boss/dist/manager.js:780-781`), and `submit-queue.service.ts:225` collapses
+> every send failure into `QUEUE_UNAVAILABLE`. A connection lost after PostgreSQL
+> commits looks identical to one lost before it, so compensating on any rejection
+> can roll back a submission a worker really owns. Compensation is defensible only
+> for failures known to occur *before* the send, and it cannot close the
+> process-death gap between coordinator `:188` and `:197` at all. The brief's
+> claim that the round "removes that window" is unsupported.
+>
+> **2. The spent-token inventory missed the inline path.** With limiter capacity
+> available a retry enters `processDraft()`, not `claimProcessing()`, and its own
+> existing-event branch (`commit.service.ts:830-856`) returns success with no
+> state check. The three replay sites the brief enumerated leave the silent-success
+> defect fully intact on the normal path.
+>
+> **3. The state check the brief called free is unsound.** At `commit.service.ts:604`
+> and at the helper calls `:876`/`:893` the loaded `submission` object is a
+> pre-CAS snapshot that still reads `DRAFT` while the durable row is `PROCESSING`,
+> or belongs to a transaction that lost the claim. Refusing from it would break
+> legitimate replay. The "no repository query needed" claim was wrong.
+>
+> **4. The UI premise was backwards.** `SubmissionDetail.tsx:165-170` sets
+> `nextStates = []` while `PROCESSING` — the comment directly above says it is
+> never a button the user can invoke. There is **no** `Gửi duyệt` button in that
+> state. The immediate retry the brief relied on happens only while the SPA is
+> still showing its stale pre-503 `DRAFT` view; after a refresh the user waits for
+> the reconciler, watched by a 3-second poll
+> (`useSubmissionProcessingPoll.ts`).
+>
+> The rest held and is worth keeping: site `:104` is correctly excluded from any
+> rollback, the three enqueue sites are correctly enumerated, and the
+> "`DRAFT` means rolled back" reading of the transition map is sound for the
+> current API-managed version.
+>
+> **Where B2.8 goes instead:** genuine closure is atomic claim-and-enqueue — an
+> outbox row written in the same transaction as the `PROCESSING` claim, with a
+> dispatcher moving it to pg-boss. That is **Ask first** and crosses into
+> `packages/db/`, so it needs founder authorization and a danger-zone review, and
+> it is not worth buying while the defect stays bounded and self-healing.
+
 **Version 1.** Measured on `main` at `029698d`. Four commits are unpushed at that
 revision and this brief will be the fifth, so it is one commit behind itself the
 moment it lands. **Run `git rev-list --count origin/main..HEAD` yourself** rather
