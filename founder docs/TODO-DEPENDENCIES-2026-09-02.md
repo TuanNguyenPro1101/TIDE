@@ -1,39 +1,46 @@
 # TODO và phụ thuộc — 2026-09-02
 
-Thay cho `TODO-DEPENDENCIES-2026-08-31.md`, giữ lại bản cũ làm bản ghi lịch sử.
+Thay cho `TODO-DEPENDENCIES-2026-08-31.md`, giữ bản cũ làm bản ghi lịch sử.
+**Bản này thay tại chỗ bản sáng nay cùng ngày**, sau khi B2.8 được đo lại và
+F56 bị rút.
 
-**Điều đổi so với bản trước, và nó đổi lớn:** tuyến hiệu năng F49–F55 đã đóng.
-Trước đây hiệu năng là bức tường; giờ **đường găng đảo chiều hoàn toàn** —
-mọi việc còn lại chờ **PTSC trả lời** hoặc chờ **một biểu mẫu thứ ba**.
+**Đường găng đã đảo chiều.** Tuyến hiệu năng F49–F55 đóng. Bốn tháng vừa rồi
+đường găng nằm ở mã nguồn; giờ nó nằm ở **bốn câu hỏi gửi PTSC và một biểu mẫu
+thứ ba**. Không còn vòng kỹ thuật nào chặn việc mở pilot.
 
-Trạng thái mã nguồn: `8074eeb` trên `origin/main`, CI xanh cả bốn job
-(run `33574187185`). Không có vòng kỹ thuật nào đang chạy.
+**Trạng thái mã nguồn.** `origin/main` ở `8074eeb`, CI xanh cả bốn job
+(run `33574187185`). Local `main` ở `01c5825`, **7 commit chưa push**, toàn bộ là
+tài liệu — không có commit nào chạm mã sản phẩm, nên CI sẽ không đổi kết quả.
+Không có vòng kỹ thuật nào đang chạy, không có worktree nào mở.
+
+**Đổi so với bản sáng nay:** B2.8 đo lại và **hoãn** (mục 5) · F56 viết rồi
+**rút** · B4.2 sửa lại ghi chú sau câu hỏi của founder — nó **không** bị buổi
+diễn PoC chặn (mục 2).
 
 ---
 
 ## 1. Việc của founder — không tốn giờ dev, và đang chặn nhiều nhất
 
-| ID | Việc | Vì sao nó chặn | Chi tiết |
-|---|---|---|---|
-| **Q-METHOD** | Hỏi Ban TCKT: `*0.6` trong ba công thức hợp nhất cũ là gì | Đóng **O23** | PTSC đã chốt hợp nhất dòng tiền là `FULL` bất kể tỷ lệ sở hữu. Nên `*0.6` **không thể** là tỷ lệ sở hữu áp vào hợp nhất. Còn hai khả năng: nó là **tỷ lệ phân bổ** (một khái niệm khác), hoặc **file cũ đang làm khác quy tắc vừa chốt**. Khả năng thứ hai là bằng chứng nghiệp vụ mạnh, cùng loại với O24 |
-| **B3.5** | Có môi trường dev/test riêng không, và ở đâu | Chặn **B1.4** | Đây là blocker đơn lẻ lớn nhất còn lại. Mọi thứ đo được trên laptop đã vắt kiệt — F52 Part B là lần cuối. Không có hạ tầng giống production thì không có số x86, và không có số x86 thì không ai ký được cam kết hiệu năng |
-| **B3.4** | Chính sách PITR | Chặn **B2.5** | Diễn tập phục hồi thật cần biết điểm khôi phục là gì trước khi diễn tập |
-| **B3.6** | Client Keycloak và role mapping trong realm sẵn có | Chặn SSO thật | Hiện demo dùng realm seed riêng |
-| **B3.2** | Cấp phân loại ATTT (1–5) | Chặn **ký hợp đồng pilot** | Đang chạy trên **giả định ≤ 2**, không phải câu trả lời. Phải hỏi lại trước khi ký, vì nó có thể đổi yêu cầu hạ tầng |
-| **F-DATE** | Chốt ngày diễn PoC | Thứ tự gần như mọi việc còn lại | Kỹ thuật xong từ 2026-08-28 (`poc-demo-2 = 84caf1c`). Mỗi ngày trôi là một ngày candidate xa `main` thêm |
-| **B5.1–B5.4** | Chủ quản nghiệp vụ · data steward · 3–5 người dùng nòng cốt · người review kỹ thuật độc lập | B6 đo được, B4.8 nghiệm thu được | Lead time con người. **B5.2 là điều kiện mở pilot** |
+| ID | Việc | Chặn gì | Xong nghĩa là gì | Chi tiết |
+|---|---|---|---|---|
+| **Q-METHOD** | Hỏi Ban TCKT: `*0.6` trong ba công thức hợp nhất cũ là gì | Đóng **O23** | Một câu trả lời bằng chữ từ Ban TCKT, ghi vào `ENGINEERING-DECISIONS.md` | PTSC đã chốt hợp nhất dòng tiền là `FULL` bất kể tỷ lệ sở hữu, nên `*0.6` **không thể** là tỷ lệ sở hữu áp vào hợp nhất. Còn hai khả năng: nó là **tỷ lệ phân bổ** (khái niệm khác), hoặc **file cũ đang làm khác quy tắc vừa chốt**. Khả năng thứ hai là bằng chứng nghiệp vụ mạnh, cùng loại với O24 |
+| **B3.5** | Có môi trường dev/test riêng không, và ở đâu | **B1.4** | Có tên máy/cluster, cấu hình CPU-RAM, đường vào | **Blocker đơn lẻ lớn nhất còn lại.** Mọi thứ đo được trên laptop đã vắt kiệt — F52 Part B là lần cuối. Không có hạ tầng giống production thì không có số x86, và không có số x86 thì không ai ký được cam kết hiệu năng |
+| **B3.4** | Chính sách PITR | **B2.5** | Biết điểm khôi phục (RPO/RTO) và ai giữ bản sao | Diễn tập phục hồi thật phải biết khôi phục về đâu trước khi diễn |
+| **B3.6** | Client Keycloak và role mapping trong realm sẵn có | SSO thật | Có client id, secret, và bảng ánh xạ role | Hiện demo dùng realm seed riêng |
+| **B3.2** | Cấp phân loại ATTT (1–5) | **Ký hợp đồng pilot** | Một con số từ PTSC | Đang chạy trên **giả định ≤ 2**, không phải câu trả lời. Phải hỏi lại trước khi ký vì nó có thể đổi yêu cầu hạ tầng |
+| **F-DATE** | Chốt ngày diễn PoC | Thứ tự gần như mọi việc còn lại | Một ngày trên lịch, và một lần đi thử A1.3 trên máy/máy chiếu/mạng thật | Kỹ thuật xong từ 2026-08-28 (`poc-demo-2 = 84caf1c`) |
+| **B5.1–B5.4** | Chủ quản nghiệp vụ · data steward · 3–5 người dùng nòng cốt · người review kỹ thuật độc lập | B6 đo được, B4.8 nghiệm thu được, **B4.10** biết chọn biểu mẫu nào | Có tên người, có lịch làm việc | Lead time con người. **B5.2 là điều kiện mở pilot** |
 
 ---
 
 ## 2. Việc kỹ thuật có thể bắt đầu ngay — không chờ ai
 
-| ID | Việc | Kích thước | Chi tiết |
-|---|---|---|---|
-| **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | **Chặn B1.2, và đó là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`). Không phải việc hiệu năng — phần hiệu năng đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template, nên không thể đo "18 thực thể × 3–5 biểu mẫu". Cần B5.1/B5.3 để biết biểu mẫu nào là thật |
-| **B2.6** | Runbook sự cố + rota trực | Một vòng, không tốn giờ dev | **Đã lên hạng thành blocker pilot.** Founder chốt 2026-09-01 rằng sửa hồ sơ đã phê duyệt là **thủ tục tay trên database**. Sửa dữ liệu đã ký mà không có thủ tục viết sẵn thì lần đầu xảy ra sẽ là một `UPDATE` gõ vội lúc 11 giờ đêm, không ai ghi lại giá trị trước đó. Runbook cần: ai được yêu cầu, dùng credential nào (**owner**, không phải `tide_app` — F55 đã chặn `tide_app`), ghi trước/sau ở đâu, ai duyệt |
-| **B4.2** | Tách người lập / người duyệt, enforce `role_code` | Một vòng | B3.1 đã chốt nên phần còn lại chỉ là phân quyền: `workflow_route.role_code` đã có và seed đã đặt `UNIT_APPROVER`; `commit.service.ts:1023` cố ý chưa khớp. **Đổi cả bốn tài khoản demo và `UAT.md`** — nên làm **sau** buổi diễn PoC |
-| **B2.8** | Hồ sơ đọc là `PROCESSING` trong lúc chưa vào hàng đợi | **Hoãn** — đóng thật là Ask first + danger zone | Brief F56 đã viết rồi **rút**: review trả 7 blocker, tất cả đúng. Compensation không đóng được lỗ — `boss.send()` autocommit nên exception không chứng minh chưa insert, và nhánh inline `processDraft` mang cùng defect mà brief không chạm. Hiện trạng chấp nhận được: reconciler đưa về `DRAFT` trong ~3 phút kèm banner, SPA poll 3 giây. Đóng thật cần outbox nguyên tử trong `packages/db/`. Chi tiết ở dòng B2.8 trong `PLAN-PoC-Pilot.md` |
-| **C2-FIX** | Xoá `assertDevelopmentContextAllowed` | Nửa vòng | F53 descope vì tooling của session implement từ chối xoá (classifier đọc thành làm yếu guard production). Guard này **không thể đỏ** — nó chỉ được gọi trên nhánh mà điều kiện của nó đã sai sẵn. Giá trị là gọn gàng, không phải an toàn: tính chất thật là ternary ở `app.module.ts:94`, check thật là `prove_dev_headers_rejected` |
+| ID | Việc | Kích thước | Xong nghĩa là gì | Chi tiết |
+|---|---|---|---|---|
+| **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | Một template thứ ba publish được, có binding thật, và C3 nộp được nhiều template trong một wave | **Chặn B1.2, và là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`, `packages/db/src/seed.ts:914` và `:929`). Không phải việc hiệu năng — phần đó đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template nên không thể đo "18 thực thể × 3–5 biểu mẫu". **Cần B5.1/B5.3 trước** để biết biểu mẫu nào là thật; đừng bịa biểu mẫu thứ ba |
+| **B2.6** | Runbook sự cố + rota trực | Một vòng, không tốn giờ dev | Một tài liệu trả lời được bốn câu dưới đây, có người ký | **Đã lên hạng thành blocker pilot.** Founder chốt 2026-09-01 rằng sửa hồ sơ đã phê duyệt là **thủ tục tay trên database**. Sửa dữ liệu đã ký mà không có thủ tục viết sẵn thì lần đầu xảy ra sẽ là một `UPDATE` gõ vội lúc 11 giờ đêm, không ai ghi lại giá trị trước đó. Phải trả lời: **ai** được yêu cầu · dùng **credential nào** (owner, không phải `tide_app` — F55 đã chặn `tide_app` trên `approval`, `submission_event`, `derivation_snapshot`) · ghi **trước/sau** ở đâu · **ai duyệt** |
+| **B4.2** | Tách người lập / người duyệt, enforce `role_code` | Một vòng | Bốn tài khoản demo có hai vai khác nhau; người lập không duyệt được; `UAT.md` khớp | B3.1 đã chốt (không uỷ quyền, không thêm cấp, một chữ ký là đủ) nên phần còn lại **chỉ là phân quyền**: `workflow_route.role_code` đã có và seed đã đặt `UNIT_APPROVER`; `commit.service.ts:1020-1024` cố ý chưa khớp và ghi rõ lý do trong comment. **Sửa ghi chú 2026-09-02:** việc này **không bị buổi diễn PoC chặn** — buổi diễn chạy ở tag `poc-demo-2`, và tag không dịch. Hai điều kiện thật, xem mục 6 |
+| **C2-FIX** | Xoá `assertDevelopmentContextAllowed` | Nửa vòng | Hàm và lời gọi biến mất, `pnpm -F api test` xanh | F53 descope vì tooling của session implement từ chối xoá (classifier đọc thành làm yếu guard production). Guard này **không thể đỏ**: ternary ở `app.module.ts:94` chọn theo `NODE_ENV === 'production'` và lời gọi ở `:103` nằm trong nhánh `else`, nơi điều kiện của nó đã sai sẵn. Giá trị là gọn gàng, **không phải an toàn**; tính chất thật là chính ternary đó, check thật là `prove_dev_headers_rejected` trong delivery test |
 
 ---
 
@@ -41,40 +48,121 @@ Trạng thái mã nguồn: `8074eeb` trên `origin/main`, CI xanh cả bốn job
 
 | ID | Đóng bởi | Kết quả |
 |---|---|---|
-| **B1.3** | F50, F52 Part B | 5 hồ sơ đồng thời × 5 wave ở admission 4: p95 **1.660,581 ms**, trần **1.671,233 ms**, mọi wave có job xếp hàng thật. 17 hồ sơ (stress) vẫn ngoài cổng |
-| **B1.5** | F52, F54 | Envelope: **1 replica · admission 4 · 512Mi giữ nguyên** (đỉnh đo 148,07 Mi) · connection **`R × 30`** (`R × 31` nếu bật notify), Keycloak/admin/reserve cộng riêng. Công thức ở `deploy/database-roles.md` |
-| **B2.3** | F47, F53, F54 | `/readyz` kiểm database sống, đòi `connected`, và có **heartbeat runtime** mỗi 60 giây trên cả hai hàng đợi. Heartbeat **báo cáo chứ không gate**, có chủ đích |
+| **B1.3** | F50, F52 Part B | 5 hồ sơ đồng thời × 5 wave ở admission 4: p95 **1.660,581 ms**, trần **1.671,233 ms**, mọi wave có job xếp hàng thật. Cổng `p95 < 2.000` / `max < 3.000` đạt. 17 hồ sơ (stress) vẫn ngoài cổng |
+| **B1.5** | F52, F54 | Envelope: **1 replica · admission 4 · 512Mi giữ nguyên** (đỉnh đo 148,07 Mi trên toàn dải admission 1–4, cả dải trải đúng 3,97 Mi — bộ nhớ **chưa bao giờ** là ràng buộc) · connection **`R × 30`** (`R × 31` nếu bật notify). Công thức ở `deploy/database-roles.md` |
+| **B2.3** | F47, F53, F54 | `/readyz` kiểm database sống, đòi `connected`, và có **heartbeat runtime** mỗi 60 s trên cả hai hàng đợi. Heartbeat **báo cáo chứ không gate**, có chủ đích |
 | **B2.4** | F47, F54 | Probe tách liveness/readiness; **backlog** (`queuedCount`/`activeCount`/`readyCount`/`deferredCount`) trong body `/readyz` và một dòng JSON ra stdout mỗi mẫu |
-| **B2.7** | F48 | Ma trận resolver vào CI qua cả hai executor |
-| **O23 (một nửa)** | PTSC, 2026-09-01 | Hợp nhất dòng tiền là `FULL` bất kể tỷ lệ sở hữu. Phép `SUM` không trọng số trong resolver là **đúng**, không phải tạm thời |
+| **B2.7** | F48 | Ma trận resolver vào CI qua **cả hai** executor (pool và transaction). Bốn control tự chạy lại đều đỏ đúng chỗ |
+| **O23 (một nửa)** | PTSC, 2026-09-01 | Hợp nhất dòng tiền là `FULL` bất kể tỷ lệ sở hữu. Phép `SUM` không trọng số trong resolver là **đúng**, không phải tạm thời. F55 chặn ở khâu phát hành mọi `method <> 'FULL'` |
+| **Append-only bản ghi phê duyệt** | F55 | Migration `0024` thu hồi `UPDATE`/`DELETE`/`TRUNCATE` trên `approval`, `submission_event`, `derivation_snapshot`; delivery test kiểm 15 thao tác bị cấm thay vì 6 |
 
 ---
 
-## 4. Đường găng, vẽ ra
+## 4. Đã cân nhắc và **không** làm — để không ai dựng lại
+
+| ID | Quyết | Vì sao |
+|---|---|---|
+| **F56** | **Rút trước khi chạy**, 2026-09-02 | Review trả `NO-GO` với 7 blocker, tất cả đúng trên source. Bốn cái phá thiết kế chứ không phải câu chữ. Brief giữ lại, đánh dấu `WITHDRAWN`, đủ bốn lý do |
+| **Roll back khi enqueue hỏng** | Không an toàn | `boss.send()` là `INSERT` autocommit trên pool riêng của pg-boss (`manager.js:780-781`), và `submit-queue.service.ts:225` gộp mọi lỗi send thành `QUEUE_UNAVAILABLE`. Exception **không chứng minh** chưa insert → có thể huỷ hồ sơ mà worker đang giữ thật |
+| **Chèn thẳng vào `pgboss.job` trong giao dịch của mình** | Không | Đó là schema nội bộ của thư viện; nâng phiên bản là gãy im lặng |
+| **Nâng replica cho hiệu năng** | Chưa cần | F52 chuyển vế replica sang vòng riêng và F50/F54 đã đạt cổng với **một** replica ở admission 4. Nó là tối ưu, không phải blocker |
+
+---
+
+## 5. B2.8 — đo lại và **hoãn**
+
+Đây là mục duy nhất đổi trạng thái hôm nay, và nó đáng đọc hết vì mô tả cũ sai.
+
+**Cơ chế.** `claimProcessing` commit `PROCESSING`
+(`submit-coordinator.service.ts:188`) rồi `:197` mới enqueue. Hỏng ở giữa thì hồ
+sơ đọc `PROCESSING` trong khi không có job. Có **ba** điểm enqueue: `:104`
+(`ensureProcessingHandoff`, không tự claim), `:126` (`claimAfterTimeout`), `:197`
+(load-shed).
+
+**Người dùng thật sự trải qua gì.** Nhận **HTTP 503**. Hồ sơ hiển thị `PROCESSING`
+và **không có nút bấm lại** — `SubmissionDetail.tsx:165-170` đặt `nextStates = []`
+ở trạng thái đó, có chủ đích. SPA poll mỗi **3 giây**
+(`useSubmissionProcessingPoll.ts`). Reconciler định kỳ 60 s
+(`submit-queue.service.ts:359`) quét toàn tenant qua DB nên **pod nào khoẻ cũng
+nhặt được hồ sơ của pod khác**; sau grace 120 s là **tối đa ~3 phút** hồ sơ về
+`DRAFT` với event `WORKER_LOST` (`commit.service.ts:648`) và banner tiếng Việt
+(`i18n.ts:417`). Không mất dữ liệu, không sai số, audit nguyên vẹn.
+
+**Vì sao không sửa bằng compensation.** Bốn lý do, đều kiểm trên source:
+
+1. Exception của `boss.send()` không phân biệt được "chưa insert" với "đã insert
+   nhưng mất ack" — xem mục 4.
+2. Khoảng chết khi **tiến trình chết** giữa `:188` và `:197` thì compensation
+   không chạm tới được.
+3. Defect "thành công im lặng" còn nằm ở nhánh inline `processDraft`
+   (`commit.service.ts:830-856`) — nhánh đi khi limiter còn chỗ, tức đường
+   thường gặp nhất.
+4. Kiểm tra theo state đọc từ object đã nạp là **sai** ở `:604`, `:876`, `:893`
+   vì đó là ảnh chụp **trước CAS**; từ chối dựa trên nó là phá replay hợp lệ.
+
+**Đóng thật = claim-and-enqueue nguyên tử**: một bảng outbox ghi trong cùng giao
+dịch với claim, một dispatcher đẩy sang pg-boss. Điều đó nằm trong `packages/db/`
+(**danger zone**, review từng dòng) và `submission` state machine là
+**Ask first** — cần founder duyệt.
+
+**Khuyến nghị: hoãn.** Lỗi có giới hạn, tự lành trong ~3 phút, và người dùng nhìn
+thấy nó đổi. Pilot chưa từng gặp. Nếu pilot gặp thật thì lúc đó có số liệu để
+quyết, và quyết đúng hơn bây giờ.
+
+---
+
+## 6. B4.2 và buổi diễn PoC — câu hỏi của founder, trả lời đầy đủ
+
+**Buổi diễn không bị B4.2 ảnh hưởng.** Nó chạy ở `poc-demo-2` (`84caf1c`), **191
+commit sau lưng `main`**. Tag không dịch. B4.2 land trên `main` thì không có cách
+nào lên màn hình buổi diễn.
+
+Hai điều kiện thật, và ghi chú cũ của em đã không nói ra:
+
+1. **`UAT.md` không đóng băng cùng tag.** Nó sống trên `main` và vẫn được sửa —
+   hiện hơn tag **47 dòng**. B4.2 viết lại bảng tài khoản đăng nhập trong đó.
+   Diễn ở tag mà đọc kịch bản ở `main` thì kịch bản mô tả một mô hình phân quyền
+   sản phẩm trên tag không có. Cách xử lý đã có tiền lệ: mục D65 trong `UAT.md`
+   ghi rõ *"không thay đổi lịch sử của `poc-demo-1`"* — làm y như vậy.
+2. **Đừng gắn tag mới cho buổi diễn sau khi B4.2 merge**, hoặc nếu gắn thì diễn
+   tập lại toàn bộ: nó đổi hành vi đăng nhập của cả bốn tài khoản.
+
+Vậy thứ tự em xếp B4.2 sau B4.10 là **ưu tiên**, không phải rủi ro. Anh muốn đảo
+thì đảo được.
+
+---
+
+## 7. Đường găng
 
 ```
-B3.5 ──────────────► B1.4 (x86)
-B3.4 ──────────────► B2.5 (diễn tập phục hồi) ──┐
-B5.2 ───────────────────────────────────────────┼──► MỞ PILOT
-B4.10 ──► B1.2 (18 thực thể × 3–5 biểu mẫu) ────┘
-B2.6 ───────────────────────────────────────────┘
-B3.2 ──────────────► ký hợp đồng pilot
+B3.5 ─────────────────► B1.4 (số trên x86)
+B3.4 ─────────────────► B2.5 (diễn tập phục hồi) ─┐
+B5.2 ──────────────────────────────────────────────┼──► MỞ PILOT
+B5.1 + B5.3 ──► B4.10 ──► B1.2 (18 × 3–5 biểu mẫu) ┘
+B2.6 ──────────────────────────────────────────────┘
+B3.2 ─────────────────► ký hợp đồng pilot
+F-DATE ───────────────► buổi diễn PoC (độc lập với mọi nhánh trên)
 ```
 
 **Không mở pilot khi B1.2, B2.5, B5.2 chưa xong.**
-Đã đóng: B3.1 · B1.1 · B1.3 · B1.5 · B2.3 · B2.4 · B2.7 · B4.0/D65.
+Đã đóng: B3.1 · B1.1 · B1.3 · B1.5 · B2.3 · B2.4 · B2.7 · B4.0/D65 · O23 (một nửa).
+
+**Đáng chú ý:** B4.10 giờ phụ thuộc người (B5.1/B5.3), không phụ thuộc mã. Không
+ai trong nhóm kỹ thuật biết biểu mẫu thứ ba nên là biểu mẫu nào.
 
 ---
 
-## 5. Thứ tự CTO đề nghị
+## 8. Thứ tự CTO đề nghị
 
-1. **Gửi PTSC bốn câu hỏi** (Q-METHOD, B3.5, B3.4, B3.6) và **hỏi lại B3.2**.
-   Không tốn giờ dev, lead time dài nhất, chặn nhiều nhất.
-2. **Chốt ngày diễn PoC** và đi thử A1.3 trên máy/máy chiếu/mạng thật.
-3. **B2.6 runbook** — không cần dev, và nó đã thành blocker pilot.
-4. **B4.10** biểu mẫu thứ ba — cần B5.1/B5.3 để biết biểu mẫu nào là thật, nên
-   nó bắt đầu ngay sau khi có người nghiệp vụ.
-5. Sau buổi diễn PoC: **B4.2**, rồi **B2.8** nếu anh quyết mở.
+1. **Gửi PTSC bốn câu hỏi** — Q-METHOD, B3.5, B3.4, B3.6 — và **hỏi lại B3.2**.
+   Không tốn giờ dev, lead time dài nhất, chặn nhiều nhất. Làm hôm nay.
+2. **Chốt ngày diễn PoC**, rồi đi thử A1.3 trên máy/máy chiếu/mạng thật.
+3. **Xin tên người cho B5.1 và B5.3.** Đây là thứ mở khoá B4.10, và nó là việc
+   người chứ không phải việc mã — nên nó phải đi trước, không đi sau.
+4. **B2.6 runbook** — không cần dev, và đã thành blocker pilot.
+5. **B4.10** biểu mẫu thứ ba, ngay khi có người nghiệp vụ ở bước 3.
+6. Sau buổi diễn PoC: **B4.2** (hoặc trước, theo mục 6), rồi **C2-FIX** khi tiện.
+7. **B2.8**: hoãn. Mở lại nếu pilot gặp thật.
 
-**Điều đáng nói nhất:** không còn vòng kỹ thuật nào chặn. Bốn tháng vừa rồi
-đường găng nằm ở mã nguồn; giờ nó nằm ở **bốn câu hỏi và một biểu mẫu**.
+**Điều đáng nói nhất:** không còn vòng kỹ thuật nào chặn. Việc còn lại là bốn câu
+hỏi, một buổi diễn, hai cái tên, và một biểu mẫu.
