@@ -31,7 +31,10 @@ a deliberate break in it must redden the witness · the D65 conversion is proved
 by breaking the product operation, not by grepping for raw SQL · an overall
 verdict field · two `FOUNDER` decisions extracted rather than assumed.
 
-**v2** — the event on v2 becomes `NULL → DRAFT` rather than `APPROVED → DRAFT`,
+## Changed from v1
+
+**v2** — *(the event change here was itself wrong and v3 reverses it — see
+above.)* The event on v2 becomes `NULL → DRAFT` rather than `APPROVED → DRAFT`,
 because the SPA renders history literally and v2 would have claimed it was once
 approved · `hv_id` must be copied from v1, which the slot key does not carry and
 which decides who gets pinned · the action requires `is_current`, or a superseded
