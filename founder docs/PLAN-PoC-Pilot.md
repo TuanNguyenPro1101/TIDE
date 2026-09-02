@@ -133,10 +133,10 @@ hành, không phải trình diễn.
 | ID | Việc | Ngưỡng |
 |---|---|---|
 | **B1.1** | Đóng F35/F36 — phân biệt worker thật sự hỏng với observer tự khuếch đại tải | **ĐÃ XONG 27/08/2026.** Run `33036028687` trên exact SHA `3ec6629` xanh cả bốn job. Minimum-cash trả đúng `MIN_CASH_COMMENT_REQUIRED`; valid queued submit không còn detail GET trước terminal, hoàn tất `SUBMITTED` sau 33,2 giây; replay và toàn bộ proof phía sau đều chạy. Đây là bằng chứng observer là tác nhân khả dĩ trong điều kiện runner, không phải bằng chứng đã đạt năng lực pilot |
-| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **MỞ LẠI 2026-08-29 theo founder, và đang chạy.** F37-R1 `INVALID`; F37-R2 dùng đúng 18 đơn vị nhưng chỉ hai template thật, kết luận cục bộ `FAIL`, pilot gate `NO`. Từ đó tuyến F38–F46 đã chạy — xem mục "Tuyến hiệu năng F38–F46" bên dưới. Ngưỡng p95 < 2 s / trần 3 s **không nới**. F46 đang đo lại chính màn hình F37 với B2 trong source |
-| **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | 5 là tải chấp nhận pilot đã được founder chốt; 17 dùng để biết giới hạn, backlog và khả năng tự phục hồi, không để một cực trị ít khả năng xảy ra kéo dài tối ưu trước pilot |
+| **B1.2** | Đo lại ở **18 thực thể × 3–5 biểu mẫu**, không ngoại suy từ demo | **Vẫn mở, và giờ chỉ còn một lý do.** Tuyến F38–F55 đã trả lời phần hiệu năng: F50 tìm ra admission 4 là ngưỡng thấp nhất đạt cổng *có xếp hàng thật* (p95 1.660,581 ms), F52 Part B đo bộ nhớ container 148,07 Mi trên hạn mức 358,4 Mi, F54 nâng ceiling lên 4. **Nhưng C3 chỉ nộp MỘT template** (`f37-support.ts:685-686` lọc `cashflowSubmissions`), còn B1.2 đòi **3–5**. Chặn ở **B4.10**. Ngưỡng p95 < 2 s / trần 3 s **không nới** |
+| **B1.3** | Capacity test ở 1 và **5 hồ sơ nộp đồng thời**; đo thêm 17 như stress/recovery, không phải cổng mở pilot | **ĐÃ TRẢ LỜI cho hình dạng cổng, 2026-09-01.** F50 đo đúng 5 hồ sơ đồng thời × 5 wave: admission 4 đạt p95 1.660,581 ms / trần 1.671,233 ms, mọi wave đều có job xếp hàng thật. F52 Part B lặp lại trên container thật qua HTTP. **17 hồ sơ (stress/recovery) chưa đo** — vẫn để ngoài cổng như founder đã chốt |
 | **B1.4** | Đo trên hạ tầng **giống production, x86**, không phải laptop ARM | `ROADMAP.md:247` |
-| **B1.5** | **Mới 2026-08-31.** Tìm envelope tài nguyên nhỏ nhất làm B1.2 đạt — số replica, CPU, RAM, `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` — rồi **giao con số cho PTSC cấp** | Ra một yêu cầu tài nguyên, không phải một ngưỡng mới. Ngưỡng vẫn là p95 < 2 s / trần 3 s |
+| **B1.5** | **Mới 2026-08-31.** Tìm envelope tài nguyên nhỏ nhất làm B1.2 đạt — số replica, CPU, RAM, `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` — rồi **giao con số cho PTSC cấp** | **XONG 2026-09-01.** Envelope: **1 replica, admission 4, limit bộ nhớ 512Mi giữ nguyên** (đỉnh đo được 148,07 Mi), và **connection** — thứ B1.5 ban đầu bỏ sót: `R × 30` mặc định, `R × 31` nếu bật notify, Keycloak/admin/reserve cộng thêm riêng. Công thức và số đã tính sẵn ở `deploy/database-roles.md` — **đó là thứ giao cho PTSC cấp**, không phải một comment trong chart |
 
 ### B1b — Tuyến hiệu năng F38–F46, cập nhật 2026-08-30
 
@@ -155,11 +155,34 @@ chẩn đoán. Tóm tắt để đọc mục B1 ở trên cho đúng:
 | **F44** | **B2 vào product.** `coarse_candidates` là dạng `LATERAL`. Analysed median trên workload seed `5.102,838 ms` → `290,108 ms` |
 | F45 | B2 làm hỏng guard đồng thời của delivery test — vì nó **nhanh hơn nhịp lấy mẫu 2 giây**, không phải vì sản phẩm hỏng. Guard được dựng lại quanh trần thật của D28 |
 | **CI** | **Xanh trên `e9d764c`** — lần đầu tuyến này chạy trên **x86_64**, gồm cả Kubernetes delivery path |
-| F46 | **Đang chạy.** Đo lại đúng màn hình F37 với B2, để trả lời B1.2 |
+| F46 | Đo lại màn hình F37 với B2. C3 `FAIL` ở p95 ~6.000 ms — chưa biết vì sao |
+| **F47** | `/readyz` thật: database round trip sống, probe path đọc từ Deployment đã deploy |
+| **F48** | `equality.ts` vào CI — ma trận resolver 4 tháng chưa từng chạy, giờ vitest thu thập |
+| **F49** | **Tìm ra nguyên nhân.** Chi phí lớn nhất của đường queued không phải tính toán mà là **cú poll 2 giây mặc định của pg-boss**. Chờ hàng đợi `1.852,734 ms` so với xử lý `835,905 ms` |
+| **F50** | Đo bốn núm. Poll đặt ở `work()` **không phải** constructor; bật `notify` một mình làm khoảng nghỉ nhảy lên **29.203 ms** (gấp 25 lần). Admission 4 đạt cổng: p95 `1.660,581 ms` |
+| **F51** | Cho các núm một mặt phẳng triển khai — và phát hiện chart **không roll pod** khi ConfigMap đổi. Guard mới liệt kê từ `apiEnvironmentSchema` nên knob tiếp theo không thể bị quên |
+| **F52** | **A:** ngân sách connection — ba pool `R × 30`, hai pool vô hình từ chart, viết vào `database-roles.md`. **B:** bộ nhớ container 144→148 Mi qua cả dải, baseline 131 Mi. **Bộ nhớ chưa bao giờ là ràng buộc** |
+| **F53** | **Bản sao thứ hai.** Hàng đợi export vẫn trả đúng cú poll đó; reconciler chỉ chạy một lần lúc boot, và bản vá hiển nhiên (thêm interval) sẽ **giết export vừa tạo** nếu thiếu grace |
+| **F54** | Ceiling lên **4**; heartbeat runtime + backlog từ cùng một lời gọi. B2.3 và B2.4 đóng |
+| **F55** | Chặn `method <> 'FULL'` lúc issuance; `approval`/`submission_event`/`derivation_snapshot` thành **append-only** ở tầng quyền |
 
-**Điều tuyến này chưa trả lời:** B1.2 vẫn mở cho tới khi F46 xong; B1.3 (5 hồ sơ
-đồng thời) và B1.4 (x86 giống production) chưa có số của riêng chúng ngoài một
-lượt CI xanh.
+**Điều tuyến này đã trả lời, cập nhật 2026-09-01:** B1.3 có số của riêng nó
+(F50, F52 Part B); B1.5 xong, envelope đã giao. **Điều nó chưa trả lời:** B1.2
+còn mở vì C3 chỉ đo **một** template — chặn ở B4.10; B1.4 vẫn chặn ở B3.5 vì
+không có hạ tầng giống production để đo.
+
+**Ba bài học của tuyến này, để không phải học lại:**
+
+1. **Chi phí thật hiếm khi nằm ở chỗ ai cũng nhìn.** Bốn vòng coi tính toán và
+   bộ nhớ là ràng buộc; câu trả lời là một hằng số mặc định của thư viện. Dải
+   bộ nhớ từ admission 1 tới 4 chỉ **3,97 Mi**.
+2. **Bản sao thứ hai luôn tồn tại.** Hàng đợi export giữ nguyên cú poll suốt ba
+   vòng sửa hàng đợi submit — và guard dựng ở F51 *về cấu trúc* không thể thấy
+   nó, vì nó liệt kê từ schema còn knob export chưa có trong schema để mà thiếu.
+3. **Guard cũng phải bị nghi ngờ.** Ba fixture trong tuyến này xanh khi lẽ ra
+   phải đỏ: fixture timer của F53 (một `setTimeout` thoả mãn nó), mắt xích
+   `AppModule` không ai canh, và một điểm sweep có thể `VALID` khi việc chưa
+   xong. Cả ba là lỗ trong **đặc tả**, không phải trong công việc.
 
 ### B2 — Bảo mật và vận hành
 
@@ -167,12 +190,12 @@ lượt CI xanh.
 |---|---|---|
 | **B2.1** | Quyết `automountServiceAccountToken` cho pod API | Chưa set ở đâu — S5 báo, không sửa |
 | **B2.2** | Rotation credential owner + chính sách release history Helm | S5 đã thu hẹp claim: `helm rollback` dựng lại credential cũ |
-| **B2.3** | `/healthz` thật: database, pg-boss, worker | **Tiến một nửa, chưa đóng (F47, 2026-08-31).** `/readyz` kiểm database bằng một round trip sống và chặn readiness khi hỏng. Hai chân hàng đợi **chỉ là trạng thái lúc khởi động**: `queueStatus` chỉ được ghi trong nhánh start (`submit-queue.service.ts:85-109`), còn handler lỗi runtime (`:230`) chỉ log — nên pg-boss chết sau khi boot vẫn đọc `connected`. Cần một vòng heartbeat riêng để đóng hẳn |
-| **B2.4** | Readiness riêng khác liveness, + metrics backlog hàng đợi | **Nửa đầu xong (F47).** `livenessProbe` giữ `/healthz`, `readinessProbe` chuyển sang `/readyz`, và delivery test đọc probe path từ Deployment đã deploy chứ không chỉ gọi endpoint. **Metrics backlog hàng đợi vẫn chưa có** |
+| **B2.3** | `/healthz` thật: database, pg-boss, worker | **ĐÓNG (F54, 2026-09-01).** `/readyz` kiểm database bằng round trip sống (F47), siết thành `submitStartup === 'connected'` (F53), và giờ có **heartbeat runtime**: `boss.getQueue()` chạy mỗi 60 giây trên **cả hai** hàng đợi, báo dưới khoá `heartbeat` **bên cạnh** `startup` chứ không đè lên — `unknown` trước mẫu đầu không phải `failed`. Heartbeat **báo cáo chứ không gate**, có chủ đích, lý do viết ngay cạnh biểu thức |
+| **B2.4** | Readiness riêng khác liveness, + metrics backlog hàng đợi | **ĐÓNG (F47 + F54, 2026-09-01).** Nửa đầu: `livenessProbe` giữ `/healthz`, `readinessProbe` sang `/readyz`, delivery test đọc probe path từ Deployment đã deploy. Nửa sau: **backlog** từ chính lời gọi heartbeat — `queuedCount`/`activeCount`/`readyCount`/`deferredCount`, cache trong body `/readyz` và một dòng JSON ra stdout mỗi mẫu. **Không có `/metrics`** — mặt phẳng deploy mới là Ask first |
 | **B2.5** | WAL/PITR + **diễn tập phục hồi thật ít nhất một lần** | `ROADMAP.md` Gate 3, chưa làm |
 | **B2.6** | Runbook sự cố + rota trực | Chưa có |
 | **B2.7** | Đưa `resolve-bindings.equality.ts` vào CI | **Đóng (F48, 2026-08-31).** Ma trận giờ là `resolve-bindings.f48-equality.test.ts`, vitest thu thập nó trong `pnpm test` — chạy cả trên laptop lẫn CI, không cần sửa workflow — và chạy qua **hai executor**: pool và transaction dựng theo đúng cách production dựng. Bốn control của tôi tự chạy lại đều đỏ đúng chỗ |
-| **B2.8** | **Mới, 2026-08-31.** Submit bị load-shed có thể kẹt `PROCESSING` khi pg-boss chết | F47 tìm ra khi quyết chính sách gating, **báo cáo chứ không sửa**: `submit-coordinator.service.ts:188` commit `PROCESSING` trước, `:197` mới enqueue, và enqueue ném `QUEUE_UNAVAILABLE` (`submit-queue.service.ts:135-140`); reconciler duy nhất chỉ chạy sau khi boss start (`:257-266`). `/readyz` chặn theo `unavailable` làm giảm phơi nhiễm, **không đóng lỗ**. `submission` state machine là **Ask first** |
+| **B2.8** | **Mới, 2026-08-31.** Submit bị load-shed có thể kẹt `PROCESSING` khi pg-boss chết | F47 tìm ra khi quyết chính sách gating, **báo cáo chứ không sửa**: `submit-coordinator.service.ts:188` commit `PROCESSING` trước, `:197` mới enqueue, và enqueue ném `QUEUE_UNAVAILABLE` (`submit-queue.service.ts:135-140`); reconciler duy nhất chỉ chạy sau khi boss start (`:257-266`). `/readyz` chặn theo `unavailable` làm giảm phơi nhiễm, **không đóng lỗ**. `submission` state machine là **Ask first** **Thu hẹp (F53, 2026-09-01):** `/readyz` giờ đòi `connected` chứ không phải "khác `unavailable`", nên cửa sổ retry ~31 giây — đúng cửa sổ hồ sơ bị kẹt — không còn báo ready. **Lỗ vẫn chưa đóng**: hai commit tách rời vẫn còn đó. |
 
 ### B3 — Quyết định của PTSC (Ask first, lead time tính bằng tuần)
 
@@ -252,14 +275,29 @@ không**.
 đúng máy/màn chiếu/mạng → diễn. `poc-demo-1` giữ nguyên. Không có hạng mục tối
 ưu hiệu năng riêng cho PoC, nhưng một CI đỏ không được miễn.
 
-**Pilot, cập nhật 2026-08-31:** B3.1 **đã chốt**; B3.2 và B3.3 đang chạy trên
-**giả định của founder, chưa phải câu trả lời của PTSC** — phải hỏi lại trước khi
-ký hợp đồng pilot. B1.1 ✅ → B1.2 → B1.4 → B1.3 → B2.5 diễn tập phục hồi →
-B4.1/B4.2 → hai kỳ chạy thật.
+**Pilot, cập nhật 2026-09-01.** B3.1 đã chốt; B3.2 và B3.3 vẫn chạy trên **giả
+định của founder, chưa phải câu trả lời của PTSC** — phải hỏi lại trước khi ký
+hợp đồng pilot.
 
-**Hiệu năng không còn chờ PTSC.** Phần cứng xin theo nhu cầu, nên thay vì đợi
-một con số, mình **chọn envelope nhỏ nhất đạt ngưỡng, đo, rồi giao yêu cầu tài
-nguyên** — B1.5. Bức tường còn lại sau F38–F46 là nhịp rút hàng đợi, và đó là
-bài toán chỉnh núm cộng đo tải database, không phải tối ưu code.
+**Đường găng đã đảo chiều.** Trước đây hiệu năng chặn; giờ nó xong (B1.3, B1.5)
+và **mọi thứ còn lại đều chờ PTSC hoặc chờ B4.10**:
 
-**Không mở pilot khi B1.2, B2.5, B5.2 chưa xong. B3.1, B4.0/D65 đã đóng.**
+- **B1.2** chờ **B4.10** — template thứ ba. Phần hiệu năng đã trả lời, cái thiếu
+  là *hình dạng dữ liệu*.
+- **B1.4** chờ **B3.5** — không có môi trường giống production thì không có số
+  x86. Mọi thứ đo được trên laptop đã vắt kiệt.
+- **B2.5** chờ **B3.4** — chính sách PITR.
+- **B5.2** chờ PTSC cử người.
+
+**Thứ tự còn lại:** B4.10 → B1.2 → B2.5 diễn tập phục hồi → B4.2 → hai kỳ chạy
+thật. B1.4 chen vào bất cứ lúc nào B3.5 có câu trả lời.
+
+**Không mở pilot khi B1.2, B2.5, B5.2 chưa xong. B3.1, B1.3, B1.5, B2.3, B2.4,
+B2.7, B4.0/D65 đã đóng.**
+
+**Và một việc chưa nằm trong §B4 dù nó chắc chắn xảy ra:** không có đường sửa
+một hồ sơ **đã phê duyệt**. `supersedes_id` không có writer nào; founder chốt
+2026-09-01 rằng trước mắt **sửa tay trên database** bằng credential owner. Điều
+đó biến **B2.6 (runbook)** từ "nên có" thành **bắt buộc trước pilot**: sửa dữ
+liệu đã ký mà không có thủ tục viết sẵn thì lần đầu xảy ra sẽ là một câu `UPDATE`
+gõ vội, không ai ghi lại giá trị trước đó.
