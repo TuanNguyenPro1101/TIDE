@@ -1,20 +1,35 @@
 # BRIEF-F57 — the new version that `0009` designed and nobody built
 
-**Version 2.** Package: `apps/api`, `apps/web`, `packages/shared`.
+**Version 3.** Package: `apps/api`, `apps/web`, `packages/shared`.
 Rules that bind: `AGENTS.md` #1, #5, **#6**, #10, D6, D7, D28, D65, R5, R6.
 
 ## Revision
 
-This is **v2**, written against `86ea3a5` on local `main`. v1 was reviewed and
-returned `NO-GO` with eight blockers and two advisories; every one held on the
-source and this version answers all of them. Last green CI is `8074eeb` (the F55
+This is **v3**, written against `86ea3a5` on local `main`. Two review rounds
+returned `NO-GO`; both were verified on the source and both held. This is the
+last version — the protocol allows two review rounds, so anything still wrong
+here is mine to fix during the round.
+
+**Two items in this brief are founder decisions and are marked `FOUNDER`. Do not
+start until both are answered.** Last green CI is `8074eeb` (the F55
 merge); the twelve commits since are documentation only and touch no product
 source. This brief is the thirteenth, so it is one commit behind itself.
 
-Run `git rev-list --count origin/main..HEAD` yourself rather than trusting a
-number here.
+**Run `git rev-list --count origin/main..HEAD` yourself.** No count is written
+here on purpose: I have now got that arithmetic wrong in three consecutive
+briefs by carrying the previous one forward.
 
-## Changed from v1
+## Changed from v2
+
+**v3** — the event goes back to `APPROVED → DRAFT` with a **rendering** change,
+because `NULL → DRAFT` is already the issuance query's definition of an issuance
+event · every statement in the authorised operation must be tenant-scoped, with a
+foreign-tenant decoy · the v2 row is specified column by column instead of
+partially · the concurrency proof holds both callers on a real row lock instead
+of a JavaScript barrier · the measurement must run against the real assembly and
+a deliberate break in it must redden the witness · the D65 conversion is proved
+by breaking the product operation, not by grepping for raw SQL · an overall
+verdict field · two `FOUNDER` decisions extracted rather than assumed.
 
 **v2** — the event on v2 becomes `NULL → DRAFT` rather than `APPROVED → DRAFT`,
 because the SPA renders history literally and v2 would have claimed it was once
@@ -82,6 +97,27 @@ building what it was waiting for.
 | v1 | stays `APPROVED`, `is_current` becomes `FALSE`. Its `snapshot_id`, its `approval` rows and its `submission_event` history are untouched — that is rule #6 |
 | v2 | new row, `version_no = v1 + 1`, `supersedes_id = v1`, `is_current = TRUE`, `state = 'DRAFT'`, `snapshot_id = NULL`, `submitted_at = NULL`, same `tenant_id`, same slot columns, same `kind`, **and `hv_id` copied from v1** |
 
+**Every column of v2 is specified, because a constraint-valid row can still be
+wrong.** The table is `submission_id, tenant_id, tv_id, entity_id, period_id,
+scenario_id, state, locked_by, lock_expires_at, due_at, submitted_at,
+snapshot_id, created_at, kind, version_no, supersedes_id, is_current, hv_id`
+(`packages/db/src/schema.ts:240-259`). By category:
+
+| | Columns |
+|---|---|
+| **Preserved from v1** | `tenant_id`, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `kind`, `hv_id` |
+| **Reset** | `snapshot_id` → NULL · `submitted_at` → NULL · `locked_by` → NULL · `lock_expires_at` → NULL. A revision inheriting v1's snapshot, submit time or a stale lock is a bug every current acceptance field would have missed |
+| **Generated fresh** | `submission_id`, `created_at` |
+| **Derived** | `state` = `DRAFT` · `version_no` = v1 + 1 · `supersedes_id` = v1 · `is_current` = TRUE |
+| **`FOUNDER`** | `due_at` — see below |
+
+**`FOUNDER` — what deadline does a revision get?** v1's `due_at` is visible on
+both the queue and the detail screen. A March submission revised in September
+inheriting March's deadline is **immediately overdue** on every screen that shows
+it; a null deadline says the revision is never late; a fresh deadline needs a
+rule for computing one. This changes what the founder's own progress board shows,
+so it is his call, not a ruling. Do not start without the answer.
+
 **`hv_id` is not part of the slot key and copying it is not optional.** The slot
 key is `(tv_id, entity_id, period_id, scenario_id, kind, version_no)`; the only
 constraint on `hv_id` is that a `CONSOLIDATED` row has one at all
@@ -90,6 +126,12 @@ constraint on `hv_id` is that a `CONSOLIDATED` row has one at all
 so a v2 that picked up the *currently active* hierarchy instead of v1's would
 restate a signed report **under a different organisation tree** — and every
 acceptance field in v1 of this brief would still have been green.
+
+**And the excluded case, named so it is not read as forbidden forever:**
+correcting the *hierarchy itself* — restating a report because the org tree was
+wrong — is a real and different need. F57 preserves the signed reporting
+perimeter and does **not** serve it. That is a separate consolidation decision
+and separate founder authorisation.
 
 **Order matters and the database will tell you if you get it wrong.**
 `submission_live_version_idx` is a partial unique index, so v1's `is_current`
@@ -125,6 +167,14 @@ narrowly named, reviewed line by line, doing exactly four things in one
 transaction — claim v1, insert v2, copy v1's cell rows, write v2's event. Any
 other change under `apps/api/src/data/` or `packages/db/` is a **stop**.
 
+**Every statement in it carries `tenant_id`** — rule #2 and `apps/api/AGENTS.md`:
+the claim, the successor insert's source, the cell-copy source and the event
+write. The claim SQL specified later in this brief omitted it in v2 and that was
+a boundary violation in a brief, which is worse than one in code because it is
+copied. Prove it with a **foreign-tenant decoy holding distinguishable data** at
+the same coordinates — the decoy must be something the system could legitimately
+hold, or it proves nothing.
+
 **4 — Copy `submission_cell_value` from v1 to v2, preserving `updated_by` and
 `updated_at`.** A revision starts from what was signed, not from an empty form —
 six months of columns retyped by hand is not a feature. Preserve the original
@@ -132,27 +182,47 @@ six months of columns retyped by hand is not a feature. Preserve the original
 revision: they did not type those numbers, and saying they did is a false
 provenance record in a system whose point is provenance.
 
-**5 — The event goes on v2 as `from_state = NULL`, `to_state = 'DRAFT'`.**
+**5 — The event goes on v2 as `from_state = 'APPROVED'`, `to_state = 'DRAFT'`,
+and the SPA renders it specially.**
 
-Not on v1: v1 is still `APPROVED` and its history must not end with a line
-claiming it moved. And **not** as `APPROVED → DRAFT` either, which is what v1 of
-this brief specified and which the review overturned. The SPA renders history
-literally — `t('detail.historyTransition', { from: t(\`states.${'$'}{event.fromState}\`), to })`
-at `SubmissionDetail.tsx:528-534` — so an `APPROVED → DRAFT` row on v2 would
-display **"Đã phê duyệt → Bản nháp" on a version that was never approved**. The
-database permits it; the audit history it produces is false, and this project's
-whole claim is that its history is true.
+This is the third shape specified for this event and the reasoning matters more
+than the answer, because both simpler ones are wrong and someone will propose
+them again.
 
-`NULL` is the shape the SPA already has copy for: it renders
-`t('detail.initialEvent')` for a null `from_state`. The link to the predecessor
-is carried by `supersedes_id`, which the detail payload already exposes
-(`submission.controller.ts:85`), plus **new UI copy naming it** — "Phiên bản 2,
-mở từ phiên bản 1 đã phê duyệt" or equivalent, through an i18n key.
+- **`APPROVED → DRAFT` rendered normally (v1 of this brief) is false on screen.**
+  The SPA renders history literally at `SubmissionDetail.tsx:528-534`, so v2's
+  history would read *"Đã phê duyệt → Bản nháp"* on a version that was never
+  approved.
+- **`NULL → DRAFT` (v2 of this brief) is worse.** `getPeriods` defines an
+  issuance event as exactly `event.from_state IS NULL AND event.to_state =
+  'DRAFT'` over `is_current` submissions, takes `MIN(event.at) AS issued_at` and
+  **orders the period list by it** (`issuance.repository.ts:131-140`). A revision
+  opened in September would become its period's issuance time and reorder the
+  period picker. Changing that query is a second danger-zone operation and is out
+  of scope.
 
-This is the one semantic decision v2 changes, and it is audit-trail territory.
-The founder authorised the new-version mechanism on 2026-09-02; if you think
-`NULL → DRAFT` loses something the history needs, **stop and say so** rather than
-ruling.
+So the row keeps `from_state = 'APPROVED'` — which is true of where the revision
+came from — and **the presentation changes instead**: when the event's submission
+has `supersedesId !== null`, render a dedicated line naming it, "Mở phiên bản 2
+từ phiên bản 1 đã phê duyệt" or equivalent, through an i18n key. `supersedesId`
+is already in the detail payload (`submission.controller.ts:85`).
+
+The lesson under this, and it applies to the round too: **the first fix changed
+the data to solve a presentation problem.** When a stored value reads wrong on
+screen, check whether the screen or the value is the thing that is wrong.
+
+**5b — `FOUNDER` — does the revision require a reason?**
+
+`supersedes_id`, actor and timestamp record *from which version, by whom, when*.
+They do not record **why a signed figure was reopened**, which is the question an
+auditor asks first. `submission_event.comment` exists already, so recording one
+needs no migration — but `submissionTransitionMap` declares this transition
+`commentRequired: false` (`packages/shared/src/submission.ts:79`), and making the
+endpoint stricter than the shared contract would put the two out of step.
+
+CTO recommendation: **require it**, and change the map so the contract and the
+behaviour agree. The transition map is `AGENTS.md` **Ask first**, which is why
+this is a founder decision and not a ruling. Do not start without the answer.
 
 **6 — Authorisation: the owning entity only.** B3.1 settled it — *"Only the
 owning unit may change its own numbers; the parent never edits them."* A parent
@@ -192,8 +262,11 @@ string through an i18n key.
 again at **`:405-429`**; the second is the approval-versus-revision serialisation
 fixture, it is transactional with a barrier, and it is the harder conversion. v1
 of this brief cited only the first, which is this project's own set-versus-instance
-scar. Convert **both**, and prove it with a source control: after the round,
-neither site updates `is_current` nor inserts a successor row directly.
+scar. Convert **both**. A source control — grepping that neither site writes
+`is_current` or a successor row — is **not** sufficient: the same raw SQL moved
+into a helper passes it while the tests still bypass the endpoint. **Break the
+product revision operation so it throws, and watch both converted fixtures
+fail.** Report it as `F57_D65_PRODUCT_PATH_NEGATIVE_RED`.
 
 `UAT.md` records why the hand insertion weakens them: *"trạng thái đó chỉ đạt được bằng cách chèn tay trong test, vì không
 đường sản phẩm nào tạo được phiên bản mới."* Those fixtures must now drive the
@@ -223,16 +296,33 @@ Each of these is a fixture, not a sentence:
   third point are **genuinely different**, or the fixture passes because nothing
   changed anywhere.
 
-  Banning `fact_current` is not enough — v1 of this brief banned it and left every
-  other proxy open. The path above is the measurement; anything else is a stop.
+  **Naming the method is not enough either.** A fixture can instantiate
+  `SubmissionApplicationService` over a fake repository and file store and still
+  print the required `F57_MEASURED_VIA`. The witness must run against the **real
+  assembly**: the real PostgreSQL repository factory, a really published
+  workbook, the real calc engine — no mocked resolver, repository or file store.
+  **Prove it**: break the real detail assembly on purpose and watch the witness
+  fixture redden. A test that verifies the pieces is not a test of the assembly.
 - **Two current versions never exist, and the fixture must force the race.** A
   `Promise.all` of two opens does not: PostgreSQL may serialise them and the test
   stays green having proved nothing. Specify the claim as an atomic
   `UPDATE submission SET is_current = FALSE WHERE submission_id = … AND state = 'APPROVED' AND is_current = TRUE RETURNING …`
-  — **zero returned rows is the clean conflict**. The fixture holds both callers
-  at a two-participant barrier before that statement, the way
-  `d65.consolidation.integration.test.ts:405-429` already does. Its watched-red
-  negative removes the `state`/`is_current` predicate from the claim.
+  — with `tenant_id` in the predicate, and **zero returned rows is the clean
+  conflict**.
+
+  **A JavaScript barrier before two endpoint calls does not force the race** —
+  releasing two promises does not prove either database session reached the
+  claim, and the D65 fixture's barrier pauses *inside hand-written SQL*, at a
+  point no production path exposes. Instead: an external test transaction takes a
+  row lock on v1, both real product requests start and are observed **blocked on
+  the claim**, then the lock is released. Exactly one request succeeds and the
+  other returns a domain `CONFLICT`.
+
+  The watched-red negative removes the `state`/`is_current` predicate — and it
+  must fail **for the right reason**: the loser reaching a uniqueness violation
+  or an internal error instead of the intended zero-row conflict branch. A red
+  that comes from the database constraint proves the constraint works, not that
+  the claim does.
 - **Chain continuity, asserted against literals.** The constraints do not enforce
   it: prove v2's `supersedes_id` is v1, `version_no` is exactly v1 + 1, and
   `tenant_id`, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `kind` and
@@ -246,8 +336,11 @@ Each of these is a fixture, not a sentence:
   `reason` values, assert each survived, then edit one on v2 and prove the
   metadata moved **on v2 only**. `F57_CELL_VALUES_COPIED = YES` over zero cells
   is vacuous.
-- **A superseded version offers nothing.** v1 after v2 exists: the action absent
-  in the payload and refused by the server.
+- **A superseded version offers nothing, by every route.** v1 after v2 exists:
+  the action absent from the detail payload **and** refused by the dedicated
+  endpoint. Enumerate the server entry points that could reach the operation and
+  prove each refuses — hiding the button while another route still accepts it is
+  the defect, not the fix.
 - **A parent cannot open a unit's revision.** Prove it with a parent that *can*
   review that submission, so the fixture fails for the right reason.
 - **An approved consolidation keeps its pins when a child revises.** This is the
@@ -261,29 +354,52 @@ Each of these is a fixture, not a sentence:
 ## Acceptance — machine-readable block first
 
 ```
+F57_VERDICT                   = PASS | FAIL | INCOMPLETE
+                              # PASS requires every mandatory field below,
+                              # full test suites, and the browser walk.
+
 F57_MIGRATION_ADDED           = NO        # anything else is a stop
 F57_DATA_LAYER_OPS_ADDED      = <the one operation's name>   # more than one is a stop
+F57_TENANT_PREDICATES         = <the four statements, each confirmed scoped>
+F57_FOREIGN_TENANT_DECOY_RED  = YES | NO  # decoy with distinguishable data at the same coordinates
+
+F57_V2_ROW_SHAPE              = YES | NO  # every column, by the categories in "The shape"
+F57_CHAIN_CONTINUITY          = YES | NO  # supersedes_id, v1+1, tenant, full slot, kind, hv_id
+F57_DUE_AT_RULE               = <the founder's answer, as implemented>
+F57_HV_ID_PRESERVED           = YES | NO
+F57_HV_DECOY_DIFFERED         = YES | NO  # newer active hierarchy, different edges, proved rejected
+
 F57_V1_FIGURES_UNCHANGED      = YES | NO
 F57_MEASURED_VIA              = SubmissionApplicationService.detail().materialised
-F57_V2_WITNESSES_DIFFER       = YES | NO  # or the fixture proves nothing
-F57_CHAIN_CONTINUITY          = YES | NO  # supersedes_id, v1+1, tenant, full slot, kind, hv_id
-F57_HV_ID_PRESERVED           = YES | NO
-F57_HV_DECOY_DIFFERED         = YES | NO  # a newer active hierarchy with different edges
+F57_REAL_ASSEMBLY             = YES | NO  # real repository factory, published workbook, real engine
+F57_ASSEMBLY_BREAK_RED        = YES | NO  # deliberate break reddens the witness
+F57_V2_WITNESSES_DIFFER       = YES | NO  # at the same coordinates
+
 F57_SINGLE_CURRENT_VERSION    = YES | NO
-F57_CONCURRENCY_BARRIER       = <how both callers were held>  # not Promise.all
-F57_CONCURRENCY_NEGATIVE_RED  = YES | NO  # predicate removed, watched red
-F57_SUPERSEDED_OFFERS_NOTHING = YES | NO  # v1 after v2 exists, payload and server
-F57_EVENT_SHAPE               = NULL -> DRAFT
-F57_PARENT_REFUSED            = YES | NO  # with a parent that can review
+F57_CONCURRENCY_HELD_BY       = <the row lock used; a JS barrier is not one>
+F57_CONCURRENCY_LOSER_CODE    = <the domain error the losing caller received>
+F57_CONCURRENCY_NEGATIVE_RED  = YES | NO  # predicate removed; say which path the loser took
+
+F57_SUPERSEDED_OFFERS_NOTHING = YES | NO  # payload and every server entry point
+F57_SERVER_ENTRIES_ENUMERATED = <the routes you checked>
+F57_EVENT_SHAPE               = APPROVED -> DRAFT, rendered as a revision line
+F57_REVISION_REASON_RECORDED  = YES | NO | NOT_REQUIRED   # per the founder's answer
+F57_PARENT_REFUSED            = YES | NO  # with a parent that can review that submission
+
 F57_CONSOLIDATED_V2_NO_PINS   = YES | NO
+F57_CONSOLIDATED_V2_REFRESH   = READY | NOT_READY | NOT_RUN
 F57_D65_PINS_SURVIVE          = YES | NO
 F57_GENERIC_ENDPOINT_REFUSES  = YES | NO
-F57_REISSUE_SKIPS             = YES | NO
-F57_D65_SITES_CONVERTED       = <both line references>  # :306-320 and :405-429
-F57_D65_NO_DIRECT_WRITES      = YES | NO  # source control after conversion
-F57_CELL_COPY_WITNESSES       = <how many cells, with which distinct literals>
+F57_REISSUE_SKIPS             = YES | NO  # ALREADY_ISSUED, with row counts unchanged
+
+F57_D65_SITES_CONVERTED       = <both line references>
+F57_D65_PRODUCT_PATH_NEGATIVE_RED = YES | NO  # product op broken, both fixtures red
+
+F57_CELL_COPY_WITNESSES       = <how many cells, which distinct literals and reasons>
 F57_CELL_EDIT_ISOLATED        = YES | NO  # editing v2 moves metadata on v2 only
+
 F57_UAT_UPDATED               = YES | NO
+F57_BROWSER_WALK              = PASS | FAIL | NOT_RUN
 F57_LINT                      = PASS | FAIL | NOT_RUN
 F57_TYPECHECK                 = PASS | FAIL | NOT_RUN
 F57_API_TEST                  = PASS | FAIL | NOT_RUN
@@ -301,12 +417,32 @@ ruling you made, and **what you could not do**, in those words.
 - Anything under `packages/db/` or `apps/api/src/data/` needs a change beyond the
   **single** operation authorised in scope item 3.
 - `submission_event.from_state = 'APPROVED'` on a `DRAFT` row is rejected by a
-  constraint this brief did not find.
+  constraint this brief did not find — `0006_submission_workflow.sql:63` declares
+  it a nullable `TEXT` with no check, so verify before relying on it.
+- Either `FOUNDER` decision — the revision reason, or `due_at` — is unanswered
+  when you pick this up.
 - The consolidated case needs re-pinning logic that does not already exist.
 
 A correct stop is the protocol working and the cost is mine. For ordinary
 ambiguity, rule and record it:
 `Ruling: <what I decided> — <why> — <what it costs if I am wrong>`.
+
+## Two commits, one worktree
+
+This round carries a contract change, one danger-zone repository operation, a
+service and controller, the consolidated case, SPA work, `UAT.md`, both D65
+conversions and about a dozen fixtures. That is too much for one undifferentiated
+pass, but the halves are one user-visible capability and splitting them across
+rounds would ship a server feature nobody can reach.
+
+So: two commits in your own worktree.
+
+1. Contract, the repository operation, service and controller, API and D65
+   fixtures.
+2. SPA, i18n, `UAT.md`, the browser walk.
+
+**If you are running out of room, hand back after commit 1** rather than
+half-delivering commit 2, and say so.
 
 ## Machine
 
