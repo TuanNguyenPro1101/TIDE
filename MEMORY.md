@@ -23,7 +23,7 @@ Read it at the start of a session. Update it before handing the project back.
 
 ---
 
-## Current state — 2026-08-31
+## Current state — 2026-09-02
 
 **Two PoC tags are frozen and neither may move:** `poc-demo-1` (`e375657`) and
 `poc-demo-2` (`84caf1c`, the founder-selected D65 + redesigned-UX demonstration,
@@ -37,63 +37,84 @@ in `founder docs/TODO-DEPENDENCIES-2026-08-31.md`** — maintain them there.
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
-Full write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
-`REPORT-F48.md` — milliseconds, run IDs and per-round tables belong there. Only
-what is not in them:
+Write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
+`REPORT-F48.md`. Only what is not in them:
 
 **B2 is product source** — `coarse_candidates` in `binding.repository.ts` is the
 `LATERAL DISTINCT ON` form, on **both** entry points. F48 proves `fromDatabase`
 and `fromTransaction` run the same SQL, so the pre-F44 note that "B2 never runs
 on the write path" is dead; it described F41's measurement decorator only.
 
-**`STRUCTURAL_CEILING = 460_000` is not a B2 number** — `factPartitionProbes`
-sums the **maximum** loops per `fiscal_year`-filtered partition, so reading it as
-B2's cost concludes the opposite of the truth.
+**`STRUCTURAL_CEILING = 460_000` is not a B2 number** — it sums the *maximum*
+loops per partition, so reading it as B2's cost concludes the opposite.
 
-**Auto-analyse still flips the plan; B2 made it not matter, not go away.** Edges
-accumulate one set per hierarchy version, so it fires around the **fourth**
-org-structure version — an ordinary reorg. Two things I asserted and got wrong:
-the slow plan is not production's default via autovacuum (`50 + 0.1 × rows`
-against 17 edges never fires), nor is the table permanently unanalysed.
+**Auto-analyse still flips the plan; B2 made it not matter, not go away.** It
+fires around the **fourth** org-structure version — an ordinary reorg. The slow
+plan is not production's default and the table is not permanently unanalysed; I
+asserted both and both were wrong.
 
 **Exact-two concurrency in F35 is a validity witness, not a D28 invariant** — D28
 defines a load-shed *ceiling*, so one session means the race was not exercised.
 
-**The queued path's cost is a two-second poll — F49, measured 2026-08-31.** Queue
-wait `1,852.7 ms` against processor service time `835.9 ms`. pg-boss defaults
-`pollingInterval` to 2,000 ms, `createQueue` is called bare so the queue's
-`notify` stays false, and the worker sleeps the remainder of the interval after
-each job. Predicted gap `2000 − 835.9 = 1,164.1`; 23 observed gaps mean
-`1,185.6`, **1.9% off**. Wave time is `(queued per wave) × 2,000 ms`: admission
-2 → 3 queued → p95 `6,060`; admission 3 → 2 → `4,004`; admission 5 → 0 → `883`,
-inside the gate. `SUBMIT_MAX_CONCURRENT_RECALCULATIONS` is an **admission**
-ceiling, not a drain rate, and the queue has one worker with a sequential
-handler. **Admission 5 is not the fix**: the pilot shape is eighteen units, where
-5 still queues thirteen. The fix this points at is `pollingIntervalSeconds` or
-the notify flag, and F50 tests it.
-Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
-the envelope, measure it and hand PTSC the requirement — that is B1.5, not a
-question parked behind PTSC.
+**The queued path's cost was a two-second poll, and the line is closed — F49
+through F55, 2026-08-31 to 09-01.** Full write-ups in `REPORT-F49.md` through
+`REPORT-F55.md`; only what those do not carry:
 
-**The fresh-cluster delivery path does not work on this laptop** — three attempts
-died at Keycloak's 240 s rollout. CI is the only place that leg can be seen.
+- **The poll is a `work()` option, not a constructor option.** `checkWorkArgs`
+  re-applies pg-boss's 2,000 ms default to the options passed to `work()`, and
+  nothing reads the constructor's value. Setting it on `new PgBoss({...})` does
+  nothing, silently.
+- **`notify` alone is 25× worse, not equivalent.** `beenNotified` resets before
+  each fetch, a backlog produces no new NOTIFY, and `notifyPollingInterval`
+  defaults to `max(30000, base)`. Measured: 29,203 ms between jobs.
+- **`createQueue` is `ON CONFLICT DO NOTHING`** — its options are discarded for
+  any queue that already exists. Call `updateQueue` too, and prove it with
+  behaviour, never with an argument assertion.
+- **Memory was never the constraint.** Admission 1→4 spans **3.97 Mi**; idle
+  baseline is 131 Mi and C3's marginal cost is 13–17 Mi. Four rounds treated it
+  as the deciding variable.
+- **A pod holds 30 connections** — Kysely 10 plus two pg-boss pools that build
+  their own and were invisible from the chart. The formula PTSC provisions
+  against lives in `deploy/database-roles.md`.
+
+**Three fixtures in this line were green when they should have been red**, and
+all three were holes in my specification, not in the work: F53's timer fixture
+passed with a `setTimeout` (one advance, then shutdown — a one-shot satisfies
+it); nothing guarded schema → `AppModule` → `new PgBoss`, so `AppModule` could
+hardcode a value with both existing guards green; and an F52 sweep point could
+report `VALID` while its queued work never finished. **Ask of a fixture what
+wrong answer it still accepts — including one a review handed you.**
+
+Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
+the envelope, measure it and hand PTSC the requirement — B1.5, done 2026-09-01.
 
 ### Since the line closed
 
-**Brand assets are in `apps/web/public/brand/`** (`4460c20`); the light-surface
-constraint is a comment beside `.brand-logo` in `styles.css`. The part no file
-states: any PNG added to the web image needs a `container-licences.json`
-declaration with a notice file beside it, or the `images` job goes red.
+**Any asset added to the web image needs a `container-licences.json` entry**
+with a notice file beside it, or the `images` job goes red. Brand PNGs live in
+`apps/web/public/brand/`; the light-surface constraint is a comment in
+`styles.css`.
 
-**`/readyz` exists and B2.3 is half closed** (F47, D67). The database leg is a
-live check; the queue legs are **startup** facts that never degrade, so a
-pg-boss connection dying after boot still reads `connected`. Runtime queue
-health needs its own heartbeat round.
+**B2.3 and B2.4 are closed** (F47, F53, F54). `/readyz` checks the database
+live, requires `submitStartup === 'connected'`, and carries a **runtime
+heartbeat** beside `startup` — `boss.getQueue()` every 60 s on both queues,
+returning the backlog counts from the same call. The heartbeat **reports and
+does not gate**, deliberately: with one replica a second gate driven by a
+periodic probe turns a blip into a continuous 503.
 
 **B2.8, found by F47 and deliberately unfixed:** `submit-coordinator.service.ts`
 commits `PROCESSING` before it enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`,
 and the only reconciler runs inside the queue service after the boss starts, so
 with pg-boss down a load-shed submit can strand. `submission` is **Ask first**.
+F53 narrowed it — `/readyz` no longer reports ready through the ~31 s retry
+window — but the two-commit gap is still there.
+
+**Cash-flow consolidation is `FULL` regardless of `ownership_pct`** (PTSC via
+founder, 2026-09-01), so the resolver's unweighted `SUM` is correct, not
+provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
+implements the other two. **There is still no way to correct an approved
+submission** — `supersedes_id` has no writer — and the founder chose manual
+database correction meanwhile, which makes B2.6's runbook a pilot blocker.
 
 **`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
 retry, threshold untouched; if it recurs it deserves its own round.
@@ -152,10 +173,6 @@ figures come from fresh private PostgreSQL 17 databases with the real
 101-binding demo workbook. **Conditions matter: never combine numbers from
 different volumes, statistics states, Node versions or sessions.**
 
-**The roadmap trigger has already fired.** F25 measured 6,309 ms (detail) and
-7,089 ms (submit) at 19 entities, over the 2–3 s boundary. The old 221 ms engine
-figure excluded `resolveBindings` and cannot clear the real path.
-
 ### What is established
 
 - The pathology is the planner's treatment of a **three-row `entity_edge`
@@ -164,9 +181,8 @@ figure excluded `resolveBindings` and cannot clear the real path.
   ~33× slower, so routine DBA maintenance could expose the bad plan.
 - Non-monotonic results are three distinct plan shapes, not noise. More data did
   not make one plan faster; it selected another plan.
-- The residual looks like **fixed execution cost** (~30 ms, same buffer counts,
-  planning only 2.3–2.4 ms). Attribute that constant before changing SQL. Join
-  method, sort, JIT and materialisation are hypotheses, not findings.
+- The residual looks like **fixed execution cost** (~30 ms). Attribute that
+  constant before changing SQL; join method, sort and JIT are hypotheses.
 
 ### Candidates that failed and must not be relabelled
 
@@ -175,19 +191,14 @@ figure excluded `resolveBindings` and cannot clear the real path.
   regressed beyond 1.25×). Product source was restored byte-identical; only
   evidence and instruments merged. **Do not loosen 1.25 and do not call this a
   near-pass.** It is both a useful shape and a failed candidate.
-- **F32**'s scoped materialised relation did not isolate its two consumers.
-  **F33**'s two-statement boundary was snapshot-safe only under explicit
-  `REPEATABLE READ` and failed the unchanged gates. Both were restored.
+- **F32** and **F33** both failed the unchanged gates and were restored.
 
 ### What F34–F36 settled
 
-F21 does not reproduce through the full delivery test on this laptop, so CI-side
-plans and wait states remain the authority for it; neither the runner class alone
-nor a plan flip explains it. F35 proved a **real** worker failure (`57014` under
-the 500m PostgreSQL cap, reconciler `WORKER_LOST`), not a blind poll message, and
-F36 supports **observer amplification** under that runner condition without
-proving a sole cause. F45 has since rebuilt both delivery legs; read them there,
-not in F35/F36.
+F35 proved a **real** worker failure (`57014` under the 500m PostgreSQL cap),
+not a blind poll message; F36 supports **observer amplification** under that
+runner condition without proving a sole cause. F45 rebuilt both delivery legs —
+read them there.
 
 ### Measurement cautions specific to this work
 
@@ -195,10 +206,9 @@ not in F35/F36.
   executions. Time the statement separately.
 - **A plan rewrite can delete the node a structural counter locates.** Zero may
   mean "unmeasurable", not "fixed".
-- The submit-size probe is narrower than its name: its fixture has one bound
-  cell per binding and no formulas or labels, so it measures resolution and fact
-  writes, **not** a 5,000-cell workbook. Do not extrapolate its cost linearly or
-  compare it with the workbook-cell threshold.
+- The submit-size probe is narrower than its name: one bound cell per binding,
+  no formulas or labels. It measures resolution and fact writes, **not** a
+  5,000-cell workbook — do not extrapolate it linearly.
 
 ---
 
@@ -286,14 +296,13 @@ and EXPLAIN shared parameters *within one database*; they proved nothing about
 input identity across databases.
 
 **The delivery script's ERR trap is diagnostic, not its verdict.** A printed
-`FAILED at line N` may be a probe the script catches and retries. Only the final
-line distinguishes `completed and cleaned up` from `cleanup completed after
-failure (exit N)`.
+`FAILED at line N` may be a probe it catches and retries; only the final line
+distinguishes `completed and cleaned up` from `cleanup completed after failure`.
 
 **A fixture can gain one property while quietly losing another.** The
 1/2/4-billion witness made every subset sum distinguishable and simultaneously
 lifted two units above minimum cash, so they stopped exercising the
-mandatory-explanation predicate. Keep a separate witness per property.
+mandatory-explanation predicate. One witness per property.
 
 **Performance probes are product code and need the same adversarial control.**
 Pipeline exit codes, stale browser DOM, undisposed engine sessions, stale
