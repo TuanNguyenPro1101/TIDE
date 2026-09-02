@@ -235,6 +235,24 @@ the agent is. Three ways mine have failed:
   recurred, which says the habit is not "read more carefully" but "open the file
   and grep the identifier". The round reported it without stopping because the
   actionable spec was exact — the right call, and one worth saying so about.
+- **Reading a conditional backwards, and building a brief on it.** F56's brief
+  said the `Gửi duyệt` button stays available at `PROCESSING`, citing
+  `SubmissionDetail.tsx:168-170`. That ternary sets `nextStates = []` for
+  `PROCESSING` and maps the state only in its **else** branch; the comment three
+  lines above says it is never a button the user can invoke. I read the else
+  branch and attributed it to the `if`. Two founder messages and a plan row
+  carried the wrong claim, in both directions, before a review caught it. Opening
+  the file is not enough when the fact is a **branch** — say out loud which arm
+  is taken in the case you are describing, and check the arm, not the lines
+  around it.
+- **Deciding the fix before proving the failure is even detectable.** The same
+  brief compensated on a queue-send exception without asking what that exception
+  proves. `boss.send()` is an autocommitted `INSERT` on the library's own pool,
+  so a lost connection after the commit is indistinguishable from one before it,
+  and the compensation could have rolled back a submission a worker really owned.
+  **Before designing a recovery, ask what the error you are recovering from
+  actually establishes** — an error is evidence about a call, not about the
+  world.
 
 Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
