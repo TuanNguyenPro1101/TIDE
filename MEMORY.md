@@ -77,13 +77,10 @@ through F55, 2026-08-31 to 09-01.** Full write-ups in `REPORT-F49.md` through
   their own and were invisible from the chart. The formula PTSC provisions
   against lives in `deploy/database-roles.md`.
 
-**Three fixtures in this line were green when they should have been red**, and
-all three were holes in my specification, not in the work: F53's timer fixture
-passed with a `setTimeout` (one advance, then shutdown — a one-shot satisfies
-it); nothing guarded schema → `AppModule` → `new PgBoss`, so `AppModule` could
-hardcode a value with both existing guards green; and an F52 sweep point could
-report `VALID` while its queued work never finished. **Ask of a fixture what
-wrong answer it still accepts — including one a review handed you.**
+Three fixtures in this line were green when they should have been red. All three
+are now **rules in `AGENTS.md`** — a prescribed shape is still yours to
+interrogate, an instrument must own the work it measures, and two guards can
+leave the seam between them unguarded.
 
 Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
 the envelope, measure it and hand PTSC the requirement — B1.5, done 2026-09-01.
@@ -298,11 +295,6 @@ input identity across databases.
 **The delivery script's ERR trap is diagnostic, not its verdict.** A printed
 `FAILED at line N` may be a probe it catches and retries; only the final line
 distinguishes `completed and cleaned up` from `cleanup completed after failure`.
-
-**A fixture can gain one property while quietly losing another.** The
-1/2/4-billion witness made every subset sum distinguishable and simultaneously
-lifted two units above minimum cash, so they stopped exercising the
-mandatory-explanation predicate. One witness per property.
 
 **Performance probes are product code and need the same adversarial control.**
 Pipeline exit codes, stale browser DOM, undisposed engine sessions, stale

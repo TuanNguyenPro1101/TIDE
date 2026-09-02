@@ -218,6 +218,24 @@ the agent is. Three ways mine have failed:
   worked because it was fixed *before* the count. Do that every time a
   measurement will reshape a plan.
 
+- **Adopting a review's prescribed shape without running my own checklist over
+  it.** A review handed me F53's timer fixture precisely specified — advance,
+  shut down, advance, assert no third call — and I put it in the brief verbatim.
+  A `setTimeout` passes every line of it, which is the exact defect the fixture
+  guards. **The checklist applies to text a review gave me as much as to text I
+  wrote**, and it is easier to skip there because the shape arrives looking
+  already reviewed. The round implemented what I specified; the hole was mine.
+- **Carrying a commit count forward instead of running the command.** I quoted
+  `git rev-list --count origin/main..<sha>` wrong in **two consecutive briefs**,
+  each time by reusing the previous brief's number after `origin/main` had moved.
+  Two reviews caught it. The brief now tells the round to run the command
+  instead, which is an admission, not a fix — **run it myself, every version.**
+- **Citing a neighbour again.** F55's brief put `approval.on_behalf_of` in
+  `0006` when `0009` adds it. This scar is already written above and it still
+  recurred, which says the habit is not "read more carefully" but "open the file
+  and grep the identifier". The round reported it without stopping because the
+  actionable spec was exact — the right call, and one worth saying so about.
+
 Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
 round is drift wearing a green tick.

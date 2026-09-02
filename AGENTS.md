@@ -336,6 +336,45 @@ Two rules about evidence, both learned the expensive way:
   constant's value; assert the behaviour that depends on it — not
   `MAX_ATTEMPTS === 6`, but that the sixth failure gives up and the seventh call
   never happens.
+- **A fixture can gain one property while quietly losing another.** The
+  1/2/4-billion witness made every subset sum distinguishable and, in the same
+  edit, lifted two units above minimum cash so they stopped exercising the
+  mandatory-explanation predicate. It got sharper and blinder at once. **One
+  witness per property**, and when you change a seed to sharpen one assertion,
+  list what else that seed was carrying.
+- **A fixture shape someone else prescribed is still yours to interrogate.** F53's
+  timer fixture came from a review that specified it precisely: start, advance
+  60 s, shut down, advance again, assert no third call. A `setTimeout` — a
+  reconciler that fires **once**, which is the exact defect the fixture guards —
+  satisfies every one of those lines. Ask *what wrong answer does this still
+  accept* of a shape handed to you by a review, a brief or a neighbouring test,
+  not only of one you invented. The question does not transfer with the
+  prescription.
+- **An instrument must own the work it measures.** F52's memory sweep would have
+  built its fixture with `createF37Fixture`, which starts a submit worker on the
+  host — and that worker would have claimed the container's jobs and run the
+  recalculation **outside the measured cgroup**, reporting a low peak while the
+  work happened elsewhere. Before trusting a measurement, ask which process did
+  the work and prove nothing else could have: F52 ended up asserting no host
+  queue session existed at every point. A number from the wrong process looks
+  exactly like a good result.
+- **Two guards can each prove half a chain and leave the join unguarded.** The
+  deployment-surface check proves *schema key → rendered ConfigMap → container
+  env*; a queue-service test with a mocked client proves *injected value →
+  library call*. Neither proved `AppModule` passes the value between them, so it
+  could have hardcoded a constant with both green. When two guards meet, name
+  the seam and test across it with one distinctive sentinel.
+- **Proving a configuration reached a library is not proving the library
+  honoured it.** `createQueue`'s SQL ends `ON CONFLICT DO NOTHING`, so its
+  options are silently discarded for a queue that already exists — and a test
+  asserting the argument arrived passes while the behaviour is absent on every
+  upgrade. Assert the behaviour, or assert against a live instance.
+- **A guard can be structurally unable to see the second copy.** `AGENTS.md`
+  already says find the second copy before writing the fix. The sharper version:
+  the deployment-surface guard enumerates from the environment schema, so the
+  export queue's missing knobs **were not in the schema to be missed** — the
+  guard could not have caught the thing it exists to catch. Ask what set your
+  guard enumerates, and whether the defect you fear is inside that set.
 - **An authorisation fixture must use a subject that has something to hide.**
   Both proofs that a unit cannot read its neighbours picked a unit with no
   approved data, so they passed for the wrong reason and missed a group total
