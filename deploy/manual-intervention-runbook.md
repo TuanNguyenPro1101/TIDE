@@ -1,5 +1,54 @@
 # Manual intervention runbook — correcting data that the product will not
 
+> **NOT APPROVED. Do not follow §4 route C, §5 classes 3, 5, 6 or 7, or §6's
+> template as written.** A review on 2026-09-02 returned nine blockers and the
+> three that decide it were verified on the source:
+>
+> **1. Route C is the thing rule #6 forbids, and a chat ruling cannot permit it.**
+> `AGENTS.md:209` — *"Approved data is immutable (R6). Editing means a new
+> version"* — and `packages/db/AGENTS.md:93-95` — *"Detail records edited later
+> must not silently restate an approved report"*. Route C is that sentence
+> almost verbatim. Precedence is `AGENTS.md` > `ENGINEERING-DECISIONS.md` >
+> `ROADMAP.md` > chat, and `AGENTS.md` says to stop and ask when a request
+> contradicts it. The correct response to the founder's ruling was to name the
+> conflict, not to build the mechanism.
+>
+> **2. Route C would not even work for the facts most likely to be wrong.** The
+> resolver's predicate is `fv.valid_from <= es.fact_watermark OR (es.snapshot_id
+> IS NOT NULL AND fv.snapshot_id = es.snapshot_id)`
+> (`binding.repository.ts:574-577`), ordered `valid_from DESC, fact_id DESC`. A
+> server-recalculated approved fact is written *after* the watermark and pinned
+> by `snapshot_id` (`submission.repository.ts:886-888`), so it enters through the
+> snapshot branch and outranks any backdated row. The approved figure does not
+> move.
+>
+> **3. The before/after in §6 measures a proxy.** It reads `fact_current`, which
+> the runbook calls "the same view the product reads". It is not: the resolver
+> reads `fact_value` directly and picks its live row with its own
+> `row_number()` partition plus the watermark predicate
+> (`binding.repository.ts:546-583`). A total from `fact_current` does not prove
+> what the approved report shows.
+>
+> Six further blockers stand and are not restated here: the dry-run/commit TOCTOU
+> gap, `route` being a JSON string unconnected to the SQL actually run, `is_void`
+> missing from the template's column list so class 4 is unimplementable, the
+> owner who makes the correction also being able to rewrite the chain that is
+> supposed to be the evidence, and classes 6 and 7 being one-line instructions
+> for changes that need a procedure each.
+>
+> **What survives and is worth keeping:** route A, `ON_ERROR_STOP`, the single
+> transaction, the before-image read inside it, deriving the coordinate from the
+> row being superseded, the exactly-one-component guard, never `UPDATE`/`DELETE`
+> on `fact_value`, and the verified fact that an owner-inserted `audit_log` row is
+> chained by the trigger.
+>
+> **Where a wrong signed figure actually goes:** a new version. `0009`'s own
+> comment says so — *"A revision of something already approved is a VISIBLE new
+> version"* — and the schema carries `supersedes_id` for it. The application
+> **never writes that column** (read in nine places, written in none) and
+> `commit.service.ts:145` refuses `APPROVED → DRAFT`. That gap is the real
+> blocker, and backdating was a way around it rather than a solution to it.
+
 The procedure for changing data by hand in the database, and the record that
 change has to leave. Written 2026-09-02, B2.6 Part 1.
 

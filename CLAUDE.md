@@ -253,6 +253,17 @@ the agent is. Three ways mine have failed:
   **Before designing a recovery, ask what the error you are recovering from
   actually establishes** — an error is evidence about a call, not about the
   world.
+- **Building the mechanism for a ruling that contradicts `AGENTS.md`.** The
+  founder ruled that an admin may change approved data given a log. Rule #6 says
+  approved data is immutable and editing means a new version, `packages/db`'s file
+  says detail edited later must not silently restate an approved report, and the
+  precedence line puts chat below both. `AGENTS.md` says to stop and ask when a
+  request contradicts it — and I instead designed a backdating route that is that
+  forbidden sentence almost verbatim, then wrote a runbook to make it routine. A
+  founder ruling is an input to the conflict, not a resolution of it: **name the
+  contradiction and what it costs, and let the founder decide with that in front
+  of them.** The tell I ignored was writing "this is danger zone" in the plan and
+  then specifying the change anyway.
 
 Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
