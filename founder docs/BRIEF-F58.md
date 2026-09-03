@@ -1,19 +1,61 @@
 # BRIEF-F58 — the preparer, and the endpoint that shipped unproven
 
-**Version 1.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
+**Version 2.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
 Rules that bind: `AGENTS.md` #2, #6, #10, D28, R5, R6, and the delivery-test rule
 quoted below.
 
 ## Revision
 
-This is **v1**, written against `b0cbadc` on local `main`, which is what the
-founder pushed. CI for that push was still running when this was written; if it
-came back red, that is dealt with before this round starts and this brief does
-not cover it.
+This is **v2**, written against `b0cbadc` on local `main`. CI for that push came
+back **green on all four jobs** (run `33711883055`), so F57 is closed.
+
+**This brief is blocked on one decision — see "Blocked on D62" below. Do not
+start until it is recorded.**
+
+## Changed from v1
+
+**v2** — the founder chose the gated flow: a unit may no longer open its own
+revision; **only `PARENT_APPROVER` may**, and the unit then works the new version
+through its normal preparer/approver line. That removes v1's open question about
+whether a preparer could revise, because no unit user can · scope item 3, which
+told the round to match `workflow_route.role_code`, is **deleted**: D62 forbids
+reading that column and says doing so needs a migration and a fresh decision ·
+the delivery leg and the fixtures move to the parent as the actor.
 
 **Run `git rev-list --count origin/main..HEAD` yourself.** No count is written
 here: I have had that arithmetic wrong in three consecutive briefs by carrying
 the previous one forward.
+
+## Blocked on D62, and this is the orchestrator's error
+
+`founder docs/ENGINEERING-DECISIONS.md` **D62** (approved 2026-08-09) says:
+
+> *Quyền thao tác trên một hồ sơ đến từ đơn vị, không từ `workflow_route.role_code`.
+> Một người được nộp/duyệt khi `app_user.entity_id` trùng `entity_id` của hồ sơ …
+> Cột `role_code` giữ nguyên trong schema nhưng **không mã nào đọc**, cho tới khi
+> có một chuỗi duyệt nhiều bước thật. Khi ngày đó tới, `workflow_route` cần phân
+> biệt được `kind` — và đó là **migration + Ask first**.*
+
+v1 of this brief told the round to match `workflow_route.role_code`. That is the
+thing D62 forbids, in the words D62 uses. Precedence is `AGENTS.md` >
+`ENGINEERING-DECISIONS.md` > `ROADMAP.md` > **chat**, so B3.1 — a founder answer
+in conversation — cannot create the exception on its own.
+
+**And D62 also anticipated today.** Its closing line says the decision reopens
+*"khi khách trả lời rằng đơn vị có người duyệt nội bộ"*. PTSC has now answered
+exactly that. So this is a decision to **update**, not a rule to break — but it
+is updated in writing, by the founder, before a round reads it.
+
+Two things follow, and the second is the one that blocks:
+
+1. **Matching `workflow_route.role_code` is out of this round entirely.** D62's
+   reason still holds on the source: `workflow_route` is keyed by `(tv_id,
+   step_no)` and cannot tell a `UNIT` submission from a `CONSOLIDATED` one of the
+   same template version. Fixing that is a migration.
+2. **The preparer/approver split reads `app_user.role_code`, the actor's own
+   role — and that still narrows D62's headline**, which says entity ownership
+   alone decides who may submit and approve. Narrowing it needs the founder to
+   record the change. Until that exists, this round does not start.
 
 ## Why this round exists
 
@@ -87,18 +129,50 @@ report as a gap, with the sentence you would put in a later brief.
 | | May |
 |---|---|
 | `UNIT_PREPARER` | edit cells · `DRAFT → SUBMITTED` (through the submit path) · `DRAFT → CANCELLED` |
-| `UNIT_APPROVER` | everything a unit owner can do today, unchanged |
+| `UNIT_APPROVER` | everything a unit owner can do today, **except opening a revision** |
+| `PARENT_APPROVER` | everything it does today, **plus opening a revision** on any current approved submission |
 
-Only the approver may approve, may return, and **may open a revision**. A
-revision supersedes a signed artefact, so it belongs with the signature, not with
-the preparation. *If the founder wants preparers to be able to initiate one, that
-is a one-line change and he can say so — do not decide it yourself either way.*
+**Opening a revision moves entirely to the parent. Founder decision, 2026-09-03.**
+The business flow is: a unit finds an error, asks the corporation for permission,
+the corporation agrees and opens the new version, and the unit then works it
+through its own preparer and approver exactly as it worked version 1.
 
-**3 — `commit.service.ts:1020-1024` matches `workflow_route.role_code`.** The
-comment there says role matching was deliberately deferred; remove the comment
-along with the deferral. `workflow_route` is keyed only by `tv_id`, which the
-comment also notes — say in the report whether that is still true and whether it
-matters for `CONSOLIDATED`.
+So the rule is one sentence with no branching: **only `PARENT_APPROVER` may open a
+revision.** For the parent's own submissions — its own `UNIT` filing and the
+`CONSOLIDATED` one — it is also the owner, so the same rule covers those without
+a special case.
+
+This **changes behaviour F57 shipped**: today a unit owner can revise its own
+approved submission unilaterally. Remove that. The `APPROVED → DRAFT` transition
+must be filtered out of the owner branch and added to the parent branch, for a
+`UNIT` submission that is `APPROVED` and `is_current`.
+
+The six questions the founder was asked are all answered by this shape, and they
+are recorded here so nobody reopens them:
+
+- **Can the corporation refuse in-system?** No. Refusal is not pressing the
+  button; there is no request object and no refusal record. If that is ever
+  needed, it is a different design.
+- **Can the corporation initiate without being asked?** Yes, trivially — it is
+  the only actor who can.
+- **Who at the corporation?** Anyone holding `PARENT_APPROVER`, matching every
+  other parent gate.
+- **How many times?** Every revision needs its own press. A grant is one use.
+- **What does the unit see while waiting?** Nothing. The approved submission sits
+  unchanged until the corporation acts. The conversation happens outside TIDE, as
+  it does today.
+- **Preparer or approver requests it?** Neither — no unit user opens a revision,
+  so the question disappears.
+
+**The operational cost, stated once because the founder chose it:** a unit cannot
+self-serve a correction. If nobody at the corporation is available at month-end,
+corrections wait. That is the price of the gate.
+
+**3 — `workflow_route.role_code` stays unread.** D62 forbids it and the reason
+still holds: the table cannot distinguish `UNIT` from `CONSOLIDATED`. Leave the
+comment at `commit.service.ts:1020-1024` exactly as it is — it is a correct
+pointer to a recorded decision, not a deferral to clean up. If you find yourself
+wanting to read that column, **stop**.
 
 **4 — Add preparer accounts. Do not convert the existing four.**
 
@@ -122,8 +196,8 @@ condition is already false, so the guard cannot fire. The real control is
 `prove_demo_approval` (`delivery-test.sh:5433`), which already produces an
 approved submission. Prove, as real HTTP against the deployed cluster:
 
-- the approver opens a revision and receives version 2;
-- the **preparer is refused** on the same submission;
+- the **parent** opens a revision and the unit receives version 2;
+- the unit's **approver and preparer are both refused** on the same submission;
 - a **superseded** version is refused;
 - the **generic transition endpoint** still refuses `APPROVED → DRAFT`;
 - v1 still reads its original figures after v2 is approved with different ones.
@@ -145,9 +219,12 @@ Each is a fixture, and each names the wrong product it exists to reject.
   submission**. A fixture with only a preparer, or only an approver, passes
   whether or not the gate exists.
 - **A preparer returns a submission.** B3.1 says only the approver may.
-- **A preparer opens a revision** — and this must be proved on the **server**,
-  not only by the button being hidden. Hiding a control while a route still
-  accepts it is the defect, not the fix.
+- **No unit user opens a revision** — preparer **and approver**, both refused, and
+  proved on the **server**, not only by the button being hidden. Hiding a control
+  while a route still accepts it is the defect, not the fix. The approver case is
+  the sharp one: it worked yesterday.
+- **The parent opens a revision on a unit's approved submission**, and the
+  resulting version 2 is owned by the unit, not the parent.
 - **An approver loses something it has today.** Run the existing unit-owner
   fixtures unchanged; if any needed editing, say which and why.
 - **A typo'd role code becomes a unit user.** Send `UNIT_APROVER` and prove the
@@ -166,10 +243,11 @@ F58_UNKNOWN_ROLE_REFUSED     = YES | NO  # at the contract boundary
 F58_ROLE_CHECK_GAP_REPORTED  = YES | NO  # the missing app_user CHECK, reported not fixed
 F58_PREPARER_CANNOT_APPROVE  = YES | NO  # same unit, same submission as an approver
 F58_PREPARER_CANNOT_RETURN   = YES | NO
-F58_PREPARER_CANNOT_REVISE   = YES | NO  # proved on the server, not the button
+F58_NO_UNIT_USER_CAN_REVISE  = YES | NO  # preparer AND approver, proved on the server
+F58_PARENT_CAN_REVISE        = YES | NO  # and v2 is owned by the unit
 F58_APPROVER_UNCHANGED       = YES | NO  # existing fixtures, and which you had to edit
 F58_SCOPE_SITES_UNTOUCHED    = YES | NO
-F58_WORKFLOW_ROUTE_MATCHED   = YES | NO
+F58_WORKFLOW_ROUTE_UNREAD    = YES | NO  # D62; the comment stays as it is
 F58_ACCOUNTS_ADDED           = <the new logins>   # existing four unchanged
 F58_ROLE_STRING_GREP         = <where else the literals appear>
 F58_C2_REMOVED               = YES | NO
@@ -189,8 +267,7 @@ F58_WEB_TEST                 = PASS | FAIL | NOT_RUN
 - A migration turns out to be needed.
 - `submissionTransitionMap` needs changing.
 - Any of the nine scope sites needs changing to make the split work.
-- Whether a preparer may open a revision, if you think the brief's answer is
-  wrong — that is the founder's, in one line.
+- Anything that would need `workflow_route.role_code` to be read.
 
 For ordinary ambiguity, rule and record it:
 `Ruling: <what I decided> — <why> — <what it costs if I am wrong>`.
