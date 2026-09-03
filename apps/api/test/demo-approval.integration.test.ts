@@ -245,7 +245,7 @@ async function approveWithInputs(
     createCalcEngine,
   );
   await service.submit(SEED_IDS.submissions.unitA, ACTOR);
-  await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
+  await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
   await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
   const { rows: [fact] } = await sql<{ value_num: string }>`
     SELECT value_num::text
@@ -383,10 +383,10 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     const service = new SubmissionCommitService(repository, fixture.fileStore, createCalcEngine);
 
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
-    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
-    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'RETURNED', 'Bổ sung căn cứ.');
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'RETURNED', { roleCode: 'UNIT_APPROVER' }, 'Bổ sung căn cứ.');
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
-    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
     await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
 
     const { rows: snapshots } = await sql`
@@ -422,7 +422,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
       createCalcEngine,
     );
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
-    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
+    await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
     const result = await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
     expect(result.event?.toState).toBe('APPROVED');
     const { rows: adjustmentFacts } = await sql`

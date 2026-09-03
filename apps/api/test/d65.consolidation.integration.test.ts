@@ -277,7 +277,7 @@ describe('D65 consolidation readiness', () => {
       'D65 full path fixture.',
     );
     expect(submitted.event?.toState).toBe('SUBMITTED');
-    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
+    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW', parentAuthorization);
     const approved = await commit.approve(SEED_IDS.submissions.consolidated, parentActor, parentAuthorization);
     expect(approved.event?.toState).toBe('APPROVED');
     expect((await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated))?.state).toBe('APPROVED');
@@ -299,7 +299,7 @@ describe('D65 consolidation readiness', () => {
       actor: parentActor,
     }));
     await commit.submit(SEED_IDS.submissions.consolidated, parentActor, 'D65 stale approval fixture.');
-    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
+    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW', parentAuthorization);
     await setParentUnderReview();
 
     const pinsBeforeRevision = await sql<{ child_submission_id: string }>`
@@ -346,6 +346,7 @@ describe('D65 consolidation readiness', () => {
       SEED_IDS.submissions.consolidated,
       parentActor,
       'RETURNED',
+      parentAuthorization,
       'D65 stale child must be refreshed before approval.',
     )).resolves.toMatchObject({ toState: 'RETURNED' });
   }, 120_000);

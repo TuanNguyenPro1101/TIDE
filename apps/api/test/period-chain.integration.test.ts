@@ -192,7 +192,7 @@ async function approveJanuary(
   await service.transition(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  }, 'UNDER_REVIEW');
+  }, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
   const approved = await service.approve(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
@@ -281,7 +281,7 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   await service.transition(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  }, 'UNDER_REVIEW');
+  }, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
   const approved = await service.approve(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,

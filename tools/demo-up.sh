@@ -260,10 +260,6 @@ run_step \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/node_modules/@tide/db/dist/seed.js
 run_step \
-  'F58 preparer account seed' \
-  'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
-  "${compose[@]}" exec -T postgres psql -U tide -d tide -v ON_ERROR_STOP=1 < "$repo_root/deploy/f58-demo-app-users.sql"
-run_step \
   'demo template publish' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/dist/publish-demo.js

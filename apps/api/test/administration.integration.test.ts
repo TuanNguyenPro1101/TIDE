@@ -136,8 +136,10 @@ describe('GET /administration against seeded PostgreSQL', () => {
       ownershipPct: '100.000000',
       method: 'FULL',
     });
-    expect(response.users).toHaveLength(4);
-    expect(response.users.map((user) => user.entityCode)).toEqual(['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C']);
+    expect(response.users).toHaveLength(7);
+    expect(response.users.map((user) => user.entityCode)).toEqual([
+      'PARENT', 'UNIT_A', 'UNIT_A', 'UNIT_B', 'UNIT_B', 'UNIT_C', 'UNIT_C',
+    ]);
     expect(response.users.find((user) => user.entityCode === 'UNIT_C')?.displayName).toBe('Phạm Thị Dung');
     expect(response.periods.length).toBeGreaterThan(0);
     expect(response.workingCalendar).toHaveLength(28);
@@ -157,7 +159,7 @@ describe('GET /administration against seeded PostgreSQL', () => {
     expect(selectedJanuary.workingCalendar[0]?.calDate).toBe('2026-01-01');
   });
 
-  it('refuses a unit approver while the tenant contains all four users and entities', async () => {
+  it('refuses a unit approver while the tenant contains all seven users and four entities', async () => {
     const parentData = await administrationFor(
       testDatabase.database,
       'PARENT_APPROVER',
@@ -166,7 +168,7 @@ describe('GET /administration against seeded PostgreSQL', () => {
     ).getAdministration();
     expect(parentData.entities).toHaveLength(4);
     expect(parentData.hierarchyVersions[0]?.edges).toHaveLength(3);
-    expect(parentData.users).toHaveLength(4);
+    expect(parentData.users).toHaveLength(7);
     expect(parentData.workingCalendar).toHaveLength(28);
 
     await expect(administrationFor(

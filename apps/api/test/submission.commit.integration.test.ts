@@ -1038,13 +1038,14 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
   it('drives the returned loop without changing version or bypassing submit/approve rules', async () => {
     const actor = { userId: 'return-loop-actor', entityId: SEED_IDS.unitA };
 
-    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'RETURNED'))
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'RETURNED', UNIT_APPROVER_AUTHORIZATION))
       .rejects.toMatchObject({ code: 'COMMENT_REQUIRED' });
 
     const returned = await service().transition(
       RETURN_LOOP.submissionId,
       actor,
       'RETURNED',
+      UNIT_APPROVER_AUTHORIZATION,
       'Please explain the changed coefficient.',
     );
     expect(returned).toMatchObject({
@@ -1067,7 +1068,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     }));
     expect(changed[0]).toMatchObject({ sheetName: 'Dòng tiền', cellRef: 'B32', rawValue: '9' });
 
-    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED'))
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'SUBMITTED', UNIT_APPROVER_AUTHORIZATION))
       .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
     const submitted = await service().submit(
       RETURN_LOOP.submissionId,
@@ -1080,6 +1081,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       RETURN_LOOP.submissionId,
       actor,
       'UNDER_REVIEW',
+      UNIT_APPROVER_AUTHORIZATION,
     );
     expect(underReview).toMatchObject({ fromState: 'SUBMITTED', toState: 'UNDER_REVIEW' });
 
@@ -1098,8 +1100,8 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       }],
     }))).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
 
-    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'DRAFT'))
-      .rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+    await expect(service().transition(RETURN_LOOP.submissionId, actor, 'DRAFT', UNIT_APPROVER_AUTHORIZATION))
+      .rejects.toMatchObject({ code: 'UNAUTHORISED' });
 
     const { rows: [state] } = await sql<{ state: string; version_no: number; event_count: string }>`
       SELECT state, version_no,

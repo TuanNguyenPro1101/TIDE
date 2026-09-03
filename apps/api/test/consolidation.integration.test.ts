@@ -317,7 +317,7 @@ describe('partial input consolidation', () => {
       actor,
       'Partial child input fixture is below the configured cash buffer.',
     );
-    await commit.transition(child.submissionId, actor, 'UNDER_REVIEW');
+    await commit.transition(child.submissionId, actor, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
     await commit.approve(child.submissionId, actor, { roleCode: 'UNIT_APPROVER' });
 
     const { rows: childInputs } = await sql<{ component_key: string; value_num: string }>`

@@ -241,8 +241,8 @@ export class SubmissionApplicationService {
       input.submissionId,
       context.actor,
       input.target,
-      input.comment,
       { roleCode: context.roleCode },
+      input.comment,
     );
     return this.action(repository, input.submissionId, event);
   }

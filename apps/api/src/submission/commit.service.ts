@@ -1179,8 +1179,8 @@ export class SubmissionCommitService {
     submissionId: string,
     actorInput: SubmissionActor,
     target: SubmissionState,
+    authorization: SubmissionTransitionAuthorization,
     commentInput?: string,
-    authorization?: SubmissionTransitionAuthorization,
   ): Promise<SubmissionEventRecord> {
     const actor = actorValue(actorInput);
     return this.repository.withTransaction(async (transaction) => {
@@ -1188,7 +1188,7 @@ export class SubmissionCommitService {
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
-      if (authorization !== undefined && !isActorAuthorisedForTransition(
+      if (!isActorAuthorisedForTransition(
         { actor, roleCode: authorization.roleCode },
         submission,
         target,

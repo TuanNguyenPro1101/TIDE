@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SubmissionState } from '@tide/shared';
 
 import { RequestContextProvider } from '../src/http/request-context';
 import { SubmissionApplicationService } from '../src/submission/application.service';
@@ -7,6 +8,11 @@ import {
   legalTransitionsForActor,
 } from '../src/submission/action-authorization';
 import type {
+  SubmissionCommitService,
+  SubmissionTransitionAuthorization,
+} from '../src/submission/commit.service';
+import type {
+  SubmissionActor,
   SubmissionRecord,
   SubmissionRepository,
   SubmissionRepositoryFactory,
@@ -29,6 +35,19 @@ const parentApprover = {
   actor: { userId: 'f58-parent-approver', entityId: PARENT },
   roleCode: 'PARENT_APPROVER',
 } as const;
+
+type TransitionAuthorizationIsRequired = Parameters<SubmissionCommitService['transition']> extends [
+  string,
+  SubmissionActor,
+  SubmissionState,
+  SubmissionTransitionAuthorization,
+  ...(string | undefined)[],
+] ? true : false;
+
+// Compile-time witness: the optional authorization parameter previously made
+// a caller omission legal and let the implementation skip its only guard.
+const transitionAuthorizationIsRequired: TransitionAuthorizationIsRequired = true;
+void transitionAuthorizationIsRequired;
 
 function submission(overrides: Partial<SubmissionRecord> = {}): SubmissionRecord {
   return {

@@ -7652,9 +7652,6 @@ kubectl create job "$BOOTSTRAP_JOB" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
   -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_MIGRATIONS_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; RUNTIME_DATABASE_URL=$DELIVERY_RUNTIME_DATABASE_URL PGBOSS_RUNTIME_ROLE=tide_runtime node /app/tools/provision-pgboss.mjs; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
   kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
-kubectl exec --namespace "$NAMESPACE" -i deployment/postgresql -- \
-  env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
-    --set=ON_ERROR_STOP=1 < "$SCRIPT_DIR/f58-demo-app-users.sql"
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
 kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
   env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
