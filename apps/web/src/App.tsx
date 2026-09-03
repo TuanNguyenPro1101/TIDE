@@ -15,6 +15,7 @@ import {
   getSubmissionEvents,
   listSubmissions,
   refreshConsolidationInputs,
+  reviseSubmission,
   submitSubmission,
   transitionSubmission,
   configureApiClient,
@@ -294,10 +295,10 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
     setView('detail');
   };
 
-  const refreshAfterAction = async () => {
+  const refreshAfterAction = async (submissionId = selectedId) => {
     await loadQueue();
-    if (selectedId) {
-      const refreshed = await getSubmission(selectedId);
+    if (submissionId) {
+      const refreshed = await getSubmission(submissionId);
       setDetail(refreshed);
     }
     setHistoryEvents(null);
@@ -365,6 +366,22 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
       await refreshAfterAction();
       setReturnComment(target === 'RETURNED' ? action.event?.comment ?? null : null);
       setToastMessage(null);
+      setToastVisible(true);
+    } catch (error) {
+      setToastMessage(displayError(error, t, detail?.submission.periodCode));
+      setToastVisible(true);
+    }
+  };
+
+  const handleRevise = async (comment: string) => {
+    if (!selectedId) return;
+    const predecessorId = selectedId;
+    try {
+      const action = await reviseSubmission({ submissionId: predecessorId, comment });
+      await refreshAfterAction(action.submission.submissionId);
+      setSelectedId(action.submission.submissionId);
+      setReturnComment(null);
+      setToastMessage(t('detail.revisionComplete'));
       setToastVisible(true);
     } catch (error) {
       setToastMessage(displayError(error, t, detail?.submission.periodCode));
@@ -592,6 +609,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
               onRefreshConsolidation={handleRefreshConsolidation}
               onSaveDraft={handleSaveDraft}
               onTransition={handleTransition}
+              onRevise={handleRevise}
               consolidationError={consolidationError}
               consolidationRefreshing={consolidationRefreshing}
               historyError={historyError}

@@ -775,8 +775,88 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('Số dư đầu kỳ · kỳ trước')).toBeTruthy();
     expect(screen.getByText('Số dư đầu kỳ · điều chỉnh')).toBeTruthy();
     expect(screen.getByText('Chênh lệch số dư đầu kỳ')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Tạo bản sửa mới' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Tạo bản sửa mới' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp; hồ sơ đã phê duyệt chỉ được xem.')).toBeNull();
+  });
+
+  it('selects the successor returned by the approved revision action', async () => {
+    const predecessorId = submissionIds[2]!;
+    const successorId = '00000000-0000-4000-8000-000000000990';
+    const predecessor = submissionSummarySchema.parse({
+      ...summary(2),
+      state: 'APPROVED',
+      submittedAt: '2026-01-21T01:00:00.000Z',
+    });
+    const successor = submissionSummarySchema.parse({
+      ...predecessor,
+      submissionId: successorId,
+      state: 'DRAFT',
+      versionNo: 2,
+      supersedesId: predecessorId,
+      submittedAt: null,
+      createdAt: '2026-01-23T01:00:00.000Z',
+    });
+    let current = 'predecessor';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) {
+        return response({
+          ...listPayload,
+          items: [current === 'predecessor' ? predecessor : successor],
+          total: 1,
+        });
+      }
+      if (url.endsWith('/me')) return response(parentProfile);
+      if (init?.method === 'POST' && url.endsWith('/revise')) {
+        current = 'successor';
+        return response({
+          submission: successor,
+          event: {
+            eventId: '00000000-0000-4000-8000-000000000991',
+            submissionId: successorId,
+            fromState: 'APPROVED',
+            toState: 'DRAFT',
+            actor: 'parent',
+            actorName: null,
+            comment: 'Mở lại để cập nhật giả định.',
+            failureCode: null,
+            at: '2026-01-23T01:00:00.000Z',
+          },
+        });
+      }
+      if (url.includes(successorId)) return response({
+        ...detail(2),
+        submission: successor,
+        legalNextStates: ['PROCESSING', 'CANCELLED'],
+        canEditCells: true,
+      });
+      return response({
+        ...detail(2),
+        submission: predecessor,
+        legalNextStates: ['DRAFT'],
+        canEditCells: false,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: /^Mở chi tiết/ }));
+    expect(await screen.findByRole('heading', { name: 'Đơn vị C' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo bản sửa mới' }));
+    const dialog = screen.getByRole('dialog', { name: 'Mở phiên bản mới' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Lý do mở phiên bản mới' }), {
+      target: { value: 'Mở lại để cập nhật giả định.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
+
+    expect(await screen.findByText('Đã mở phiên bản mới; phiên bản đã phê duyệt được giữ nguyên.')).toBeTruthy();
+    expect(await screen.findByText('Phiên bản 2 được mở từ phiên bản 1 đã phê duyệt.')).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([input, request]) => (
+      String(input).endsWith(`/submissions/${predecessorId}/revise`)
+      && request?.method === 'POST'
+      && JSON.parse(String(request.body)).comment === 'Mở lại để cập nhật giả định.'
+    ))).toBe(true);
   });
 
   it('loads cell history from the selected grid cell and shows both components', async () => {

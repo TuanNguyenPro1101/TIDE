@@ -12,6 +12,7 @@ import {
   listSubmissions,
   patchDraftCells,
   refreshConsolidationInputs,
+  reviseSubmission,
   resetApiClient,
   transitionSubmission,
 } from '../src/features/submissions/api';
@@ -278,6 +279,63 @@ describe('submission API client', () => {
       submissionId,
       target: 'RETURNED',
       comment: 'Please explain the changed coefficient.',
+    });
+  });
+
+  it('opens an approved successor through the dedicated revision endpoint', async () => {
+    const successorId = '00000000-0000-4000-8000-000000000904';
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        submission: {
+          submissionId: successorId,
+          tenantId: '00000000-0000-4000-8000-000000000001',
+          tvId: '00000000-0000-4000-8000-000000000802',
+          templateCode: 'CASHFLOW_DEMO',
+          templateName: 'Dòng tiền Demo',
+          entityId: '00000000-0000-4000-8000-000000000102',
+          entityCode: 'UNIT_A',
+          entityName: 'Unit A',
+          periodId: '00000000-0000-4000-8000-000000000321',
+          periodCode: '2026-01',
+          scenarioId: '00000000-0000-4000-8000-000000000601',
+          kind: 'UNIT',
+          state: 'DRAFT',
+          versionNo: 2,
+          supersedesId: submissionId,
+          isCurrent: true,
+          dueAt: null,
+          submittedAt: null,
+          createdAt: '2026-09-03T01:00:00.000Z',
+        },
+        event: {
+          eventId: '00000000-0000-4000-8000-000000000905',
+          submissionId: successorId,
+          fromState: 'APPROVED',
+          toState: 'DRAFT',
+          actor: 'owner',
+          actorName: null,
+          comment: 'Corrected forecast assumption.',
+          failureCode: null,
+          at: '2026-09-03T01:00:00.000Z',
+        },
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await reviseSubmission({
+      submissionId,
+      comment: 'Corrected forecast assumption.',
+    });
+
+    expect(result.submission.supersedesId).toBe(submissionId);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/submissions/${submissionId}/revise`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      submissionId,
+      comment: 'Corrected forecast assumption.',
     });
   });
 

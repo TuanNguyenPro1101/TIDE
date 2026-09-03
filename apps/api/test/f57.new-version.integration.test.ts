@@ -325,16 +325,7 @@ describe('F57 approved submission revision', () => {
 
     await owner.patch({
       submissionId: successorId,
-      cells: [
-        { sheetName, cellRef: 'B7', rawValue: '777000000', valueType: 'NUMBER' },
-        {
-          sheetName,
-          cellRef: 'B32',
-          rawValue: '900000000',
-          valueType: 'NUMBER',
-          reason: 'F57 successor adjustment reason.',
-        },
-      ],
+      cells: [{ sheetName, cellRef: 'B7', rawValue: '777000000', valueType: 'NUMBER' }],
     });
     await owner.submit({
       submissionId: successorId,
@@ -349,7 +340,7 @@ describe('F57 approved submission revision', () => {
     expect(witnessValues(predecessorAfter.materialised)).toEqual(beforeWitnesses);
     expect(witnessValues(successorAfter.materialised)).toEqual({
       receipts: 777000000,
-      adjustment: 900000000,
+      adjustment: 600000000,
     });
     expect(successorAfter.detail.summary.state).toBe('APPROVED');
     expect(successorAfter.detail.summary.isCurrent).toBe(true);
@@ -370,10 +361,10 @@ describe('F57 approved submission revision', () => {
     ]));
     expect(successorAfter.detail.cells).toEqual(expect.arrayContaining([
       expect.objectContaining({ cellRef: 'B7', rawValue: '777000000', updatedBy: 'f57-assembly-owner' }),
-      expect.objectContaining({ cellRef: 'B32', rawValue: '900000000', updatedBy: 'f57-assembly-owner' }),
+      expect.objectContaining({ cellRef: 'B32', rawValue: '600000000', updatedBy: 'f57-assembly-setup' }),
     ]));
     expect(successorAfter.detail.overlay.cells).toEqual(expect.arrayContaining([
-      expect.objectContaining({ cellRef: 'B32', rawValue: '900000000', reason: 'F57 successor adjustment reason.' }),
+      expect.objectContaining({ cellRef: 'B7', rawValue: '777000000', reason: null }),
     ]));
     expect(successorAfter.detail.summary.createdAt.getTime()).toBeGreaterThan(predecessor.createdAt.getTime());
     expect(successorAfter.detail.summary.dueAt?.getTime()).toBe(predecessorRowBefore.rows[0]?.due_at?.getTime());

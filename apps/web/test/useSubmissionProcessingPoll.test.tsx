@@ -118,6 +118,7 @@ function PollingDetailFixture({
         onRefresh={async () => { poll.restart(); }}
         onRefreshConsolidation={async () => undefined}
         onTransition={async () => undefined}
+        onRevise={async () => undefined}
         onSaveDraft={async () => undefined}
         consolidationError={null}
         consolidationRefreshing={false}

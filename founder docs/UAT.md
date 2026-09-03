@@ -766,10 +766,10 @@ Ma trận này là taxonomy capability, không phải 12 click trên browser.
 | 5 | Contract forecast attributes | MISSING | Chưa có contract metadata |
 | 6 | Narratives / warnings | PARTIAL | Adjustment reason có; **warning nghiệp vụ đầu tiên có từ J7** (thiếu hụt so với định mức), kèm giải trình lưu trên `submission_event` và hiện trong bảng lịch sử; narratives dạng tự do vẫn chưa có ô để gõ — `patchDraftCells` chỉ nhận ô có binding ghi được, nên một ô tường thuật là thay đổi mô hình dữ liệu |
 | 7 | Submit validation / server recalc / snapshot | PASS | Approval path và future-offset facts có test/delivery proof |
-| 8 | Review / return / resubmit | PARTIAL | Return loop có. **Mâu thuẫn đã chốt ngày 18/08/2026, theo hướng giữ nguyên sản phẩm**: `RETURNED → SUBMITTED` là `SAME_VERSION` (`packages/shared/src/submission.ts:65`), và `APPROVED → DRAFT` là `NEW_VERSION` duy nhất (dòng 67). Kịch bản minh hoạ Bước 8 đã sửa lại cho khớp. `poc-demo-1` xác nhận parent có thể nhận/trả hồ sơ đơn vị, nhưng không có nút duyệt; owner-approval mới đi tiếp được. Câu nói trong phòng họp: *hồ sơ bị trả lại sửa tại chỗ, giữ nguyên số phiên bản.* **Dừng ở đó.** Vế thứ hai — "phiên bản mới sinh khi mở lại một hồ sơ đã phê duyệt" — đã bị gỡ khỏi kịch bản ngày 01/09/2026: `APPROVED → DRAFT` khai báo `NEW_VERSION` trong `packages/shared/src/submission.ts:79`, nhưng `commit.service.ts:145` từ chối chuyển đổi đó và **không có writer nào cho `supersedes_id`** trong toàn bộ `apps/api/src` — cơ chế chưa tồn tại. SPA nói đúng sự thật (`i18n.ts:485`: *"Tạo phiên bản mới sau khi phê duyệt chưa được cung cấp"*); kịch bản này thì không, và nó hướng dẫn hứa với khách một năng lực chưa có. Sửa một hồ sơ đã phê duyệt hiện là **thủ tục tay trên database** (founder chốt 01/09/2026), chưa phải tính năng. Vẫn PARTIAL vì **ký số chưa có** và parent-approval của hồ sơ đơn vị chưa có trên đường UI này |
+| 8 | Review / return / resubmit | PARTIAL | Return loop có. `RETURNED → SUBMITTED` vẫn là `SAME_VERSION`, còn `APPROVED → DRAFT` là `NEW_VERSION` duy nhất. Từ F57 (`64542ca`), owner có nút **`Tạo bản sửa mới`**: nhập lý do bắt buộc sẽ gọi operation nguyên tử, giữ v1 bất biến và mở v2 `DRAFT`; due date giữ nguyên, ngày mở phiên bản hiện cạnh hạn xử lý, và lịch sử đọc thành dòng revision. Generic transition vẫn từ chối `APPROVED → DRAFT`, parent có thể review nhưng bị từ chối khi cố revision. Vẫn PARTIAL vì **ký số chưa có** và parent-approval của hồ sơ đơn vị chưa có trên đường UI này |
 | 9 | Unit approval + digital signature | PARTIAL | Owner approval có và đã thấy bằng browser; parent không có action `Phê duyệt` trên hồ sơ đơn vị trong `poc-demo-1`; digital signature chưa có |
 | 10 | Parent SLA board + overdue / reminder | PARTIAL | Board và overdue có; **`Báo cáo` — bảng thanh khoản toàn Tổng công ty — có từ J6**, đọc fact đã duyệt, phân biệt *chưa báo cáo* với 0; **UAT E2E 2026-08-24** chứng minh trên browser `4 / 4`, tổng tháng 03 `1.571.002.024 VND`; reminder chưa có |
-| 11 | Consolidate 3 units + parent approve/freeze | **PASS** | `poc-demo-2 = 84caf1c` chứng minh cả hai phía của D65. Khi thiếu đầu vào, UI nêu `0/3`, liệt kê A/B/C và không mở đường gửi; delivery path chứng minh trạng thái `2/3` bị server từ chối HTTP 409 `CONSOLIDATION_NOT_READY`. Sau khi A/B/C được duyệt, refresh ghim đúng ba phiên bản 1, parent gửi → nhận xử lý → phê duyệt; DB có đúng ba `consolidation_input`, báo cáo đạt `4 / 4`. Fixture tích hợp đã chứng minh hợp nhất được phê duyệt vẫn giữ pin cũ khi một child mở phiên bản mới — **nhưng trạng thái đó chỉ đạt được bằng cách chèn tay trong test**, vì không đường sản phẩm nào tạo được phiên bản mới. Đọc nó là bằng chứng về pin, không phải bằng chứng về một luồng người dùng chạy được. Xem `REPORT-POC-DEMO-2-2026-08-28.md` |
+| 11 | Consolidate 3 units + parent approve/freeze | **PASS** | `poc-demo-2 = 84caf1c` chứng minh cả hai phía của D65. Khi thiếu đầu vào, UI nêu `0/3`, liệt kê A/B/C và không mở đường gửi; delivery path chứng minh trạng thái `2/3` bị server từ chối HTTP 409 `CONSOLIDATION_NOT_READY`. Sau khi A/B/C được duyệt, refresh ghim đúng ba phiên bản 1, parent gửi → nhận xử lý → phê duyệt; DB có đúng ba `consolidation_input`, báo cáo đạt `4 / 4`. F57 đã chuyển cả hai revision fixture sang product path; chúng vẫn chứng minh pin cũ sống qua revision, và fixture riêng chứng minh v2 consolidated bắt đầu không có pin rồi refresh được theo `hv_id` cũ, loại hierarchy decoy mới. Xem `REPORT-POC-DEMO-2-2026-08-28.md` và `REPORT-F57.md` |
 | 12 | Excel/PDF + writeback + cell history | PARTIAL | Export/history có; Data Platform writeback và generic dependency provenance chưa có |
 
 Execution record cho **J1 candidate**: CTO ghi bổ sung ngày, commit, browser,
@@ -857,3 +857,29 @@ green in run `33136668166`, Codex in-app Browser 1440×900. D65, redesigned
 desktop screens, cross-template values, provenance and both downloads passed;
 see `REPORT-POC-DEMO-2-2026-08-28.md`. WPS Office and Preview were not reopened
 in this rehearsal; the founder had already inspected both downloaded formats.
+
+## F57 — mở phiên bản mới từ hồ sơ đã phê duyệt
+
+Execution record: 2026-09-03, worktree branch `feature/f57-new-version` (F57
+round), Node `v22.18.0`, Codex in-app Browser 1280×720, stack riêng của
+worktree từ `./tools/demo-up.sh`, tài khoản `unit-c-demo`, `CASHFLOW_DEMO`, kỳ
+`2026-03`. Không có thao tác database tay trong luồng revision.
+
+Lần thử đầu mở hồ sơ seed tháng 01 đã phê duyệt. Hồ sơ đó hiển thị đúng trạng
+thái read-only, nhưng approval mới bị server từ chối `VALUE_INVALID` tại
+`Dòng tiền!B21` vì seed không có fact `CASH_LOAN_PRINCIPAL` cho tháng 01. Đây là
+giới hạn của fixture seed tháng 01, không phải lý do để nới verifier. Reset lại
+demo và chạy cùng luồng trên tháng 03, nơi các locked source facts đã đủ.
+
+| Bước | Kết quả nhìn thấy | Witness |
+|---|---|---|
+| F57.1 | Chủ sở hữu đưa predecessor tháng 03 từ `Bản nháp` qua gửi duyệt, nhận xử lý và phê duyệt; v1 hiển thị `Đã phê duyệt`, hạn `09/03/2026`, B7 gốc để trống | [`f57-v1-original.jpg`](f57-screenshots/f57-v1-original.jpg) |
+| F57.2 | Bấm `Tạo bản sửa mới`; modal nói v1 được giữ nguyên, lý do là bắt buộc. Xác nhận khi để trống hiện `Vui lòng nhập lý do mở phiên bản mới.`; lý do hợp lệ mở v2 `Bản nháp` | [`f57-revision-modal.jpg`](f57-screenshots/f57-revision-modal.jpg), [`f57-revision-reason-required.jpg`](f57-screenshots/f57-revision-reason-required.jpg) |
+| F57.3 | v2 hiển thị `Phiên bản 2 được mở từ phiên bản 1 đã phê duyệt.`, ngày mở `09:14 03/09/2026` cạnh hạn kế thừa; B7 đổi từ trống thành `500.000.000`, B12 đổi thành `500.000.000` | [`f57-v2-approved.jpg`](f57-screenshots/f57-v2-approved.jpg), [`f57-v2-value.jpg`](f57-screenshots/f57-v2-value.jpg) |
+| F57.4 | Submit v2 cần và nhận comment giải trình cho các tháng còn thiếu hụt; sau `Nhận xử lý` → `Phê duyệt`, v2 là `Đã phê duyệt`, phiên bản đã phê duyệt là `2` | [`f57-v2-approved.jpg`](f57-screenshots/f57-v2-approved.jpg) |
+| F57.5 | Tab lịch sử đọc `Mở phiên bản 2 từ phiên bản 1 đã phê duyệt`, giữ lý do revision và các event submit/approve | [`f57-revision-history.jpg`](f57-screenshots/f57-revision-history.jpg) |
+| F57.6 | Quay lại v1: vẫn `Đã phê duyệt`, không có action, biểu mẫu chỉ xem; B7 vẫn trống, chứng minh số gốc không bị sửa | [`f57-v1-original.jpg`](f57-screenshots/f57-v1-original.jpg) |
+
+Kết luận browser: PASS cho luồng được yêu cầu. Dòng F57.2 có hai trạng thái
+trong một bước (modal và empty-reason guard); cả hai đã được kiểm bằng DOM thật,
+nhưng không lưu ảnh riêng để tránh ghi một capture dưới hai tên bước.

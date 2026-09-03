@@ -301,11 +301,28 @@ describe('D65 consolidation readiness', () => {
     await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
     await setParentUnderReview();
 
+    const pinsBeforeRevision = await sql<{ child_submission_id: string }>`
+      SELECT child_submission_id
+        FROM consolidation_input
+       WHERE consolidated_submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
+         AND tenant_id = ${uuid(SEED_IDS.tenant)}
+       ORDER BY child_submission_id
+    `.execute(testDatabase.database);
+
     await commit.revise(
       SEED_IDS.submissions.unitA,
       { userId: 'd65-unit-a', entityId: SEED_IDS.unitA },
       'D65 stale child revision fixture.',
     );
+
+    const pinsAfterRevision = await sql<{ child_submission_id: string }>`
+      SELECT child_submission_id
+        FROM consolidation_input
+       WHERE consolidated_submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
+         AND tenant_id = ${uuid(SEED_IDS.tenant)}
+       ORDER BY child_submission_id
+    `.execute(testDatabase.database);
+    expect(pinsAfterRevision.rows).toEqual(pinsBeforeRevision.rows);
 
     const beforeEvents = await repository.getSubmissionEvents(SEED_IDS.submissions.consolidated);
     const beforeApprovals = await sql<{ count: number }>`
