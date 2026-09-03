@@ -1,17 +1,28 @@
 # BRIEF-F58 — the preparer, and the endpoint that shipped unproven
 
-**Version 4.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
+**Version 5.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
 Rules that bind: `AGENTS.md` #2, #6, #10, D28, R5, R6, and the delivery-test rule
 quoted below.
 
 ## Revision
 
-This is **v4**, written against `b0cbadc` on local `main`. CI for that push came
+This is **v5**, written against `b0cbadc` on local `main`. CI for that push came
 back **green on all four jobs** (run `33711883055`), so F57 is closed.
 
 **Unblocked: the founder recorded `D68` on 2026-09-03, which updates D62.** Read
 D68 before this brief; it is the authority for the role model and for who may
 open a revision.
+
+## Changed from v4
+
+**v5** — written after the first handback. Two corrections. The out-of-scope
+fence said "`packages/db/`" and the round therefore put the new demo accounts in
+a separate SQL file applied by the demo scripts, forking demo account definitions
+into two places and leaving the documented `migrate → seed → publish:demo` path
+without them. **`packages/db/src/seed.ts` is explicitly in scope** — `AGENTS.md`
+lists seed data under *"Move fast elsewhere"*; only **migrations** are the danger
+zone. And `transition()`'s `authorization` parameter must be **required**, not
+optional-and-skipped.
 
 ## Changed from v3
 
@@ -44,7 +55,7 @@ the delivery leg and the fixtures move to the parent as the actor.
 here: I have had that arithmetic wrong in three consecutive briefs by carrying
 the previous one forward.
 
-## Blocked on D62, and this is the orchestrator's error
+## Why D68 exists, and this is the orchestrator's error
 
 `founder docs/ENGINEERING-DECISIONS.md` **D62** (approved 2026-08-09) says:
 
@@ -192,7 +203,15 @@ comment at `commit.service.ts:1020-1024` exactly as it is — it is a correct
 pointer to a recorded decision, not a deferral to clean up. If you find yourself
 wanting to read that column, **stop**.
 
-**4 — Add preparer accounts. Do not convert the existing four.**
+**4 — Add preparer accounts **in the seed**. Do not convert the existing four.**
+
+The accounts go in `packages/db/src/seed.ts`, beside the four that are already
+there. That file is **in scope**: `AGENTS.md:250` lists seed data under *"Move
+fast elsewhere"*, and only **migrations** under `packages/db/migrations/` are the
+danger zone. A second file of demo accounts applied by the demo scripts forks the
+definition in two, and leaves the three documented commands —
+`migrate`, `seed`, `publish:demo` — producing a database whose `UAT.md` names
+accounts that do not exist.
 
 Converting `unit-a-demo` and its siblings would break every existing `UAT.md`
 step, the demo script, and any comparison against the frozen PoC tags. **Add** a
@@ -297,7 +316,9 @@ F58_REFUSED_BY_GATE_NOT_DB   = YES | NO  # unit approver and preparer, domain er
 F58_APPROVER_UNCHANGED       = YES | NO  # existing fixtures, and which you had to edit
 F58_SCOPE_SITES_UNTOUCHED    = YES | NO
 F58_WORKFLOW_ROUTE_UNREAD    = YES | NO  # D62; the comment stays as it is
-F58_ACCOUNTS_ADDED           = <the new logins>   # existing four unchanged
+F58_ACCOUNTS_ADDED           = <the new logins>   # in seed.ts; existing four unchanged
+F58_ACCOUNTS_IN_SEED         = YES | NO  # migrate+seed+publish:demo alone produces them
+F58_AUTHORIZATION_REQUIRED   = YES | NO  # transition() cannot be called without it
 F58_ROLE_STRING_GREP         = <where else the literals appear>
 F58_C2_REMOVED               = YES | NO
 F58_DEV_HEADERS_STILL_RED    = YES | NO  # prove_dev_headers_rejected green
