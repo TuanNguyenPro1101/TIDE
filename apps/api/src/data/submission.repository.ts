@@ -1306,6 +1306,108 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     return row ? rowToSubmission(row) : undefined;
   }
 
+  async createApprovedSubmissionVersion(input: {
+    readonly submissionId: string;
+    readonly actor: { readonly userId: string; readonly entityId: string };
+    readonly comment: string;
+  }): Promise<{ readonly submissionId: string; readonly event: SubmissionEventRecord }> {
+    // F57: the claim is the serialization point. Do not add a read before it:
+    // two callers must both reach this real row lock, and a zero-row claim is
+    // the clean loser branch after the predecessor has been superseded.
+    const predecessor = await sql<{
+      submission_id: string;
+      tenant_id: string;
+      tv_id: string;
+      entity_id: string;
+      period_id: string;
+      scenario_id: string;
+      state: string;
+      locked_by: string | null;
+      lock_expires_at: Date | null;
+      due_at: Date | null;
+      submitted_at: Date | null;
+      snapshot_id: string | null;
+      kind: string;
+      version_no: number;
+      supersedes_id: string | null;
+      is_current: boolean;
+      hv_id: string | null;
+    }>`
+      UPDATE submission
+         SET is_current = FALSE
+       WHERE submission_id = ${uuid(input.submissionId)}
+         AND tenant_id = ${uuid(this.tenantId)}
+         AND state = 'APPROVED'
+         AND is_current = TRUE
+       RETURNING submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
+                 state, locked_by, lock_expires_at, due_at, submitted_at, snapshot_id,
+                 kind, version_no, supersedes_id, is_current, hv_id
+    `.execute(this.db);
+    const claimed = predecessor.rows[0];
+    if (!claimed) {
+      throw new SubmissionCommitError(
+        'CONFLICT',
+        'The approved submission is no longer the current version.',
+        { submissionId: input.submissionId },
+      );
+    }
+    if (claimed.entity_id !== input.actor.entityId) {
+      throw new SubmissionCommitError(
+        'UNAUTHORISED',
+        'The actor entity does not own this submission.',
+        { submissionId: input.submissionId },
+      );
+    }
+
+    const successorId = randomUUID();
+    const successor = await sql<{ submission_id: string; created_at: Date }>`
+      INSERT INTO submission (
+        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
+        state, locked_by, lock_expires_at, due_at, submitted_at, snapshot_id,
+        kind, version_no, supersedes_id, is_current, hv_id
+      )
+      SELECT ${uuid(successorId)}, source.tenant_id, source.tv_id, source.entity_id,
+             source.period_id, source.scenario_id, 'DRAFT', NULL, NULL, source.due_at,
+             NULL, NULL, source.kind, source.version_no + 1, source.submission_id,
+             TRUE, source.hv_id
+        FROM submission AS source
+       WHERE source.submission_id = ${uuid(input.submissionId)}
+         AND source.tenant_id = ${uuid(this.tenantId)}
+         AND source.state = 'APPROVED'
+         AND source.is_current = FALSE
+      RETURNING submission_id, created_at
+    `.execute(this.db);
+    if (!successor.rows[0]) {
+      throw new Error(`The successor for submission ${input.submissionId} was not created.`);
+    }
+
+    await sql`
+      INSERT INTO submission_cell_value (
+        submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
+        updated_by, updated_at, reason
+      )
+      SELECT ${uuid(successorId)}, cell.sheet_name, cell.cell_ref, cell.tenant_id,
+             cell.raw_value, cell.value_type, cell.updated_by, cell.updated_at, cell.reason
+        FROM submission_cell_value AS cell
+       WHERE cell.submission_id = ${uuid(input.submissionId)}
+         AND cell.tenant_id = ${uuid(this.tenantId)}
+    `.execute(this.db);
+
+    const event = await sql<SubmissionEventRow>`
+      INSERT INTO submission_event (
+        event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+      ) VALUES (
+        ${uuid(randomUUID())}, ${uuid(successorId)}, ${uuid(this.tenantId)},
+        'APPROVED', 'DRAFT', ${input.actor.userId}, ${input.comment}
+      )
+      RETURNING event_id, submission_id, tenant_id, from_state, to_state, actor,
+                comment, failure_code, NULL::text AS actor_name, at
+    `.execute(this.db);
+    const eventRow = event.rows[0];
+    if (!eventRow) throw new Error('The submission revision event was not created.');
+    return { submissionId: successorId, event: eventFromRow(eventRow) };
+  }
+
   async getSubmissionEventById(eventId: string) {
     const result = await sql<SubmissionEventRow>`
       SELECT event.event_id, event.submission_id, event.tenant_id, event.from_state,

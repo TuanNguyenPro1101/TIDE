@@ -76,7 +76,7 @@ export const submissionTransitionMap = [
   { from: 'UNDER_REVIEW', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'RETURNED', to: 'SUBMITTED', commentRequired: false, versionEffect: 'SAME_VERSION' },
   { from: 'RETURNED', to: 'CANCELLED', commentRequired: false, versionEffect: 'SAME_VERSION' },
-  { from: 'APPROVED', to: 'DRAFT', commentRequired: false, versionEffect: 'NEW_VERSION' },
+  { from: 'APPROVED', to: 'DRAFT', commentRequired: true, versionEffect: 'NEW_VERSION' },
 ] as const satisfies readonly z.input<typeof transitionDefinitionSchema>[];
 
 export type SubmissionTransition = (typeof submissionTransitionMap)[number];

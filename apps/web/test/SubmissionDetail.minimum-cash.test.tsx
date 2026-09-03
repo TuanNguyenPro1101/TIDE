@@ -90,6 +90,22 @@ function processingSubmission(): GetSubmissionResponse {
   };
 }
 
+function revisedDraftSubmission(): GetSubmissionResponse {
+  const approved = approvedSubmission();
+  return {
+    ...approved,
+    submission: {
+      ...approved.submission,
+      state: 'DRAFT',
+      versionNo: 2,
+      supersedesId: approved.submission.submissionId,
+      createdAt: '2026-09-03T08:00:00.000Z',
+    },
+    legalNextStates: ['PROCESSING'],
+    approval: null,
+  };
+}
+
 describe('minimum-cash submit comment composer', () => {
   afterEach(() => {
     cleanup();
@@ -108,6 +124,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -148,6 +165,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -180,6 +198,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -218,6 +237,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={onTransition}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -248,6 +268,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -282,6 +303,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -314,6 +336,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -330,6 +353,47 @@ describe('minimum-cash submit comment composer', () => {
     expect(screen.queryByRole('heading', { name: 'Bản ghi phê duyệt' })).toBeNull();
   });
 
+  it('opens a new version with a required reason and preserves the approved-version wording', async () => {
+    const onRevise = vi.fn(async () => undefined);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={approvedSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onRevise={onRevise}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    const action = screen.getByRole('button', { name: 'Tạo bản sửa mới' });
+    expect((action as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(action);
+    expect(await screen.findByRole('dialog', { name: 'Mở phiên bản mới' })).toBeTruthy();
+    expect(screen.getByText('Phiên bản đã phê duyệt được giữ nguyên. TIDE sẽ mở một phiên bản mới để bạn chỉnh sửa số liệu.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    expect(await screen.findByText('Vui lòng nhập lý do mở phiên bản mới.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Lý do mở phiên bản mới'), {
+      target: { value: 'Đã cập nhật giả định dự báo.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(onRevise).toHaveBeenCalledWith('Đã cập nhật giả định dự báo.'));
+  });
+
   it('shows a failed submit reason and keeps the server recovery out of the action rail', () => {
     render(
       <I18nextProvider i18n={i18n}>
@@ -341,6 +405,7 @@ describe('minimum-cash submit comment composer', () => {
           onRefresh={async () => undefined}
           onRefreshConsolidation={async () => undefined}
           onTransition={async () => undefined}
+          onRevise={async () => undefined}
           onSaveDraft={async () => undefined}
           consolidationError={null}
           consolidationRefreshing={false}
@@ -387,5 +452,46 @@ describe('minimum-cash submit comment composer', () => {
     expect(screen.getByText('Đang tính toán → Bản nháp')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tạo bản sửa mới' })).toBeNull();
+  });
+
+  it('renders the revision date and dedicated revision history line for a successor', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={revisedDraftSubmission()}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onRevise={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[{
+            eventId: '00000000-0000-4000-8000-000000001193',
+            submissionId: '00000000-0000-4000-8000-000000001101',
+            fromState: 'APPROVED',
+            toState: 'DRAFT',
+            actor: 'owner-fixture',
+            actorName: null,
+            comment: 'Đã cập nhật giả định dự báo.',
+            failureCode: null,
+            at: '2026-09-03T08:00:00.000Z',
+          }]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByText('Ngày mở phiên bản')).toBeTruthy();
+    expect(screen.getByText(/03\/09\/2026/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
+    expect(screen.getByText('Mở phiên bản 2 từ phiên bản 1 đã phê duyệt')).toBeTruthy();
   });
 });

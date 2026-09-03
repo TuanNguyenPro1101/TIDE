@@ -19,6 +19,8 @@ import {
   listSubmissionsResponseSchema,
   patchDraftCellsRequestSchema,
   patchDraftCellsResponseSchema,
+  reviseSubmissionRequestSchema,
+  reviseSubmissionResponseSchema,
   submitSubmissionRequestSchema,
   submitSubmissionResponseSchema,
   submissionEventsResponseSchema,
@@ -352,6 +354,22 @@ export class SubmissionController {
       samePathId(path.submissionId, input.submissionId);
       const result = await this.application.approve(input);
       return approveSubmissionResponseSchema.parse({
+        submission: summaryResponse(result.submission),
+        event: eventResponse(result.event),
+      });
+    } catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  @Post(':submissionId/revise')
+  async revise(@Param('submissionId') submissionId: string, @Body() body: unknown) {
+    try {
+      const path = parseContract(getSubmissionRequestSchema, { submissionId });
+      const input = parseContract(reviseSubmissionRequestSchema, body);
+      samePathId(path.submissionId, input.submissionId);
+      const result = await this.application.revise(input);
+      return reviseSubmissionResponseSchema.parse({
         submission: summaryResponse(result.submission),
         event: eventResponse(result.event),
       });

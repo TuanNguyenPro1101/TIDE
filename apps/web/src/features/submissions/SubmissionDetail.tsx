@@ -114,6 +114,7 @@ type DetailProps = {
   onRefresh: () => Promise<void>;
   onRefreshConsolidation: () => Promise<void>;
   onTransition: (target: SubmissionState, comment: string) => Promise<void>;
+  onRevise: (comment: string) => Promise<void>;
   onSaveDraft: () => Promise<void>;
   consolidationError: string | null;
   consolidationRefreshing: boolean;
@@ -134,6 +135,7 @@ export function SubmissionDetail({
   onRefresh,
   onRefreshConsolidation,
   onTransition,
+  onRevise,
   onSaveDraft,
   consolidationError,
   consolidationRefreshing,
@@ -181,6 +183,8 @@ export function SubmissionDetail({
     ? transitionRequiresComment(currentState, pendingTarget)
       || (pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0)
     : false;
+  const isRevisionPending = pendingTarget !== null
+    && isNewVersionTransition(currentState, pendingTarget);
   const submitBlocked = nextStates.includes('SUBMITTED') && missingCells.length > 0;
   const consolidationSubmitBlocked = submission.consolidation !== null
     && submission.consolidation.readiness !== 'READY';
@@ -192,17 +196,17 @@ export function SubmissionDetail({
     ? submission.latestEvent.comment
     : null;
   const visibleReturnComment = returnComment ?? persistedReturnComment;
-  const primaryTarget = nextStates.find((target) => (
-    target !== 'CANCELLED'
-    && target !== 'RETURNED'
-    && !isNewVersionTransition(currentState, target)
+  const revisionTarget = nextStates.find((target) => isNewVersionTransition(currentState, target));
+  const workflowTargets = nextStates.filter((target) => (
+    target !== 'CANCELLED' && !isNewVersionTransition(currentState, target)
   ));
-  const workflowTargets = nextStates.filter((target) => target !== 'CANCELLED');
+  const primaryTarget = revisionTarget ?? workflowTargets.find((target) => (
+    target !== 'RETURNED'
+  ));
   const destructiveTargets = nextStates.filter((target) => target === 'CANCELLED');
 
   const isDisabledTarget = (target: SubmissionState): boolean => (
-    (target === 'SUBMITTED' && (submitBlocked || consolidationSubmitBlocked))
-    || isNewVersionTransition(currentState, target)
+    target === 'SUBMITTED' && (submitBlocked || consolidationSubmitBlocked)
   );
 
   const consolidationStatus = submission.consolidation === null
@@ -266,6 +270,12 @@ export function SubmissionDetail({
       setCancelOpen(true);
       return;
     }
+    if (isNewVersionTransition(currentState, target)) {
+      setPendingTarget(target);
+      setComment('');
+      setCommentError(false);
+      return;
+    }
     if (target === 'APPROVED') {
       setPendingTarget(target);
       setComment('');
@@ -287,7 +297,13 @@ export function SubmissionDetail({
       setCommentError(true);
       return;
     }
-    void transition(pendingTarget, comment.trim());
+    const target = pendingTarget;
+    const nextComment = comment.trim();
+    if (isNewVersionTransition(currentState, target)) {
+      void onRevise(nextComment);
+    } else {
+      void transition(target, nextComment);
+    }
     setPendingTarget(null);
     setComment('');
     setCommentError(false);
@@ -343,9 +359,26 @@ export function SubmissionDetail({
 
         <div className="detail-meta-grid">
           <div><span>{t('detail.dueDate')}</span><strong className="numeric">{formatDate(submission.submission.dueAt)}</strong></div>
+          <div><span>{t('detail.revisionDate')}</span><strong className="numeric">
+            {submission.submission.supersedesId === null
+              ? t('common.notAvailable')
+              : formatDateTime(submission.submission.createdAt)}
+          </strong></div>
           <div><span>{t('detail.currentStage')}</span><strong>{t(`stages.${stageKey(currentState)}`)}</strong></div>
           <div><span>{t('detail.lockOwner')}</span><strong>{currentState === 'UNDER_REVIEW' || currentState === 'PROCESSING' ? t('detail.serverOwner') : t('detail.unlocked')}</strong></div>
         </div>
+
+        {submission.submission.supersedesId !== null && (
+          <div className="preview-alert" role="status">
+            <span aria-hidden="true" className="preview-alert__dot" />
+            <div>
+              <strong>{t('detail.revisionNotice', {
+                version: submission.submission.versionNo,
+                predecessorVersion: submission.submission.versionNo - 1,
+              })}</strong>
+            </div>
+          </div>
+        )}
 
         {showRecoveryBanner && recoveryEvent && (
           <div className="preview-alert" role="alert">
@@ -529,9 +562,17 @@ export function SubmissionDetail({
                     const from = event.fromState === null
                       ? t('detail.initialEvent')
                       : t(`states.${event.fromState}`);
+                    const isRevisionEvent = submission.submission.supersedesId !== null
+                      && event.fromState === 'APPROVED'
+                      && event.toState === 'DRAFT';
                     return (
                       <tr className="history-table__row" key={event.eventId}>
-                        <td><strong>{t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong></td>
+                        <td><strong>{isRevisionEvent
+                          ? t('detail.revisionHistoryLine', {
+                            version: submission.submission.versionNo,
+                            predecessorVersion: submission.submission.versionNo - 1,
+                          })
+                          : t('detail.historyTransition', { from, to: t(`states.${event.toState}`) })}</strong></td>
                         <td>
                           <div className="history-table__actor">
                             <span>{event.actorName ?? event.actor}</span>
@@ -561,17 +602,27 @@ export function SubmissionDetail({
       <aside className="action-rail" aria-labelledby="actions-heading" id="actions-panel">
         <section className="action-card">
           <div className="action-card__heading"><h2 id="actions-heading">{t('detail.actionTitle')}</h2></div>
-          {nextStates.length === 0 && <p className="action-card__hint">{t('detail.noActions')}</p>}
+          {nextStates.length === 0 && revisionTarget === undefined && <p className="action-card__hint">{t('detail.noActions')}</p>}
           <div className="detail-action-groups">
-            {(workflowTargets.length > 0 || submission.canEditCells) && (
+            {(workflowTargets.length > 0 || revisionTarget !== undefined || submission.canEditCells) && (
               <div aria-labelledby="workflow-actions-heading" className="action-group" role="group">
                 <h3 className="action-group__heading" id="workflow-actions-heading">{t('detail.nextActions')}</h3>
                 <div className="action-list">
+                  {revisionTarget !== undefined && (
+                    <Button
+                      className="button--full"
+                      data-action-role={revisionTarget === primaryTarget ? 'primary' : 'secondary'}
+                      onClick={() => beginTransition(revisionTarget)}
+                      variant={revisionTarget === primaryTarget ? 'primary' : 'secondary'}
+                    >
+                      {t(`action.${revisionTarget}`)}
+                    </Button>
+                  )}
                   {workflowTargets.map((target) => (
                     <Button
                       aria-describedby={target === 'SUBMITTED' && submitBlocked
                         ? 'submit-blocked'
-                        : isNewVersionTransition(currentState, target) ? 'approved-revision-blocked' : undefined}
+                        : undefined}
                       className="button--full"
                       data-action-role={target === primaryTarget ? 'primary' : 'secondary'}
                       disabled={isDisabledTarget(target)}
@@ -595,10 +646,7 @@ export function SubmissionDetail({
                 )}
                 {submitBlocked && <InlineError id="submit-blocked">{t('detail.adjustmentReasonRequired', { cells: missingCells.join(', ') })}</InlineError>}
                 {consolidationSubmitBlocked && <InlineError id="consolidation-submit-blocked">{t('detail.consolidationNotReadyNotice')}</InlineError>}
-                {nextStates.some((target) => isNewVersionTransition(currentState, target)) && (
-                  <InlineError id="approved-revision-blocked">{t('detail.approvedRevisionUnavailable')}</InlineError>
-                )}
-                {needsComment && (
+                {needsComment && !isRevisionPending && (
                   <div className="comment-composer">
                     {pendingTarget === 'SUBMITTED' && shortfallOffsets.length > 0 && (
                       <p className="comment-composer__hint">
@@ -725,6 +773,39 @@ export function SubmissionDetail({
               placeholder={t('detail.approvalCommentPlaceholder')}
               value={comment}
             />
+            <div className="comment-composer__footer">
+              <span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {isRevisionPending && (
+        <Modal
+          description={t('detail.revisionDescription')}
+          footer={<>
+            <Button onClick={() => { setPendingTarget(null); setComment(''); setCommentError(false); }} variant="ghost">{t('common.cancel')}</Button>
+            <Button onClick={confirmTransition} variant="primary">{t('common.confirm')}</Button>
+          </>}
+          onClose={() => { setPendingTarget(null); setComment(''); setCommentError(false); }}
+          closeLabel={t('common.close')}
+          title={t('detail.revisionTitle')}
+        >
+          <div className="comment-composer">
+            <div className="field-heading">
+              <label htmlFor="revision-reason">{t('detail.revisionReasonLabel')}</label>
+              <span>{t('common.required')}</span>
+            </div>
+            <TextArea
+              aria-describedby={commentError ? 'revision-reason-error' : undefined}
+              aria-label={t('detail.revisionReasonLabel')}
+              id="revision-reason"
+              maxLength={1000}
+              onChange={(event) => { setComment(event.target.value); setCommentError(false); }}
+              placeholder={t('detail.revisionReasonPlaceholder')}
+              value={comment}
+            />
+            {commentError && <InlineError id="revision-reason-error">{t('detail.revisionReasonRequired')}</InlineError>}
             <div className="comment-composer__footer">
               <span className="numeric">{t('detail.commentCounter', { count: comment.length })}</span>
             </div>

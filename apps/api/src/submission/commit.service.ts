@@ -141,8 +141,8 @@ function assertStateOnlyTransition(
   const transition = getTransition(submission.state, target);
   // SUBMITTED and APPROVED are deliberately not reachable through the
   // generic endpoint. Their dedicated endpoints run D52 and server-side
-  // recalculation/fact writes respectively. NEW_VERSION is also intentionally
-  // held back until the version model and snapshot pinning decision is made.
+  // recalculation/fact writes respectively. A NEW_VERSION transition has its
+  // own atomic revision operation and cannot be reduced to a state update.
   if (
     transition === undefined
     || target === 'PROCESSING'
@@ -1117,6 +1117,35 @@ export class SubmissionCommitService {
           engine.dispose(session);
         }
       }
+    });
+  }
+
+  async revise(
+    submissionId: string,
+    actorInput: SubmissionActor,
+    commentInput?: string,
+  ): Promise<CommitResult> {
+    const actor = actorValue(actorInput);
+    const comment = commentInput?.trim() || null;
+    if (comment === null) {
+      throw new SubmissionCommitError(
+        'COMMENT_REQUIRED',
+        'An approved submission revision requires a reason.',
+        { submissionId },
+      );
+    }
+    return this.repository.withTransaction(async (transaction) => {
+      const result = await transaction.createApprovedSubmissionVersion({
+        submissionId,
+        actor,
+        comment,
+      });
+      return {
+        submissionId: result.submissionId,
+        snapshotId: null,
+        factsWritten: 0,
+        event: result.event,
+      };
     });
   }
 

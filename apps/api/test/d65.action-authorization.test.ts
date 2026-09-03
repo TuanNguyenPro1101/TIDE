@@ -13,16 +13,28 @@ describe('D65 effective action authorization', () => {
       entityId: 'parent',
       kind: 'CONSOLIDATED',
       state: 'DRAFT',
+      isCurrent: true,
     }, { readiness: 'WAITING_FOR_UNIT_APPROVALS' })).toEqual(['CANCELLED']);
     expect(legalTransitionsForActor(context, {
       entityId: 'parent',
       kind: 'CONSOLIDATED',
       state: 'UNDER_REVIEW',
+      isCurrent: true,
     }, { readiness: 'STALE' })).toEqual(['RETURNED', 'CANCELLED']);
     expect(legalTransitionsForActor(context, {
       entityId: 'parent',
       kind: 'CONSOLIDATED',
       state: 'DRAFT',
+      isCurrent: true,
     }, { readiness: 'READY' })).toEqual(['PROCESSING', 'CANCELLED']);
+  });
+
+  it('offers no new-version action from a superseded approved predecessor', () => {
+    expect(legalTransitionsForActor(context, {
+      entityId: 'parent',
+      kind: 'CONSOLIDATED',
+      state: 'APPROVED',
+      isCurrent: false,
+    })).toEqual([]);
   });
 });

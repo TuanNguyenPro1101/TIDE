@@ -301,24 +301,28 @@ describe('D65 consolidation readiness', () => {
     await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
     await setParentUnderReview();
 
-    const childV2 = randomUUID();
-    await sql`
-      UPDATE submission
-         SET is_current = FALSE
-       WHERE submission_id = ${uuid(SEED_IDS.submissions.unitA)}
+    const pinsBeforeRevision = await sql<{ child_submission_id: string }>`
+      SELECT child_submission_id
+        FROM consolidation_input
+       WHERE consolidated_submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
          AND tenant_id = ${uuid(SEED_IDS.tenant)}
+       ORDER BY child_submission_id
     `.execute(testDatabase.database);
-    await sql`
-      INSERT INTO submission (
-        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
-        state, due_at, created_at, kind, version_no, supersedes_id, is_current
-      ) VALUES (
-        ${uuid(childV2)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
-        ${uuid(SEED_IDS.unitA)}, ${uuid(SEED_IDS.months[0])}, ${uuid(SEED_IDS.scenarioPlan)},
-        'DRAFT', TIMESTAMPTZ '2026-08-25 08:00:00+00', TIMESTAMPTZ '2026-08-25 08:00:00+00',
-        'UNIT', 2, ${uuid(SEED_IDS.submissions.unitA)}, TRUE
-      )
+
+    await commit.revise(
+      SEED_IDS.submissions.unitA,
+      { userId: 'd65-unit-a', entityId: SEED_IDS.unitA },
+      'D65 stale child revision fixture.',
+    );
+
+    const pinsAfterRevision = await sql<{ child_submission_id: string }>`
+      SELECT child_submission_id
+        FROM consolidation_input
+       WHERE consolidated_submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
+         AND tenant_id = ${uuid(SEED_IDS.tenant)}
+       ORDER BY child_submission_id
     `.execute(testDatabase.database);
+    expect(pinsAfterRevision.rows).toEqual(pinsBeforeRevision.rows);
 
     const beforeEvents = await repository.getSubmissionEvents(SEED_IDS.submissions.consolidated);
     const beforeApprovals = await sql<{ count: number }>`
@@ -403,38 +407,55 @@ describe('D65 consolidation readiness', () => {
     }));
     await setParentUnderReview();
 
-    let releaseRevision!: () => void;
-    let revisionUpdated!: () => void;
-    const revisionGate = new Promise<void>((resolve) => { releaseRevision = resolve; });
-    const revisionVisible = new Promise<void>((resolve) => { revisionUpdated = resolve; });
-    const childV2 = randomUUID();
-    const revision = testDatabase.database.transaction().execute(async (transaction) => {
+    let releaseChildLock!: () => void;
+    let childLockAcquired!: () => void;
+    const childLockReleased = new Promise<void>((resolve) => { releaseChildLock = resolve; });
+    const childLockVisible = new Promise<void>((resolve) => { childLockAcquired = resolve; });
+    const childLock = testDatabase.database.transaction().execute(async (transaction) => {
       await sql`
-        UPDATE submission
-           SET is_current = FALSE
+        SELECT submission_id
+          FROM submission
          WHERE submission_id = ${uuid(SEED_IDS.submissions.unitA)}
            AND tenant_id = ${uuid(SEED_IDS.tenant)}
+         FOR UPDATE
       `.execute(transaction);
-      revisionUpdated();
-      await revisionGate;
-      await sql`
-        INSERT INTO submission (
-          submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
-          state, due_at, created_at, kind, version_no, supersedes_id, is_current
-        ) VALUES (
-          ${uuid(childV2)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.templateVersion)},
-          ${uuid(SEED_IDS.unitA)}, ${uuid(SEED_IDS.months[0])}, ${uuid(SEED_IDS.scenarioPlan)},
-          'DRAFT', TIMESTAMPTZ '2026-08-25 08:00:00+00', TIMESTAMPTZ '2026-08-25 08:00:00+00',
-          'UNIT', 2, ${uuid(SEED_IDS.submissions.unitA)}, TRUE
-        )
-      `.execute(transaction);
+      childLockAcquired();
+      await childLockReleased;
     });
-    await revisionVisible;
+    await childLockVisible;
 
-    const approval = commit.approve(SEED_IDS.submissions.consolidated, parentActor);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-    releaseRevision();
+    const revision = commit.revise(
+      SEED_IDS.submissions.unitA,
+      { userId: 'd65-race-unit-a', entityId: SEED_IDS.unitA },
+      'D65 serialized child revision fixture.',
+    );
+    const blocked = await (async () => {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const result = await sql<{ count: number }>`
+          SELECT COUNT(*)::int AS count
+            FROM pg_stat_activity
+           WHERE wait_event_type = 'Lock'
+             AND state = 'active'
+             AND query ILIKE '%UPDATE submission%'
+        `.execute(testDatabase.database);
+        if ((result.rows[0]?.count ?? 0) >= 1) return true;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return false;
+    })();
+    let approval: ReturnType<SubmissionCommitService['approve']> | undefined;
+    try {
+      if (blocked) {
+        approval = commit.approve(SEED_IDS.submissions.consolidated, parentActor);
+      }
+    } finally {
+      releaseChildLock();
+    }
+    await childLock;
     await revision;
+    expect(blocked).toBe(true);
+    if (!approval) throw new Error('D65 approval race was not started after the revision claim blocked.');
     await expect(Promise.race([
       approval,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('D65 approval race timed out.')), 5_000)),

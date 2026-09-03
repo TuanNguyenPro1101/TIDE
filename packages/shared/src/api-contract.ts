@@ -472,6 +472,12 @@ export const approveSubmissionRequestSchema = z.object({
 });
 export type ApproveSubmissionRequest = z.infer<typeof approveSubmissionRequestSchema>;
 
+export const reviseSubmissionRequestSchema = z.object({
+  submissionId: submissionIdSchema,
+  comment: commentSchema,
+});
+export type ReviseSubmissionRequest = z.infer<typeof reviseSubmissionRequestSchema>;
+
 export const returnSubmissionRequestSchema = z.object({
   submissionId: submissionIdSchema,
   comment: commentSchema,
@@ -495,6 +501,7 @@ export const submissionActionResponseSchema = z.object({
   submission: submissionSummarySchema,
   event: submissionEventSchema,
 });
+export const reviseSubmissionResponseSchema = submissionActionResponseSchema;
 
 // A retry can discover that the original inline transaction already committed
 // SUBMITTED before its idempotency claim finished. The state is still a
@@ -528,6 +535,7 @@ export const refreshConsolidationInputsResponseSchema = z.object({
 export type RefreshConsolidationInputsResponse = z.infer<typeof refreshConsolidationInputsResponseSchema>;
 
 export type SubmissionActionResponse = z.infer<typeof submissionActionResponseSchema>;
+export type ReviseSubmissionResponse = z.infer<typeof reviseSubmissionResponseSchema>;
 export type SubmitSubmissionResponse = z.infer<typeof submitSubmissionResponseSchema>;
 export type ApproveSubmissionResponse = z.infer<typeof approveSubmissionResponseSchema>;
 export type ReturnSubmissionResponse = z.infer<typeof returnSubmissionResponseSchema>;

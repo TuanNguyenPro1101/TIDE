@@ -8,6 +8,8 @@ import {
   listSubmissionsResponseSchema,
   patchDraftCellsRequestSchema,
   patchDraftCellsResponseSchema,
+  reviseSubmissionRequestSchema,
+  reviseSubmissionResponseSchema,
   refreshConsolidationInputsRequestSchema,
   refreshConsolidationInputsResponseSchema,
   submissionEventsResponseSchema,
@@ -25,6 +27,8 @@ import {
   type GetSubmissionResponse,
   type ListSubmissionsResponse,
   type PatchDraftCellsRequest,
+  type ReviseSubmissionRequest,
+  type ReviseSubmissionResponse,
   type RefreshConsolidationInputsRequest,
   type RefreshConsolidationInputsResponse,
   type SubmissionEventsResponse,
@@ -257,6 +261,15 @@ export function approveSubmission(input: ApproveSubmissionRequest) {
     `/submissions/${encodeURIComponent(input.submissionId)}/approve`,
     approveSubmissionResponseSchema,
     { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function reviseSubmission(input: ReviseSubmissionRequest): Promise<ReviseSubmissionResponse> {
+  const parsed = reviseSubmissionRequestSchema.parse(input);
+  return request(
+    `/submissions/${encodeURIComponent(parsed.submissionId)}/revise`,
+    reviseSubmissionResponseSchema,
+    { method: 'POST', body: JSON.stringify(parsed) },
   );
 }
 

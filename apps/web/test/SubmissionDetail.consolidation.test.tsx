@@ -95,6 +95,7 @@ function renderDetail(submission: GetSubmissionResponse) {
         onRefresh={vi.fn(async () => undefined)}
         onRefreshConsolidation={vi.fn(async () => undefined)}
         onTransition={vi.fn(async () => undefined)}
+        onRevise={vi.fn(async () => undefined)}
         onSaveDraft={vi.fn(async () => undefined)}
         consolidationError={null}
         consolidationRefreshing={false}

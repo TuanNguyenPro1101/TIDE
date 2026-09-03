@@ -40,6 +40,7 @@ function repository(initialState: SubmissionRecord['state']): {
 
   const transaction: SubmissionTransactionRepository = {
     bindingRepository: {} as SubmissionTransactionRepository['bindingRepository'],
+    async createApprovedSubmissionVersion() { throw new Error('not used by state-only transition tests'); },
     async getSubmission() {
       return { ...submission, state: currentState };
     },

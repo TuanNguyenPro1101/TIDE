@@ -3,6 +3,7 @@ import {
   type ApproveSubmissionRequest,
   type ListSubmissionsRequest,
   type PatchDraftCellsRequest,
+  type ReviseSubmissionRequest,
   type SubmitSubmissionRequest,
   type TransitionSubmissionRequest,
   cellHistoryResponseSchema,
@@ -214,6 +215,18 @@ export class SubmissionApplicationService {
       signatureRef: input.signatureRef,
     });
     return this.action(repository, input.submissionId, result.event);
+  }
+
+  async revise(input: ReviseSubmissionRequest): Promise<SubmissionActionRecord> {
+    const context = this.context();
+    const repository = this.repository();
+    const result = await new SubmissionCommitService(
+      repository,
+      this.fileStore,
+      this.engineFactory,
+      this.cache,
+    ).revise(input.submissionId, context.actor, input.comment);
+    return this.action(repository, result.submissionId, result.event);
   }
 
   async transition(input: TransitionSubmissionRequest): Promise<SubmissionActionRecord> {
