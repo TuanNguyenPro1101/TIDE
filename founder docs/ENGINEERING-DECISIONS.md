@@ -935,3 +935,80 @@ database** (`ci.yml:189`, `Dockerfile:25` trỏ vào cổng đóng): ở đó `/
 phải `200` còn `/readyz` phải `503`. Trong cụm thật, delivery test đọc probe
 path **từ Deployment đã deploy**, không phải từ một request qua ingress — một
 request chứng minh endpoint tồn tại, không chứng minh kubelet dùng nó.
+
+### D68 — Quyền thao tác là đơn vị **và** vai, và mở bản sửa là hành động của công ty mẹ
+
+**Founder chốt ngày 2026-09-03. Cập nhật D62, thực hiện ở F58.**
+
+D62 nói *"quyền thao tác trên một hồ sơ đến từ đơn vị"*: một người được nộp và
+duyệt khi `app_user.entity_id` trùng `entity_id` của hồ sơ, và không đọc
+`workflow_route.role_code`. Câu cuối của D62 tự hẹn ngày mở lại: *"khi khách trả
+lời rằng đơn vị có người duyệt nội bộ trước khi lên công ty mẹ"*. PTSC đã trả lời
+đúng như vậy ở B3.1 — trong một đơn vị có **người lập** và **người duyệt** tách
+nhau, chỉ người duyệt được trả lại, không uỷ quyền, một chữ ký là đủ.
+
+**Quyết định, ba phần.**
+
+**1 — Quyền thao tác là giao của hai điều kiện: đúng đơn vị *và* đúng vai.**
+Sở hữu thực thể không còn tự nó cấp toàn bộ bản đồ trạng thái.
+
+| Vai | Được làm |
+|---|---|
+| `UNIT_PREPARER` | sửa ô · gửi duyệt · huỷ bản nháp |
+| `UNIT_APPROVER` | mọi thứ chủ sở hữu đơn vị làm được hôm nay, **trừ mở bản sửa** |
+| `PARENT_APPROVER` | mọi thứ hôm nay, **cộng mở bản sửa** trên mọi hồ sơ hiện hành đã duyệt |
+
+Vai đọc từ **`app_user.role_code`** — vai của chính người đang thao tác.
+
+**2 — `workflow_route.role_code` vẫn không mã nào đọc.** Lý do của D62 còn
+nguyên và đã kiểm lại trên nguồn: bảng khoá theo `(tv_id, step_no)` nên một route
+`UNIT_APPROVER` **không phân biệt nổi** hồ sơ `UNIT` với hồ sơ `CONSOLIDATED` của
+cùng phiên bản biểu mẫu. Muốn đọc nó thì `workflow_route` phải học `kind` trước,
+và đó vẫn là **migration + Ask first**. Comment ở `commit.service.ts:1020-1024`
+giữ nguyên: nó là con trỏ đúng tới ràng buộc này, không phải việc còn nợ.
+
+**3 — Mở bản sửa một hồ sơ đã duyệt là hành động của `PARENT_APPROVER`, không
+phải của đơn vị.** Luồng nghiệp vụ: đơn vị phát hiện sai số → xin công ty mẹ →
+công ty mẹ đồng ý và **mở** phiên bản mới → đơn vị làm phiên bản đó qua đúng
+đường người lập/người duyệt như phiên bản 1 → nộp lại → công ty mẹ rà soát, và
+lập lại báo cáo hợp nhất nếu cần.
+
+Một câu, không rẽ nhánh: **chỉ `PARENT_APPROVER` mở được bản sửa.** Với hồ sơ của
+chính công ty mẹ — hồ sơ đơn vị của nó và hồ sơ hợp nhất — nó vừa là chủ sở hữu
+vừa là người cho phép, nên cùng luật phủ hết mà không cần ngoại lệ.
+
+**Đây là thay đổi hành vi F57 vừa ship.** Ở `b60671b`, chủ sở hữu đơn vị tự mở
+bản sửa được, không hỏi ai. Sản phẩm đang cho phép một việc quy trình nghiệp vụ
+cấm; F58 gỡ nó.
+
+**Sáu câu đi kèm, chốt luôn để không ai mở lại.** Công ty mẹ **không** từ chối
+trong hệ thống — không bấm là từ chối, không có đối tượng "đơn xin" và không có
+bản ghi từ chối. Công ty mẹ **tự mở được** mà không cần đơn vị xin. **Bất kỳ ai**
+giữ `PARENT_APPROVER`, khớp với mọi cổng công ty mẹ khác. **Mỗi lần sửa là một
+lần bấm** — một lần cho phép dùng một lần. Đơn vị **không thấy gì** trong lúc
+chờ: hồ sơ đã duyệt đứng yên, cuộc trao đổi diễn ra ngoài TIDE. Và câu *"người
+lập hay người duyệt xin"* **biến mất**, vì không người dùng đơn vị nào mở bản sửa.
+
+**Vì sao không làm đối tượng "đơn xin điều chỉnh" trong hệ thống.** Ba phương án
+đã cân: ghi lại ngoài hệ thống · công ty mẹ là người bấm · một đối tượng đơn có
+máy trạng thái riêng. Cuộc trao đổi *"đơn vị xin, công ty mẹ đồng ý"* **vẫn xảy
+ra ngoài hệ thống trong cả ba** — kể cả phương án ba, người ta vẫn gọi điện trước
+rồi mới lập đơn. Việc phần mềm phải làm không phải là chứa cuộc trao đổi, mà là
+**không cho việc xảy ra khi chưa có sự đồng ý** và **ghi lại ai đã đồng ý**.
+Phương án hai làm đúng hai việc đó mà không thêm bảng, không thêm máy trạng thái,
+không cần thông báo. Đối tượng đơn đáng làm khi 18 đơn vị và ~5.000 người dùng
+khiến *"gọi cho ai"* không còn là câu trả lời được — và lúc đó sẽ biết rõ hình
+dạng thật của cái đơn, thay vì đoán với ba đơn vị pilot.
+
+**Không mâu thuẫn với B3.1.** B3.1 nói *chỉ đơn vị sở hữu được sửa số của mình,
+công ty mẹ không bao giờ sửa*. Ở đây công ty mẹ **mở khoá**, đơn vị **sửa**.
+Không ai sửa số hộ ai.
+
+**Cái giá, ghi ra vì founder đã chọn nó:** đơn vị không tự phục vụ được. Cuối
+tháng mà không ai bên công ty mẹ trực thì việc sửa phải chờ. Đó là giá của cổng,
+và nó là lý do đối tượng đơn sẽ quay lại khi quy mô lớn hơn.
+
+**Cái này không quyết:** ký số (O12/O34 vẫn mở) · công ty mẹ vẫn **không** phê
+duyệt hồ sơ đơn vị, chỉ nhận xử lý và trả lại · ràng buộc CHECK cho
+`app_user.role_code` — cột vẫn là `TEXT` tự do, và siết nó là một migration
+riêng, được báo cáo chứ không sửa lén trong F58.

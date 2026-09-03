@@ -9,8 +9,9 @@ quoted below.
 This is **v2**, written against `b0cbadc` on local `main`. CI for that push came
 back **green on all four jobs** (run `33711883055`), so F57 is closed.
 
-**This brief is blocked on one decision — see "Blocked on D62" below. Do not
-start until it is recorded.**
+**Unblocked: the founder recorded `D68` on 2026-09-03, which updates D62.** Read
+D68 before this brief; it is the authority for the role model and for who may
+open a revision.
 
 ## Changed from v1
 
@@ -46,16 +47,16 @@ in conversation — cannot create the exception on its own.
 exactly that. So this is a decision to **update**, not a rule to break — but it
 is updated in writing, by the founder, before a round reads it.
 
-Two things follow, and the second is the one that blocks:
+**D68 is that update, and it is now written.** Two things follow from it:
 
 1. **Matching `workflow_route.role_code` is out of this round entirely.** D62's
    reason still holds on the source: `workflow_route` is keyed by `(tv_id,
    step_no)` and cannot tell a `UNIT` submission from a `CONSOLIDATED` one of the
    same template version. Fixing that is a migration.
 2. **The preparer/approver split reads `app_user.role_code`, the actor's own
-   role — and that still narrows D62's headline**, which says entity ownership
-   alone decides who may submit and approve. Narrowing it needs the founder to
-   record the change. Until that exists, this round does not start.
+   role.** That narrows D62's headline — entity ownership alone no longer decides
+   who may submit and approve — and D68 records the narrowing. `AGENTS.md` #2 and
+   the tenant rules are untouched.
 
 ## Why this round exists
 
