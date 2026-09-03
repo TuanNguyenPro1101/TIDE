@@ -1,17 +1,27 @@
 # BRIEF-F58 — the preparer, and the endpoint that shipped unproven
 
-**Version 2.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
+**Version 3.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
 Rules that bind: `AGENTS.md` #2, #6, #10, D28, R5, R6, and the delivery-test rule
 quoted below.
 
 ## Revision
 
-This is **v2**, written against `b0cbadc` on local `main`. CI for that push came
+This is **v3**, written against `b0cbadc` on local `main`. CI for that push came
 back **green on all four jobs** (run `33711883055`), so F57 is closed.
 
 **Unblocked: the founder recorded `D68` on 2026-09-03, which updates D62.** Read
 D68 before this brief; it is the authority for the role model and for who may
 open a revision.
+
+## Changed from v2
+
+**v3** — a ninth blocker, found by the implementer, who stopped rather than
+working around it: F57's repository operation refuses any actor whose entity is
+not the submission's owner (`submission.repository.ts:1354`), so
+`PARENT_APPROVER` cannot revise a unit's submission — and v2 forbade touching
+that operation while requiring exactly that. **One narrowly scoped change is now
+authorised**, and the authorisation rule moves out of the data layer to where the
+other action rules live. The stop was correct and the cost is mine.
 
 ## Changed from v1
 
@@ -206,11 +216,38 @@ approved submission. Prove, as real HTTP against the deployed cluster:
 A green test suite is not evidence for the delivery path. This leg is the round's
 most important deliverable, because the feature it covers is already deployed.
 
+**6 — The one authorised change to F57's operation, and where the rule goes
+instead.**
+
+`createApprovedSubmissionVersion` refuses any actor whose `entityId` differs from
+the submission's owner (`submission.repository.ts:1354`). F57 put the rule there
+because it was owner-only and trivial. Under D68 it is a **role** rule, and role
+rules do not belong in `apps/api/src/data/` — nothing there knows about roles.
+
+Authorised, and nothing else in that operation:
+
+- **Delete the entity check at `:1354`.** The claim SQL keeps its `tenant_id`,
+  `state = 'APPROVED'` and `is_current` predicates; those stay untouched.
+- **Add the D68 gate above it**, in the submission layer where
+  `isActorAuthorisedForTransition` already lives: only `PARENT_APPROVER` may
+  revise.
+
+**Removing a check from the data layer and trusting the caller is exactly the
+seam this project has been bitten at** — two guards each proving half a chain,
+with nothing testing the join. So prove the join: enumerate **every** server
+entry point that can reach the operation and show each one is gated, and add a
+fixture that calls the service as a unit approver and as a preparer and is
+refused by the gate, not by the database.
+
+The successor's owner does not change: the insert takes `source.entity_id`, so a
+revision the parent opens is owned by the unit. Assert that.
+
 ### Out of scope — do not touch
 
 Migrations and `packages/db/` · the nine scope sites listed above · the parent
-review branch · F57's repository operation and `submissionTransitionMap` · the
-frozen PoC tags and their UAT history · demo period or template data.
+review branch · `submissionTransitionMap` · **every part of F57's repository
+operation except the single check named in scope item 6** · the frozen PoC tags
+and their UAT history · demo period or template data.
 
 ## What must not become possible
 
@@ -246,6 +283,10 @@ F58_PREPARER_CANNOT_APPROVE  = YES | NO  # same unit, same submission as an appr
 F58_PREPARER_CANNOT_RETURN   = YES | NO
 F58_NO_UNIT_USER_CAN_REVISE  = YES | NO  # preparer AND approver, proved on the server
 F58_PARENT_CAN_REVISE        = YES | NO  # and v2 is owned by the unit
+F58_F57_OP_DIFF              = <the lines you changed in the F57 operation>
+F58_REVISE_GATE_LOCATION     = <file:line of the D68 gate>
+F58_REVISE_ENTRIES_GATED     = <every server entry point, each shown gated>
+F58_REFUSED_BY_GATE_NOT_DB   = YES | NO  # unit approver and preparer, domain error
 F58_APPROVER_UNCHANGED       = YES | NO  # existing fixtures, and which you had to edit
 F58_SCOPE_SITES_UNTOUCHED    = YES | NO
 F58_WORKFLOW_ROUTE_UNREAD    = YES | NO  # D62; the comment stays as it is

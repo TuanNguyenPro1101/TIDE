@@ -264,6 +264,17 @@ the agent is. Three ways mine have failed:
   contradiction and what it costs, and let the founder decide with that in front
   of them.** The tell I ignored was writing "this is danger zone" in the plan and
   then specifying the change anyway.
+- **Writing the out-of-scope list from the last round's shape instead of this
+  round's requirement.** Twice in one week I forbade the exact change my own
+  requirement needed. F57's brief mandated copying cell values with preserved
+  metadata while banning any write under `apps/api/src/data/` — and
+  `patchDraftCells` stamps the actor and `now()`, so the mandate required the
+  banned write. F58 then required the parent to open a revision while forbidding
+  changes to F57's operation, which refuses any actor who is not the owner. Both
+  times a reviewer or an implementer found it, and both times the round paid a
+  stop for it. **Before the out-of-scope list goes out, walk each requirement to
+  the file that must change and check the list does not name it.** The list is
+  the last thing I write and I write it from memory of the previous round.
 
 Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
