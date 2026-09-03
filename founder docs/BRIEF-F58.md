@@ -1,0 +1,244 @@
+# BRIEF-F58 — the preparer, and the endpoint that shipped unproven
+
+**Version 1.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
+Rules that bind: `AGENTS.md` #2, #6, #10, D28, R5, R6, and the delivery-test rule
+quoted below.
+
+## Revision
+
+This is **v1**, written against `b0cbadc` on local `main`, which is what the
+founder pushed. CI for that push was still running when this was written; if it
+came back red, that is dealt with before this round starts and this brief does
+not cover it.
+
+**Run `git rev-list --count origin/main..HEAD` yourself.** No count is written
+here: I have had that arithmetic wrong in three consecutive briefs by carrying
+the previous one forward.
+
+## Why this round exists
+
+Three things, and the third is an admission.
+
+**B4.2** — B3.1 settled the approval model: inside a unit, separate the person
+who prepares from the person who approves; only the approver may return; no
+delegation; one signature is enough. The database has carried
+`workflow_route.role_code` since `0006` and the seed has set `UNIT_APPROVER`
+since then. Nothing reads it.
+
+**C2-FIX** — `assertDevelopmentContextAllowed` cannot ever fire and F53 could not
+remove it.
+
+**The F57 delivery leg — my omission, not the round's.** F57 added
+`POST /submissions/:submissionId/revise` and **nothing in
+`deploy/delivery-test.sh` touches it**. `AGENTS.md` says, in these words:
+*"Adding a path — a format, an endpoint, a file read from the image — means
+adding its proof here: four rounds shipped green and undeployable because the new
+path had never run anywhere but a laptop."* The F57 brief went through four
+versions and two review rounds and never asked for it. So the revision feature is
+shipped and has never run anywhere but a laptop. This round closes that, and it
+is merged here rather than done separately because **B4.2 changes who may open a
+revision** — writing the ingress proof before the role model is final would mean
+writing it twice.
+
+## What the source actually says, so the round does not have to rediscover it
+
+**`roleCode` is free text.** `packages/shared/src/me.ts:7` and
+`administration.ts:48` are both `z.string().min(1)`, and `app_user.role_code` is
+`TEXT` with no CHECK (`0014_app_user.sql:10`). A typo silently becomes a unit
+user.
+
+**The role comes from TIDE's own database, not from Keycloak.**
+`app-user.repository.ts:37,53` reads `role_code`; the seeded realm
+(`deploy/keycloak/tide-realm.json`) declares **no realm roles at all** and carries
+four users. So the role model is ours; Keycloak only supplies the subject.
+
+**The action model is binary and it is not where you think.** Ten sites ask
+`roleCode === 'PARENT_APPROVER'`; **none** asks for `UNIT_APPROVER`. Nine of them
+— `administration.service.ts:28`, `authorization.ts:13`, `issuance.repository.ts`
+`:62`/`:65`, `application.service.ts:90`, `read-authorization.ts:10`,
+`progress.repository.ts:38`, `liquidity-report.service.ts:20`/`:29` — decide
+**which submissions you can see**, not what you may do. They are **out of scope**
+and must not change: a preparer is a unit user for scope, exactly like an
+approver.
+
+The tenth, `action-authorization.ts:29`, is the parent-review action and also
+stays.
+
+**The one place that decides actions is the owner branch**
+(`action-authorization.ts:25-27`): owning the entity grants
+`legalNextStates(state)` **without consulting the role at all**. That is why
+adding a preparer today would create an account with a preparer's name and an
+approver's rights. This branch and its twin `isActorAuthorisedForTransition` are
+the change.
+
+## Scope
+
+**1 — A closed role vocabulary in `packages/shared`.** `PARENT_APPROVER`,
+`UNIT_APPROVER`, `UNIT_PREPARER`. Replace both `z.string().min(1)` sites with it,
+and make an unknown value a **refusal at the contract boundary**, not a silent
+demotion to unit user.
+
+`app_user.role_code` has no CHECK constraint. **Do not add one** — that is a
+migration and `packages/db/` is a danger zone. **Report it** in the session
+report as a gap, with the sentence you would put in a later brief.
+
+**2 — The owner branch consults the role.**
+
+| | May |
+|---|---|
+| `UNIT_PREPARER` | edit cells · `DRAFT → SUBMITTED` (through the submit path) · `DRAFT → CANCELLED` |
+| `UNIT_APPROVER` | everything a unit owner can do today, unchanged |
+
+Only the approver may approve, may return, and **may open a revision**. A
+revision supersedes a signed artefact, so it belongs with the signature, not with
+the preparation. *If the founder wants preparers to be able to initiate one, that
+is a one-line change and he can say so — do not decide it yourself either way.*
+
+**3 — `commit.service.ts:1020-1024` matches `workflow_route.role_code`.** The
+comment there says role matching was deliberately deferred; remove the comment
+along with the deferral. `workflow_route` is keyed only by `tv_id`, which the
+comment also notes — say in the report whether that is still true and whether it
+matters for `CONSOLIDATED`.
+
+**4 — Add preparer accounts. Do not convert the existing four.**
+
+Converting `unit-a-demo` and its siblings would break every existing `UAT.md`
+step, the demo script, and any comparison against the frozen PoC tags. **Add** a
+preparer per unit: a Keycloak user in the realm JSON and an `app_user` row with
+`UNIT_PREPARER`. The existing four keep the roles they have.
+
+Grep for the literal strings `UNIT_APPROVER` and `PARENT_APPROVER` across
+`deploy/`, `tools/` and `apps/` before you finish — a role code hardcoded in a
+script is exactly the second copy this project keeps finding late.
+
+**5 — C2-FIX.** Remove `assertDevelopmentContextAllowed`
+(`development-context.middleware.ts:58`) and its call
+(`app.module.ts:103`). The ternary at `:94` selects on
+`NODE_ENV === 'production'` and the call sits in the `else` branch where that
+condition is already false, so the guard cannot fire. The real control is
+`prove_dev_headers_rejected` in the delivery test and it must stay green.
+
+**6 — The F57 delivery leg, through the ingress.** Anchor it after
+`prove_demo_approval` (`delivery-test.sh:5433`), which already produces an
+approved submission. Prove, as real HTTP against the deployed cluster:
+
+- the approver opens a revision and receives version 2;
+- the **preparer is refused** on the same submission;
+- a **superseded** version is refused;
+- the **generic transition endpoint** still refuses `APPROVED → DRAFT`;
+- v1 still reads its original figures after v2 is approved with different ones.
+
+A green test suite is not evidence for the delivery path. This leg is the round's
+most important deliverable, because the feature it covers is already deployed.
+
+### Out of scope — do not touch
+
+Migrations and `packages/db/` · the nine scope sites listed above · the parent
+review branch · F57's repository operation and `submissionTransitionMap` · the
+frozen PoC tags and their UAT history · demo period or template data.
+
+## What must not become possible
+
+Each is a fixture, and each names the wrong product it exists to reject.
+
+- **A preparer approves.** Preparer and approver **in the same unit, on the same
+  submission**. A fixture with only a preparer, or only an approver, passes
+  whether or not the gate exists.
+- **A preparer returns a submission.** B3.1 says only the approver may.
+- **A preparer opens a revision** — and this must be proved on the **server**,
+  not only by the button being hidden. Hiding a control while a route still
+  accepts it is the defect, not the fix.
+- **An approver loses something it has today.** Run the existing unit-owner
+  fixtures unchanged; if any needed editing, say which and why.
+- **A typo'd role code becomes a unit user.** Send `UNIT_APROVER` and prove the
+  contract refuses it rather than granting unit rights.
+- **The scope sites change behaviour.** A preparer sees exactly what an approver
+  in the same unit sees — no more, no less.
+- **`prove_dev_headers_rejected` still passes** after C2-FIX.
+
+## Acceptance — machine-readable block first
+
+```
+F58_VERDICT                  = PASS | FAIL | INCOMPLETE
+F58_MIGRATION_ADDED          = NO        # anything else is a stop
+F58_ROLE_ENUM_SITES          = <the two schema sites, now closed>
+F58_UNKNOWN_ROLE_REFUSED     = YES | NO  # at the contract boundary
+F58_ROLE_CHECK_GAP_REPORTED  = YES | NO  # the missing app_user CHECK, reported not fixed
+F58_PREPARER_CANNOT_APPROVE  = YES | NO  # same unit, same submission as an approver
+F58_PREPARER_CANNOT_RETURN   = YES | NO
+F58_PREPARER_CANNOT_REVISE   = YES | NO  # proved on the server, not the button
+F58_APPROVER_UNCHANGED       = YES | NO  # existing fixtures, and which you had to edit
+F58_SCOPE_SITES_UNTOUCHED    = YES | NO
+F58_WORKFLOW_ROUTE_MATCHED   = YES | NO
+F58_ACCOUNTS_ADDED           = <the new logins>   # existing four unchanged
+F58_ROLE_STRING_GREP         = <where else the literals appear>
+F58_C2_REMOVED               = YES | NO
+F58_DEV_HEADERS_STILL_RED    = YES | NO  # prove_dev_headers_rejected green
+F58_DELIVERY_REVISION_LEG    = PASS | FAIL | NOT_RUN
+F58_DELIVERY_TEST            = PASS | FAIL | NOT_RUN
+F58_UAT_UPDATED              = YES | NO
+F58_BROWSER_WALK             = PASS | FAIL | NOT_RUN
+F58_LINT                     = PASS | FAIL | NOT_RUN
+F58_TYPECHECK                = PASS | FAIL | NOT_RUN
+F58_API_TEST                 = PASS | FAIL | NOT_RUN
+F58_WEB_TEST                 = PASS | FAIL | NOT_RUN
+```
+
+## Ask first — stop, do not rule
+
+- A migration turns out to be needed.
+- `submissionTransitionMap` needs changing.
+- Any of the nine scope sites needs changing to make the split work.
+- Whether a preparer may open a revision, if you think the brief's answer is
+  wrong — that is the founder's, in one line.
+
+For ordinary ambiguity, rule and record it:
+`Ruling: <what I decided> — <why> — <what it costs if I am wrong>`.
+
+## Machine
+
+Free at the time of writing: no containers, nothing on 5432, 8080, 8081, 9000 or
+15432, one worktree.
+
+```bash
+eval "$(fnm env)" && fnm use 22.18.0 && node -v
+```
+
+Must print `v22.18.0`, in **every** shell including a background job's.
+
+This round **needs the delivery test**, which brings up its own k3d cluster and
+registry and disposes of them. It and `demo-up.sh` both bind 8080 and cannot both
+run; the delivery test can be moved to another ingress port — 18080 has been
+used. Bring PostgreSQL up from **your own worktree**, never the primary checkout.
+
+**If you run the delivery test more than once, check `k3d cluster list` and
+`k3d registry list` by hand before handing back** — `CLUSTER_WAS_PRESENT` cannot
+tell the founder's cluster from your own first run, and F47 leaked one exactly
+that way. Say what you found and whether it was yours. Never set
+`TIDE_KEEP_CLUSTER=1` or `TIDE_KEEP_IMAGES=1`.
+
+Before you hand back, from your worktree, in this order:
+
+```bash
+pnpm lint && pnpm typecheck && pnpm -F api test && pnpm -F web test
+ps aux | grep -E "tsx.*src/main.ts|node.*apps/api" | grep -v grep
+docker compose exec -T postgres psql -U tide -d tide \
+  -c "select client_addr, count(*) from pg_stat_activity where application_name like 'pgboss%' group by client_addr;"
+tools/agent/dispose.sh
+```
+
+The process check and the `pgboss` query run **before** disposal — it removes the
+database they need. One `pgboss` client address is correct; two means a stray
+process is eating your jobs.
+
+## Deliverables
+
+- The role enum, the owner-branch split, the `workflow_route` match, the new
+  accounts, C2-FIX.
+- The delivery-test revision leg and a full delivery-test run.
+- Every fixture in "What must not become possible".
+- `founder docs/UAT.md` — the login table and every step that goes through
+  submit or approve. A round that changes what is on screen is not closed until
+  it says so.
+- `founder docs/REPORT-F58.md` — the machine-readable block first, then the
+  rulings, then **what you could not do**, in those words.
