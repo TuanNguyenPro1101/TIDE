@@ -1,23 +1,28 @@
 # BRIEF-F57 — the new version that `0009` designed and nobody built
 
-**Version 3.** Package: `apps/api`, `apps/web`, `packages/shared`.
+**Version 4.** Package: `apps/api`, `apps/web`, `packages/shared`.
 Rules that bind: `AGENTS.md` #1, #5, **#6**, #10, D6, D7, D28, D65, R5, R6.
 
 ## Revision
 
-This is **v3**, written against `86ea3a5` on local `main`. Two review rounds
-returned `NO-GO`; both were verified on the source and both held. This is the
-last version — the protocol allows two review rounds, so anything still wrong
-here is mine to fix during the round.
-
-**Two items in this brief are founder decisions and are marked `FOUNDER`. Do not
-start until both are answered.** Last green CI is `8074eeb` (the F55
+This is **v4**, written against `86ea3a5` on local `main`. Two review rounds
+returned `NO-GO`; both were verified on the source and both held, and v3 answered
+them. **v4 carries the founder's answers to the two open decisions, given
+2026-09-03.** Nothing is blocked; this brief is ready to implement. Last green CI is `8074eeb` (the F55
 merge); the twelve commits since are documentation only and touch no product
 source. This brief is the thirteenth, so it is one commit behind itself.
 
 **Run `git rev-list --count origin/main..HEAD` yourself.** No count is written
 here on purpose: I have now got that arithmetic wrong in three consecutive
 briefs by carrying the previous one forward.
+
+## Changed from v3
+
+**v4** — both `FOUNDER` decisions answered and folded in: a revision **must**
+record why, so `submissionTransitionMap` changes to `commentRequired: true` for
+`APPROVED → DRAFT` · v2 **keeps v1's `due_at`**, and the actual revision date is
+`created_at`, which is already in the contract and needs only a screen to show
+it.
 
 ## Changed from v2
 
@@ -108,18 +113,25 @@ snapshot_id, created_at, kind, version_no, supersedes_id, is_current, hv_id`
 
 | | Columns |
 |---|---|
-| **Preserved from v1** | `tenant_id`, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `kind`, `hv_id` |
+| **Preserved from v1** | `tenant_id`, `tv_id`, `entity_id`, `period_id`, `scenario_id`, `kind`, `hv_id`, **`due_at`** |
 | **Reset** | `snapshot_id` → NULL · `submitted_at` → NULL · `locked_by` → NULL · `lock_expires_at` → NULL. A revision inheriting v1's snapshot, submit time or a stale lock is a bug every current acceptance field would have missed |
 | **Generated fresh** | `submission_id`, `created_at` |
 | **Derived** | `state` = `DRAFT` · `version_no` = v1 + 1 · `supersedes_id` = v1 · `is_current` = TRUE |
-| **`FOUNDER`** | `due_at` — see below |
 
-**`FOUNDER` — what deadline does a revision get?** v1's `due_at` is visible on
-both the queue and the detail screen. A March submission revised in September
-inheriting March's deadline is **immediately overdue** on every screen that shows
-it; a null deadline says the revision is never late; a fresh deadline needs a
-rule for computing one. This changes what the founder's own progress board shows,
-so it is his call, not a ruling. Do not start without the answer.
+**The deadline — answered by the founder, 2026-09-03: keep v1's `due_at`, and
+show the actual revision date beside it.**
+
+The original deadline is the fact of record and does not move because a report
+was reopened. The consequence is deliberate and must not be "fixed": a revision
+of a past period **reads as overdue** on the queue and detail screens, because it
+is.
+
+The actual revision date needs **no contract change** — it is v2's `created_at`,
+already carried by `SubmissionSummary` (`submission.controller.ts:89`,
+`packages/shared/src/submission.ts:228`). What is missing is a screen showing
+both, so the reader is never left thinking a September revision missed a March
+deadline through negligence. That is UI work and an i18n key, not a schema
+change.
 
 **`hv_id` is not part of the slot key and copying it is not optional.** The slot
 key is `(tv_id, entity_id, period_id, scenario_id, kind, version_no)`; the only
@@ -214,7 +226,7 @@ The lesson under this, and it applies to the round too: **the first fix changed
 the data to solve a presentation problem.** When a stored value reads wrong on
 screen, check whether the screen or the value is the thing that is wrong.
 
-**5b — `FOUNDER` — does the revision require a reason?**
+**5b — A revision must record why. Answered by the founder, 2026-09-03.**
 
 `supersedes_id`, actor and timestamp record *from which version, by whom, when*.
 They do not record **why a signed figure was reopened**, which is the question an
@@ -223,9 +235,16 @@ needs no migration — but `submissionTransitionMap` declares this transition
 `commentRequired: false` (`packages/shared/src/submission.ts:79`), and making the
 endpoint stricter than the shared contract would put the two out of step.
 
-CTO recommendation: **require it**, and change the map so the contract and the
-behaviour agree. The transition map is `AGENTS.md` **Ask first**, which is why
-this is a founder decision and not a ruling. Do not start without the answer.
+**The founder authorised requiring it.** So `submissionTransitionMap` changes to
+`commentRequired: true` for `APPROVED → DRAFT` — the contract and the behaviour
+move together, and no endpoint is quietly stricter than the map. That map is
+`AGENTS.md` **Ask first** and this is the authorisation for that one line; any
+*other* change to it is still a stop.
+
+The reason is persisted as the event's `comment`, shown in the history table, and
+shown in the revision line from scope item 5. Fixture: an empty or
+whitespace-only reason is refused, and the refusal is a domain error the SPA can
+render — not a constraint violation.
 
 **6 — Authorisation: the owning entity only.** B3.1 settled it — *"Only the
 owning unit may change its own numbers; the parent never edits them."* A parent
@@ -368,7 +387,7 @@ F57_FOREIGN_TENANT_DECOY_RED  = YES | NO  # decoy with distinguishable data at t
 
 F57_V2_ROW_SHAPE              = YES | NO  # every column, by the categories in "The shape"
 F57_CHAIN_CONTINUITY          = YES | NO  # supersedes_id, v1+1, tenant, full slot, kind, hv_id
-F57_DUE_AT_RULE               = <the founder's answer, as implemented>
+F57_DUE_AT_PRESERVED          = YES | NO  # v2.due_at equals v1.due_at, literally
 F57_HV_ID_PRESERVED           = YES | NO
 F57_HV_DECOY_DIFFERED         = YES | NO  # newer active hierarchy, different edges, proved rejected
 
@@ -386,7 +405,8 @@ F57_CONCURRENCY_NEGATIVE_RED  = YES | NO  # predicate removed; say which path th
 F57_SUPERSEDED_OFFERS_NOTHING = YES | NO  # payload and every server entry point
 F57_SERVER_ENTRIES_ENUMERATED = <the routes you checked>
 F57_EVENT_SHAPE               = APPROVED -> DRAFT, rendered as a revision line
-F57_REVISION_REASON_RECORDED  = YES | NO | NOT_REQUIRED   # per the founder's answer
+F57_REVISION_REASON_RECORDED  = YES | NO  # mandatory; empty and whitespace-only refused
+F57_REVISION_DATE_VISIBLE     = YES | NO  # v2.created_at on screen beside the inherited deadline
 F57_PARENT_REFUSED            = YES | NO  # with a parent that can review that submission
 
 F57_CONSOLIDATED_V2_NO_PINS   = YES | NO
@@ -422,8 +442,8 @@ ruling you made, and **what you could not do**, in those words.
 - `submission_event.from_state = 'APPROVED'` on a `DRAFT` row is rejected by a
   constraint this brief did not find — `0006_submission_workflow.sql:63` declares
   it a nullable `TEXT` with no check, so verify before relying on it.
-- Either `FOUNDER` decision — the revision reason, or `due_at` — is unanswered
-  when you pick this up.
+- Any change to `submissionTransitionMap` beyond `commentRequired: true` on the
+  single `APPROVED → DRAFT` row.
 - The consolidated case needs re-pinning logic that does not already exist.
 
 A correct stop is the protocol working and the cost is mine. For ordinary
