@@ -259,7 +259,7 @@ describe('consolidated approval', () => {
     ).approve(SEED_IDS.submissions.consolidated, {
       userId: 'consolidation-approver',
       entityId: SEED_IDS.parent,
-    });
+    }, { roleCode: 'PARENT_APPROVER' });
 
     expect(result.factsWritten).toBe(0);
     expect(result.event).not.toBeNull();
@@ -318,7 +318,7 @@ describe('partial input consolidation', () => {
       'Partial child input fixture is below the configured cash buffer.',
     );
     await commit.transition(child.submissionId, actor, 'UNDER_REVIEW');
-    await commit.approve(child.submissionId, actor);
+    await commit.approve(child.submissionId, actor, { roleCode: 'UNIT_APPROVER' });
 
     const { rows: childInputs } = await sql<{ component_key: string; value_num: string }>`
       SELECT component_key, value_num::text

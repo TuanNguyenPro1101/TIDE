@@ -95,7 +95,8 @@ describe('F57 approved submission revision', () => {
 
     const result = await commit.revise(
       predecessor.submissionId,
-      { userId: 'f57-unit-owner', entityId: predecessor.entityId },
+      { userId: 'f57-parent-reviser', entityId: SEED_IDS.parent },
+      { roleCode: 'PARENT_APPROVER' },
       'F57 correction reason.',
     );
 
@@ -107,7 +108,8 @@ describe('F57 approved submission revision', () => {
     });
     await expect(commit.revise(
       predecessor.submissionId,
-      { userId: 'f57-unit-owner', entityId: predecessor.entityId },
+      { userId: 'f57-parent-reviser', entityId: SEED_IDS.parent },
+      { roleCode: 'PARENT_APPROVER' },
       'F57 second revision must conflict.',
     )).rejects.toMatchObject({ code: 'CONFLICT' });
     const rows = await sql<{
@@ -222,13 +224,14 @@ describe('F57 approved submission revision', () => {
       comment: 'F57 superseded route refusal.',
     }).catch((error: unknown) => error);
     expect(routeError).toBeInstanceOf(HttpException);
-    expect((routeError as HttpException).getStatus()).toBe(409);
+    expect((routeError as HttpException).getStatus()).toBe(403);
   }, 60_000);
 
   it('refuses an empty revision reason as a domain error before claiming the row', async () => {
     await expect(commit.revise(
       SEED_IDS.submissions.unitC,
-      { userId: 'f57-empty-reason', entityId: SEED_IDS.unitC },
+      { userId: 'f57-empty-reason', entityId: SEED_IDS.parent },
+      { roleCode: 'PARENT_APPROVER' },
       '   ',
     )).rejects.toMatchObject({ code: 'COMMENT_REQUIRED' });
     await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitC)).resolves.toMatchObject({
@@ -298,11 +301,12 @@ describe('F57 approved submission revision', () => {
          AND tenant_id = ${uuid(SEED_IDS.tenant)}
     `.execute(testDatabase.database);
 
-    const revision = await owner.revise({
+    const parent = application(SEED_IDS.parent, 'PARENT_APPROVER', 'f57-assembly-parent');
+    const revision = await parent.revise({
       submissionId: predecessor.submissionId,
       comment: 'F57 assembly revision reason.',
     });
-    const afterOpen = await owner.detail(predecessor.submissionId);
+    const afterOpen = await parent.detail(predecessor.submissionId);
     expect(witnessValues(afterOpen.materialised)).toEqual(beforeWitnesses);
 
     const successorId = revision.submission.submissionId;
@@ -370,16 +374,23 @@ describe('F57 approved submission revision', () => {
     expect(successorAfter.detail.summary.dueAt?.getTime()).toBe(predecessorRowBefore.rows[0]?.due_at?.getTime());
   }, 120_000);
 
-  it('refuses a parent revision while allowing the parent to read the unit', async () => {
+  it('allows a parent to open a unit revision while keeping the successor unit-owned', async () => {
     const parent = application(SEED_IDS.parent, 'PARENT_APPROVER', 'f57-parent-reviewer');
     await expect(parent.detail(SEED_IDS.submissions.unitC)).resolves.toBeDefined();
-    await expect(parent.revise({
+    const result = await parent.revise({
       submissionId: SEED_IDS.submissions.unitC,
-      comment: 'F57 parent must not revise a unit.',
-    })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+      comment: 'F58 parent revision keeps the unit as owner.',
+    });
+    expect(result.submission).toMatchObject({
+      entityId: SEED_IDS.unitC,
+      state: 'DRAFT',
+      versionNo: 2,
+      supersedesId: SEED_IDS.submissions.unitC,
+      isCurrent: true,
+    });
     await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitC)).resolves.toMatchObject({
       state: 'APPROVED',
-      isCurrent: true,
+      isCurrent: false,
     });
   }, 60_000);
 
@@ -482,11 +493,11 @@ describe('F57 approved submission revision', () => {
     });
     await rowLockAcquired;
 
-    const first = application(SEED_IDS.unitC, 'UNIT_APPROVER', 'f57-race-one').revise({
+    const first = application(SEED_IDS.parent, 'PARENT_APPROVER', 'f57-race-one').revise({
       submissionId: predecessor,
       comment: 'F57 first concurrent revision.',
     });
-    const second = application(SEED_IDS.unitC, 'UNIT_APPROVER', 'f57-race-two').revise({
+    const second = application(SEED_IDS.parent, 'PARENT_APPROVER', 'f57-race-two').revise({
       submissionId: predecessor,
       comment: 'F57 second concurrent revision.',
     });
@@ -537,7 +548,8 @@ describe('F57 approved submission revision', () => {
   it('lets re-issuance skip the live successor without resurrecting the predecessor or creating v3', async () => {
     const revision = await commit.revise(
       SEED_IDS.submissions.unitC,
-      { userId: 'f57-reissue-owner', entityId: SEED_IDS.unitC },
+      { userId: 'f57-reissue-parent', entityId: SEED_IDS.parent },
+      { roleCode: 'PARENT_APPROVER' },
       'F57 reissue revision reason.',
     );
     const before = await sql<{ count: number }>`

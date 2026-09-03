@@ -246,7 +246,7 @@ async function approveWithInputs(
   );
   await service.submit(SEED_IDS.submissions.unitA, ACTOR);
   await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
-  await service.approve(SEED_IDS.submissions.unitA, ACTOR);
+  await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
   const { rows: [fact] } = await sql<{ value_num: string }>`
     SELECT value_num::text
       FROM fact_value
@@ -387,7 +387,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'RETURNED', 'Bổ sung căn cứ.');
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
     await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
-    await service.approve(SEED_IDS.submissions.unitA, ACTOR);
+    await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
 
     const { rows: snapshots } = await sql`
       SELECT snapshot_id
@@ -423,7 +423,7 @@ describe('revised demo approval inputs against seeded PostgreSQL', () => {
     );
     await service.submit(SEED_IDS.submissions.unitA, ACTOR);
     await service.transition(SEED_IDS.submissions.unitA, ACTOR, 'UNDER_REVIEW');
-    const result = await service.approve(SEED_IDS.submissions.unitA, ACTOR);
+    const result = await service.approve(SEED_IDS.submissions.unitA, ACTOR, { roleCode: 'UNIT_APPROVER' });
     expect(result.event?.toState).toBe('APPROVED');
     const { rows: adjustmentFacts } = await sql`
       SELECT fact_id

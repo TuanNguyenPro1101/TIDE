@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { roleCodeSchema } from './me';
+
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const timeSchema = z.string().regex(/^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/);
 const decimalSchema = z.string().regex(/^\d+(?:\.\d+)?$/);
@@ -45,7 +47,7 @@ export const administrationUserSchema = z.object({
   entityId: z.string().uuid(),
   entityCode: z.string().min(1),
   entityName: z.string().min(1),
-  roleCode: z.string().min(1),
+  roleCode: roleCodeSchema,
   isActive: z.boolean(),
 });
 

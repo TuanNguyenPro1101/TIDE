@@ -15,7 +15,6 @@ import { CatalogueModule } from './catalogue/catalogue.module';
 import { ExportModule } from './export/export.module';
 import { FilesystemExportFileStore, MinioExportFileStore } from './export/file-store';
 import {
-  assertDevelopmentContextAllowed,
   developmentContextMiddleware,
 } from './http/development-context.middleware';
 import {
@@ -99,10 +98,7 @@ export class AppModule implements NestModule {
         }),
         new PostgresAppUserRepository(database),
       ))
-      : (() => {
-        assertDevelopmentContextAllowed(environment);
-        return developmentContextMiddleware(DEVELOPMENT_CONTEXT);
-      })();
+      : developmentContextMiddleware(DEVELOPMENT_CONTEXT);
 
     return {
       module: AppModule,

@@ -137,7 +137,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       'Future-period approval fixture is below the configured cash buffer.',
     );
     await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
-    const approved = await commit.approve(cashUnit!.submissionId, ACTOR);
+    const approved = await commit.approve(cashUnit!.submissionId, ACTOR, { roleCode: 'UNIT_APPROVER' });
 
     expect(approved.event).toMatchObject({ toState: 'APPROVED' });
     const { rows: [opening] } = await sql<{ valid_from: Date }>`
@@ -208,7 +208,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       'Cross-form cash fixture is below the configured cash buffer.',
     );
     await commit.transition(cashUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
-    await commit.approve(cashUnit!.submissionId, ACTOR);
+    await commit.approve(cashUnit!.submissionId, ACTOR, { roleCode: 'UNIT_APPROVER' });
 
     const closingRows = await sql<{ period_id: string; value_num: string }>`
       SELECT period_id, value_num::text
@@ -257,7 +257,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
     // on a number this form cannot change.
     await debtCommit.submit(debtUnit!.submissionId, ACTOR);
     await debtCommit.transition(debtUnit!.submissionId, ACTOR, 'UNDER_REVIEW');
-    await debtCommit.approve(debtUnit!.submissionId, ACTOR);
+    await debtCommit.approve(debtUnit!.submissionId, ACTOR, { roleCode: 'UNIT_APPROVER' });
 
     const debtClosingRows = await sql<{ period_id: string; value_num: string }>`
       SELECT fact.period_id, fact.value_num::text

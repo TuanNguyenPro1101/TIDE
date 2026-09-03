@@ -1,4 +1,5 @@
 import type { TideDatabase } from '@tide/db';
+import { roleCodeSchema } from '@tide/shared';
 import type {
   AdministrationCalendarDay,
   AdministrationEntity,
@@ -139,7 +140,7 @@ export class PostgresAdministrationRepository implements AdministrationRepositor
       entityId: row.entity_id,
       entityCode: row.entity_code,
       entityName: row.entity_name,
-      roleCode: row.role_code,
+      roleCode: roleCodeSchema.parse(row.role_code),
       isActive: row.is_active,
     }));
 

@@ -1351,14 +1351,6 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         { submissionId: input.submissionId },
       );
     }
-    if (claimed.entity_id !== input.actor.entityId) {
-      throw new SubmissionCommitError(
-        'UNAUTHORISED',
-        'The actor entity does not own this submission.',
-        { submissionId: input.submissionId },
-      );
-    }
-
     const successorId = randomUUID();
     const successor = await sql<{ submission_id: string; created_at: Date }>`
       INSERT INTO submission (

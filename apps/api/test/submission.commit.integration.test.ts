@@ -85,6 +85,9 @@ const RETURN_LOOP = {
   adjustmentFactId: '00000000-0000-4000-8000-00000000a937',
 };
 
+const UNIT_APPROVER_AUTHORIZATION = { roleCode: 'UNIT_APPROVER' } as const;
+const PARENT_APPROVER_AUTHORIZATION = { roleCode: 'PARENT_APPROVER' } as const;
+
 const INVALID_VALUE = {
   submissionId: '00000000-0000-0000-0000-00000000a910',
   snapshotId: '00000000-0000-0000-0000-00000000a920',
@@ -636,7 +639,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const result = await service().approve(PRIMARY.submissionId, {
       userId: 'unit-a-approver',
       entityId: SEED_IDS.unitA,
-    }, 'Approved after server recalculation.');
+    }, UNIT_APPROVER_AUTHORIZATION, 'Approved after server recalculation.');
     expect(result.factsWritten).toBe(97);
     // The submit guard now owns and disposes one server recalculation session
     // before approve creates its own authoritative calculation session.
@@ -725,11 +728,11 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       service(database, engine, barrier).approve(CONCURRENT.submissionId, {
         userId: 'concurrent-approver-a',
         entityId: SEED_IDS.unitB,
-      }),
+      }, UNIT_APPROVER_AUTHORIZATION),
       service(database, engine, barrier).approve(CONCURRENT.submissionId, {
         userId: 'concurrent-approver-b',
         entityId: SEED_IDS.unitB,
-      }),
+      }, UNIT_APPROVER_AUTHORIZATION),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
@@ -747,7 +750,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await expect(service().approve(CONCURRENT.submissionId, {
       userId: 'concurrent-approver-late',
       entityId: SEED_IDS.unitB,
-    })).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+    }, UNIT_APPROVER_AUTHORIZATION)).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
 
     const { rows: [afterRetry] } = await sql<{ count: string }>`
       SELECT count(*) FROM fact_value
@@ -788,7 +791,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await expect(service().approve(MULTI.submissionId, {
       userId: 'multi-currency-approver',
       entityId: SEED_IDS.unitC,
-    })).rejects.toMatchObject({ code: 'MATERIALISE_FAILED' });
+    }, UNIT_APPROVER_AUTHORIZATION)).rejects.toMatchObject({ code: 'MATERIALISE_FAILED' });
 
     const { rows: [state] } = await sql<{ state: string; fact_count: string }>`
       SELECT s.state,
@@ -807,7 +810,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       await service(database, new FixtureCalcEngine('Dòng tiền!25:1')).approve(INVALID_VALUE.submissionId, {
         userId: 'invalid-value-approver',
         entityId: SEED_IDS.unitA,
-      });
+      }, UNIT_APPROVER_AUTHORIZATION);
     } catch (error) {
       thrown = error;
     }
@@ -833,7 +836,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const result = await service(database, new FixtureCalcEngine()).approve(VALID_VALUE.submissionId, {
       userId: 'valid-value-approver',
       entityId: SEED_IDS.unitA,
-    });
+    }, UNIT_APPROVER_AUTHORIZATION);
     expect(result.factsWritten).toBe(97);
   });
 
@@ -854,7 +857,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       const result = await partialService.approve(PARTIAL_INPUT.submissionId, {
         userId: 'partial-input-approver',
         entityId: SEED_IDS.unitA,
-      });
+      }, UNIT_APPROVER_AUTHORIZATION);
       expect(result.event?.toState).toBe('APPROVED');
 
       const { rows: inputFacts } = await sql<{
@@ -918,7 +921,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
       await expect(invalidService.approve(INVALID_INPUT_CELL.submissionId, {
         userId: 'invalid-input-approver',
         entityId: SEED_IDS.unitA,
-      })).rejects.toMatchObject({
+      }, UNIT_APPROVER_AUTHORIZATION)).rejects.toMatchObject({
         code: 'VALUE_INVALID',
         params: {
           sheetName: 'Dòng tiền',
@@ -938,6 +941,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         userId: 'invalid-adjustment-approver',
         entityId: SEED_IDS.unitA,
       },
+      UNIT_APPROVER_AUTHORIZATION,
     )).rejects.toMatchObject({
       code: 'VALUE_INVALID',
       params: {
@@ -963,7 +967,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     await expect(service().approve(STALE_REASON.submissionId, {
       userId: 'stale-reason-approver',
       entityId: SEED_IDS.unitA,
-    })).rejects.toMatchObject({ code: 'ADJUSTMENT_REASON_STALE' });
+    }, UNIT_APPROVER_AUTHORIZATION)).rejects.toMatchObject({ code: 'ADJUSTMENT_REASON_STALE' });
 
     const { rows: [state] } = await sql<{ state: string; fact_count: string }>`
       SELECT s.state,
@@ -996,7 +1000,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const result = await service().approve(UNIT_REASON.submissionId, {
       userId: 'unit-reason-approver',
       entityId: SEED_IDS.unitA,
-    });
+    }, UNIT_APPROVER_AUTHORIZATION);
     expect(result.factsWritten).toBe(97);
     const { rows: [fact] } = await sql<{ value_num: string; reason: string }>`
       SELECT value_num::text, reason
@@ -1018,6 +1022,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
         userId: 'empty-adjustment-approver',
         entityId: SEED_IDS.unitA,
       },
+      UNIT_APPROVER_AUTHORIZATION,
     );
     expect(result.event?.toState).toBe('APPROVED');
     const { rows: adjustmentFacts } = await sql<{ fact_id: string }>`
@@ -1078,7 +1083,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     );
     expect(underReview).toMatchObject({ fromState: 'SUBMITTED', toState: 'UNDER_REVIEW' });
 
-    const approved = await service().approve(RETURN_LOOP.submissionId, actor);
+    const approved = await service().approve(RETURN_LOOP.submissionId, actor, UNIT_APPROVER_AUTHORIZATION);
     expect(approved.event).toMatchObject({ fromState: 'UNDER_REVIEW', toState: 'APPROVED' });
 
     await expect(repository.withTransaction((transaction) => transaction.patchDraftCells({
@@ -1131,7 +1136,7 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     const result = await service(countedDatabase, countedEngine).approve(BUDGET.submissionId, {
       userId: 'budget-approver',
       entityId: SEED_IDS.parent,
-    });
+    }, PARENT_APPROVER_AUTHORIZATION);
     expect(result.factsWritten).toBe(97);
     expect(queries).toBe(12);
   });

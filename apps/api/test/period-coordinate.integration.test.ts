@@ -228,7 +228,7 @@ async function approve(
   await service.approve(submissionId, {
     userId: 'period-fixture-approver',
     entityId,
-  });
+  }, { roleCode: 'UNIT_APPROVER' });
 }
 
 describe('fact-owning period coordinates against PostgreSQL', () => {

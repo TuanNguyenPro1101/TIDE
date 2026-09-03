@@ -1,5 +1,5 @@
 import type { TideDatabase } from '@tide/db';
-import type { MeResponse } from '@tide/shared';
+import { roleCodeSchema, type MeResponse } from '@tide/shared';
 
 export interface MeRepository {
   getProfile(tenantId: string, userId: string): Promise<MeResponse | undefined>;
@@ -31,7 +31,7 @@ export class PostgresMeRepository implements MeRepository {
         displayName: row.display_name,
         entityName: row.entity_name,
         entityCode: row.entity_code,
-        roleCode: row.role_code,
+        roleCode: roleCodeSchema.parse(row.role_code),
       };
   }
 }

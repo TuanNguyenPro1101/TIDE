@@ -18,6 +18,12 @@ type ConsolidationActionState = {
   readonly readiness: ConsolidationReadiness;
 };
 
+export function isActorAuthorisedToOpenRevision(
+  context: Pick<RequestContext, 'roleCode'>,
+): boolean {
+  return context.roleCode === 'PARENT_APPROVER';
+}
+
 /**
  * P9: ownership still grants the state map. A parent reviewing a foreign unit
  * receives only the two Bước 8 transitions, never the map's approval/cancel paths.
@@ -30,11 +36,25 @@ export function legalTransitionsForActor(
   let transitions: readonly SubmissionState[];
   if (submission.entityId === context.actor.entityId) {
     transitions = legalNextStates(submission.state);
+    if (context.roleCode === 'UNIT_PREPARER') {
+      transitions = submission.state === 'DRAFT'
+        ? transitions.filter((target) => target === 'PROCESSING' || target === 'CANCELLED')
+        : submission.state === 'RETURNED'
+          ? transitions.filter((target) => target === 'SUBMITTED' || target === 'CANCELLED')
+          : [];
+    } else if (context.roleCode === 'UNIT_APPROVER') {
+      transitions = transitions.filter((target) => (
+        !isNewVersionTransition(submission.state, target)
+      ));
+    } else if (context.roleCode !== 'PARENT_APPROVER') {
+      return [];
+    }
   } else {
     if (context.roleCode !== 'PARENT_APPROVER' || submission.kind !== 'UNIT') {
       return [];
     }
-    if (submission.state === 'SUBMITTED') transitions = ['UNDER_REVIEW'];
+    if (submission.state === 'APPROVED' && submission.isCurrent) transitions = ['DRAFT'];
+    else if (submission.state === 'SUBMITTED') transitions = ['UNDER_REVIEW'];
     else if (submission.state === 'UNDER_REVIEW') transitions = ['RETURNED'];
     else transitions = [];
   }
@@ -59,18 +79,12 @@ export function legalTransitionsForActor(
   return transitions;
 }
 
-/**
- * Authorisation only. An owner stays authorised for every target so the state
- * machine keeps answering ILLEGAL_TRANSITION for a move that does not exist —
- * routing the owner through the actor gate told them they lacked a permission
- * they hold.
- */
+/** Authorisation follows the same role-filtered action map shown to the client. */
 export function isActorAuthorisedForTransition(
   context: ActionContext,
   submission: ActionSubmission,
   target: SubmissionState,
 ): boolean {
-  if (submission.entityId === context.actor.entityId) return true;
   return legalTransitionsForActor(context, submission).includes(target);
 }
 

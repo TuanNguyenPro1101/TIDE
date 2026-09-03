@@ -196,7 +196,7 @@ async function approveJanuary(
   const approved = await service.approve(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, { roleCode: 'UNIT_APPROVER' });
 
   const { rows: [fact] } = await sql<{ value_num: string; source_type: string; component_key: string }>`
     SELECT value_num::text, source_type, component_key
@@ -285,7 +285,7 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   const approved = await service.approve(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, { roleCode: 'UNIT_APPROVER' });
   if (approved.snapshotId === null) throw new Error('Approved submission must have a snapshot.');
   return approved.snapshotId;
 }
