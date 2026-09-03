@@ -38,8 +38,9 @@ diễn PoC chặn (mục 2).
 | ID | Việc | Kích thước | Xong nghĩa là gì | Chi tiết |
 |---|---|---|---|---|
 | **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | Một template thứ ba publish được, có binding thật, và C3 nộp được nhiều template trong một wave | **Chặn B1.2, và là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`, `packages/db/src/seed.ts:914` và `:929`). Không phải việc hiệu năng — phần đó đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template nên không thể đo "18 thực thể × 3–5 biểu mẫu". **Cần B5.1/B5.3 trước** để biết biểu mẫu nào là thật; đừng bịa biểu mẫu thứ ba |
-| **SEED-JAN** | Hồ sơ tháng 01 trong seed không duyệt lại được | Nửa vòng | **Mới, tìm ra ở F57.** Seed thiếu fact `CASH_LOAN_PRINCIPAL` cho tháng 01 nên một ô nguồn bị khoá không có giá trị, approval dừng ở `VALUE_INVALID`. Nghĩa là seed đang trình bày một hồ sơ **"đã phê duyệt"** mà chính sản phẩm không tạo ra được. Rủi ro demo: ai thử mở bản sửa cho tháng 01 sẽ gặp |
-| **PLANS-DIR** | Quyết định về `docs/superpowers/plans/` | Một câu của founder | F57 và F58 mỗi vòng để lại một file kế hoạch làm việc của agent ở đó, và F57 đã được push. `AGENTS.md` không nhắc thư mục này, còn `SUPERPOWERS-ADOPTION` nói rõ workspace và ledger của phương pháp đó **không** phải giao thức dự án. Giữ hay bỏ là quyết định của anh — em **báo chứ không tự xoá** |
+| **STEP5** | Thuộc tính dự báo trên danh mục hợp đồng (bước 5 của 12 bước đã ký) | Chưa định cỡ | **Mới, từ bản audit của consultant 2026-09-03, em kiểm lại và nó nặng hơn bản audit nói.** Kho record có từ `0004` và resolver **đã có sẵn SQL đọc nó** (`binding.repository.ts:824-889` join `collection_field`, `record_value`) — nhưng **không có collection hay record nào được seed** (`grep` = 0), không service/route nào ngoài tầng data chạm tới, và không biểu mẫu nào dùng. Tức là **một nhánh chưa từng được đi**, đúng loại vết sẹo F42. `B4.10` (biểu mẫu thứ ba) **không thay thế được** bước 5. Cần quyết: làm, hay **de-scope bằng văn bản** — để `MISSING` rồi gọi là xong Gate 3 thì không được |
+| ~~**SEED-JAN**~~ | Hồ sơ tháng 01 trong seed không duyệt lại được | **Bỏ qua — founder chốt 2026-09-03** | Seed thiếu fact `CASH_LOAN_PRINCIPAL` cho tháng 01 nên approval dừng ở `VALUE_INVALID`; nghĩa là seed trình bày một hồ sơ *"đã phê duyệt"* mà sản phẩm không tạo ra được. **Founder chốt: demo như hiện tại là đủ**, không sửa. Ghi lại ở đây để nếu có người mở bản sửa cho tháng 01 trong một buổi diễn thì biết ngay đó là giới hạn seed, không phải lỗi sản phẩm |
+| ~~**PLANS-DIR**~~ | `docs/superpowers/plans/` | **Chấp nhận — founder chốt 2026-09-03** | Founder đã bảo dev adopt skill superpowers, nên một loại file kế hoạch mỗi vòng là chấp nhận được. Không xoá, không mở rộng sang loại file khác |
 | **B2.6** | Thủ tục can thiệp tay + kiểm chứng vết | **Co lại nhiều sau F57/F58** | Runbook cũ bị đánh dấu **NOT APPROVED** (9 blocker). F57 và F58 đã lấy mất phần lớn lý do nó tồn tại: sửa số đã ký giờ là **đường sản phẩm hợp lệ** (bản sửa do TCT mở), không phải thủ tục tay. Phần còn lại chỉ phủ những gì sản phẩm **không** làm: dữ liệu tham chiếu sai (tỷ giá, lịch), ghi sai người phê duyệt, hồ sơ kẹt trạng thái. Cộng **công cụ kiểm chuỗi `audit_log`** — anh đã duyệt, và vẫn chưa có gì trong repo kiểm chuỗi đó |
 | ~~**B4.2**~~ | Tách người lập / người duyệt | **Đóng (F58, 2026-09-03)** | Xem mục 3 |
 | ~~**F57**~~ | Đường phiên bản mới cho hồ sơ đã duyệt | **Đóng (2026-09-03)** | Xem mục 3 |
@@ -166,6 +167,16 @@ ai trong nhóm kỹ thuật biết biểu mẫu thứ ba nên là biểu mẫu n
 5. **B4.10** biểu mẫu thứ ba, ngay khi có người nghiệp vụ ở bước 3.
 6. Sau buổi diễn PoC: **B4.2** (hoặc trước, theo mục 6), rồi **C2-FIX** khi tiện.
 7. **B2.8**: hoãn. Mở lại nếu pilot gặp thật.
+
+## 6. Điều kiện của câu "không còn vòng kỹ thuật nào chặn"
+
+Câu đó đúng **với phạm vi đã ký**, không đúng với toàn bộ 12 bước. Bước 5
+(**STEP5** ở mục 2) hiện `MISSING` và nằm trong hợp đồng. Trước khi tuyên bố
+Gate 3, bước 5 phải hoặc có lịch, hoặc được **de-scope bằng văn bản**.
+
+Và phạm vi đã ký là **Tổng công ty + 03 đơn vị** (`PTSC-Dinh-vi-Pham-vi-GD1.md`
+§4.3), không phải 18. Mọi con số năng lực, rota trực và câu chuyện hợp nhất phải
+nhắm đúng hình dạng đó cho đến khi có văn bản đổi phạm vi.
 
 **Điều đáng nói nhất:** không còn vòng kỹ thuật nào chặn. Việc còn lại là bốn câu
 hỏi, một buổi diễn, hai cái tên, và một biểu mẫu.

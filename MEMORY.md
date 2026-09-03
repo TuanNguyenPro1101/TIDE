@@ -35,6 +35,16 @@ fixture.
 Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers live
 in `founder docs/TODO-DEPENDENCIES-2026-09-02.md`** — maintain them there.
 
+**Phạm vi đã ký là Tổng công ty + 03 đơn vị** (`PTSC-Dinh-vi-Pham-vi-GD1.md`
+§4.3), 3–5 biểu mẫu, ≥2 kỳ thật. 18 đơn vị là ý định của founder, **chưa phải
+phạm vi đã ký** — mọi con số năng lực và rota phải nhắm 3 đơn vị cho tới khi có
+văn bản đổi.
+
+**Bước 5 của 12 bước đã ký (`MISSING`) là nợ hợp đồng, không phải nợ kỹ thuật.**
+Kho record có từ `0004`, resolver đã có SQL đọc nó, nhưng **chưa có collection
+hay record nào được seed và không biểu mẫu nào dùng** — một nhánh chưa từng đi.
+Biểu mẫu thứ ba không thay thế được nó.
+
 ### The resolver line F38–F48 — only what the reports do not carry
 
 Write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
