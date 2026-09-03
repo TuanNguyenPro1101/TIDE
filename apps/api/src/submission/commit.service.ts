@@ -1188,6 +1188,17 @@ export class SubmissionCommitService {
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
+      // P9, restored: a target absent from the shared map is refused by the
+      // state machine before the actor gate. Under D68 an owner can genuinely
+      // lack a role's permission, so UNAUTHORISED is now a truthful answer for
+      // a move that exists — but answering it for a move nobody can make tells
+      // the caller they lack a permission that does not exist.
+      if (getTransition(submission.state, target) === undefined) {
+        throw new SubmissionCommitError(
+          'ILLEGAL_TRANSITION',
+          `Cannot move submission from ${submission.state} to ${target}.`,
+        );
+      }
       if (!isActorAuthorisedForTransition(
         { actor, roleCode: authorization.roleCode },
         submission,

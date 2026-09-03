@@ -168,4 +168,19 @@ describe('state-only submission transitions', () => {
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
   });
 
+  it('tells an owner a move is illegal, not that it is unauthorised', async () => {
+    // APPROVED -> CANCELLED is absent from the map entirely, so the refusal
+    // must come from the state machine and not from the role gate. D68 made
+    // UNAUTHORISED a truthful answer for a move that exists but the actor's
+    // role does not grant; it is still the wrong answer for a move nobody can
+    // make. Deleted during F58 and restored with the rule it guards.
+    const approved = repository('APPROVED');
+    await expect(service(approved.repository).transition(
+      '00000000-0000-4000-8000-00000000c901',
+      actor,
+      'CANCELLED',
+      { roleCode: 'UNIT_APPROVER' },
+    )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+  });
+
 });
