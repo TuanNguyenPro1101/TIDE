@@ -322,6 +322,12 @@ So before a brief goes out, turn the handback questions on it:
   run Node 22.
 - **Does the brief contradict itself?** Mine said "two measurements" in one
   paragraph and "three ratios" in another.
+- **When a scope item is deleted, is its acceptance field gone and its
+  deliverable gone?** F58 v3 removed the `workflow_route` item and left its line
+  in Deliverables, so the brief still asked for the thing the decision above it
+  forbade. The implementer stopped on it, correctly, and that stop cost a
+  round-trip a one-line sweep would have saved. **Grep the deleted item's own
+  keyword across the whole brief before sending it.**
 - **Does every claim about the source survive opening the file?** I wrote that
   three joins were inside a recursive CTE when only one was, and built an
   attribution on it — while my own measurement said the recursion emitted zero

@@ -1,17 +1,24 @@
 # BRIEF-F58 — the preparer, and the endpoint that shipped unproven
 
-**Version 3.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
+**Version 4.** Packages: `packages/shared`, `apps/api`, `apps/web`, `deploy`.
 Rules that bind: `AGENTS.md` #2, #6, #10, D28, R5, R6, and the delivery-test rule
 quoted below.
 
 ## Revision
 
-This is **v3**, written against `b0cbadc` on local `main`. CI for that push came
+This is **v4**, written against `b0cbadc` on local `main`. CI for that push came
 back **green on all four jobs** (run `33711883055`), so F57 is closed.
 
 **Unblocked: the founder recorded `D68` on 2026-09-03, which updates D62.** Read
 D68 before this brief; it is the authority for the role model and for who may
 open a revision.
+
+## Changed from v3
+
+**v4** — a tenth blocker, again found by the implementer stopping: v3 deleted the
+`workflow_route` scope item but left its line in **Deliverables**, so the brief
+still asked for the match D62 and D68 forbid. Corrected, and the deliverables now
+name scope item 6's work. No other change.
 
 ## Changed from v2
 
@@ -352,8 +359,11 @@ process is eating your jobs.
 
 ## Deliverables
 
-- The role enum, the owner-branch split, the `workflow_route` match, the new
-  accounts, C2-FIX.
+- The role enum, the owner-branch split, the new accounts, C2-FIX.
+- The one authorised change to F57's operation from scope item 6, the D68 gate in
+  the submission layer, and the enumeration proving every server entry reaches
+  that gate. **`workflow_route.role_code` stays unread** — if a deliverable ever
+  reads otherwise again, that is the brief being wrong.
 - The delivery-test revision leg and a full delivery-test run.
 - Every fixture in "What must not become possible".
 - `founder docs/UAT.md` — the login table and every step that goes through
