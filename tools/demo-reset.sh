@@ -81,6 +81,23 @@ echo 'demo_reset: applying migrations'
 pnpm -F @tide/db migrate
 echo 'demo_reset: seeding reference data'
 pnpm -F @tide/db seed
+echo 'demo_reset: adding F58 preparer accounts'
+F58_APP_USERS_SQL="$repo_root/deploy/f58-demo-app-users.sql" pnpm -F @tide/db exec node - <<'NODE'
+const fs = require('node:fs');
+const { Pool } = require('pg');
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+(async () => {
+  try {
+    await pool.query(fs.readFileSync(process.env.F58_APP_USERS_SQL, 'utf8'));
+  } finally {
+    await pool.end();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+NODE
 echo 'demo_reset: publishing the demo template'
 pnpm -F api publish:demo
 

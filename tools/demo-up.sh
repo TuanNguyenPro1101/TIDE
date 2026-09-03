@@ -260,6 +260,10 @@ run_step \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/node_modules/@tide/db/dist/seed.js
 run_step \
+  'F58 preparer account seed' \
+  'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
+  "${compose[@]}" exec -T postgres psql -U tide -d tide -v ON_ERROR_STOP=1 < "$repo_root/deploy/f58-demo-app-users.sql"
+run_step \
   'demo template publish' \
   'docker compose logs --tail=80 api; ./tools/demo-up.sh' \
   "${compose[@]}" run --rm --no-deps -T -e "DATABASE_URL=${migrations_database_url}" api node /app/dist/publish-demo.js
@@ -532,5 +536,8 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
+Login unit-a-preparer-demo: tide-demo-password
+Login unit-b-preparer-demo: tide-demo-password
+Login unit-c-preparer-demo: tide-demo-password
 Periods: 2026-03, ${demo_period_code}
 SUMMARY

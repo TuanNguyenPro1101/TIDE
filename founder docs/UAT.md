@@ -15,6 +15,16 @@ ghi rõ, không suy diễn thành PASS.
   vào con số anh gõ ở bước 8, nên chúng **sẽ khác**. So sánh *quan hệ* — B4 khớp
   closing balance vừa duyệt, B6 khớp funding need — chứ đừng so chuỗi số.
 
+**F58 browser walk — 2026-09-03, worktree riêng.** `unit-a-preparer-demo` đăng
+nhập được, thẻ hồ sơ hiện **`Người lập đơn vị`**, thấy đúng năm hồ sơ của
+`UNIT_A`, sửa B7, lưu và gửi duyệt; sau khi gửi không còn thao tác xử lý. Đổi
+sang `unit-a-demo`, người duyệt nhận xử lý và phê duyệt với nhận xét để trống;
+khối **`Bản ghi phê duyệt`** hiện `Trần Thị Bình`, phiên bản `1`, cùng snapshot.
+Sau đó `parent-demo` mở **`Tạo bản sửa mới`** với lý do bắt buộc; phiên bản `2`
+hiện **`Bản nháp`** và vẫn thuộc `UNIT_A`. Người lập sửa B7 khác, gửi duyệt;
+người duyệt nhận xử lý và phê duyệt phiên bản `2`. Các trạng thái và thao tác
+được kiểm bằng DOM và ảnh chụp live trên `http://localhost:8080/`.
+
 ## 1. Khởi động sạch
 
 Mở terminal tại thư mục gốc checkout TIDE. Đường chạy này dùng Compose và
@@ -34,6 +44,9 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
+Login unit-a-preparer-demo: tide-demo-password
+Login unit-b-preparer-demo: tide-demo-password
+Login unit-c-preparer-demo: tide-demo-password
 Periods: 2026-03, 2026-09
 ```
 
@@ -100,7 +113,7 @@ Ba số gốc của Unit A, kỳ `2026-03`:
    *Vì sao bước này có witness riêng:* nginx trả `index.html` kèm **200** cho
    một tệp tĩnh không tồn tại, nên một logo chưa lọt vào image hiện ra là ảnh
    vỡ chứ không phải lỗi 404 — không mã trạng thái nào tố cáo nó.
-2. Trên Keycloak nhập username **`unit-a-demo`**, password
+2. Trên Keycloak nhập username **`unit-a-preparer-demo`**, password
    **`tide-demo-password`**. Sau khi quay về SPA, witness đúng là có thanh
    **`Hồ sơ`** và tiêu đề **`Danh sách hồ sơ`**; nếu vẫn ở trang login thì dừng.
 3. Chọn hàng có đủ các witness **`Đơn vị A · UNIT_A`**, mẫu biểu
@@ -111,11 +124,17 @@ Ba số gốc của Unit A, kỳ `2026-03`:
    **`Dòng tiền Demo`**, kỳ **`Kỳ · Tháng 03/2026`**, loại **`Hồ sơ đơn vị`** và
    badge **`Bản nháp`**.
 
-Với `unit-a-demo`, thanh điều hướng có **`Tổng quan`**, **`Hồ sơ`** và
+Với `unit-a-preparer-demo`, thanh điều hướng có **`Tổng quan`**, **`Hồ sơ`** và
 **`Báo cáo`**; **`Mẫu biểu`** và **`Quản trị`** chỉ hiện với
 `parent-demo`. Cả hai vai trò đều không có `Đơn vị`. Mục `Đơn vị` đã bị gỡ vì
 nó không dẫn đi đâu; nếu thấy nó quay lại thì là regression. `Quản trị` phải là
 mục bấm được khi đăng nhập bằng parent, không phải nút xám bị vô hiệu.
+
+Thẻ hồ sơ của `unit-a-preparer-demo` phải hiện **`Người lập đơn vị`**. Người
+lập và người duyệt cùng thấy đúng phạm vi của Đơn vị A, nhưng người lập chỉ
+được sửa, gửi duyệt và hủy bản nháp; người duyệt mới được nhận xử lý, trả lại
+hoặc phê duyệt. Không đổi vai trò của `unit-a-demo`: đó vẫn là tài khoản người
+duyệt dùng cho các bước phê duyệt hiện có.
 
 Mỗi màn chỉ có **một** tiêu đề chính, không có dòng chữ hoa nhỏ phía trên và
 không có câu mô tả lặp lại chính tiêu đề đó. Nếu một màn nào mở đầu bằng khối
@@ -251,12 +270,13 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
 15. Nhập một câu giải trình, ví dụ:
     **`Thiếu hụt do tiến độ thu hồi công nợ chậm; đã trình phương án vay ngắn hạn.`**
     Bấm xác nhận. Badge đúng: **`Bản nháp → Đã nộp`**.
-16. Bấm **`Nhận xử lý`**. Badge đúng: **`Đang xử lý`**.
+16. Đăng xuất rồi đăng nhập **`unit-a-demo`** — tài khoản người duyệt của cùng
+    Đơn vị A — và mở lại hồ sơ vừa gửi. Bấm **`Nhận xử lý`**. Badge đúng:
+    **`Đang xử lý`**.
 17. Với **`parent-demo`** trên `poc-demo-1`, sau `Nhận xử lý` action rail chỉ
     có **`Trả lại`**; không có **`Phê duyệt`** cho hồ sơ đơn vị của Đơn vị A.
     Đây là blocker của kịch bản parent-approves, không được đánh PASS bằng cách
-    suy luận. Nếu cần kiểm phần approval còn lại, đăng nhập chủ sở hữu
-    `unit-a-demo`: tài khoản này có nút **`Phê duyệt`**, và một hộp thoại
+    suy luận. Với hồ sơ này, `unit-a-demo` có nút **`Phê duyệt`**, và một hộp thoại
     **`Phê duyệt hồ sơ`** mở ra với ô **`Nhận xét phê duyệt`** đánh dấu
     **`Không bắt buộc`**. Đó là owner-approval witness, không phải parent
     approval.
@@ -305,15 +325,32 @@ ba dòng kiểu cũ thì đó là regression của vòng UX1.
     `UX-FINDINGS.md` cùng hai chỗ `NULL::text AS actor_name`, và sẽ đóng bằng
     một fixture chứ không bằng một bước bấm tay.
 
+### F58 — Tách người lập/người duyệt và mở bản sửa
+
+Sau khi hồ sơ Unit A đã **`Đã phê duyệt`**, dùng đúng hồ sơ đó để walk:
+
+- Đăng nhập **`unit-a-demo`** và **`unit-a-preparer-demo`**: cả hai đều thấy
+  cùng phạm vi Unit A; người duyệt không được mở bản sửa.
+- Đăng nhập **`parent-demo`**, mở hồ sơ đã duyệt và chọn **`Mở bản sửa`**. Bản
+  mới phải là **`Bản nháp`**, phiên bản `2`, vẫn thuộc `UNIT_A`; lịch sử phải
+  ghi lý do mở bản sửa.
+- Đăng nhập **`unit-a-preparer-demo`**, sửa một ô, **`Gửi duyệt`** và kiểm tra
+  rằng người lập không có **`Phê duyệt`** hoặc **`Trả lại`**.
+- Đăng nhập **`unit-a-demo`**, **`Nhận xử lý`** rồi **`Phê duyệt`**. Hồ sơ phiên
+  bản 2 chuyển **`Đã phê duyệt`**; phiên bản 1 vẫn giữ nguyên số cũ.
+
+Nếu bản sửa không xuất hiện trên màn hình, ghi **`NOT CAPTURED`**; kiểm tra
+server vẫn phải đi qua delivery witness của F58.
+
 ### 2.7 Duyệt kỳ chưa bắt đầu
 
-21. Quay lại danh sách bằng **`unit-a-demo`**, mở hồ sơ
+21. Quay lại danh sách bằng **`unit-a-preparer-demo`**, mở hồ sơ
     **`Đơn vị A · Dòng tiền Demo · <tháng sau ngày chạy> · Hồ sơ đơn vị`**
     (**`Tháng 09/2026`** nếu chạy trong tháng 08/2026). Đây là kỳ dẫn xuất theo
     đồng hồ, không phải kỳ so sánh tháng 3.
 22. Nhập B7 **`1000000000`**, bấm **`Gửi duyệt`**, nhập câu giải trình ở bước
-    15, rồi bấm **`Nhận xử lý`** và **`Phê duyệt`**. Có thể để trống nhận xét
-    phê duyệt.
+    15, rồi bấm xác nhận. Đăng nhập lại bằng **`unit-a-demo`**, mở cùng hồ sơ,
+    bấm **`Nhận xử lý`** và **`Phê duyệt`**. Có thể để trống nhận xét phê duyệt.
 23. Kết quả đúng là badge **`Đã phê duyệt`**, giai đoạn **`Đã hoàn tất`**, và
     khối **`Bản ghi phê duyệt`** có người phê duyệt **`Trần Thị Bình`**, quyết
     định **`Đã phê duyệt`**, phiên bản **`1`** và một mã **`Ảnh chụp đã ghim`**.
@@ -485,7 +522,7 @@ Các ảnh `e2e-*` là witness của lượt này.
 41. Đăng nhập **`parent-demo`**, mở một hồ sơ **`Bản nháp`** của Đơn vị A.
     Lưới phải ghi **`Chỉ xem`** và **không có nút chuyển trạng thái nào**. Parent
     chỉ tham gia sau khi đơn vị đã gửi hồ sơ.
-42. Đăng xuất, đăng nhập **`unit-b-demo`**, mở hồ sơ
+42. Đăng xuất, đăng nhập **`unit-b-preparer-demo`**, mở hồ sơ
     **`Đơn vị B · Dòng tiền Demo · Tháng 03/2026 · Hồ sơ đơn vị`**, nhập B7
     **`1000000000`** và gửi duyệt với giải trình ở bước 15. Badge đúng là
     **`Đã nộp`**.
@@ -502,8 +539,9 @@ Các ảnh `e2e-*` là witness của lượt này.
     **`Lịch sử xử lý`**.
 46. Đăng xuất, đăng nhập **`unit-a-demo`**. Danh sách không được có hồ sơ của
     Đơn vị B; Unit A không thể dùng đường màn hình để sửa hoặc chuyển trạng
-    thái hồ sơ hàng xóm. Đăng nhập lại **`unit-b-demo`**: hồ sơ vừa trả phải mở
-    được để sửa, gửi lại và tự đi tiếp tới **`Đã phê duyệt`** như bước 14–17.
+    thái hồ sơ hàng xóm. Đăng nhập lại **`unit-b-preparer-demo`**: hồ sơ vừa trả
+    phải mở được để sửa và gửi lại; sau đó đăng nhập **`unit-b-demo`** để nhận
+    xử lý và đi tiếp tới **`Đã phê duyệt`** như bước 14–17.
 
 ### 2.13 Lọc và sắp xếp hàng đợi
 
@@ -540,7 +578,7 @@ Các ảnh `e2e-*` là witness của lượt này.
     | Đơn vị | bốn dòng `PARENT`, `UNIT_A`, `UNIT_B`, `UNIT_C` |
     | Phiên bản phân cấp | `DEMO_2026`, trạng thái `Đang áp dụng` |
     | Cạnh phân cấp | ba dòng, mỗi đơn vị về `PARENT`, tỷ lệ `100%`, phương pháp `FULL` |
-    | Người dùng | bốn dòng; tên hiển thị lần lượt có `Nguyễn Văn An`, `Trần Thị Bình`, `Lê Văn Cường`, `Phạm Thị Dung` |
+    | Người dùng | bảy dòng; bốn người duyệt hiện `Nguyễn Văn An`, `Trần Thị Bình`, `Lê Văn Cường`, `Phạm Thị Dung`, cùng ba người lập đơn vị |
     | Năm tài chính | **`2026`**, không phải `2.026`. Năm là định danh, không phải số lượng |
 
     Lịch làm việc hiển thị **một tháng**, mặc định là tháng của kỳ đã phát hành
