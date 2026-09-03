@@ -192,11 +192,11 @@ async function approveJanuary(
   await service.transition(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  }, 'UNDER_REVIEW');
+  }, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
   const approved = await service.approve(fixture.januarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, { roleCode: 'UNIT_APPROVER' });
 
   const { rows: [fact] } = await sql<{ value_num: string; source_type: string; component_key: string }>`
     SELECT value_num::text, source_type, component_key
@@ -281,11 +281,11 @@ async function approveFebruary(fixture: LoopFixture): Promise<string> {
   await service.transition(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  }, 'UNDER_REVIEW');
+  }, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
   const approved = await service.approve(fixture.februarySubmissionId, {
     userId: 'unit-c-period-chain',
     entityId: SEED_IDS.unitC,
-  });
+  }, { roleCode: 'UNIT_APPROVER' });
   if (approved.snapshotId === null) throw new Error('Approved submission must have a snapshot.');
   return approved.snapshotId;
 }

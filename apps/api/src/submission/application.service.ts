@@ -209,7 +209,7 @@ export class SubmissionApplicationService {
       this.fileStore,
       this.engineFactory,
       this.cache,
-    ).approve(input.submissionId, context.actor, {
+    ).approve(input.submissionId, context.actor, { roleCode: context.roleCode }, {
       comment: input.comment,
       onBehalfOf: input.onBehalfOf,
       signatureRef: input.signatureRef,
@@ -225,7 +225,7 @@ export class SubmissionApplicationService {
       this.fileStore,
       this.engineFactory,
       this.cache,
-    ).revise(input.submissionId, context.actor, input.comment);
+    ).revise(input.submissionId, context.actor, { roleCode: context.roleCode }, input.comment);
     return this.action(repository, result.submissionId, result.event);
   }
 
@@ -241,8 +241,8 @@ export class SubmissionApplicationService {
       input.submissionId,
       context.actor,
       input.target,
-      input.comment,
       { roleCode: context.roleCode },
+      input.comment,
     );
     return this.action(repository, input.submissionId, event);
   }

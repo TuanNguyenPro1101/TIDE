@@ -82,6 +82,7 @@ F45_Q2_REGRESSION_FOUND=0
 F51_PARSED_API_VALUES='NOT_RUN'
 F51_PARSE_CONTROL_RED=0
 F51_WORKER_TIMING_WITNESS='NOT_ATTEMPTED'
+F58_APPROVED_SUBMISSION_ID=''
 
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
@@ -4516,7 +4517,10 @@ verify_realm_users_and_app_users() {
     '00000000-0000-4000-8000-000000000961|00000000-0000-4000-8000-000000000101|PARENT_APPROVER|t' \
     '00000000-0000-4000-8000-000000000962|00000000-0000-4000-8000-000000000102|UNIT_APPROVER|t' \
     '00000000-0000-4000-8000-000000000963|00000000-0000-4000-8000-000000000103|UNIT_APPROVER|t' \
-    '00000000-0000-4000-8000-000000000964|00000000-0000-4000-8000-000000000104|UNIT_APPROVER|t')"
+    '00000000-0000-4000-8000-000000000964|00000000-0000-4000-8000-000000000104|UNIT_APPROVER|t' \
+    '00000000-0000-4000-8000-000000000965|00000000-0000-4000-8000-000000000102|UNIT_PREPARER|t' \
+    '00000000-0000-4000-8000-000000000966|00000000-0000-4000-8000-000000000103|UNIT_PREPARER|t' \
+    '00000000-0000-4000-8000-000000000967|00000000-0000-4000-8000-000000000104|UNIT_PREPARER|t')"
   actual_app_users="$(kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" | sed '/^[[:space:]]*$/d')"
   if [ "$actual_app_users" != "$expected_app_users" ]; then
     echo "[delivery-test] seeded app_user mappings do not match the imported realm subjects" >&2
@@ -4526,13 +4530,16 @@ verify_realm_users_and_app_users() {
     printf '%s\n' "$actual_app_users" >&2
     return 1
   fi
-  echo "[delivery-test] seeded app_user mappings match all four realm subjects"
+  echo "[delivery-test] seeded app_user mappings match all seven realm subjects"
 
   for mapping in \
     'parent-demo|00000000-0000-4000-8000-000000000961' \
     'unit-a-demo|00000000-0000-4000-8000-000000000962' \
     'unit-b-demo|00000000-0000-4000-8000-000000000963' \
-    'unit-c-demo|00000000-0000-4000-8000-000000000964'; do
+    'unit-c-demo|00000000-0000-4000-8000-000000000964' \
+    'unit-a-preparer-demo|00000000-0000-4000-8000-000000000965' \
+    'unit-b-preparer-demo|00000000-0000-4000-8000-000000000966' \
+    'unit-c-preparer-demo|00000000-0000-4000-8000-000000000967'; do
     username="${mapping%%|*}"
     expected_subject="${mapping#*|}"
     token="$(fetch_token_for_user "$username")"
@@ -4542,20 +4549,21 @@ verify_realm_users_and_app_users() {
       return 1
     fi
   done
-  echo "[delivery-test] direct grants prove all four Keycloak demo users were imported with the seeded subjects"
+  echo "[delivery-test] direct grants prove all seven Keycloak demo users were imported with the seeded subjects"
 }
 
 prove_dev_headers_rejected() {
   # Nothing else proves the header path is actually closed. The development
   # request context takes tenant, user and entity straight from x-tide-dev-*
-  # and verifies no token at all; `assertDevelopmentContextAllowed` is supposed
-  # to keep it out of production, and this is the only place that is checked
-  # against a running cluster rather than a unit test.
+  # and verifies no token at all; production must select Keycloak instead, and
+  # this is the only place that is checked against a running cluster rather
+  # than a unit test.
   #
   # What red looks like, watched on purpose before this was committed: rerun
   # with TIDE_NODE_ENV=development and the assertion reports
   #   development context was accepted in production: HTTP 202 code=
-  # That override exists for exactly this — breaking the guard to watch it fail.
+  # That override exists for exactly this — breaking the production selector to
+  # watch the delivery witness fail.
   local body_file="$TMP_DIR/dev-header-rejection.body"
   local error_file="$TMP_DIR/dev-header-rejection.error"
   local status=""
@@ -5552,6 +5560,7 @@ prove_demo_approval() {
     const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
     if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
   "
+  F58_APPROVED_SUBMISSION_ID="$submission_id"
   echo "[delivery-test] demo approval through ingress: HTTP 201 state=APPROVED"
 
   if ! history_status="$(curl --silent --show-error \
@@ -5596,6 +5605,358 @@ prove_demo_approval() {
   # sum from a query that returns the first row it finds.
   prove_cell_history_components_for "$unit_token" "$submission_id" B4 "4222000000.000000000"
   prove_debt_plan "$parent_token" "$unit_token"
+}
+
+prove_f58_revision() {
+  local parent_token="$1"
+  local source_id="${F58_APPROVED_SUBMISSION_ID:-}"
+  local unit_approver_token=""
+  local unit_preparer_token=""
+  local source_before_response="$TMP_DIR/f58-revision-v1-before.body"
+  local source_before_error="$TMP_DIR/f58-revision-v1-before.error"
+  local generic_response="$TMP_DIR/f58-revision-generic.body"
+  local generic_error="$TMP_DIR/f58-revision-generic.error"
+  local refusal_response="$TMP_DIR/f58-revision-refusal.body"
+  local refusal_error="$TMP_DIR/f58-revision-refusal.error"
+  local parent_response="$TMP_DIR/f58-revision-parent.body"
+  local parent_error="$TMP_DIR/f58-revision-parent.error"
+  local superseded_response="$TMP_DIR/f58-revision-superseded.body"
+  local superseded_error="$TMP_DIR/f58-revision-superseded.error"
+  local patch_response="$TMP_DIR/f58-revision-patch.body"
+  local patch_error="$TMP_DIR/f58-revision-patch.error"
+  local action_response="$TMP_DIR/f58-revision-action.body"
+  local action_error="$TMP_DIR/f58-revision-action.error"
+  local v1_after_response="$TMP_DIR/f58-revision-v1-after.body"
+  local v1_after_error="$TMP_DIR/f58-revision-v1-after.error"
+  local v2_after_response="$TMP_DIR/f58-revision-v2-after.body"
+  local v2_after_error="$TMP_DIR/f58-revision-v2-after.error"
+  local status=""
+  local successor_id=""
+  local patch_payload=""
+
+  if [ -z "$source_id" ]; then
+    echo '[delivery-test] F58 revision proof has no approved submission from prove_demo_approval' >&2
+    return 1
+  fi
+  unit_approver_token="$(fetch_token_for_user unit-a-demo)"
+  unit_preparer_token="$(fetch_token_for_user unit-a-preparer-demo)"
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$source_before_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}" 2>"$source_before_error")"; then
+    echo '[delivery-test] F58 v1 detail request could not reach the API' >&2
+    sed -n '1,4p' "$source_before_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] F58 v1 detail returned HTTP $status" >&2
+    cat "$source_before_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$source_before_response', 'utf8'));
+    const b7 = response.cells?.find((cell) => cell.sheetName === 'Dòng tiền' && cell.cellRef === 'B7');
+    if (response.submission?.state !== 'APPROVED'
+      || response.submission.versionNo !== 1
+      || response.submission.isCurrent !== true
+      || response.submission.entityId !== '00000000-0000-4000-8000-000000000102'
+      || b7?.rawValue !== '300000000') process.exit(1);
+  "
+  echo "[delivery-test] F58 approved v1 witness through ingress: entity=UNIT_A version=1 B7=300000000"
+
+  # Watched-red condition: removing the state-only guard makes this request
+  # enter the revision path and return a successful version instead of the
+  # required ILLEGAL_TRANSITION domain error.
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${source_id}\",\"target\":\"DRAFT\",\"comment\":\"Generic transition must not open a revision.\"}" \
+    --output "$generic_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}/transition" 2>"$generic_error")"; then
+    echo '[delivery-test] F58 generic transition request could not reach the API' >&2
+    sed -n '1,4p' "$generic_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "409" ]; then
+    echo "[delivery-test] F58 generic APPROVED to DRAFT returned HTTP $status, expected 409" >&2
+    cat "$generic_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$generic_response', 'utf8'));
+    if (response.error?.code !== 'ILLEGAL_TRANSITION') process.exit(1);
+  "
+  echo '[delivery-test] F58 generic APPROVED to DRAFT refused through ingress: HTTP 409 code=ILLEGAL_TRANSITION'
+
+  # Both unit roles use the same approved submission. A database rejection
+  # would be the wrong witness: these requests must stop at the submission
+  # role gate before createApprovedSubmissionVersion claims the row.
+  for role_username in unit-a-demo unit-a-preparer-demo; do
+    local role_token="$unit_approver_token"
+    if [ "$role_username" = 'unit-a-preparer-demo' ]; then role_token="$unit_preparer_token"; fi
+    if ! status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request POST \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${role_token}" \
+      --data "{\"submissionId\":\"${source_id}\",\"comment\":\"Unit role must not open a revision.\"}" \
+      --output "$refusal_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}/revise" 2>"$refusal_error")"; then
+      echo "[delivery-test] F58 ${role_username} revision request could not reach the API" >&2
+      sed -n '1,4p' "$refusal_error" >&2 || true
+      return 1
+    fi
+    if [ "$status" != "403" ]; then
+      echo "[delivery-test] F58 ${role_username} revision returned HTTP $status, expected 403" >&2
+      cat "$refusal_response" >&2
+      return 1
+    fi
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$refusal_response', 'utf8'));
+      if (response.error?.code !== 'UNAUTHORISED') process.exit(1);
+    "
+    echo "[delivery-test] F58 ${role_username} revision refused by submission gate: HTTP 403 code=UNAUTHORISED"
+  done
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${source_id}\",\"comment\":\"Parent approved a corrected forecast assumption.\"}" \
+    --output "$parent_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}/revise" 2>"$parent_error")"; then
+    echo '[delivery-test] F58 parent revision request could not reach the API' >&2
+    sed -n '1,4p' "$parent_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] F58 parent revision returned HTTP $status" >&2
+    cat "$parent_response" >&2
+    return 1
+  fi
+  successor_id="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (response.submission?.state !== 'DRAFT'
+      || response.submission.versionNo !== 2
+      || response.submission.supersedesId !== '$source_id'
+      || response.submission.entityId !== '00000000-0000-4000-8000-000000000102'
+      || response.submission.isCurrent !== true
+      || response.event?.fromState !== 'APPROVED'
+      || response.event?.toState !== 'DRAFT'
+      || response.event?.comment !== 'Parent approved a corrected forecast assumption.') process.exit(1);
+    process.stdout.write(response.submission.submissionId);
+  " < "$parent_response")"
+  if [ -z "$successor_id" ]; then
+    echo '[delivery-test] F58 parent revision returned no unit-owned successor' >&2
+    cat "$parent_response" >&2
+    return 1
+  fi
+  echo "[delivery-test] F58 parent revision through ingress: HTTP 201 v2=${successor_id} owner=UNIT_A event=APPROVED-to-DRAFT"
+
+  # The predecessor is now superseded. The parent role still reaches the
+  # operation, but the row claim must refuse it because is_current is false.
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"submissionId\":\"${source_id}\",\"comment\":\"A superseded version cannot be revised again.\"}" \
+    --output "$superseded_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}/revise" 2>"$superseded_error")"; then
+    echo '[delivery-test] F58 superseded revision request could not reach the API' >&2
+    sed -n '1,4p' "$superseded_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "409" ]; then
+    echo "[delivery-test] F58 superseded revision returned HTTP $status, expected 409" >&2
+    cat "$superseded_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$superseded_response', 'utf8'));
+    if (response.error?.code !== 'CONFLICT') process.exit(1);
+  "
+  echo '[delivery-test] F58 superseded v1 refused through ingress: HTTP 409 code=CONFLICT'
+
+  patch_payload="$(build_six_month_input_payload \
+    "$successor_id" \
+    '111001010,112001013,113001016,114001019,115001022,116001025' \
+    '700000000,75000000,0,0,0,0' \
+    '120000000,0,0,0,0,0')"
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request PATCH \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_preparer_token}" \
+    --data "$patch_payload" \
+    --output "$patch_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}/cells" 2>"$patch_error")"; then
+    echo '[delivery-test] F58 preparer draft patch could not reach the API' >&2
+    sed -n '1,4p' "$patch_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] F58 preparer draft patch returned HTTP $status" >&2
+    cat "$patch_response" >&2
+    return 1
+  fi
+  echo '[delivery-test] F58 preparer edited the unit-owned v2 through ingress: HTTP 200'
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_preparer_token}" \
+    --data "{\"submissionId\":\"${successor_id}\",\"idempotencyKey\":\"$(new_idempotency_key)\",\"comment\":\"Preparer submitted the corrected forecast.\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}/submit" 2>"$action_error")"; then
+    echo '[delivery-test] F58 preparer submit request could not reach the API' >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] F58 preparer submit returned HTTP $status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  wait_until_submitted "$unit_preparer_token" "$successor_id" unit-a-preparer-demo || return 1
+  echo '[delivery-test] F58 preparer submitted v2 through ingress: HTTP 201 state=SUBMITTED'
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_approver_token}" \
+    --data "{\"submissionId\":\"${successor_id}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}/transition" 2>"$action_error")"; then
+    echo '[delivery-test] F58 approver review transition could not reach the API' >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] F58 approver review transition returned HTTP $status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  echo '[delivery-test] F58 approver moved v2 to UNDER_REVIEW through ingress: HTTP 201'
+
+  for preparer_action in approve return; do
+    local preparer_action_path="$preparer_action"
+    local preparer_action_body="{\"submissionId\":\"${successor_id}\"}"
+    if [ "$preparer_action" = 'return' ]; then
+      preparer_action_path='transition'
+      preparer_action_body="{\"submissionId\":\"${successor_id}\",\"target\":\"RETURNED\",\"comment\":\"Only the approver may return this submission.\"}"
+    fi
+    if ! status="$(curl --silent --show-error \
+      --connect-timeout 2 --max-time 20 \
+      --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+      --request POST \
+      --header 'content-type: application/json' \
+      --header "Authorization: Bearer ${unit_preparer_token}" \
+      --data "$preparer_action_body" \
+      --output "$refusal_response" --write-out '%{http_code}' \
+      "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}/${preparer_action_path}" 2>"$refusal_error")"; then
+      echo "[delivery-test] F58 preparer ${preparer_action} request could not reach the API" >&2
+      sed -n '1,4p' "$refusal_error" >&2 || true
+      return 1
+    fi
+    if [ "$status" != "403" ]; then
+      echo "[delivery-test] F58 preparer ${preparer_action} returned HTTP $status, expected 403" >&2
+      cat "$refusal_response" >&2
+      return 1
+    fi
+    node -e "
+      const response = JSON.parse(require('node:fs').readFileSync('$refusal_response', 'utf8'));
+      if (response.error?.code !== 'UNAUTHORISED') process.exit(1);
+    "
+    echo "[delivery-test] F58 preparer ${preparer_action} refused by submission gate: HTTP 403 code=UNAUTHORISED"
+  done
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_approver_token}" \
+    --data "{\"submissionId\":\"${successor_id}\"}" \
+    --output "$action_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}/approve" 2>"$action_error")"; then
+    echo '[delivery-test] F58 approver approval request could not reach the API' >&2
+    sed -n '1,4p' "$action_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "201" ]; then
+    echo "[delivery-test] F58 approver approval returned HTTP $status" >&2
+    cat "$action_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$action_response', 'utf8'));
+    if (response.submission?.state !== 'APPROVED' || response.event?.toState !== 'APPROVED') process.exit(1);
+  "
+  echo '[delivery-test] F58 approver approved edited v2 through ingress: HTTP 201 state=APPROVED'
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$v1_after_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${source_id}" 2>"$v1_after_error")"; then
+    echo '[delivery-test] F58 post-revision v1 detail request could not reach the API' >&2
+    sed -n '1,4p' "$v1_after_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] F58 post-revision v1 detail returned HTTP $status" >&2
+    cat "$v1_after_response" >&2
+    return 1
+  fi
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$v2_after_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${successor_id}" 2>"$v2_after_error")"; then
+    echo '[delivery-test] F58 post-revision v2 detail request could not reach the API' >&2
+    sed -n '1,4p' "$v2_after_error" >&2 || true
+    return 1
+  fi
+  if [ "$status" != "200" ]; then
+    echo "[delivery-test] F58 post-revision v2 detail returned HTTP $status" >&2
+    cat "$v2_after_response" >&2
+    return 1
+  fi
+  node -e "
+    const fs = require('node:fs');
+    const v1 = JSON.parse(fs.readFileSync('$v1_after_response', 'utf8'));
+    const v2 = JSON.parse(fs.readFileSync('$v2_after_response', 'utf8'));
+    const cell = (response) => response.cells?.find((item) => item.sheetName === 'Dòng tiền' && item.cellRef === 'B7');
+    if (v1.submission?.state !== 'APPROVED'
+      || v1.submission.versionNo !== 1
+      || v1.submission.isCurrent !== false
+      || cell(v1)?.rawValue !== '300000000'
+      || v2.submission?.state !== 'APPROVED'
+      || v2.submission.versionNo !== 2
+      || v2.submission.supersedesId !== '$source_id'
+      || v2.submission.entityId !== '00000000-0000-4000-8000-000000000102'
+      || v2.submission.isCurrent !== true
+      || cell(v2)?.rawValue !== '700000000') process.exit(1);
+  "
+  echo '[delivery-test] F58 v1 remained original while approved v2 carries different figure: v1 B7=300000000, v2 B7=700000000'
 }
 
 prove_debt_plan() {
@@ -7290,7 +7651,7 @@ kubectl create job "$BOOTSTRAP_JOB" \
   --namespace "$NAMESPACE" \
   --image="$CLUSTER_REGISTRY/tide-api:$IMAGE_TAG" \
   -- /bin/sh -c "set -eu; export NODE_ENV=production PORT=3000 DATABASE_URL=$DELIVERY_MIGRATIONS_DATABASE_URL KEYCLOAK_ISSUER_URL=$KEYCLOAK_ISSUER_URL KEYCLOAK_AUDIENCE=tide-api WORKBOOK_STORAGE_DRIVER=minio WORKBOOK_S3_BUCKET=$DELIVERY_WORKBOOK_BUCKET EXPORT_S3_ENDPOINT=$DELIVERY_S3_ENDPOINT EXPORT_S3_REGION=$DELIVERY_S3_REGION EXPORT_S3_ACCESS_KEY_ID=$DELIVERY_S3_ACCESS_KEY_ID EXPORT_S3_SECRET_ACCESS_KEY=$DELIVERY_S3_SECRET_ACCESS_KEY EXPORT_STORAGE_DRIVER=filesystem EXPORT_DIRECTORY=/tmp/tide-exports; node /app/node_modules/@tide/db/dist/cli.js; RUNTIME_DATABASE_URL=$DELIVERY_RUNTIME_DATABASE_URL PGBOSS_RUNTIME_ROLE=tide_runtime node /app/tools/provision-pgboss.mjs; node /app/node_modules/@tide/db/dist/seed.js; node /app/dist/publish-demo.js; node /app/dist/load-demo-opening-balances.js"
-kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
+  kubectl wait --for=condition=complete job/"$BOOTSTRAP_JOB" --namespace "$NAMESPACE" --timeout=180s
 MANUAL_TEMPLATE_SQL="$(tr '\n' ' ' < "$SCRIPT_DIR/template-publish-fixture.sql")"
 kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
   env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
@@ -7414,6 +7775,7 @@ PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_me "$PUBLISH_TOKEN" PARENT 'Tổng công ty'
 prove_catalogue "$ACCESS_TOKEN"
 prove_demo_approval "$PUBLISH_TOKEN"
+prove_f58_revision "$PUBLISH_TOKEN"
 prove_period_cycle "$PUBLISH_TOKEN"
 prove_template_publish "$PUBLISH_TOKEN"
 prove_template_versioning "$PUBLISH_TOKEN"

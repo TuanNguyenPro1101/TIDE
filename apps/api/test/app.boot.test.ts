@@ -4,7 +4,6 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../src/app.module';
-import { assertDevelopmentContextAllowed } from '../src/http/development-context.middleware';
 
 /**
  * The assembly, not the pieces.
@@ -90,11 +89,4 @@ describe('the application boots with its routes mounted', () => {
       'POST /templates/:templateId/versions',
     ]));
   }, 30_000);
-
-  it('refuses to boot the development context in production', () => {
-    // The safety property: a misconfigured deployment fails to start rather
-    // than serving every tenant's data to an unauthenticated caller.
-    expect(() => assertDevelopmentContextAllowed({ ...environment, NODE_ENV: 'production' }))
-      .toThrow(/cannot run in production/i);
-  });
 });

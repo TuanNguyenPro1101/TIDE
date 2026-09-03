@@ -20,6 +20,8 @@ import {
   submissionStates,
   transitionRequiresComment,
   materialisedWorkbookSchema,
+  administrationUserSchema,
+  meResponseSchema,
   periodOffsetToYearMonth,
   periodOffsetsByColumn,
   createExportRequestSchema,
@@ -31,6 +33,24 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('rejects a role typo at both response contract sites', () => {
+    expect(() => meResponseSchema.parse({
+      displayName: 'F58 preparer',
+      entityName: 'Unit A',
+      entityCode: 'UNIT_A',
+      roleCode: 'UNIT_APROVER',
+    })).toThrow();
+    expect(() => administrationUserSchema.parse({
+      userId: '00000000-0000-4000-8000-000000000955',
+      displayName: 'F58 preparer',
+      entityId: '00000000-0000-4000-8000-000000000102',
+      entityCode: 'UNIT_A',
+      entityName: 'Unit A',
+      roleCode: 'UNIT_APROVER',
+      isActive: true,
+    })).toThrow();
+  });
+
   it('keeps failure reasons nullable for ordinary events and closed for queued failures', () => {
     const ordinary = submissionEventSchema.parse({
       eventId: submissionId,

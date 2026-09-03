@@ -31,7 +31,10 @@ import type {
   SubmissionRepository,
   SubmissionTransactionRepository,
 } from './types';
-import { isActorAuthorisedForTransition } from './action-authorization';
+import {
+  isActorAuthorisedForTransition,
+  isActorAuthorisedToOpenRevision,
+} from './action-authorization';
 
 export interface CommitResult {
   readonly submissionId: string;
@@ -985,6 +988,7 @@ export class SubmissionCommitService {
   async approve(
     submissionId: string,
     actorInput: SubmissionActor,
+    authorization: SubmissionTransitionAuthorization,
     approvalInput?: string | SubmissionApprovalOptions,
   ): Promise<CommitResult> {
     const actor = actorValue(actorInput);
@@ -1001,6 +1005,16 @@ export class SubmissionCommitService {
       }
       assertActorOwnsSubmission(submission, actor);
       assertTransition(submission, 'APPROVED');
+      if (!isActorAuthorisedForTransition(
+        { actor, roleCode: authorization.roleCode },
+        submission,
+        'APPROVED',
+      )) {
+        throw new SubmissionCommitError(
+          'UNAUTHORISED',
+          'The actor role cannot approve this submission.',
+        );
+      }
       if (!submission.snapshot) {
         throw new SubmissionCommitError(
           'SNAPSHOT_MISSING',
@@ -1123,6 +1137,7 @@ export class SubmissionCommitService {
   async revise(
     submissionId: string,
     actorInput: SubmissionActor,
+    authorization: SubmissionTransitionAuthorization,
     commentInput?: string,
   ): Promise<CommitResult> {
     const actor = actorValue(actorInput);
@@ -1132,6 +1147,12 @@ export class SubmissionCommitService {
         'COMMENT_REQUIRED',
         'An approved submission revision requires a reason.',
         { submissionId },
+      );
+    }
+    if (!isActorAuthorisedToOpenRevision(authorization)) {
+      throw new SubmissionCommitError(
+        'UNAUTHORISED',
+        'Only a parent approver can open a submission revision.',
       );
     }
     return this.repository.withTransaction(async (transaction) => {
@@ -1158,8 +1179,8 @@ export class SubmissionCommitService {
     submissionId: string,
     actorInput: SubmissionActor,
     target: SubmissionState,
+    authorization: SubmissionTransitionAuthorization,
     commentInput?: string,
-    authorization?: SubmissionTransitionAuthorization,
   ): Promise<SubmissionEventRecord> {
     const actor = actorValue(actorInput);
     return this.repository.withTransaction(async (transaction) => {
@@ -1167,8 +1188,19 @@ export class SubmissionCommitService {
       if (!submission) {
         throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
       }
+      // P9, restored: a target absent from the shared map is refused by the
+      // state machine before the actor gate. Under D68 an owner can genuinely
+      // lack a role's permission, so UNAUTHORISED is now a truthful answer for
+      // a move that exists — but answering it for a move nobody can make tells
+      // the caller they lack a permission that does not exist.
+      if (getTransition(submission.state, target) === undefined) {
+        throw new SubmissionCommitError(
+          'ILLEGAL_TRANSITION',
+          `Cannot move submission from ${submission.state} to ${target}.`,
+        );
+      }
       if (!isActorAuthorisedForTransition(
-        { actor, roleCode: authorization?.roleCode ?? '' },
+        { actor, roleCode: authorization.roleCode },
         submission,
         target,
       )) {

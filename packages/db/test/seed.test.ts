@@ -322,6 +322,24 @@ describe('deterministic demo seed', () => {
         role_code: 'UNIT_APPROVER',
         is_active: true,
       },
+      {
+        external_subject: '00000000-0000-4000-8000-000000000965',
+        entity_id: SEED_IDS.unitA,
+        role_code: 'UNIT_PREPARER',
+        is_active: true,
+      },
+      {
+        external_subject: '00000000-0000-4000-8000-000000000966',
+        entity_id: SEED_IDS.unitB,
+        role_code: 'UNIT_PREPARER',
+        is_active: true,
+      },
+      {
+        external_subject: '00000000-0000-4000-8000-000000000967',
+        entity_id: SEED_IDS.unitC,
+        role_code: 'UNIT_PREPARER',
+        is_active: true,
+      },
     ]);
   });
 
@@ -368,14 +386,17 @@ describe('deterministic demo seed', () => {
          JOIN entity ON entity.entity_id = app_user.entity_id
                     AND entity.tenant_id = app_user.tenant_id
         WHERE app_user.tenant_id = $1
-        ORDER BY entity.code`,
+        ORDER BY entity.code, app_user.user_id`,
       [SEED_IDS.tenant],
     );
     expect(users).toEqual([
       { code: 'PARENT', display_name: 'Nguyễn Văn An' },
       { code: 'UNIT_A', display_name: 'Trần Thị Bình' },
+      { code: 'UNIT_A', display_name: 'F58 Preparer Alpha' },
       { code: 'UNIT_B', display_name: 'Lê Văn Cường' },
+      { code: 'UNIT_B', display_name: 'F58 Preparer Beta' },
       { code: 'UNIT_C', display_name: 'Phạm Thị Dung' },
+      { code: 'UNIT_C', display_name: 'F58 Preparer Gamma' },
     ]);
 
     const { rows: [closing] } = await pool.query<{ reason: string }>(

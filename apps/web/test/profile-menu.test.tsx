@@ -24,6 +24,13 @@ const profileWithName = meResponseSchema.parse({
   roleCode: 'UNIT_APPROVER',
 });
 
+const profileWithPreparerRole = meResponseSchema.parse({
+  displayName: 'F58 Unit A Preparer',
+  entityName: 'Example Unit',
+  entityCode: 'UNIT_A',
+  roleCode: 'UNIT_PREPARER',
+});
+
 afterEach(() => cleanup());
 
 function renderProfile(profile = profileWithNoName) {
@@ -69,6 +76,15 @@ describe('signed-in profile card', () => {
     expect(card.textContent).toContain('Đơn vị B');
     expect(card.textContent).not.toContain('Chưa đặt tên');
     expect(avatar.textContent).toBe('L');
+  });
+
+  it('translates the preparer role instead of exposing its role code', () => {
+    renderProfile(profileWithPreparerRole);
+    fireEvent.mouseEnter(screen.getByRole('button').parentElement!);
+
+    const card = screen.getByRole('dialog', { name: 'Thông tin tài khoản' });
+    expect(card.textContent).toContain('Người lập đơn vị');
+    expect(card.textContent).not.toContain('UNIT_PREPARER');
   });
 
   it('opens on focus and closes on Escape without making the avatar a logout control', () => {

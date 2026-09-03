@@ -124,6 +124,39 @@
       "emailVerified": true,
       "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
       "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000965",
+      "username": "unit-a-preparer-demo",
+      "firstName": "Demo",
+      "lastName": "Unit A Preparer",
+      "email": "unit-a-preparer-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000966",
+      "username": "unit-b-preparer-demo",
+      "firstName": "Demo",
+      "lastName": "Unit B Preparer",
+      "email": "unit-b-preparer-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000967",
+      "username": "unit-c-preparer-demo",
+      "firstName": "Demo",
+      "lastName": "Unit C Preparer",
+      "email": "unit-c-preparer-demo@tide.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "tide-demo-password", "temporary": false}],
+      "clientRoles": {"tide-api": ["tide-user"]}
     }
   ]
 }

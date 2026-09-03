@@ -16,6 +16,7 @@ function roleLabel(roleCode: string, translate: (key: string) => string): string
   switch (roleCode) {
     case 'PARENT_APPROVER': return translate('auth.roles.parentApprover');
     case 'UNIT_APPROVER': return translate('auth.roles.unitApprover');
+    case 'UNIT_PREPARER': return translate('auth.roles.unitPreparer');
     default: return translate('auth.roleUnavailable');
   }
 }

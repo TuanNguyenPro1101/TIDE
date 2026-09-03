@@ -93,7 +93,7 @@ function jwksFetcher(publicJwk: JWK) {
   return { fetcher, calls: () => calls };
 }
 
-function adapter(fetcher: typeof fetch, subject = SUBJECT) {
+function adapter(fetcher: typeof fetch, subject = SUBJECT, roleCode = 'PARENT_APPROVER') {
   return new KeycloakContextAdapter(
     new KeycloakJwtVerifier({ issuer: ISSUER, audience: AUDIENCE, fetcher }),
     {
@@ -104,7 +104,7 @@ function adapter(fetcher: typeof fetch, subject = SUBJECT) {
           tenantId: 'tenant-from-app-user',
           externalSubject,
           entityId: 'entity-from-app-user',
-          roleCode: 'PARENT_APPROVER',
+          roleCode,
         };
       },
     },
@@ -202,6 +202,19 @@ describe('Keycloak request context', () => {
     const fetcher = jwksFetcher(material.publicJwk);
     const signed = await token(material.privateKey, { subject: 'unknown-subject' });
     const middleware = keycloakContextMiddleware(adapter(fetcher.fetcher));
+
+    const result = await run(middleware, request(`Bearer ${signed}`));
+
+    expect(result.nextCalls).toBe(0);
+    expect(result.currentResponse.statusCode).toBe(401);
+    expect(result.context).toBeUndefined();
+  });
+
+  it('returns 401 when app_user carries an unknown role code', async () => {
+    const material = await signingMaterial();
+    const fetcher = jwksFetcher(material.publicJwk);
+    const signed = await token(material.privateKey);
+    const middleware = keycloakContextMiddleware(adapter(fetcher.fetcher, SUBJECT, 'UNIT_APROVER'));
 
     const result = await run(middleware, request(`Bearer ${signed}`));
 

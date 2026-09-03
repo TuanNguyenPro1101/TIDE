@@ -17,6 +17,7 @@ function uuid(value: string) {
 }
 
 const parentActor = { userId: 'd65-parent', entityId: SEED_IDS.parent } as const;
+const parentAuthorization = { roleCode: 'PARENT_APPROVER' } as const;
 const children = [SEED_IDS.submissions.unitA, SEED_IDS.submissions.unitB, SEED_IDS.submissions.unitC] as const;
 
 describe('D65 consolidation readiness', () => {
@@ -276,8 +277,8 @@ describe('D65 consolidation readiness', () => {
       'D65 full path fixture.',
     );
     expect(submitted.event?.toState).toBe('SUBMITTED');
-    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
-    const approved = await commit.approve(SEED_IDS.submissions.consolidated, parentActor);
+    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW', parentAuthorization);
+    const approved = await commit.approve(SEED_IDS.submissions.consolidated, parentActor, parentAuthorization);
     expect(approved.event?.toState).toBe('APPROVED');
     expect((await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated))?.state).toBe('APPROVED');
     expect((await repository.getConsolidationState(SEED_IDS.submissions.consolidated))?.included.map((child) => child.childSubmissionId).sort())
@@ -298,7 +299,7 @@ describe('D65 consolidation readiness', () => {
       actor: parentActor,
     }));
     await commit.submit(SEED_IDS.submissions.consolidated, parentActor, 'D65 stale approval fixture.');
-    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW');
+    await commit.transition(SEED_IDS.submissions.consolidated, parentActor, 'UNDER_REVIEW', parentAuthorization);
     await setParentUnderReview();
 
     const pinsBeforeRevision = await sql<{ child_submission_id: string }>`
@@ -311,7 +312,8 @@ describe('D65 consolidation readiness', () => {
 
     await commit.revise(
       SEED_IDS.submissions.unitA,
-      { userId: 'd65-unit-a', entityId: SEED_IDS.unitA },
+      parentActor,
+      parentAuthorization,
       'D65 stale child revision fixture.',
     );
 
@@ -330,7 +332,7 @@ describe('D65 consolidation readiness', () => {
         FROM approval
        WHERE submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
     `.execute(testDatabase.database);
-    await expect(commit.approve(SEED_IDS.submissions.consolidated, parentActor))
+    await expect(commit.approve(SEED_IDS.submissions.consolidated, parentActor, parentAuthorization))
       .rejects.toMatchObject({ code: 'CONSOLIDATION_NOT_READY' });
     expect((await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated))?.state).toBe('UNDER_REVIEW');
     expect((await repository.getSubmissionEvents(SEED_IDS.submissions.consolidated))).toHaveLength(beforeEvents.length);
@@ -344,6 +346,7 @@ describe('D65 consolidation readiness', () => {
       SEED_IDS.submissions.consolidated,
       parentActor,
       'RETURNED',
+      parentAuthorization,
       'D65 stale child must be refreshed before approval.',
     )).resolves.toMatchObject({ toState: 'RETURNED' });
   }, 120_000);
@@ -386,7 +389,7 @@ describe('D65 consolidation readiness', () => {
     await expect(commit.submit(SEED_IDS.submissions.consolidated, parentActor, 'D65 invalid hierarchy fixture.'))
       .rejects.toMatchObject({ code: 'CONSOLIDATION_NOT_READY' });
     await setParentUnderReview();
-    await expect(commit.approve(SEED_IDS.submissions.consolidated, parentActor))
+    await expect(commit.approve(SEED_IDS.submissions.consolidated, parentActor, parentAuthorization))
       .rejects.toMatchObject({ code: 'CONSOLIDATION_NOT_READY' });
     expect((await repository.getSubmissionSummary(SEED_IDS.submissions.consolidated))?.state)
       .toBe('UNDER_REVIEW');
@@ -426,7 +429,8 @@ describe('D65 consolidation readiness', () => {
 
     const revision = commit.revise(
       SEED_IDS.submissions.unitA,
-      { userId: 'd65-race-unit-a', entityId: SEED_IDS.unitA },
+      parentActor,
+      parentAuthorization,
       'D65 serialized child revision fixture.',
     );
     const blocked = await (async () => {
@@ -447,7 +451,7 @@ describe('D65 consolidation readiness', () => {
     let approval: ReturnType<SubmissionCommitService['approve']> | undefined;
     try {
       if (blocked) {
-        approval = commit.approve(SEED_IDS.submissions.consolidated, parentActor);
+        approval = commit.approve(SEED_IDS.submissions.consolidated, parentActor, parentAuthorization);
       }
     } finally {
       releaseChildLock();

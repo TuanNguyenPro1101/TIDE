@@ -42,6 +42,7 @@ export const resources = {
         roles: {
           parentApprover: 'Người duyệt cấp công ty mẹ',
           unitApprover: 'Người duyệt đơn vị',
+          unitPreparer: 'Người lập đơn vị',
         },
       },
       nav: {

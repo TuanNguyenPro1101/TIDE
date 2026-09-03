@@ -103,6 +103,7 @@ describe('state-only submission transitions', () => {
         '00000000-0000-4000-8000-00000000c901',
         actor,
         'CANCELLED',
+        { roleCode: 'UNIT_APPROVER' },
       );
 
       expect(event).toMatchObject({ fromState: state, toState: 'CANCELLED', comment: null });
@@ -116,6 +117,7 @@ describe('state-only submission transitions', () => {
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'RETURNED',
+      { roleCode: 'UNIT_APPROVER' },
     )).rejects.toMatchObject({ code: 'COMMENT_REQUIRED' });
     expect(fixture.state()).toBe('UNDER_REVIEW');
 
@@ -123,6 +125,7 @@ describe('state-only submission transitions', () => {
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'RETURNED',
+      { roleCode: 'UNIT_APPROVER' },
       'Please explain the changed coefficient.',
     )).resolves.toMatchObject({
       fromState: 'UNDER_REVIEW',
@@ -137,6 +140,7 @@ describe('state-only submission transitions', () => {
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'SUBMITTED',
+      { roleCode: 'UNIT_APPROVER' },
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
 
     const review = repository('UNDER_REVIEW');
@@ -144,6 +148,7 @@ describe('state-only submission transitions', () => {
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'APPROVED',
+      { roleCode: 'UNIT_APPROVER' },
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
 
     const approved = repository('APPROVED');
@@ -151,26 +156,31 @@ describe('state-only submission transitions', () => {
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'DRAFT',
-    )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
+      { roleCode: 'UNIT_APPROVER' },
+    )).rejects.toMatchObject({ code: 'UNAUTHORISED' });
 
     const processing = repository('PROCESSING');
     await expect(service(processing.repository).transition(
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'DRAFT',
+      { roleCode: 'UNIT_APPROVER' },
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
   });
 
   it('tells an owner a move is illegal, not that it is unauthorised', async () => {
-    // APPROVED -> CANCELLED is absent from the map entirely, so the owner's
-    // refusal must still come from the state machine. P9 routed every target
-    // through the actor gate first, which answered UNAUTHORISED to the very
-    // actor who owns the submission.
+    // APPROVED -> CANCELLED is absent from the map entirely, so the refusal
+    // must come from the state machine and not from the role gate. D68 made
+    // UNAUTHORISED a truthful answer for a move that exists but the actor's
+    // role does not grant; it is still the wrong answer for a move nobody can
+    // make. Deleted during F58 and restored with the rule it guards.
     const approved = repository('APPROVED');
     await expect(service(approved.repository).transition(
       '00000000-0000-4000-8000-00000000c901',
       actor,
       'CANCELLED',
+      { roleCode: 'UNIT_APPROVER' },
     )).rejects.toMatchObject({ code: 'ILLEGAL_TRANSITION' });
   });
+
 });

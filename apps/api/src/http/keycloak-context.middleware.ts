@@ -5,6 +5,7 @@ import {
   jwtVerify,
   type JSONWebKeySet,
 } from 'jose';
+import { roleCodeSchema } from '@tide/shared';
 
 import {
   AppUserLookupUnavailableError,
@@ -246,6 +247,8 @@ export class KeycloakContextAdapter {
       throw error;
     }
     if (!appUser) throw new InvalidAuthenticationError();
+    const role = roleCodeSchema.safeParse(appUser.roleCode);
+    if (!role.success) throw new InvalidAuthenticationError();
 
     return {
       tenantId: appUser.tenantId,
@@ -253,7 +256,7 @@ export class KeycloakContextAdapter {
         userId: appUser.userId,
         entityId: appUser.entityId,
       },
-      roleCode: appUser.roleCode,
+      roleCode: role.data,
     };
   }
 }

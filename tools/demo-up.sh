@@ -532,5 +532,8 @@ Login parent-demo: tide-demo-password
 Login unit-a-demo: tide-demo-password
 Login unit-b-demo: tide-demo-password
 Login unit-c-demo: tide-demo-password
+Login unit-a-preparer-demo: tide-demo-password
+Login unit-b-preparer-demo: tide-demo-password
+Login unit-c-preparer-demo: tide-demo-password
 Periods: 2026-03, ${demo_period_code}
 SUMMARY

@@ -1,5 +1,3 @@
-import type { ApiEnvironment } from '@tide/shared';
-
 import type { IncomingRequestLike, RequestContext } from './request-context';
 
 /**
@@ -13,18 +11,16 @@ interface HeaderBearingRequest {
 
 /**
  * A development-only stand-in for Keycloak, and the reason the routes are
- * reachable at all before it exists.
+ * reachable at all before it exists. The application module selects this only
+ * outside production, where the Keycloak adapter is used.
  *
  * Round 11 built the whole HTTP layer and then did not mount it, because the
  * only alternatives on offer were "trust a header" or "serve nothing". Both
  * are wrong. This is the third: **the routes are mounted, the identity is
  * obviously fake, and production cannot boot into it.**
  *
- * `installDevelopmentContext` throws when `NODE_ENV` is `production`. That is
- * deliberate and it is the safety property — a misconfigured deployment fails
- * to start rather than serving every tenant's data to an unauthenticated
- * caller. When the Keycloak adapter lands it replaces this middleware and
- * populates the same `tideContext`; nothing downstream changes.
+ * The Keycloak adapter populates the same `tideContext` in production; nothing
+ * downstream depends on how the context was obtained.
  */
 export const DEVELOPMENT_CONTEXT_HEADERS = {
   tenant: 'x-tide-dev-tenant',
@@ -53,14 +49,4 @@ export function developmentContextMiddleware(fallback: RequestContext) {
     };
     next();
   };
-}
-
-export function assertDevelopmentContextAllowed(environment: ApiEnvironment): void {
-  if (environment.NODE_ENV === 'production') {
-    throw new Error(
-      'The development request context cannot run in production. '
-      + 'Install the Keycloak adapter before deploying, or the API will serve '
-      + 'unauthenticated requests as a real tenant.',
-    );
-  }
 }
