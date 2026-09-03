@@ -221,6 +221,14 @@ export interface SubmissionTransactionRepository {
   readonly bindingRepository: BindingRepository;
 
   getSubmission(submissionId: string): Promise<SubmissionRecord | undefined>;
+  createApprovedSubmissionVersion(input: {
+    readonly submissionId: string;
+    readonly actor: SubmissionActor;
+    readonly comment: string;
+  }): Promise<{
+    readonly submissionId: string;
+    readonly event: SubmissionEventRecord;
+  }>;
   getSubmissionEventById(eventId: string): Promise<SubmissionEventIdentity | undefined>;
   getWorkflowRoute(tvId: string, stepNo: number): Promise<WorkflowRouteRecord | undefined>;
   compareAndSetState(input: {

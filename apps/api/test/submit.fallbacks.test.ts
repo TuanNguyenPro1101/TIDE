@@ -83,6 +83,7 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
   };
   const transaction: SubmissionTransactionRepository = {
     bindingRepository: {} as SubmissionTransactionRepository['bindingRepository'],
+    async createApprovedSubmissionVersion() { throw new Error('not used by submit fallback fixture'); },
     async getSubmission() { return { ...submission, state: currentState }; },
     async getSubmissionEventById(eventId) {
       eventLookups += 1;

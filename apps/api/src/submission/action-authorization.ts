@@ -1,4 +1,9 @@
-import { legalNextStates, type ConsolidationReadiness, type SubmissionState } from '@tide/shared';
+import {
+  isNewVersionTransition,
+  legalNextStates,
+  type ConsolidationReadiness,
+  type SubmissionState,
+} from '@tide/shared';
 
 import type { RequestContext } from '../http/request-context';
 import type { SubmissionRecord, SubmissionSummaryRecord } from './types';
@@ -6,7 +11,7 @@ import type { SubmissionRecord, SubmissionSummaryRecord } from './types';
 type ActionContext = Pick<RequestContext, 'actor' | 'roleCode'>;
 type ActionSubmission = Pick<
   SubmissionRecord | SubmissionSummaryRecord,
-  'entityId' | 'kind' | 'state'
+  'entityId' | 'kind' | 'state' | 'isCurrent'
 >;
 
 type ConsolidationActionState = {
@@ -32,6 +37,11 @@ export function legalTransitionsForActor(
     if (submission.state === 'SUBMITTED') transitions = ['UNDER_REVIEW'];
     else if (submission.state === 'UNDER_REVIEW') transitions = ['RETURNED'];
     else transitions = [];
+  }
+  if (!submission.isCurrent) {
+    transitions = transitions.filter((target) => (
+      !isNewVersionTransition(submission.state, target)
+    ));
   }
   if (submission.kind !== 'CONSOLIDATED' || consolidation === undefined || consolidation === null) {
     return transitions;

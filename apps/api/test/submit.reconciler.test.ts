@@ -93,6 +93,7 @@ function reconcilerFixture() {
 
   const transaction: SubmissionTransactionRepository = {
     bindingRepository: {} as SubmissionTransactionRepository['bindingRepository'],
+    async createApprovedSubmissionVersion() { throw new Error('not used by the reconciler fixture'); },
     async getSubmission(submissionId) {
       const record = records.get(submissionId);
       return record ? { ...record, state: state.get(submissionId)! } : undefined;

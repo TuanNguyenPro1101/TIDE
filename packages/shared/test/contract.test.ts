@@ -11,6 +11,7 @@ import {
   legalNextStates,
   nextVersionNo,
   patchDraftCellsRequestSchema,
+  reviseSubmissionRequestSchema,
   returnSubmissionRequestSchema,
   transitionSubmissionRequestSchema,
   submissionTransitionMap,
@@ -124,6 +125,7 @@ describe('shared submission contract', () => {
     expect(canTransition('APPROVED', 'DRAFT')).toBe(true);
     expect(canTransition('APPROVED', 'CANCELLED')).toBe(false);
     expect(transitionRequiresComment('UNDER_REVIEW', 'RETURNED')).toBe(true);
+    expect(transitionRequiresComment('APPROVED', 'DRAFT')).toBe(true);
     expect(transitionRequiresComment('RETURNED', 'SUBMITTED')).toBe(false);
     expect(legalNextStates('DRAFT')).toEqual(['PROCESSING', 'CANCELLED']);
     expect(legalNextStates('RETURNED')).toEqual(['SUBMITTED', 'CANCELLED']);
@@ -167,6 +169,12 @@ describe('shared submission contract', () => {
       submissionId,
       target: 'RETURNED',
       comment: 'Please explain the changed coefficient.',
+    }).success).toBe(true);
+    expect(reviseSubmissionRequestSchema.safeParse({ submissionId, comment: '' }).success).toBe(false);
+    expect(reviseSubmissionRequestSchema.safeParse({ submissionId, comment: '   ' }).success).toBe(false);
+    expect(reviseSubmissionRequestSchema.safeParse({
+      submissionId,
+      comment: 'Approved figures need a corrected forecast assumption.',
     }).success).toBe(true);
   });
 

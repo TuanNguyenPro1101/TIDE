@@ -131,6 +131,28 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         at: new Date('2026-01-05T00:00:00.000Z'),
       },
     }),
+    revise: vi.fn().mockResolvedValue({
+      submission: {
+        ...summary,
+        submissionId: '00000000-0000-4000-8000-00000000b917',
+        state: 'DRAFT' as const,
+        versionNo: 2,
+        supersedesId: submissionId,
+        isCurrent: true,
+        createdAt: new Date('2026-01-06T00:00:00.000Z'),
+      },
+      event: {
+        eventId: '00000000-0000-4000-8000-00000000b918',
+        submissionId: '00000000-0000-4000-8000-00000000b917',
+        fromState: 'APPROVED' as const,
+        toState: 'DRAFT' as const,
+        actor: 'actor',
+        actorName: null,
+        comment: 'Approved figures need a corrected forecast assumption.',
+        failureCode: null,
+        at: new Date('2026-01-06T00:00:00.000Z'),
+      },
+    }),
     events: vi.fn().mockResolvedValue({ submissionId, events: [] }),
     refreshConsolidationInputs: vi.fn().mockResolvedValue({
       consolidation: {
@@ -303,6 +325,50 @@ describe('SubmissionController contract boundary', () => {
     })).resolves.toMatchObject({
       submission: { state: 'SUBMITTED' },
       event: null,
+    });
+  });
+
+  it('validates and serialises a dedicated approved-submission revision', async () => {
+    const current = controller();
+    await expect(current.revise(submissionId, {
+      submissionId,
+      comment: 'Approved figures need a corrected forecast assumption.',
+    })).resolves.toMatchObject({
+      submission: {
+        submissionId: '00000000-0000-4000-8000-00000000b917',
+        state: 'DRAFT',
+        versionNo: 2,
+        supersedesId: submissionId,
+      },
+      event: {
+        fromState: 'APPROVED',
+        toState: 'DRAFT',
+      },
+    });
+    await expect(current.revise(submissionId, {
+      submissionId,
+      comment: '   ',
+    })).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it('omits the revision action from a superseded approved detail payload', async () => {
+    const service = application();
+    const detailMock = service.detail as ReturnType<typeof vi.fn>;
+    const base = await detailMock();
+    detailMock.mockResolvedValue({
+      ...base,
+      detail: {
+        ...base.detail,
+        summary: {
+          ...base.detail.summary,
+          state: 'APPROVED',
+          isCurrent: false,
+        },
+      },
+    });
+    await expect(controller(service).detail(submissionId)).resolves.toMatchObject({
+      submission: { state: 'APPROVED', isCurrent: false },
+      legalNextStates: [],
     });
   });
 
