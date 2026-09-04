@@ -1,14 +1,28 @@
 # BRIEF-F59 — an operational verifier for the audit chain, and one question that may stop it
 
-**Version 2.** Package: `apps/api` (tests) and `tools/`.
+**Version 3.** Package: `apps/api` (tests) and `tools/`.
 Rules that bind: `AGENTS.md` #1, #2, D13.
 
 ## Revision
 
-This is **v2**, written against `poc-demo-3` = `ae52a83` on `main`. CI is green on
+This is **v3**, written against `poc-demo-3` = `ae52a83` on `main`. CI is green on
 all four jobs at `ec49151` (run `33756325138`). A review returned `NO-GO` on v1
 with seven blockers; every one held on the source, and one of them was a false
 premise in my own headline.
+
+## Changed from v2
+
+**v3** — second review round, five blockers, all held. **Part A gains a
+same-settings arm** so a faulty probe cannot be mistaken for a D13 defect, and a
+prescribed discriminating instant and output style so the `DateStyle` arm is not
+vacuous (`ISO, MDY` and `ISO, DMY` render identically) · the trigger expression is
+**pasted verbatim** instead of paraphrased · the header gains an **outcome** field
+so the legitimate stop has an honest verdict, and Part-B fields may be `NOT_RUN` ·
+the claim drops *"a root we already trust"*, which the brief itself said it does
+not deliver · owner refusal checks `session_user` **and** `current_user`, the real
+table owner, superuser and `SET ROLE` membership, and `DELETE`/`TRUNCATE` as well
+as `UPDATE`, with **two separate negatives** · the `entry_hash` tamper must use a
+**different valid** 64-character hex value, or a format checker passes it.
 
 ## Changed from v1
 
@@ -43,10 +57,19 @@ database nobody has just seeded.
 **And the security claim has to be narrowed.** A recomputation verifier detects
 **accidental or incomplete** rewriting. It cannot prove integrity against the
 owner credential the runbook uses: that owner can rewrite a row and recompute
-every hash after it. The honest claim is *"detect inconsistency against a root we
-already trust"*, and this round does not deliver a trusted root — see the anchors
-paragraph below. Say it that way in the report; a guard that claims more than it
-measures is the failure this project keeps writing down.
+every hash after it. v2 of this brief said *"against a root we already trust"* —
+which is still too much, because a replay starting from the conventional empty
+predecessor checks **internal consistency** and nothing more, and this round
+delivers no external root at all.
+
+**This exact sentence goes in the report**, and `F59_CLAIM_WORDING` records it:
+
+> The verifier checks whether the stored chain is internally consistent under the
+> established rendering contract, and detects accidental or incomplete rewriting.
+> It does not authenticate the chain against an external trusted root or against
+> the schema owner.
+
+A `PASS` must never be described as *intact*, *authentic* or *tamper-proof*.
 
 It is still worth doing, and it is still a pilot blocker: the common case is a
 mistake or a partial rewrite, not a competent forger, and today nobody can even
@@ -54,14 +77,23 @@ answer *"is the chain consistent?"* without writing SQL by hand.
 
 ## The trap, and it will cost the round if it is not read first
 
-The trigger computes:
+The trigger computes this, pasted verbatim from
+`packages/db/migrations/0007_audit.sql:41-48` — do not work from a paraphrase,
+the `convert_to`/`encode` wrapping is part of the preimage:
 
 ```sql
-entry_hash = sha256(prev_hash ||'|'|| tenant_id::text ||'|'|| at::text ||'|'||
-                    actor ||'|'|| action ||'|'|| object_type ||'|'||
-                    object_id ||'|'|| payload_hash)
-payload_hash = sha256(payload::text)
+NEW.payload_hash := encode(sha256(convert_to(NEW.payload::text, 'UTF8')), 'hex');
+NEW.entry_hash := encode(
+  sha256(convert_to(
+    NEW.prev_hash || '|' || NEW.tenant_id::text || '|' || NEW.at::text || '|'
+    || NEW.actor || '|' || NEW.action || '|' || NEW.object_type || '|'
+    || NEW.object_id || '|' || NEW.payload_hash,
+    'UTF8')),
+  'hex');
 ```
+
+`prev_hash` is `coalesce(previous, '')` — the first row's predecessor is the
+empty string, not NULL.
 
 Two of those are **PostgreSQL text renderings**, not values:
 
@@ -91,19 +123,49 @@ wrong session — it is the **writer's** rendering that went into the hash. The
 hand check on 2026-09-02 passed only because both sessions happened to share
 settings.
 
-**Measure it before building anything.** Insert audit rows with the session at
-`TimeZone='UTC'` and again at `TimeZone='Asia/Ho_Chi_Minh'`, and with a
-non-default `DateStyle`; then recompute each row's `entry_hash` from a session
-with the *other* settings.
+**Measure it before building anything, in three arms and in this order.** The
+first arm exists so a broken probe cannot be reported as a broken product.
 
-- **If the recomputation matches across all combinations**, record that and
-  continue to Part B.
-- **If any combination diverges, STOP.** The chain is not verifiable across
-  sessions, which is a defect in D13's design rather than a gap in tooling, and
-  the fix — canonicalising the trigger's preimage — is a migration in a danger
-  zone and **Ask first**. Report the exact combination and the two hashes.
+**Arm 1 — validate the probe.** New reader session, **same** `TimeZone` and
+`DateStyle` as the writer. Recomputed hashes **must match**. If they do not, the
+probe is wrong — wrong separator, wrong encoding, wrong field order — and nothing
+after this means anything. Fix the probe before continuing.
 
-Either outcome is a good round. The second is the more valuable one.
+**Arm 2 — different settings, with the rendering difference witnessed first.**
+Capture `SHOW TimeZone`, `SHOW DateStyle`, the literal `at`, and **both**
+`at::text` renderings. **Assert the two text values differ before interpreting a
+hash mismatch.** If the renderings are identical, the arm proved nothing and the
+settings were badly chosen.
+
+**Arm 3 — a discriminating instant and a discriminating style.** Use
+`2026-09-23 17:23:45.678901+00`, writer at `UTC` with `DateStyle 'ISO, MDY'`,
+reader at `Asia/Ho_Chi_Minh` with `DateStyle 'SQL, DMY'`, and the reverse. Both
+the date representation and the zone must visibly change. **`ISO, MDY` and
+`ISO, DMY` render identically** — a probe built on that pair is vacuous and would
+report "stable" while the defect is present.
+
+Then:
+
+- **If Arm 1 matches and Arms 2 and 3 also match** across every combination,
+  record it and continue to Part B.
+- **If Arm 1 matches and Arm 2 or 3 diverges, STOP** with
+  `F59_OUTCOME = SETTINGS_DEPENDENT_STOP`. The chain is not verifiable across
+  sessions. Report the settings, both `at::text` values and both hashes.
+
+**Do not choose the fix.** There are two, they are not equivalent, and the choice
+is the founder's:
+
+- **Containment** — pin `TimeZone` and `DateStyle` for every writer and prove
+  what the historical rows were written under. Note that `database.ts` and the
+  chart are **not** every writer: seeds, migrations, manual `psql` and owner
+  interventions all write too, and a database or role default can still be
+  overridden per session.
+- **Repair** — canonicalise the trigger's preimage, with a plan for the chain
+  already written under the old rule. That is a migration, a danger zone, and
+  D13 **Ask first**.
+
+Present both with what each costs. A stop here is a good round, and the more
+valuable of the two outcomes.
 
 ## Anchors are out of this round, and here is why so nobody rebuilds them
 
@@ -145,10 +207,27 @@ that needs the credential it audits is not an audit. `tide_app` is `NOLOGIN`
 (`0008_roles_and_grants.sql:16`), so connect with the **runtime login** that
 inherits it — the same credential the API uses.
 
-Prose is not enough here: `RUNS_AS` can be filled in while the tool used the owner
-URL. **The verifier checks at start-up** that `current_user` is not the schema
-owner and that the session cannot `UPDATE audit_log`, and refuses if either
-fails. Watch that refusal go red with the owner credential.
+Prose is not enough here: `RUNS_AS` can be filled in while the tool used the
+owner URL. **The verifier refuses at start-up**, and the checks are wider than
+v2 said:
+
+- inspect **both `session_user` and `current_user`** — `current_user` is the
+  effective role and changes under `SET ROLE`, so it alone does not identify the
+  login;
+- resolve the **actual owner of the `audit_log` table**, not the schema owner;
+- refuse a **superuser**, refuse membership in or `SET` access to the table owner,
+  and refuse any effective `UPDATE`, `DELETE` **or** `TRUNCATE` — all three are
+  revoked by `0008_roles_and_grants.sql:44`, and v2 checked only `UPDATE`.
+
+`has_table_privilege(current_user, 'public.audit_log', 'UPDATE,DELETE,TRUNCATE')`
+answers this **without writing anything**; a comma-separated list is true if any
+named privilege is held.
+
+**Two separate negatives, because one cannot prove two checks exist.** The owner
+credential makes *is-owner* and *can-write* both true at once, so a build missing
+either arm still goes red on it. So: (1) the owner credential, and (2) a
+non-owner login temporarily granted one forbidden privilege in the disposable
+test database. Watch both red.
 
 ### Out of scope
 
@@ -166,15 +245,21 @@ each restored afterwards:
 
 - **A tampered payload is caught.** `UPDATE audit_log SET payload = …` as the
   owner on one row, verify, and the tool names **that** `seq`.
-- **A tampered `entry_hash` is caught**, and reported as a hash mismatch rather
-  than as a broken link.
+- **A tampered `entry_hash` is caught, and the tamper must be a *valid* value.**
+  Replace it with a **different, well-formed 64-character lowercase hex string** —
+  not `deadbeef`. A verifier that only checks the shape `^[0-9a-f]{64}$` would
+  pass a malformed value and report a mismatch without ever recomputing anything.
+  The tool must name **the altered row itself**, not merely its successor's
+  broken link, and report it as a hash mismatch rather than a link break.
 - **A deleted row is caught.** Remove a row in the middle; the successor's
   `prev_hash` no longer matches and the tool names the break.
 
 And one that decides whether the tool is worth anything:
 
 - **A clean chain verifies clean.** Run it over the seeded database untouched and
-  get a pass, with the number of rows checked printed. A verifier that cannot
+  get a pass, with the number of rows checked **and the wall-clock time** printed.
+  This is an **O(N) replay** and that is accepted for pilot scale; report the
+  number, and **do not invent a scalability threshold** from a single run. A verifier that cannot
   distinguish a good chain from a bad one is a red light nobody will believe.
 
 - **A `seq` gap is not a break.** Roll back a transaction that consumed a
@@ -191,31 +276,52 @@ And one the review found, which the four above would all miss:
 ## Acceptance — machine-readable block first
 
 ```
-F59_VERDICT                = PASS | FAIL | INCOMPLETE
+F59_OUTCOME                = SETTINGS_DEPENDENT_STOP | VERIFIER_PASS | VERIFIER_FAIL | INCOMPLETE
+                           # SETTINGS_DEPENDENT_STOP is a successful round.
+                           # Every Part-B field below may be NOT_RUN under it.
 F59_MIGRATION_ADDED        = NO       # anything else is a stop
-F59_CROSS_SESSION_STABLE   = YES | NO | NOT_RUN   # Part A; NO is a stop, and a good outcome
-F59_SESSION_COMBINATIONS   = <TimeZone/DateStyle pairs tested>
-F59_RECOMPUTE_LOCATION     = SQL | NODE   # if NODE, the rendering proof
-F59_CLEAN_CHAIN_ROWS       = <rows verified on the seeded database>
-F59_TAMPERED_PAYLOAD_RED   = <seq, and the mismatch type it reported>
-F59_TAMPERED_HASH_RED      = <seq, and the mismatch type it reported>
-F59_DELETED_ROW_RED        = <the seq it named>
-F59_SEQ_GAP_PASSES         = YES | NO
-F59_ANCHORS_WRITTEN        = NO          # anything else is a stop
-F59_COLLECTED_BY_VITEST    = YES | NO
-F59_RUNS_AS                = <current_user the verifier connected as>
-F59_OWNER_REFUSAL_RED      = YES | NO    # owner credential, refused at start-up
-F59_CLAIM_WORDING          = <the sentence the report uses for what this proves>
-F59_LINT                   = PASS | FAIL | NOT_RUN
-F59_TYPECHECK              = PASS | FAIL | NOT_RUN
-F59_API_TEST               = PASS | FAIL | NOT_RUN
-```
+
+# Part A
+F59_PROBE_SAME_SETTINGS_OK = YES | NO     # arm 1; NO means fix the probe, not the product
+F59_RENDERINGS_DIFFERED    = YES | NO     # arm 2; both at::text values, witnessed
+F59_SESSION_COMBINATIONS   = <TimeZone/DateStyle pairs, both directions>
+F59_CROSS_SESSION_STABLE   = YES | NO
+F59_STOP_OPTIONS_PRESENTED = <containment and repair, with costs>   # only on a stop
+
+# Part B
+F59_RECOMPUTE_LOCATION     = SQL | NODE | NOT_RUN   # if NODE, the rendering proof
+F59_CLEAN_CHAIN_ROWS       = <rows verified> | NOT_RUN
+F59_FULL_REPLAY_MS         = <wall-clock for the full replay> | NOT_RUN
+F59_TAMPERED_PAYLOAD_RED   = <seq, and the mismatch type> | NOT_RUN
+F59_TAMPERED_HASH_RED      = <seq, the mismatch type, and the valid hex used> | NOT_RUN
+F59_DELETED_ROW_RED        = <the seq it named> | NOT_RUN
+F59_SEQ_GAP_PASSES         = YES | NO | NOT_RUN
+F59_ANCHORS_WRITTEN        = NO           # anything else is a stop
+F59_COLLECTED_BY_VITEST    = YES | NO | NOT_RUN
+F59_RUNS_AS                = <session_user / current_user> | NOT_RUN
+F59_OWNER_REFUSAL_RED      = YES | NO | NOT_RUN    # negative 1, owner credential
+F59_GRANTED_REFUSAL_RED    = YES | NO | NOT_RUN    # negative 2, one forbidden privilege
+F59_CLAIM_WORDING          = <the sentence, verbatim from this brief>
+
+> The verifier checks whether the stored chain is internally consistent under the
+> established rendering contract, and detects accidental or incomplete rewriting.
+> It does not authenticate the chain against an external trusted root or against
+> the schema owner.
+
+A `PASS` must never be described as *intact*, *authentic* or *tamper-proof*.
+
+It is still worth doing, and it is still a pilot blocker: the common case is a
+mistake or a partial rewrite, not a competent forger, and today nobody can even
+answer *"is the chain consistent?"* without writing SQL by hand.
 
 ## Ask first — stop, do not rule
 
-Part A shows divergence · a migration is needed · the trigger has to change ·
-the verifier cannot run without the owner credential · anything that would write
-an `audit_anchor` row.
+Part A's arm 2 or 3 diverges — stop with `SETTINGS_DEPENDENT_STOP` and present
+**both** fix options with their costs, do not choose one · a migration is needed ·
+the trigger has to change · the verifier cannot run without the owner credential ·
+anything that would write an `audit_anchor` row.
+
+Arm 1 failing is **not** a stop: it means the probe is wrong. Fix the probe.
 
 For ordinary ambiguity, rule and record it:
 `Ruling: <what I decided> — <why> — <what it costs if I am wrong>`.
