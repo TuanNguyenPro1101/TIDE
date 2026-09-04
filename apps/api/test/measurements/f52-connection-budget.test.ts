@@ -66,6 +66,10 @@ const F52_DEMAND_OBSERVER_APPLICATION_NAME = 'f52-demand-observer';
 const F61_HELD_OBSERVER_APPLICATION_NAME = 'f61-held-observer';
 const F52_ASSERTION_APPLICATION_NAME = 'f52-session-assertion';
 
+function capApplicationName(cap: number): string {
+  return `pgboss-cap-${cap}-${Math.floor(cap * 7 + 3)}`;
+}
+
 function connectionWithApplicationName(connectionString: string, applicationName: string): string {
   const url = new URL(connectionString);
   url.searchParams.set('application_name', applicationName);
@@ -111,7 +115,7 @@ async function runCapProof(
   testDatabase: TestDatabase,
   cap: number,
 ): Promise<{ readonly peakSessions: number; readonly allCompleted: boolean }> {
-  const applicationName = `pgboss-cap-${cap}-${Math.floor(cap * 7 + 3)}`;
+  const applicationName = capApplicationName(cap);
   const boss = await makeBoss(testDatabase.connectionString, cap, applicationName);
   const locker = namedDatabase(testDatabase.connectionString, F52_CAP_LOCKER_APPLICATION_NAME);
   const observer = namedDatabase(testDatabase.connectionString, F52_CAP_OBSERVER_APPLICATION_NAME);
@@ -211,7 +215,11 @@ describe('F52 A3 — the cap is proved by exceeding it', () => {
 
   it('cap 3: six contending sends open exactly three sessions, and all six complete', async () => {
     testDatabase = await createTestDatabase();
-    ownedApplicationNames = [F52_CAP_LOCKER_APPLICATION_NAME, F52_CAP_OBSERVER_APPLICATION_NAME];
+    ownedApplicationNames = [
+      F52_CAP_LOCKER_APPLICATION_NAME,
+      F52_CAP_OBSERVER_APPLICATION_NAME,
+      capApplicationName(3),
+    ];
     const { peakSessions, allCompleted } = await runCapProof(testDatabase, 3);
     expect(peakSessions).toBe(3);
     expect(allCompleted).toBe(true);
@@ -219,7 +227,11 @@ describe('F52 A3 — the cap is proved by exceeding it', () => {
 
   it('cap 6: the same <=3 assertion is violated — the control can fail', async () => {
     testDatabase = await createTestDatabase();
-    ownedApplicationNames = [F52_CAP_LOCKER_APPLICATION_NAME, F52_CAP_OBSERVER_APPLICATION_NAME];
+    ownedApplicationNames = [
+      F52_CAP_LOCKER_APPLICATION_NAME,
+      F52_CAP_OBSERVER_APPLICATION_NAME,
+      capApplicationName(6),
+    ];
     const { peakSessions, allCompleted } = await runCapProof(testDatabase, 6);
     // Watched red: with cap 6 the pool opens more than three sessions, so the
     // cap-3 assertion above would be red here. Recorded as F52_CAP_PROOF_RED.
@@ -253,7 +265,11 @@ describe('F52 A3 — observed connection demand, both clients booted', () => {
     const submitBoss = await makeBoss(testDatabase.connectionString, 10, SUBMIT_QUEUE_APPLICATION_NAME);
     const exportBoss = await makeBoss(testDatabase.connectionString, 10, EXPORT_QUEUE_APPLICATION_NAME);
     const observer = namedDatabase(testDatabase.connectionString, F52_DEMAND_OBSERVER_APPLICATION_NAME);
-    ownedApplicationNames = [F52_DEMAND_OBSERVER_APPLICATION_NAME];
+    ownedApplicationNames = [
+      F52_DEMAND_OBSERVER_APPLICATION_NAME,
+      SUBMIT_QUEUE_APPLICATION_NAME,
+      EXPORT_QUEUE_APPLICATION_NAME,
+    ];
 
     try {
       const burst = [

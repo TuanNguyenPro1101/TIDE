@@ -3781,6 +3781,24 @@ mint_parent_token_at_boundary() {
   echo "[delivery-test] F61 parent token re-minted at ${section} boundary: subject=${subject}"
 }
 
+mint_unit_c_token_at_boundary() {
+  local section="$1"
+  local token=""
+  local subject=""
+
+  if ! token="$(fetch_token_for_user unit-c-demo)"; then
+    echo "[delivery-test] F61 could not re-mint the unit C token at the ${section} boundary" >&2
+    return 1
+  fi
+  subject="$(token_subject "$token")"
+  if [ "$subject" != '00000000-0000-4000-8000-000000000964' ]; then
+    echo "[delivery-test] F61 unit C token changed actor at the ${section} boundary: subject=${subject}" >&2
+    return 1
+  fi
+  ACCESS_TOKEN="$token"
+  echo "[delivery-test] F61 unit C token re-minted at ${section} boundary: subject=${subject}"
+}
+
 # Two subjects, not one. A resolver that ignored the request context and
 # returned whichever app_user it found first would still satisfy a single
 # UNIT_C assertion often enough to look green; it cannot satisfy both of these.
@@ -8121,6 +8139,7 @@ prove_template_creation "$PUBLISH_TOKEN"
 #   export job failed: {"state":"FAILED","error":"GENERATION_FAILED"}
 # A check nobody has seen fail is not a check. If you change this step, break
 # it again and watch it.
+mint_unit_c_token_at_boundary export
 prove_export XLSX 504b unit-c-demo
 # %PDF- in hex. The PDF generator loads a font file from the built image at
 # request time, so this step is the only thing that proves the asset actually
