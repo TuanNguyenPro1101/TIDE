@@ -264,6 +264,18 @@ the agent is. Three ways mine have failed:
   contradiction and what it costs, and let the founder decide with that in front
   of them.** The tell I ignored was writing "this is danger zone" in the plan and
   then specifying the change anyway.
+- **Asserting a dependency's lifecycle from memory instead of opening the
+  installed source.** F61's brief said `boss.stop()` resolves before its sockets
+  close, and built a fix — wait for the `stopped` event — on that. pg-boss
+  12.27.0 already awaits `db.close()`, waits 10 ms *for socket closes*, and only
+  then emits `stopped` and resolves. The fix would have added nothing, and the
+  round would have shipped a no-op with a green run behind it. The same brief
+  blamed the wrong connection entirely: the error carried
+  `application_name: undefined` and a use count of 40, which identified the
+  unnamed observer, not either named pool — **the failing client names itself,
+  and I reasoned about which resource looked suspicious instead of reading the
+  two fields in front of me.** `node_modules` is one `sed -n` away and it is the
+  code that will actually run.
 - **Writing the out-of-scope list from the last round's shape instead of this
   round's requirement.** Twice in one week I forbade the exact change my own
   requirement needed. F57's brief mandated copying cell values with preserved
