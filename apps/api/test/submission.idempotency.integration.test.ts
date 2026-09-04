@@ -7,7 +7,77 @@ import { SEED_IDS } from '@tide/db';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { SubmissionCommitError, SubmissionCommitService } from '../src/submission/commit.service';
+import type {
+  SubmissionEventIdentity,
+  SubmissionRepository,
+  SubmissionTransactionRepository,
+} from '../src/submission/types';
 import { createTestDatabase, type TestDatabase } from './support/test-database';
+
+type CompareAndSetInput = Parameters<SubmissionTransactionRepository['compareAndSetState']>[0];
+
+interface CompareAndSetAttempt {
+  readonly input: CompareAndSetInput;
+  readonly claimed: boolean;
+  readonly durationMs: number;
+}
+
+interface TransactionInstrumentation {
+  readonly casAttempts?: CompareAndSetAttempt[];
+  readonly afterSuccessfulClaim?: () => Promise<void>;
+  readonly onReplayLookup?: (value: SubmissionEventIdentity | undefined) => void;
+}
+
+function instrumentTransaction(
+  transaction: SubmissionTransactionRepository,
+  instrumentation: TransactionInstrumentation,
+): SubmissionTransactionRepository {
+  let eventLookupCount = 0;
+  return new Proxy(transaction, {
+    get(target, property, receiver) {
+      if (property === 'compareAndSetState') {
+        return async (input: CompareAndSetInput): Promise<boolean> => {
+          const startedAt = process.hrtime.bigint();
+          const claimed = await target.compareAndSetState(input);
+          const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+          instrumentation.casAttempts?.push({ input, claimed, durationMs });
+          if (
+            claimed
+            && input.from === 'DRAFT'
+            && input.to === 'PROCESSING'
+            && input.lockTimeoutMs === 250
+          ) {
+            await instrumentation.afterSuccessfulClaim?.();
+          }
+          return claimed;
+        };
+      }
+      if (property === 'getSubmissionEventById') {
+        return async (eventId: string): Promise<SubmissionEventIdentity | undefined> => {
+          const value = await target.getSubmissionEventById(eventId);
+          eventLookupCount += 1;
+          if (eventLookupCount === 2) instrumentation.onReplayLookup?.(value);
+          return value;
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+function instrumentRepository(
+  repository: SubmissionRepository,
+  instrumentation: TransactionInstrumentation,
+): SubmissionRepository {
+  return {
+    withTransaction<T>(callback: (transaction: SubmissionTransactionRepository) => Promise<T>) {
+      return repository.withTransaction((transaction) => callback(
+        instrumentTransaction(transaction, instrumentation),
+      ));
+    },
+  };
+}
 
 /**
  * This is deliberately a cross-tenant collision, not an empty-table check.
@@ -151,60 +221,112 @@ describe('submission idempotency tenant boundary', () => {
 
   it('replays the winning claim after a 400 ms PostgreSQL lock timeout', async () => {
     const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
-    const service = new SubmissionCommitService(
-      repository,
+    let releaseWinner!: () => void;
+    const winnerBarrier = new Promise<void>((resolve) => { releaseWinner = resolve; });
+    let resolveWinnerCas!: () => void;
+    let winnerClaimed = false;
+    const winnerCasReached = new Promise<void>((resolve) => { resolveWinnerCas = resolve; });
+    const winnerRepository = instrumentRepository(repository, {
+      afterSuccessfulClaim: async () => {
+        if (winnerClaimed) return;
+        winnerClaimed = true;
+        resolveWinnerCas();
+        await winnerBarrier;
+      },
+    });
+    const winnerService = new SubmissionCommitService(
+      winnerRepository,
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The claim race must not load the workbook.'); },
+    );
+    const loserAttempts: CompareAndSetAttempt[] = [];
+    let replayLookupValue: SubmissionEventIdentity | undefined;
+    let replayLookupObserved = false;
+    let resolveReplayLookup!: () => void;
+    const replayLookup = new Promise<void>((resolve) => { resolveReplayLookup = resolve; });
+    const loserRepository = instrumentRepository(repository, {
+      casAttempts: loserAttempts,
+      onReplayLookup: (value) => {
+        replayLookupObserved = true;
+        replayLookupValue = value;
+        resolveReplayLookup();
+      },
+    });
+    const loserService = new SubmissionCommitService(
+      loserRepository,
       new InMemoryWorkbookFileStore(),
       () => { throw new Error('The claim race must not load the workbook.'); },
     );
     const concurrentToken = randomUUID();
-    let releaseLock!: () => void;
-    let lockReady!: () => void;
-    const lockHeld = new Promise<void>((resolve) => { releaseLock = resolve; });
-    const rowLocked = new Promise<void>((resolve) => { lockReady = resolve; });
-
-    const holdingTransaction = testDatabase.database.transaction().execute(async (transaction) => {
-      await sql`
-        SELECT submission_id
-          FROM submission
-         WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
-         FOR UPDATE
-      `.execute(transaction);
-      lockReady();
-      await lockHeld;
-    });
-    await rowLocked;
-
-    const first = service.claimProcessing(
+    const winner = winnerService.claimProcessing(
       SEED_IDS.submissions.unitA,
       { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
       undefined,
       concurrentToken,
     );
-    const second = service.claimProcessing(
+    await winnerCasReached;
+    expect(winnerClaimed).toBe(true);
+
+    const loser = loserService.claimProcessing(
       SEED_IDS.submissions.unitA,
       { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
       undefined,
       concurrentToken,
     );
-    // This is deliberately longer than claimProcessing's 250 ms lock timeout.
-    // A real PostgreSQL 55P03 here must recover through the savepoint rather
-    // than aborting either claim transaction or leaking a raw database error.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    releaseLock();
 
-    const results = await Promise.all([first, second]);
-    await holdingTransaction;
+    await replayLookup;
+    const lockAttempts = loserAttempts.filter((attempt) => (
+      attempt.input.from === 'DRAFT'
+      && attempt.input.to === 'PROCESSING'
+      && attempt.input.lockTimeoutMs === 250
+    ));
+    expect(lockAttempts).toHaveLength(2);
+    expect(lockAttempts.every((attempt) => !attempt.claimed && attempt.durationMs >= 200)).toBe(true);
+    expect(replayLookupObserved).toBe(true);
+    expect(replayLookupValue).toBeUndefined();
+    console.log(
+      `F63_BARRIER=winner CAS returned true before event insert; winner held=${winnerClaimed}`,
+    );
+    console.log(
+      `F63_LOSER_EXHAUSTED_BOTH=YES attempts=${lockAttempts.length}`
+      + ` durationsMs=${lockAttempts.map((attempt) => attempt.durationMs.toFixed(1)).join(',')}`
+      + ` winnerHeld=${winnerClaimed}`,
+    );
+    console.log(`F63_LOOKUP_VALUE=${String(replayLookupValue)}`);
 
-    expect(results.map((result) => result.kind).sort()).toEqual(['CLAIMED', 'REPLAYED']);
-    expect(results.map((result) => result.result.event?.eventId)).toEqual([concurrentToken, concurrentToken]);
-    await expect(repository.getSubmissionSummary(SEED_IDS.submissions.unitA)).resolves.toMatchObject({ state: 'PROCESSING' });
+    releaseWinner();
+    try {
+      await loser;
+      throw new Error('F63 loser unexpectedly replayed after an absent event lookup.');
+    } finally {
+      const winnerResult = await winner;
+      expect(winnerResult.kind).toBe('CLAIMED');
+      expect(winnerResult.result.event?.eventId).toBe(concurrentToken);
 
-    const { rows: events } = await sql<{ event_id: string }>`
-      SELECT event_id
-        FROM submission_event
-       WHERE event_id = ${concurrentToken}::uuid
-         AND tenant_id = ${SEED_IDS.tenant}::uuid
-    `.execute(testDatabase.database);
-    expect(events).toEqual([{ event_id: concurrentToken }]);
+      const { rows: events } = await sql<{
+        event_id: string;
+        submission_id: string;
+        tenant_id: string;
+        from_state: string;
+        to_state: string;
+        actor: string;
+        comment: string | null;
+      }>`
+        SELECT event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+          FROM submission_event
+         WHERE event_id = ${concurrentToken}::uuid
+           AND tenant_id = ${SEED_IDS.tenant}::uuid
+      `.execute(testDatabase.database);
+      expect(events).toEqual([{
+        event_id: concurrentToken,
+        submission_id: SEED_IDS.submissions.unitA,
+        tenant_id: SEED_IDS.tenant,
+        from_state: 'DRAFT',
+        to_state: 'PROCESSING',
+        actor: 'tenant-a-actor',
+        comment: null,
+      }]);
+      console.log(`F63_WINNER_COMMITTED_MATCHING=YES event=${concurrentToken}`);
+    }
   });
 });
