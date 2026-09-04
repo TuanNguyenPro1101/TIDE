@@ -8,14 +8,24 @@ F56 bị rút.
 đường găng nằm ở mã nguồn; giờ nó nằm ở **bốn câu hỏi gửi PTSC và một biểu mẫu
 thứ ba**. Không còn vòng kỹ thuật nào chặn việc mở pilot.
 
-**Trạng thái mã nguồn.** `origin/main` ở `8074eeb`, CI xanh cả bốn job
-(run `33574187185`). Local `main` ở `01c5825`, **7 commit chưa push**, toàn bộ là
-tài liệu — không có commit nào chạm mã sản phẩm, nên CI sẽ không đổi kết quả.
-Không có vòng kỹ thuật nào đang chạy, không có worktree nào mở.
+**Trạng thái mã nguồn — cập nhật 2026-09-04 chiều.** `origin/main` ở `451544e`,
+đã đồng bộ với local, **không còn commit nào chưa push**. CI **đang chạy**
+(run `33869391007`) và đây là lần chạy đầu tiên có bản vá F61 — hai lần trước đó
+(`c1f6ced`, `898084b`) đều đỏ vì chính hai khuyết tật F61 vừa đóng, **không lần
+nào do commit nó đậu lên**. Chưa đọc được kết quả thì chưa gọi là xanh. Không có
+vòng kỹ thuật nào đang chạy, không có worktree nào mở, cluster/registry sạch,
+build cache đã prune 13,22 GB.
 
 **Đổi so với bản sáng nay:** B2.8 đo lại và **hoãn** (mục 5) · F56 viết rồi
 **rút** · B4.2 sửa lại ghi chú sau câu hỏi của founder — nó **không** bị buổi
-diễn PoC chặn (mục 2).
+diễn PoC chặn (mục 2) · **F60, QA-POC3 và F61 đã đóng**; F59 dừng ở một câu hỏi
+thiết kế (`D13-FIX`) chờ founder quyết khi vào pilot.
+
+**Đường găng kỹ thuật giờ trống.** Sau F61 không còn vòng kỹ thuật nào chặn
+pilot. Việc còn lại chia làm ba: **bốn câu hỏi gửi PTSC** (mục 1), **hai quyết
+định để dành cho pilot** (`STEP5`, `D13-FIX`), và **B4.10 — biểu mẫu thật thứ
+ba**, mà B4.10 lại chờ B5.1/B5.3 cho tên người. Nghĩa là: **đường găng hiện nằm
+hoàn toàn ở phía founder**, không ở phía code.
 
 ---
 
@@ -40,7 +50,7 @@ diễn PoC chặn (mục 2).
 | **F59** | Công cụ kiểm chuỗi `audit_log` | **Dừng ở Part A — cần anh quyết** | **Chuỗi hash không kiểm chứng được qua các phiên.** Trigger băm `at::text`, mà chuỗi đó render theo `TimeZone`/`DateStyle` của **phiên ghi**, và không gì trong repo ghim hai thứ đó. Em tự dựng lại: cùng cấu hình thì khớp, khác cấu hình thì lệch toàn bộ (`2026-09-23 17:23:45.678901+00` vs `24/09/2026 00:23:45.678901 +07`). Dữ liệu **không hỏng**; cái hỏng là **khả năng chứng minh về sau**. Đây là khuyết tật thiết kế **D13**, không phải lỗ công cụ. Chi tiết và hai phương án ở `REPORT-F59.md` |
 | ~~**F60**~~ | Tắt `automountServiceAccountToken` | **Đóng 2026-09-04** | Đặt trên pod template của **cả hai** Deployment. Delivery test chứng minh trong container: token vắng → vá live thành `true` → pod mới **có** token → khôi phục → lại vắng, ba mã pod khác nhau. Em tự chạy lại delivery test, exit 0, cluster và registry sạch |
 | ~~**QA-POC3**~~ | Đi bộ kịch bản QA trên `poc-demo-3` | **Đạt sau hai lượt, 2026-09-04** | Lượt hai đóng hai chỗ hụt của lượt một, và **cả ba chỗ hụt qua hai lượt đều là lỗi kịch bản của CTO, không phải lỗi sản phẩm**. C5 lần đầu đạt tới được: hợp nhất đã duyệt vẫn ghim `UNIT_A v1` với ô `CHILDREN` đọc `1.000.000.000` trong khi con đã là `2.000.000.000`. B9 có đọc ngược database. Hai lượt ghi trong `UAT.md` |
-| **F61** | Hai guard đỏ theo đồng hồ chứ không theo code | Một vòng nhỏ | **CI đỏ hai lần liên tiếp trên `main`, không lần nào do commit nó đậu lên.** (1) Delivery test: `PUBLISH_TOKEN` đúc một lần ở `:7926`, access token Keycloak sống 5 phút, test chạy ~24 phút — nhánh D65 nhận `401 REQUEST_CONTEXT_INVALID`; helper poll đã có đường refresh, nhánh này không. (2) `f52-connection-budget.test.ts`: 367/367 test pass nhưng `1 error` — `57P01 admin_shutdown` vì kết nối pg-boss còn sống lúc teardown. **Nguyên nhân (1) đã xác nhận bằng đo, 2026-09-04:** realm `accessTokenLifespan` = 300 s (file realm không khai, Keycloak lấy mặc định), `clockTolerance` = 5 s, trần hiệu dụng 305 s; CI cách 304,803 s giữa lần dùng token và lỗi D65 — **còn 0,197 s biên**. Nguyên nhân (2) **không tái hiện được** trên laptop (5 lần focused + full suite, 0 lỗi) — không phải bị bác bỏ; vòng B đổi mục tiêu thành làm cho lỗi tự khai tên. Sol `NO-GO` v1 (5 blocker, giữ cả 5); vòng v2 dừng đúng, không đụng source. **ĐÃ ĐÓNG 2026-09-04**, merge `e1a3207`. Part A: re-mint token tại 6 boundary parent + 1 boundary export; phát hiện khi review là `ACCESS_TOKEN` cũng quá hạn (~260 s tuổi / trần 305 s trên lần CI xanh gần nhất) — brief chỉ nêu token cha, đây là bản sao thứ hai. Part B: đặt tên 3 observer + 4 pool pg-boss, gỡ 6 catch nuốt lỗi, assert 0 session sống trước `DROP DATABASE`. **`57P01` tự nhiên chưa ai tái hiện được** — guard chỉ làm nó tự khai tên, không tuyên bố đã sửa race. CTO tự chạy delivery test end-to-end (negative đỏ 401 → xanh 200), F52 5/5, 368 test 0 error. **Biên cần canh:** `sleep 310` cộng 5m10s vào job delivery (3 lần xanh gần nhất 14m39s/14m57s/12m29s, trần 30 phút). Chưa chứng minh: build amd64 native + Gate 1 + container smoke, chỉ chạy trên CI sau khi anh push |
+| ~~**F61**~~ | Hai guard đỏ theo đồng hồ chứ không theo code | **Đóng 2026-09-04**, merge `e1a3207` | CI đỏ hai lần liên tiếp, **không lần nào do commit nó đậu lên**. (1) Token Keycloak sống **300 s**, `clockTolerance` 5 s → trần 305 s; CI cách **304,803 s** giữa lần dùng token và lỗi D65 — **còn 0,197 s biên**. Đo bằng một lần đọc cấu hình và một phép trừ, **không cần tái hiện lỗi** — brief v2 của CTO buộc nó sau một cổng chỉ mở được bằng lỗi bắt được, nên một vòng đã dừng oan. (2) `57P01` **chưa ai tái hiện được**; guard mới chỉ làm lỗi tự khai tên tại dòng của nó thay vì đến vô danh sau một suite đã xanh — không tuyên bố đã sửa race. Khi review CTO tìm ra **bản sao thứ hai**: `ACCESS_TOKEN` cũng đã ~260 s tuổi trên trần 305 s, và vá mỗi token cha sẽ làm lỗi thứ hai *với tới được* thay vì được sửa. CTO tự chạy delivery test end-to-end (negative đỏ 401 → xanh 200), F52 5/5, 368 test 0 error. **Biên mới phải canh: `sleep 310` cộng 5m10s vào job delivery** (3 lần xanh gần nhất 14m39s / 14m57s / 12m29s, trần 30 phút → còn ~10 phút). Chi tiết ở `REPORT-F61.md` và merge `e1a3207` |
 | **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | Một template thứ ba publish được, có binding thật, và C3 nộp được nhiều template trong một wave | **Chặn B1.2, và là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`, `packages/db/src/seed.ts:914` và `:929`). Không phải việc hiệu năng — phần đó đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template nên không thể đo "18 thực thể × 3–5 biểu mẫu". **Cần B5.1/B5.3 trước** để biết biểu mẫu nào là thật; đừng bịa biểu mẫu thứ ba |
 | **STEP5** | Thuộc tính dự báo trên danh mục hợp đồng (bước 5 của 12 bước đã ký) | **Hoãn quyết định — founder chốt 2026-09-04: giữ nguyên, sẽ chốt khi vào pilot** | Kho record có từ `0004` và resolver **đã có SQL đọc nó** (`binding.repository.ts:824-889`), nhưng **không collection/record nào được seed**, không service nào ngoài tầng data chạm, không biểu mẫu nào dùng — một nhánh chưa từng đi. `B4.10` **không thay thế được** nó. Khi vào pilot phải chọn: làm, hay **de-scope bằng văn bản**; để `MISSING` rồi gọi Gate 3 là xong thì không được |
 | **D13-FIX** | Chọn cách sửa cho chuỗi audit | **Quyết lúc vào pilot, cùng STEP5** | Hai phương án F59 trình bày, không chọn: **containment** — ghim `TimeZone`/`DateStyle` cho mọi tiến trình ghi, rẻ nhưng **không đủ** vì seed, migration, `psql` gõ tay và can thiệp tay của CTO đều ghi, và default cấp database/role vẫn bị ghi đè theo phiên; **repair** — chuẩn hoá preimage của trigger, migration trong `packages/db/`, danger zone, D13 **Ask first**, cần kế hoạch cho phần chuỗi đã ghi theo luật cũ. CTO nghiêng về **repair**: containment để tính kiểm chứng được phụ thuộc kỷ luật của mọi người ghi. **Không gấp** — chưa có can thiệp tay nào, pilot chưa mở |
