@@ -83,6 +83,9 @@ F51_PARSED_API_VALUES='NOT_RUN'
 F51_PARSE_CONTROL_RED=0
 F51_WORKER_TIMING_WITNESS='NOT_ATTEMPTED'
 F58_APPROVED_SUBMISSION_ID=''
+F60_TOKEN_PATH='/var/run/secrets/kubernetes.io/serviceaccount/token'
+F60_API_PODS_CHECKED=0
+F60_WEB_PODS_CHECKED=0
 
 API_IMAGE="$PUBLISH_REGISTRY/tide-api:$IMAGE_TAG"
 WEB_IMAGE="$PUBLISH_REGISTRY/tide-web:$IMAGE_TAG"
@@ -4062,6 +4065,147 @@ wait_for_old_api_pods_to_disappear() {
   echo "[delivery-test] every old API pod UID has disappeared"
 }
 
+f60_pods_for_workload() {
+  local workload="$1"
+  local selector=""
+  case "$workload" in
+    api) selector="app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api" ;;
+    web) selector="app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=web" ;;
+    *)
+      echo "[delivery-test] F60 has no pod selector for workload=${workload}" >&2
+      return 1
+      ;;
+  esac
+
+  local pods=""
+  if ! pods="$(kubectl get pods \
+    --namespace "${NAMESPACE}" \
+    --selector "$selector" \
+    --field-selector=status.phase=Running \
+    --output jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' \
+    --request-timeout=15s)"; then
+    echo "[delivery-test] F60 could not enumerate ${workload} pods" >&2
+    return 1
+  fi
+  if [ -z "$pods" ]; then
+    echo "[delivery-test] F60 enumerated no Running ${workload} pods" >&2
+    return 1
+  fi
+  printf '%s\n' "$pods"
+}
+
+f60_assert_default_automount_absent() {
+  local workload="$1"
+  local pods=""
+  local pod=""
+  local token_output=""
+  local count=0
+
+  if ! pods="$(f60_pods_for_workload "$workload")"; then
+    return 1
+  fi
+  while IFS= read -r pod; do
+    [ -z "$pod" ] && continue
+    count=$((count + 1))
+    if ! token_output="$(kubectl exec --namespace "${NAMESPACE}" "pod/$pod" \
+      --request-timeout=15s -- sh -c '
+        token_path=/var/run/secrets/kubernetes.io/serviceaccount/token
+        if [ -f "$token_path" ]; then
+          printf "F60_TOKEN_PRESENT path=%s\n" "$token_path"
+          exit 42
+        fi
+        printf "F60_TOKEN_ABSENT path=%s\n" "$token_path"
+      ' 2>&1)"; then
+      if grep -Fq 'F60_TOKEN_PRESENT' <<<"$token_output"; then
+        printf '%s\n' "$token_output"
+        echo "[delivery-test] F60 ${workload} pod=${pod} has the default automounted ServiceAccount token" >&2
+      else
+        echo "[delivery-test] F60 ${workload} pod=${pod} token probe failed without the token-specific marker" >&2
+        printf '%s\n' "$token_output" >&2
+      fi
+      return 1
+    fi
+    if ! grep -Fq 'F60_TOKEN_ABSENT' <<<"$token_output"; then
+      echo "[delivery-test] F60 ${workload} pod=${pod} token probe returned an unrecognised success" >&2
+      printf '%s\n' "$token_output" >&2
+      return 1
+    fi
+    echo "[delivery-test] F60 ${workload} pod=${pod}: ${token_output}"
+  done <<<"$pods"
+
+  if [ "$count" -eq 0 ]; then
+    echo "[delivery-test] F60 ${workload} pod enumeration produced no usable pods" >&2
+    return 1
+  fi
+  case "$workload" in
+    api) F60_API_PODS_CHECKED="$count" ;;
+    web) F60_WEB_PODS_CHECKED="$count" ;;
+  esac
+  echo "[delivery-test] F60 ${workload} default automounted token absent: pods=${count}"
+}
+
+f60_prove_workloads_clean() {
+  if ! f60_assert_default_automount_absent api; then
+    return 1
+  fi
+  if ! f60_assert_default_automount_absent web; then
+    return 1
+  fi
+  echo "[delivery-test] F60 clean in-container assertion: apiPods=${F60_API_PODS_CHECKED} webPods=${F60_WEB_PODS_CHECKED}"
+}
+
+f60_prove_watched_red_and_restore() {
+  local old_api_pod_records=""
+  local red_output="$TMP_DIR/f60-token-red.output"
+  local live_setting=""
+
+  if ! old_api_pod_records="$(api_pod_records)" || [ -z "$old_api_pod_records" ]; then
+    echo "[delivery-test] F60 could not capture API pod UIDs before the live negative" >&2
+    return 1
+  fi
+ echo "[delivery-test] F60 patching the live API Deployment to automountServiceAccountToken=true"
+  kubectl patch deployment/"${RELEASE_NAME}-tide-api" \
+    --namespace "${NAMESPACE}" \
+    --type=merge \
+    --patch '{"spec":{"template":{"spec":{"automountServiceAccountToken":true}}}}'
+  live_setting="$(kubectl get deployment/"${RELEASE_NAME}-tide-api" \
+    --namespace "${NAMESPACE}" \
+    --output jsonpath='{.spec.template.spec.automountServiceAccountToken}' \
+    --request-timeout=15s)"
+  if [ "$live_setting" != "true" ]; then
+    echo "[delivery-test] F60 live negative did not set the API Pod template to true: ${live_setting:-missing}" >&2
+    return 1
+  fi
+  if ! wait_for_old_api_pods_to_disappear "$old_api_pod_records"; then
+    echo "[delivery-test] F60 live negative rollout did not replace every old API pod UID" >&2
+    return 1
+  fi
+  if f60_assert_default_automount_absent api >"$red_output" 2>&1; then
+    echo "[delivery-test] F60 watched-red token negative did not fail" >&2
+    cat "$red_output" >&2
+    return 1
+  fi
+  if ! grep -Fq "F60_TOKEN_PRESENT path=${F60_TOKEN_PATH}" "$red_output"; then
+    echo "[delivery-test] F60 watched-red token negative failed for the wrong reason" >&2
+    cat "$red_output" >&2
+    return 1
+  fi
+  echo "[delivery-test] F60_NEGATIVE_RED=YES reason=default automounted token present after live patch"
+  cat "$red_output"
+
+  if ! old_api_pod_records="$(api_pod_records)" || [ -z "$old_api_pod_records" ]; then
+    echo "[delivery-test] F60 could not capture API pod UIDs before chart restoration" >&2
+    return 1
+  fi
+  echo "[delivery-test] F60 restoring the corrected chart"
+  apply_tide_release "$REPOSITORY_ROOT/deploy/helm/tide" yes no yes
+  if ! wait_for_old_api_pods_to_disappear "$old_api_pod_records"; then
+    echo "[delivery-test] F60 chart restoration did not replace every live-negative API pod UID" >&2
+    return 1
+  fi
+  f60_prove_workloads_clean
+}
+
 f51_upgrade_api_config_value() {
   local values_path="$1"
   local value="$2"
@@ -4398,12 +4542,16 @@ apply_tide_release() {
   local reset_values="$2"
   local include_migrations_credential="$3"
   local -a optional_arguments=()
+  local force_conflicts="${4:-no}"
 
   if [ "$reset_values" = "yes" ]; then
     optional_arguments+=(--reset-values)
   fi
   if [ "$include_migrations_credential" = "yes" ]; then
     optional_arguments+=(--set-string "secret.migrationsDatabaseUrl=${DELIVERY_MIGRATIONS_DATABASE_URL}")
+  fi
+  if [ "$force_conflicts" = "yes" ]; then
+    optional_arguments+=(--force-conflicts)
   fi
 
   helm upgrade --install "$RELEASE_NAME" "$chart_path" \
@@ -7732,6 +7880,10 @@ if grep -q 'migrationsDatabaseUrl' "$HELM_CURRENT_VALUES"; then
   exit 1
 fi
 echo "[delivery-test] current Helm values contain no secret.migrationsDatabaseUrl"
+
+echo "[delivery-test] F60: prove the default automounted ServiceAccount token inside both workloads"
+f60_prove_workloads_clean
+f60_prove_watched_red_and_restore
 
 echo "[delivery-test] step 4/7: wait for API and web deployments"
 kubectl rollout status deployment/"$RELEASE_NAME-tide-api" --namespace "$NAMESPACE" --timeout=180s
