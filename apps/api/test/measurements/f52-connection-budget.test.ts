@@ -60,6 +60,50 @@ function submitJob(index: number): object {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+const F52_CAP_LOCKER_APPLICATION_NAME = 'f52-cap-locker';
+const F52_CAP_OBSERVER_APPLICATION_NAME = 'f52-cap-observer';
+const F52_DEMAND_OBSERVER_APPLICATION_NAME = 'f52-demand-observer';
+const F61_HELD_OBSERVER_APPLICATION_NAME = 'f61-held-observer';
+const F52_ASSERTION_APPLICATION_NAME = 'f52-session-assertion';
+
+function capApplicationName(cap: number): string {
+  return `pgboss-cap-${cap}-${Math.floor(cap * 7 + 3)}`;
+}
+
+function connectionWithApplicationName(connectionString: string, applicationName: string): string {
+  const url = new URL(connectionString);
+  url.searchParams.set('application_name', applicationName);
+  return url.toString();
+}
+
+function namedDatabase(connectionString: string, applicationName: string): TideDatabase {
+  return createDatabase({ connectionString: connectionWithApplicationName(connectionString, applicationName) });
+}
+
+async function assertNoF52Sessions(
+  testDatabase: TestDatabase,
+  applicationNames: readonly string[],
+): Promise<void> {
+  const assertionDatabase = namedDatabase(testDatabase.connectionString, F52_ASSERTION_APPLICATION_NAME);
+  try {
+    const { rows } = await sql<{ readonly application_name: string; readonly count: number }>`
+      SELECT application_name, count(*)::int AS count
+      FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND application_name IN (${sql.join(applicationNames.map((name) => sql`${name}`))})
+      GROUP BY application_name
+    `.execute(assertionDatabase);
+    const active = rows
+      .filter((row) => Number(row.count) > 0)
+      .map((row) => `${row.application_name}=${row.count}`);
+    if (active.length > 0) {
+      throw new Error(`F52 teardown sessions remain: ${active.join(', ')}`);
+    }
+  } finally {
+    await assertionDatabase.destroy();
+  }
+}
+
 /**
  * Boot a pg-boss client at `cap`, take an ACCESS EXCLUSIVE lock on pgboss.job
  * from an owner transaction so every send() blocks holding its pool
@@ -71,10 +115,10 @@ async function runCapProof(
   testDatabase: TestDatabase,
   cap: number,
 ): Promise<{ readonly peakSessions: number; readonly allCompleted: boolean }> {
-  const applicationName = `pgboss-cap-${cap}-${Math.floor(cap * 7 + 3)}`;
+  const applicationName = capApplicationName(cap);
   const boss = await makeBoss(testDatabase.connectionString, cap, applicationName);
-  const locker = createDatabase({ connectionString: testDatabase.connectionString });
-  const observer = createDatabase({ connectionString: testDatabase.connectionString });
+  const locker = namedDatabase(testDatabase.connectionString, F52_CAP_LOCKER_APPLICATION_NAME);
+  const observer = namedDatabase(testDatabase.connectionString, F52_CAP_OBSERVER_APPLICATION_NAME);
 
   let release!: () => void;
   const lockHeld = new Promise<void>((resolve) => { release = resolve; });
@@ -111,9 +155,11 @@ async function runCapProof(
     return { peakSessions, allCompleted };
   } finally {
     release();
-    await boss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
-    await locker.destroy().catch(() => undefined);
-    await observer.destroy().catch(() => undefined);
+    await Promise.all([
+      boss.stop({ graceful: false, timeout: 5_000 }),
+      locker.destroy(),
+      observer.destroy(),
+    ]);
   }
 }
 
@@ -154,14 +200,26 @@ describe('F52 A3 — configured connection budget', () => {
 
 describe('F52 A3 — the cap is proved by exceeding it', () => {
   let testDatabase: TestDatabase | undefined;
+  let ownedApplicationNames: readonly string[] = [];
 
   afterEach(async () => {
-    await testDatabase?.cleanup();
+    const current = testDatabase;
     testDatabase = undefined;
+    try {
+      if (current) await assertNoF52Sessions(current, ownedApplicationNames);
+    } finally {
+      if (current) await current.cleanup();
+      ownedApplicationNames = [];
+    }
   });
 
   it('cap 3: six contending sends open exactly three sessions, and all six complete', async () => {
     testDatabase = await createTestDatabase();
+    ownedApplicationNames = [
+      F52_CAP_LOCKER_APPLICATION_NAME,
+      F52_CAP_OBSERVER_APPLICATION_NAME,
+      capApplicationName(3),
+    ];
     const { peakSessions, allCompleted } = await runCapProof(testDatabase, 3);
     expect(peakSessions).toBe(3);
     expect(allCompleted).toBe(true);
@@ -169,6 +227,11 @@ describe('F52 A3 — the cap is proved by exceeding it', () => {
 
   it('cap 6: the same <=3 assertion is violated — the control can fail', async () => {
     testDatabase = await createTestDatabase();
+    ownedApplicationNames = [
+      F52_CAP_LOCKER_APPLICATION_NAME,
+      F52_CAP_OBSERVER_APPLICATION_NAME,
+      capApplicationName(6),
+    ];
     const { peakSessions, allCompleted } = await runCapProof(testDatabase, 6);
     // Watched red: with cap 6 the pool opens more than three sessions, so the
     // cap-3 assertion above would be red here. Recorded as F52_CAP_PROOF_RED.
@@ -179,10 +242,17 @@ describe('F52 A3 — the cap is proved by exceeding it', () => {
 
 describe('F52 A3 — observed connection demand, both clients booted', () => {
   let testDatabase: TestDatabase | undefined;
+  let ownedApplicationNames: readonly string[] = [];
 
   afterEach(async () => {
-    await testDatabase?.cleanup();
+    const current = testDatabase;
     testDatabase = undefined;
+    try {
+      if (current) await assertNoF52Sessions(current, ownedApplicationNames);
+    } finally {
+      if (current) await current.cleanup();
+      ownedApplicationNames = [];
+    }
   });
 
   it('samples per-client demand with both pg-boss pools live under a concurrent send burst', async () => {
@@ -194,7 +264,12 @@ describe('F52 A3 — observed connection demand, both clients booted', () => {
     // production application names.
     const submitBoss = await makeBoss(testDatabase.connectionString, 10, SUBMIT_QUEUE_APPLICATION_NAME);
     const exportBoss = await makeBoss(testDatabase.connectionString, 10, EXPORT_QUEUE_APPLICATION_NAME);
-    const observer = createDatabase({ connectionString: testDatabase.connectionString });
+    const observer = namedDatabase(testDatabase.connectionString, F52_DEMAND_OBSERVER_APPLICATION_NAME);
+    ownedApplicationNames = [
+      F52_DEMAND_OBSERVER_APPLICATION_NAME,
+      SUBMIT_QUEUE_APPLICATION_NAME,
+      EXPORT_QUEUE_APPLICATION_NAME,
+    ];
 
     try {
       const burst = [
@@ -232,9 +307,68 @@ describe('F52 A3 — observed connection demand, both clients booted', () => {
       expect(peak[SUBMIT_QUEUE_APPLICATION_NAME]).toBeLessThanOrEqual(10);
       expect(peak[EXPORT_QUEUE_APPLICATION_NAME]).toBeLessThanOrEqual(10);
     } finally {
-      await submitBoss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
-      await exportBoss.stop({ graceful: false, timeout: 5_000 }).catch(() => undefined);
-      await observer.destroy().catch(() => undefined);
+      await Promise.all([
+        submitBoss.stop({ graceful: false, timeout: 5_000 }),
+        exportBoss.stop({ graceful: false, timeout: 5_000 }),
+        observer.destroy(),
+      ]);
+    }
+  }, 60_000);
+});
+
+describe('F61 Part B — observer teardown session guard', () => {
+  let testDatabase: TestDatabase | undefined;
+  let ownedApplicationNames: readonly string[] = [];
+
+  afterEach(async () => {
+    const current = testDatabase;
+    testDatabase = undefined;
+    try {
+      if (current) await assertNoF52Sessions(current, ownedApplicationNames);
+    } finally {
+      if (current) await current.cleanup();
+      ownedApplicationNames = [];
+    }
+  });
+
+  it('turns a held observer into a named red assertion, then passes after release', async () => {
+    testDatabase = await createTestDatabase();
+    ownedApplicationNames = [F61_HELD_OBSERVER_APPLICATION_NAME];
+    const observer = namedDatabase(testDatabase.connectionString, F61_HELD_OBSERVER_APPLICATION_NAME);
+    let release!: () => void;
+    let ready!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const sessionReady = new Promise<void>((resolve) => { ready = resolve; });
+    let transaction: Promise<void> | undefined;
+    let observerDestroyed = false;
+
+    try {
+      transaction = observer.transaction().execute(async (trx) => {
+        await sql`SELECT 1`.execute(trx);
+        ready();
+        await hold;
+      });
+      await sessionReady;
+
+      let redMessage = '';
+      try {
+        await assertNoF52Sessions(testDatabase, ownedApplicationNames);
+      } catch (error) {
+        redMessage = error instanceof Error ? error.message : String(error);
+        console.log(`F61_PART_B_NEGATIVE_RED=${redMessage}`);
+      }
+      expect(redMessage).toContain(F61_HELD_OBSERVER_APPLICATION_NAME);
+
+      release();
+      await transaction;
+      await observer.destroy();
+      observerDestroyed = true;
+      await assertNoF52Sessions(testDatabase, ownedApplicationNames);
+      console.log(`F61_PART_B_NEGATIVE_GREEN=${F61_HELD_OBSERVER_APPLICATION_NAME}=0`);
+    } finally {
+      release();
+      if (transaction) await transaction;
+      if (!observerDestroyed) await observer.destroy();
     }
   }, 60_000);
 });
