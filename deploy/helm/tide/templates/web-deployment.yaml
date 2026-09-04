@@ -17,6 +17,7 @@ spec:
         {{- include "tide.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: web
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: {{ .Values.web.securityContext.runAsGroup }}
         seccompProfile:
