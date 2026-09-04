@@ -1,11 +1,28 @@
 # BRIEF-F60 — the ServiceAccount token nobody asked for
 
-**Version 1.** Package: `deploy`.
+**Version 2.** Package: `deploy`.
 Rules that bind: `AGENTS.md` R1, R3, D13, and the delivery-test rule.
 
 ## Revision
 
-This is **v1**, written against `poc-demo-3` = `ae52a83` on `main`. CI is green on
+This is **v2**, written against `poc-demo-3` = `ae52a83` on `main`. A review
+returned **GO with five advisories**; all five are folded in here rather than
+left for the round to rediscover.
+
+## Changed from v1
+
+**v2** — the setting goes on the **Pod template of both Deployments**, not on a
+ServiceAccount (the chart has none, and adding one is out of scope) · the **web**
+deployment is in scope too, because leaving the second identical instance is the
+mistake this project keeps making · the watched-red negative uses **one cluster
+run**, patching a live Deployment rather than re-running the delivery test · the
+cited precedent moves to the **fail-closed** pod loop at `delivery-test.sh:3905`,
+because the helper v1 cited returns success when pod capture fails · the claim is
+narrowed to the **default automounted** token · pod counts are reported.
+
+## Revision (continued)
+
+Written against `poc-demo-3` = `ae52a83` on `main`. CI is green on
 all four jobs at `ec49151` (run `33756325138`).
 
 **Run `git rev-list --count origin/main..HEAD` yourself** rather than trusting a
@@ -31,26 +48,48 @@ the answer arrives is cheaper than a remediation after it.
 
 ## Scope
 
-**1 — Turn it off, at the level that is hardest to undo by accident.** Set
-`automountServiceAccountToken: false`. Decide whether that belongs on the Pod
-template, on the ServiceAccount, or both, and **say why in the report** — they
-fail differently when someone later adds a second workload.
+**1 — Set `automountServiceAccountToken: false` on the Pod template of both
+Deployments.** Decided, not delegated: the chart declares **no ServiceAccount
+resource** and neither Deployment sets `serviceAccountName`, so a
+ServiceAccount-level setting would need a new resource — out of scope — and a pod
+can override it anyway. Pod-level protects the workload even if a
+ServiceAccount default changes later.
 
-**2 — Prove it on a running pod, not in the rendered chart.** A rendered
-template proves the chart; it does not prove the kubelet honoured it. The
-delivery test already walks API pods by selector
-(`delivery-test.sh:3232`) and already reads the deployed Deployment for its probe
-paths — follow that shape. The proof is that the token path is **absent inside
-the container**, checked in the container.
+**Both workloads**: `api-deployment.yaml:22` and `web-deployment.yaml:19`.
+Neither calls the Kubernetes API. The chart has no Jobs and no init containers
+today; confirm that and say so. Changing only the API would leave the second
+identical instance standing, which is this project's most repeated mistake.
 
-**3 — A watched-red negative.** Remove the setting, run the leg, watch it fail,
-restore. A guard nobody has seen go red is not a guard.
+**2 — Prove it inside the running pods, not in the rendered chart.** A rendered
+template proves the chart; it does not prove the kubelet honoured it.
 
-**4 — Check the other workloads while you are there, and report rather than
-fix.** The web container and any job or init container in the chart have the same
-default. Say in the report which ones mount a token today and which you changed.
-If turning it off anywhere else is more than the same one-line change, **stop and
-say so** rather than widening the round.
+Follow the **fail-closed** precedent at `delivery-test.sh:3905` — S5's pod
+enumeration with `kubectl exec` — **not** the diagnostic helper at `:3232`, which
+returns success when pod capture fails. A guard that passes when it could not
+look is worse than no guard.
+
+Node is present in both images, so the in-container check can be
+`fs.existsSync()` on the standard token path rather than depending on shell
+utilities.
+
+**Report how many pods you checked**, per workload. `PROVED_IN = container` must
+not be able to mean "one pod".
+
+**3 — The watched-red negative, in one cluster run.** Do not re-run the delivery
+test: a second run is how F47 leaked a cluster. Instead, inside the single run:
+
+1. install the corrected chart and prove both workloads clean;
+2. patch **one live Deployment** to `automountServiceAccountToken: true`;
+3. wait for the old pod UID to disappear — a name can be reused, a UID cannot;
+4. run the same assertion and require the token-specific failure;
+5. reapply the chart, wait for replacement, prove clean again;
+6. continue the rest of the delivery test.
+
+**4 — Say what the claim is, precisely.** The absence of the standard token path
+proves the **default automounted ServiceAccount token** is gone. It does not
+prove nobody projected another token at some other path. Word the assertion and
+the report that way; a guard that claims more than it measures is the failure
+this project keeps writing down.
 
 ### Out of scope
 
@@ -71,10 +110,14 @@ This round removes one unnecessary credential; it is not a pod-hardening project
 
 ```
 F60_VERDICT               = PASS | FAIL | INCOMPLETE
-F60_SET_WHERE             = pod template | service account | both, and why
+F60_SET_WHERE             = pod template, both Deployments
 F60_PROVED_IN             = container | rendered chart   # rendered chart is a FAIL
-F60_NEGATIVE_RED          = YES | NO   # setting removed, leg watched red, restored
-F60_OTHER_WORKLOADS       = <which mount a token today, and which you changed>
+F60_API_PODS_CHECKED      = <count>
+F60_WEB_PODS_CHECKED      = <count>
+F60_NEGATIVE_RED          = YES | NO   # live patch, UID rolled, assertion red, restored
+F60_NEGATIVE_CLUSTER_RUNS = <how many delivery-test cluster runs; more than 1 is a finding>
+F60_OTHER_WORKLOADS       = <Jobs or init containers found, if any>
+F60_CLAIM_WORDING         = <the assertion text, which must say "default automounted">
 F60_DELIVERY_TEST         = PASS | FAIL | NOT_RUN
 F60_LINT                  = PASS | FAIL | NOT_RUN
 F60_TYPECHECK             = PASS | FAIL | NOT_RUN
