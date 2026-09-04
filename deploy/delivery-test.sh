@@ -83,6 +83,10 @@ F51_PARSED_API_VALUES='NOT_RUN'
 F51_PARSE_CONTROL_RED=0
 F51_WORKER_TIMING_WITNESS='NOT_ATTEMPTED'
 F58_APPROVED_SUBMISSION_ID=''
+F61_D65_CONSOLIDATED_SUBMISSION_ID=''
+F61_D65_UNIT_A_SUBMISSION_ID=''
+F61_D65_UNIT_B_SUBMISSION_ID=''
+F61_D65_UNIT_C_SUBMISSION_ID=''
 F60_TOKEN_PATH='/var/run/secrets/kubernetes.io/serviceaccount/token'
 F60_API_PODS_CHECKED=0
 F60_WEB_PODS_CHECKED=0
@@ -3725,6 +3729,58 @@ fetch_token_for_user() {
   node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if(typeof value.access_token !== 'string' || value.access_token.length === 0) process.exit(1); process.stdout.write(value.access_token);" < "$response_file"
 }
 
+token_claims() {
+  printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(JSON.stringify({iat:payload.iat ?? null, exp:payload.exp ?? null, sub:payload.sub ?? null, aud:payload.aud ?? null})); });"
+}
+
+fetch_wrong_audience_token() {
+  local response_file="$TMP_DIR/f61-invalid-audience-token.json"
+  local error_file="$TMP_DIR/f61-invalid-audience-token.error"
+  local status=""
+
+  # Keycloak's existing admin-cli client can mint a same-realm access token
+  # without the tide-api audience. It is a fresh credential, and no realm
+  # object is created or changed for this control.
+  if ! status="$(curl_keycloak \
+    --request POST \
+    --header 'content-type: application/x-www-form-urlencoded' \
+    --data-urlencode 'client_id=admin-cli' \
+    --data-urlencode 'grant_type=password' \
+    --data-urlencode 'username=parent-demo' \
+    --data-urlencode 'password=tide-demo-password' \
+    --output "$response_file" \
+    --write-out '%{http_code}' \
+    "${KEYCLOAK_ISSUER_URL}/protocol/openid-connect/token" 2>"$error_file")"; then
+    echo '[delivery-test] wrong-audience token request could not reach Keycloak' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] wrong-audience token request returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "const value=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if(typeof value.access_token !== 'string' || value.access_token.length === 0) process.exit(1); process.stdout.write(value.access_token);" < "$response_file"
+}
+
+mint_parent_token_at_boundary() {
+  local section="$1"
+  local token=""
+  local subject=""
+
+  if ! token="$(fetch_token_for_user parent-demo)"; then
+    echo "[delivery-test] F61 could not re-mint the parent token at the ${section} boundary" >&2
+    return 1
+  fi
+  subject="$(token_subject "$token")"
+  if [ "$subject" != '00000000-0000-4000-8000-000000000961' ]; then
+    echo "[delivery-test] F61 parent token changed actor at the ${section} boundary: subject=${subject}" >&2
+    return 1
+  fi
+  PUBLISH_TOKEN="$token"
+  echo "[delivery-test] F61 parent token re-minted at ${section} boundary: subject=${subject}"
+}
+
 # Two subjects, not one. A resolver that ignored the request context and
 # returned whichever app_user it found first would still satisfy a single
 # UNIT_C assertion often enough to look green; it cannot satisfy both of these.
@@ -4644,6 +4700,136 @@ prove_api_credential_guard_controls() {
 
 token_subject() {
   printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(typeof payload.sub === 'string' ? payload.sub : ''); });"
+}
+
+f61_prove_d65_detail() {
+  local token="$1"
+  local submission_id="$2"
+  local label="$3"
+  local response_file="$TMP_DIR/f61-d65-detail.body"
+  local error_file="$TMP_DIR/f61-d65-detail.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}" 2>"$error_file")"; then
+    echo "[delivery-test] ${label} could not reach the API" >&2
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] ${label} returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const state = response.consolidation;
+    const ids = new Set(state?.included?.map((child) => child.childSubmissionId));
+    const versions = state?.included?.map((child) => child.versionNo) ?? [];
+    if (response.submission?.state !== 'APPROVED' || state?.readiness !== 'READY'
+      || state.pinnedCount !== 3 || ids.size !== 3 || versions.some((version) => version !== 1)
+      || !ids.has('${F61_D65_UNIT_A_SUBMISSION_ID:-}') || !ids.has('${F61_D65_UNIT_B_SUBMISSION_ID:-}')
+      || !ids.has('${F61_D65_UNIT_C_SUBMISSION_ID:-}')) process.exit(1);
+  "
+  echo "[delivery-test] ${label}: HTTP 200 state=APPROVED readiness=READY exact pins=A/B/C"
+}
+
+prove_f61_token_guard() {
+  local consolidated_submission_id="$1"
+  local dedicated_token=""
+  local dedicated_claims=""
+  local dedicated_iat=""
+  local dedicated_exp=""
+  local dedicated_lifespan=""
+  local invalid_token=""
+  local invalid_claims=""
+  local invalid_audience=""
+  local response_file="$TMP_DIR/f61-token-negative.body"
+  local error_file="$TMP_DIR/f61-token-negative.error"
+  local status=""
+  local error_code=""
+
+  if [ -z "$consolidated_submission_id" ]; then
+    echo '[delivery-test] F61 token negative has no approved consolidated submission' >&2
+    return 1
+  fi
+
+  if ! invalid_token="$(fetch_wrong_audience_token)"; then
+    return 1
+  fi
+  invalid_claims="$(token_claims "$invalid_token")"
+  if ! invalid_audience="$(F61_TOKEN_CLAIMS="$invalid_claims" node -e '
+    const claims = JSON.parse(process.env.F61_TOKEN_CLAIMS);
+    const audience = claims.aud;
+    if (audience === "tide-api" || (Array.isArray(audience) && audience.includes("tide-api"))) process.exit(1);
+    process.stdout.write(Array.isArray(audience) ? audience.join(",") : (audience ?? "<none>"));
+  ')"; then
+    echo '[delivery-test] F61 invalid credential unexpectedly carries the tide-api audience' >&2
+    return 1
+  fi
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${invalid_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}" 2>"$error_file")"; then
+    echo '[delivery-test] F61 invalid credential request could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  error_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$response_file")"
+  if [ "$status" != '401' ] || [ "$error_code" != 'REQUEST_CONTEXT_INVALID' ]; then
+    echo "[delivery-test] F61 invalid credential was accepted or failed on the wrong path: HTTP ${status} code=${error_code} audience=${invalid_audience}" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] F61_INVALID_CREDENTIAL_FAILS=YES audience=${invalid_audience} HTTP 401 code=${error_code}"
+
+  if ! dedicated_token="$(fetch_token_for_user parent-demo)"; then
+    return 1
+  fi
+  dedicated_claims="$(token_claims "$dedicated_token")"
+  if ! F61_TOKEN_CLAIMS="$dedicated_claims" node -e '
+    const claims = JSON.parse(process.env.F61_TOKEN_CLAIMS);
+    if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.exp - claims.iat !== 300) process.exit(1);
+  '; then
+    echo "[delivery-test] F61 dedicated token did not have the confirmed 300-second lifespan: ${dedicated_claims}" >&2
+    return 1
+  fi
+  dedicated_iat="$(F61_TOKEN_CLAIMS="$dedicated_claims" node -e 'process.stdout.write(String(JSON.parse(process.env.F61_TOKEN_CLAIMS).iat));')"
+  dedicated_exp="$(F61_TOKEN_CLAIMS="$dedicated_claims" node -e 'process.stdout.write(String(JSON.parse(process.env.F61_TOKEN_CLAIMS).exp));')"
+  dedicated_lifespan=$((dedicated_exp - dedicated_iat))
+  echo "[delivery-test] F61_TOKEN_IAT_EXP=iat=${dedicated_iat} exp=${dedicated_exp} exp-iat=${dedicated_lifespan}"
+  echo '[delivery-test] F61 aged-token negative waiting 310s past expiry plus the API 5s clock tolerance'
+  sleep 310
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${dedicated_token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}")"; then
+    echo '[delivery-test] F61 aged-token negative could not reach the D65 detail path' >&2
+    return 1
+  fi
+  error_code="$(node -e "const response=JSON.parse(require('node:fs').readFileSync(0,'utf8')); process.stdout.write(response.error?.code || '');" < "$response_file")"
+  if [ "$status" != '401' ] || [ "$error_code" != 'REQUEST_CONTEXT_INVALID' ]; then
+    echo "[delivery-test] F61 aged-token pre-fix control returned the wrong result: HTTP ${status} code=${error_code}" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] F61_TOKEN_NEGATIVE_RED=aged token exp=${dedicated_exp} after 310s: HTTP ${status} code=${error_code} body=$(tr -d '\n' < "$response_file")"
+
+  if ! mint_parent_token_at_boundary f61-aged-token; then
+    return 1
+  fi
+  if ! f61_prove_d65_detail "$PUBLISH_TOKEN" "$consolidated_submission_id" 'F61 aged-token control after parent re-mint'; then
+    return 1
+  fi
+  echo '[delivery-test] F61 aged-token negative restored: the same D65 detail path returned HTTP 200 after the boundary re-mint'
 }
 
 verify_realm_users_and_app_users() {
@@ -6321,6 +6507,10 @@ prove_d65_consolidation() {
   local error_file="$TMP_DIR/d65-consolidation.error"
   local status=""
   local patch_payload=""
+  F61_D65_CONSOLIDATED_SUBMISSION_ID="$consolidated_submission_id"
+  F61_D65_UNIT_A_SUBMISSION_ID="$unit_a_submission_id"
+  F61_D65_UNIT_B_SUBMISSION_ID="$unit_b_submission_id"
+  F61_D65_UNIT_C_SUBMISSION_ID="$unit_c_submission_id"
 
   # UNIT_A is approved by the existing period cycle. B is already SUBMITTED
   # after its forced-queue proof; approve it before the deliberate 2/3 gate.
@@ -6506,30 +6696,8 @@ prove_d65_consolidation() {
   fi
   node -e "const response=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (response.submission?.state !== 'APPROVED') process.exit(1);"
 
-  if ! status="$(curl --silent --show-error \
-    --connect-timeout 2 --max-time 20 \
-    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
-    --header "Authorization: Bearer ${parent_token}" \
-    --output "$response_file" --write-out '%{http_code}' \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${consolidated_submission_id}")"; then
-    echo "[delivery-test] D65 approved consolidated detail could not reach the API" >&2
-    return 1
-  fi
-  if [ "$status" != "200" ]; then
-    echo "[delivery-test] D65 approved consolidated detail returned HTTP $status" >&2
-    cat "$response_file" >&2
-    return 1
-  fi
-  node -e "
-    const response = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
-    const state = response.consolidation;
-    const ids = new Set(state?.included?.map((child) => child.childSubmissionId));
-    const versions = state?.included?.map((child) => child.versionNo) ?? [];
-    if (response.submission?.state !== 'APPROVED' || state?.readiness !== 'READY'
-      || state.pinnedCount !== 3 || ids.size !== 3 || versions.some((version) => version !== 1)
-      || !ids.has('$unit_a_submission_id') || !ids.has('$unit_b_submission_id') || !ids.has('$unit_c_submission_id')) process.exit(1);
-  "
-  echo "[delivery-test] D65 consolidated submit/review/approval through ingress: APPROVED exact current pins A/B/C"
+  f61_prove_d65_detail "$parent_token" "$consolidated_submission_id" \
+    'D65 consolidated submit/review/approval through ingress'
 }
 
 prove_period_cycle() {
@@ -7927,14 +8095,20 @@ PUBLISH_TOKEN="$(fetch_token_for_user parent-demo)"
 prove_me "$PUBLISH_TOKEN" PARENT 'Tổng công ty'
 prove_catalogue "$ACCESS_TOKEN"
 prove_demo_approval "$PUBLISH_TOKEN"
+mint_parent_token_at_boundary f58-revision
 prove_f58_revision "$PUBLISH_TOKEN"
+mint_parent_token_at_boundary period-cycle
 prove_period_cycle "$PUBLISH_TOKEN"
+mint_parent_token_at_boundary template-publish
 prove_template_publish "$PUBLISH_TOKEN"
+mint_parent_token_at_boundary template-versioning
 prove_template_versioning "$PUBLISH_TOKEN"
 # Watched-red condition: remove the PUT or make it point at a non-DRAFT row;
 # the GET below must fail its DRAFT_SAVED marker assertion instead of claiming
 # that a document was persisted. This is the proof for the authoring path.
+mint_parent_token_at_boundary template-draft
 prove_template_draft "$PUBLISH_TOKEN"
+mint_parent_token_at_boundary template-creation
 prove_template_creation "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
 # independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
@@ -7955,6 +8129,7 @@ prove_export XLSX 504b unit-c-demo
 # run in the cluster has not been delivered.
 prove_export PDF 2550 unit-c-demo
 prove_dev_headers_rejected
+prove_f61_token_guard "$F61_D65_CONSOLIDATED_SUBMISSION_ID"
 
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /
