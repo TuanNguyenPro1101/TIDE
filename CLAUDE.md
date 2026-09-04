@@ -276,6 +276,17 @@ the agent is. Three ways mine have failed:
   and I reasoned about which resource looked suspicious instead of reading the
   two fields in front of me.** `node_modules` is one `sed -n` away and it is the
   code that will actually run.
+- **Making a diagnostic gate wider than the thing it gates.** F61 v2 put two
+  unrelated defects behind one *"establish the cause before fixing it"* framing,
+  so the round that could not reproduce the second one stopped on the first too —
+  and the first needed no reproduction at all. Its cause was one configuration
+  read (the realm's effective token lifespan, 300 s) and one subtraction against
+  timestamps already in the CI log; I had listed the config read in the brief and
+  still bound it behind a gate that only a captured failure could open. **A stop
+  condition belongs to one part, and a part whose cause is decidable from
+  arithmetic is not blocked on catching the failure.** The measurement was also
+  mine to make before the brief went out: an environment fact a worktree cannot
+  cheaply reach is my debt, and this one took two commands.
 - **Writing the out-of-scope list from the last round's shape instead of this
   round's requirement.** Twice in one week I forbade the exact change my own
   requirement needed. F57's brief mandated copying cell values with preserved
