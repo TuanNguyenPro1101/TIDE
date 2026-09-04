@@ -8,13 +8,37 @@ F56 bị rút.
 đường găng nằm ở mã nguồn; giờ nó nằm ở **bốn câu hỏi gửi PTSC và một biểu mẫu
 thứ ba**. Không còn vòng kỹ thuật nào chặn việc mở pilot.
 
-**Trạng thái mã nguồn — cập nhật 2026-09-04 chiều.** `origin/main` ở `451544e`,
-đã đồng bộ với local, **không còn commit nào chưa push**. CI **đang chạy**
-(run `33869391007`) và đây là lần chạy đầu tiên có bản vá F61 — hai lần trước đó
-(`c1f6ced`, `898084b`) đều đỏ vì chính hai khuyết tật F61 vừa đóng, **không lần
-nào do commit nó đậu lên**. Chưa đọc được kết quả thì chưa gọi là xanh. Không có
-vòng kỹ thuật nào đang chạy, không có worktree nào mở, cluster/registry sạch,
-build cache đã prune 13,22 GB.
+**Trạng thái mã nguồn — cập nhật 2026-09-04 chiều, sau khi đọc CI.**
+`origin/main` ở `451544e`. Run `33869391007`: `validate` đỏ lần đầu rồi **xanh
+khi chạy lại cùng commit**, `images` và `Gate 1` xanh, **`Kubernetes delivery
+path` đỏ**.
+
+**F61 đã làm đúng việc của nó:** cả run không còn một dòng `57P01`,
+`admin_shutdown` hay `Errors N error` nào — lần trước là `367 passed` *kèm*
+`Errors 1 error`, lần này `0 error`. Nhưng **bản vá token vẫn chưa được chứng
+minh trên CI**: delivery chết ở bước 3/7, còn rất xa bước 5/7.
+
+Và lộ ra **hai khuyết tật mới, không cái nào do F61**:
+
+- **F62 — helm không được ghim trong CI.** `--force-conflicts` do F60 thêm vào
+  `helm upgrade` (`delivery-test.sh:4628`, commit `503a176`). Máy CTO chạy helm
+  **v4.2.3** nên nó hợp lệ; runner CI dùng helm có sẵn của `ubuntu-24.04` và trả
+  `unknown flag: --force-conflicts` **ngay lần đầu tiên chân đó được chạy trên
+  CI**. `ci.yml` ghim k3d **bằng SHA256** và **không ghim helm dòng nào**. Đây là
+  lỗi của CTO: merge F60 dựa trên một lần chạy delivery ở máy mình mà không hỏi
+  CI có phiên bản công cụ nào.
+- **F63 — race trong replay idempotency của `submission`.** `AGENTS.md` **Ask
+  first**, chưa thiết kế bản sửa. Bên thua tiêu hết hai cửa sổ khoá 250 ms
+  (`commit.service.ts:533` và `:547`) rồi rơi vào `replayProcessingClaim`
+  (`:634`) **trước khi bên thắng kịp commit sự kiện**, nên tra không thấy và ném
+  `CONFLICT: "token đã dùng cho tenant hoặc hồ sơ khác"` — trong khi token đó
+  chưa được dùng lần nào. **Nếu đúng thì là lỗi sản phẩm chứ không chỉ test
+  rung:** một lần nộp lặp hợp lệ nhận sai thông báo. Chạy 5 lần trên máy CTO:
+  5/5 xanh, không tái hiện được; chạy lại trên CI: xanh. Bốn run CI trước đó
+  chưa lần nào hỏng ở đây.
+
+Không có vòng kỹ thuật nào đang chạy, không có worktree nào mở, cluster/registry
+sạch, build cache đã prune 13,22 GB.
 
 **Đổi so với bản sáng nay:** B2.8 đo lại và **hoãn** (mục 5) · F56 viết rồi
 **rút** · B4.2 sửa lại ghi chú sau câu hỏi của founder — nó **không** bị buổi

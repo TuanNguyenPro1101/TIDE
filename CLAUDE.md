@@ -276,6 +276,18 @@ the agent is. Three ways mine have failed:
   and I reasoned about which resource looked suspicious instead of reading the
   two fields in front of me.** `node_modules` is one `sed -n` away and it is the
   code that will actually run.
+- **Merging on a local delivery run without asking which of my tools CI does not
+  have.** F60 added `--force-conflicts` to `helm upgrade`. My laptop runs helm
+  **v4.2.3**, where that flag exists; the CI runner uses whatever helm
+  `ubuntu-24.04` ships, and answered `unknown flag: --force-conflicts` the first
+  time it ever executed that leg. `.github/workflows/ci.yml` pins k3d **to a
+  SHA256** and does not pin helm at all — it pinned the tool someone once got
+  burned by and inherited the rest. This is the `git archive` shallow-clone scar
+  again, one tool over: **the environment a guard runs in is part of the guard's
+  specification, and "it passed locally" says nothing about a tool version I
+  never compared.** Before merging a round that adds a flag, ask what version of
+  the binary CI has — and make the script refuse an unexpected one rather than
+  discover it two merges later.
 - **Making a diagnostic gate wider than the thing it gates.** F61 v2 put two
   unrelated defects behind one *"establish the cause before fixing it"* framing,
   so the round that could not reproduce the second one stopped on the first too —
