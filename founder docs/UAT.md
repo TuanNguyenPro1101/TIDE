@@ -921,3 +921,111 @@ demo và chạy cùng luồng trên tháng 03, nơi các locked source facts đ�
 Kết luận browser: PASS cho luồng được yêu cầu. Dòng F57.2 có hai trạng thái
 trong một bước (modal và empty-reason guard); cả hai đã được kiểm bằng DOM thật,
 nhưng không lưu ảnh riêng để tránh ghi một capture dưới hai tên bước.
+
+## poc-demo-3 — full CTO-requested E2E walk
+
+Execution record: 2026-09-04, exact tag `poc-demo-3`, SHA
+`ae52a83934d347c3fbe65a448250401e35752845`, isolated worktree, and a disposable
+Compose stack started by `./tools/demo-up.sh`. The preflight passed with API-image
+Node `v22.18.0`, API and web healthy, and the real issuance contract for
+`2026-03` plus the derived `2026-10` period (20 seeded submissions before the
+revision flow). Browser: Codex in-app Browser, content viewport `690 x 835`
+CSS pixels at devicePixelRatio 2; an initial Playwright Chromium smoke check was
+also run at `1280 x 720`. URL: `http://localhost:8080/`.
+
+**Machine verdict: `INCOMPLETE — NO-GO for full script sign-off`.** Every
+executable A–D and E control below passed, with the findings noted. C5 could not
+reach its required state because the script creates and approves Unit A version
+2 before approving the consolidation, then asks for a child version newer than
+the already-pinned version without instructing a version 3. E2's UI denial passed;
+the direct role-specific API call was not independently verified because the
+public Keycloak client rejects the password grant (`unauthorized_client`).
+
+The Codex in-app runtime emitted one inline capture under each exact label
+`A1`–`A8`, `B1`–`B9`, `C1`–`C5`, `D1`–`D5`, and `E1`–`E7`. It does not expose a
+filesystem screenshot-save operation, so those inline captures are not a durable
+PNG handoff; this is a delivery limitation, not silently treated as file proof.
+The independently checked export artifacts are
+[`tide-export.xlsx`](/private/tmp/tide-qa-poc3-evidence/tide-export.xlsx),
+[`tide-export.pdf`](/private/tmp/tide-qa-poc3-evidence/tide-export.pdf), and the
+rendered [`tide-export-preview.png`](/private/tmp/tide-qa-poc3-evidence/tide-export-preview.png).
+
+| Step | Result | What was observed |
+|---|---|---|
+| A1 | PASS | Profile card showed `Người lập đơn vị`, Unit A / `UNIT_A`. |
+| A2 | PASS | March Unit A draft was editable; customer-receipt input was `1.000.000.000`, the warning changed from six to five months, and the derived total was later checked as `1.000.000.000`. |
+| A3 | PASS | `Gửi duyệt` required the below-minimum explanation; a real explanation was accepted and the submission entered `Đã nộp`. |
+| A4 | PASS | After submission, the preparer saw no approval action. |
+| A5 | PASS | The preparer saw no return path. |
+| A6 | PASS | Unit approver saw `Nhận xử lý`, then `Phê duyệt`. |
+| A7 | PASS | Unit A became `Đã phê duyệt`; approval record named `Trần Thị Bình`. |
+| A8 | PASS | Unit approver had no `Tạo bản sửa mới` action. |
+| B1 | PASS | `parent-demo` saw `Tạo bản sửa mới` on approved Unit A v1. |
+| B2 | PASS | Blank revision reason was rejected with `Vui lòng nhập lý do mở phiên bản mới.` |
+| B3 | PASS | A real reason opened Unit A version 2 as `Bản nháp`, owned by Unit A. |
+| B4 | PASS | v2 preserved the v1 due date `09/03/2026` and showed opening time `09:32 04/09/2026`. |
+| B5 | PASS | History recorded opening v2 from approved v1 and retained the entered reason. |
+| B6 | PASS | Unit A preparer saw an editable v2 prefilled from v1. |
+| B7 | PASS | Customer receipt changed to `2.000.000.000`; v2 was submitted. |
+| B8 | PASS | v2 was approved by `Trần Thị Bình`. |
+| B9 | PASS | v1 stayed approved/read-only; the browser and DB both showed original B7 `1.000.000.000`. |
+| C1 | PASS | Consolidation showed `1/3`, listed Unit B/C as drafts, and exposed no submit action. |
+| C2 | PASS | After B/C approval, refresh pinned `UNIT_A v2`, `UNIT_B v1`, `UNIT_C v1`; submit became available. |
+| C3 | PASS | Consolidation submit → receive → approve completed; the record showed 3/3 pinned units and parent approval. |
+| C4 | PASS | Unit A `DEBT_PLAN` showed linked cash-flow values: B4 `6.110.998.990`, B5 `5.000.001.013`, B6 `0`. |
+| C5 | KHÔNG CHỤP ĐƯỢC | The approved consolidation already pinned/currently held Unit A v2, so no newer child version existed to trigger the requested notice. Creating v3 would be an extra mutation outside the script. |
+| D1 | PASS | UI reported `Đã tạo tệp.`; export row was `DONE`; MinIO held a 10,743-byte Excel 2007+ file, and `unzip -t` passed with expected values. |
+| D2 | PASS | UI reported `Đã tạo tệp.`; MinIO held a 17,684-byte PDF; `pdfinfo`, `pdftotext`, and visual rendering passed. |
+| D3 | PASS WITH FINDING | A source-bound calculated cell listed `closing-balance` 4,100,000,000 plus `late-closing-adjustment` 11,000,000. Generic formula cells B12/B26 showed no precedent list. |
+| D4 | PASS | Parent report distinguished `Chưa báo cáo` from `0 VND`; partial coverage showed `3 / 4` and total `Chờ đủ đơn vị`. |
+| D5 | PASS | Switching to October changed the report to `0 / 4` with all rows `Chưa báo cáo` and October–March headers. |
+| E1 | PASS | Unit A approver list contained only Unit A dossiers; Unit B was not visible. |
+| E2 | PASS (UI) | Unit A preparer saw a read-only approved dossier with no approval action. Direct probe returned HTTP 401 `REQUEST_CONTEXT_INVALID` after Keycloak refused the password-grant token; this is not a role-specific API witness. |
+| E3 | PASS | Unit A approver had no revision action on its own approved dossier. |
+| E4 | PASS | Parent could open Unit A v1 but saw read-only cells and no direct-edit path. |
+| E5 | PASS | Unit A v1 remained approved/read-only after v2 existed and exposed no action. |
+| E6 | PASS | An October consolidation at `0/3` showed drafts A/B/C, no `Gửi duyệt`, and only `Lưu bản nháp`. |
+| E7 | PASS | Blank below-minimum explanation was rejected with `Vui lòng nhập nhận xét giải trình trước khi gửi duyệt.`; state stayed draft. |
+
+### Findings and anomalies
+
+1. The C5 precondition is unreachable in the prescribed order. To prove the
+   stale-approved-consolidation notice, the script must either run C3 before B,
+   or explicitly create a new Unit A version after C3. No extra version was
+   created during this run.
+2. At the narrow Codex Browser viewport, one coordinate used while locating B7
+   initially edited B6. B6 was cleared and saved; the final DB check found no B6
+   value, v1 B7 remained `1000000000`, and v2 B7 was `2000000000`. This is both a
+   recovered operator error and a small-screen usability risk.
+3. After saving v2, the source panel briefly displayed the prior B7 value until
+   reload, although the grid and persisted DB value were correct.
+4. Consolidation wording is confusing: before refresh, an approved but unpinned
+   Unit A appeared in the missing list while the header said no unit was pinned.
+   The counts and codes were correct, but the labels invite a false reading.
+5. D3 proves provenance for a source-bound cell, not generic formula precedents.
+   Formula cells B12 and B26 displayed `Liên kết của ô này không có nguồn số
+   liệu.`; the existing product path therefore does not provide full precedent
+   provenance.
+6. The browser's Blob download path produced no new host `Downloads` file in the
+   Codex runtime. The server-side artifacts were independently read from MinIO,
+   structurally validated, text-checked, and visually rendered; Excel/WPS and
+   Preview were not launched in this run.
+7. The host `fnm` setup printed permission warnings while selecting Node. The
+   acceptance runtime was verified inside the API image, not inferred from that
+   host warning.
+8. A separate `k3d-tide-f60` cluster appeared during the run at
+   `2026-09-04T03:04:43Z`; it was not created by this QA flow and was left
+   untouched as shared/out-of-scope infrastructure.
+
+Teardown: `./tools/demo-down.sh` completed successfully; the `tide-qa-poc3`
+containers, network, and named volumes were removed, the QA worktree was removed,
+no matching `tsx.*src/main.ts` / `node.*apps/api` process remained, and the
+primary checkout was not reset. The only intentional post-run change is this
+UAT record; no source code was changed.
+
+Post-run repository verification on the primary checkout: `pnpm lint` and
+`pnpm typecheck` passed. `pnpm -r --if-present test` was not a clean repository
+gate because the database package tried to connect to `127.0.0.1:5432` after the
+disposable demo had been torn down (`EPERM`); its 76 database tests were skipped
+or failed at setup, while the calc-engine and shared-package tests completed.
+No database was restarted merely to turn this UAT cleanup condition green.

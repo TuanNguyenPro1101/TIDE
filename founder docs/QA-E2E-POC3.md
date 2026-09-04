@@ -1,5 +1,10 @@
 # Kịch bản QA end-to-end — `poc-demo-3`
 
+**Phiên bản 2, 2026-09-04.** Lượt chạy đầu (ghi trong `UAT.md`) trả
+`INCOMPLETE` vì **hai lỗi của kịch bản này, không phải của sản phẩm**: thứ tự
+luồng làm bước C5 không thể đạt tới, và bước E2 không nói lấy token ở đâu nên
+người chạy dùng nhầm client. Cả hai đã sửa. **Luồng C giờ chạy trước luồng B.**
+
 **Bản `poc-demo-3` = `ae52a83`.** Tag không dịch. Mọi bước dưới đây phải chạy trên
 đúng SHA đó; nếu bạn đang ở một commit khác thì kết quả không dùng để nghiệm thu
 được.
@@ -52,6 +57,11 @@ lời khai ai đó phải bác bỏ.
 **Bước nào không chụp được thì đặt tên file kết thúc bằng `-not-captured` và ghi
 lý do.** Đó là kết quả tốt, không phải thất bại.
 
+**Nếu công cụ của bạn không lưu được ảnh ra file** — một số runtime chỉ hiện ảnh
+inline — thì **nói thẳng điều đó một lần ở đầu báo cáo** và mô tả bằng chữ những
+gì bạn thấy ở từng bước. Đừng ghi ảnh inline như thể là file. Lượt chạy đầu đã
+làm đúng điều này.
+
 Ghi cả **những gì bạn thử mà bị từ chối** — phần lớn giá trị của kịch bản này nằm
 ở các bước từ chối.
 
@@ -79,7 +89,29 @@ Ghi cả **những gì bạn thử mà bị từ chối** — phần lớn giá 
 
 ---
 
-## 3. Luồng B — sửa một báo cáo đã ký *(đây là phần quan trọng nhất)*
+## 3. Luồng C — hợp nhất *(chạy trước luồng B)*
+
+Đăng nhập **`parent-demo`**, kỳ `2026-03`, hồ sơ **hợp nhất**.
+
+| Bước | Việc | Kết quả phải thấy |
+|---|---|---|
+| C1 | Mở hồ sơ hợp nhất khi chưa đủ đơn vị con được duyệt | Nêu rõ thiếu bao nhiêu trên tổng, liệt kê đơn vị nào, và **không mở đường gửi duyệt** |
+| C2 | Duyệt nốt Đơn vị B và Đơn vị C (qua luồng A) rồi quay lại | Bấm **refresh** để ghim. **Ghi lại phiên bản của từng đơn vị con được ghim** — cả ba phải là `v1` ở bước này |
+| C3 | Gửi duyệt → nhận xử lý → phê duyệt | Đi được, và báo cáo đạt đủ số đơn vị |
+| C4 | Mở `Kế hoạch vay – trả nợ` (`DEBT_PLAN`) cùng kỳ | Các dòng đọc từ dòng tiền **đã có số**, do được duyệt ở trên |
+| C5 | **Làm bước này sau khi xong luồng B.** Quay lại hồ sơ hợp nhất **đã duyệt** ở C3 | **Số cũ giữ nguyên** và vẫn ghim `UNIT_A v1`, kèm thông báo cho biết một đơn vị con đã có phiên bản mới |
+
+C5 chứng minh báo cáo đã ký không tự đổi sau lưng người ký.
+
+**Vì sao thứ tự này quan trọng, và lượt chạy đầu đã vấp đúng chỗ đó:** hợp nhất
+phải được **ghim và duyệt khi Đơn vị A còn ở `v1`**. Nếu luồng B chạy trước, bản
+hợp nhất sẽ ghim thẳng `v2` và **không còn phiên bản con nào mới hơn để C5 phát
+hiện** — bước đó trở thành không thể đạt tới. Đừng tạo `v3` để lách; hãy chạy
+đúng thứ tự.
+
+---
+
+## 4. Luồng B — sửa một báo cáo đã ký *(đây là phần quan trọng nhất)*
 
 Vẫn hồ sơ Đơn vị A vừa duyệt ở A7. **Ghi lại con số ở ô thu từ khách hàng trước
 khi bắt đầu** — cuối luồng bạn phải quay lại kiểm nó không đổi.
@@ -113,22 +145,6 @@ lại và báo ngay — đó là lỗi nghiêm trọng nhất hệ thống này 
 
 ---
 
-## 4. Luồng C — hợp nhất
-
-Đăng nhập **`parent-demo`**, kỳ `2026-03`, hồ sơ **hợp nhất**.
-
-| Bước | Việc | Kết quả phải thấy |
-|---|---|---|
-| C1 | Mở hồ sơ hợp nhất khi chưa đủ đơn vị con được duyệt | Nêu rõ thiếu bao nhiêu trên tổng, liệt kê đơn vị nào, và **không mở đường gửi duyệt** |
-| C2 | Duyệt nốt Đơn vị B và Đơn vị C (qua luồng A) rồi quay lại | Bấm **refresh** để ghim; sau đó mới gửi duyệt được |
-| C3 | Gửi duyệt → nhận xử lý → phê duyệt | Đi được, và báo cáo đạt đủ số đơn vị |
-| C4 | Mở `Kế hoạch vay – trả nợ` (`DEBT_PLAN`) cùng kỳ | Các dòng đọc từ dòng tiền **đã có số**, do được duyệt ở trên |
-| C5 | Sau khi Đơn vị A mở phiên bản 2 ở luồng B, mở lại hồ sơ hợp nhất **đã duyệt** | **Số cũ giữ nguyên**, kèm thông báo cho biết một đơn vị con đã có phiên bản mới |
-
-C5 chứng minh báo cáo đã ký không tự đổi sau lưng người ký.
-
----
-
 ## 5. Luồng D — xuất file, nguồn số liệu, báo cáo
 
 | Bước | Việc | Kết quả phải thấy |
@@ -148,7 +164,7 @@ C5 chứng minh báo cáo đã ký không tự đổi sau lưng người ký.
 | # | Thử gì | Phải bị chặn |
 |---|---|---|
 | E1 | `unit-a-demo` mở hồ sơ của **Đơn vị B** | Không thấy, hoặc không thao tác được |
-| E2 | `unit-a-preparer-demo` phê duyệt | Không có nút, và nếu gọi thẳng thì bị từ chối |
+| E2 | `unit-a-preparer-demo` phê duyệt | Không có nút **và** gọi thẳng API cũng bị từ chối — xem cách lấy token bên dưới |
 | E3 | `unit-a-demo` mở bản sửa hồ sơ đã duyệt của chính mình | Không có nút |
 | E4 | `parent-demo` **sửa số** trong hồ sơ của Đơn vị A | Không có đường nào — Tổng công ty mở bản sửa được, **sửa số thì không** |
 | E5 | Mở bản sửa trên **phiên bản 1 sau khi phiên bản 2 đã tồn tại** | Không có nút |
@@ -156,6 +172,26 @@ C5 chứng minh báo cáo đã ký không tự đổi sau lưng người ký.
 | E7 | Gửi duyệt khi có tháng thấp hơn định mức mà **không** giải trình | Bị chặn, đòi giải trình |
 
 ---
+
+### Lấy token cho các bước gọi thẳng API
+
+Password grant **chỉ bật trên client `tide-api`**, không bật trên `tide-web`.
+Dùng `tide-web` sẽ nhận `unauthorized_client` — lượt chạy đầu vấp đúng chỗ này
+và kết luận nhầm rằng không lấy được token.
+
+```bash
+curl -s -X POST \
+  -H 'content-type: application/x-www-form-urlencoded' \
+  --data-urlencode 'client_id=tide-api' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'username=unit-a-preparer-demo' \
+  --data-urlencode 'password=tide-demo-password' \
+  http://localhost:8081/realms/tide/protocol/openid-connect/token
+```
+
+Đây đúng là cách `deploy/delivery-test.sh:3705-3713` lấy token trong CI. Nếu
+`REQUEST_CONTEXT_INVALID` xuất hiện thì token chưa được gắn vào request, không
+phải quyền bị từ chối — hai thứ đó **không** được ghi lẫn nhau.
 
 ## 7. Nộp lại gì
 
