@@ -20,14 +20,32 @@ minh trên CI**: delivery chết ở bước 3/7, còn rất xa bước 5/7.
 
 Và lộ ra **hai khuyết tật mới, không cái nào do F61**:
 
-- **F62 — helm không được ghim trong CI.** `--force-conflicts` do F60 thêm vào
+- ~~**F62**~~ — **ĐÃ ĐÓNG Part A 2026-09-04**, merge `b705d1e`. Ghim helm
+  **v3.21.4** kèm SHA256 ở **cả hai** job dùng helm (`validate` và `delivery` —
+  v1 brief chỉ ghim một, review bắt được), bỏ `--force-conflicts`, và
+  `delivery-test.sh` giờ **tự từ chối** helm major khác 3, fail closed khi output
+  lạ. CTO tự bẻ guard **5 kiểu** (helm 4, helm 3, output rác, helm 2 giả, helm
+  lỗi) — phân biệt đúng cả 5. Tự chạy delivery test dưới helm 3.21.4: exit 0, log
+  **không còn chữ `force-conflicts`**, và **F60 restore chạy qua mà không cần
+  cờ đó** — suy luận "helm 3 apply client-side nên không có xung đột
+  field-manager" giờ là phép đo. **Chưa chứng minh:** F61 và deployment-surface
+  check trên CI amd64 — chờ anh push. Nguyên nhân gốc: `--force-conflicts` do F60 thêm vào
   `helm upgrade` (`delivery-test.sh:4628`, commit `503a176`). Máy CTO chạy helm
   **v4.2.3** nên nó hợp lệ; runner CI dùng helm có sẵn của `ubuntu-24.04` và trả
   `unknown flag: --force-conflicts` **ngay lần đầu tiên chân đó được chạy trên
   CI**. `ci.yml` ghim k3d **bằng SHA256** và **không ghim helm dòng nào**. Đây là
   lỗi của CTO: merge F60 dựa trên một lần chạy delivery ở máy mình mà không hỏi
   CI có phiên bản công cụ nào.
-- **F63 — race trong replay idempotency của `submission`.** `AGENTS.md` **Ask
+- **F63 — race trong replay idempotency của `submission`. ĐÃ TÁI HIỆN ỔN ĐỊNH,
+  CHƯA SỬA.** Nhánh `feature/f62-helm-pin`, commit `c91418f` — **đỏ có chủ ý,
+  không merge**, vì delivery job là `needs: validate` nên một test đỏ trên `main`
+  sẽ skip đúng cái job vừa mở khoá. CTO tự chạy 3/3 lần: `F63_BARRIER=winner CAS
+  returned true before event insert`, loser tiêu hết hai cửa sổ (≈275 ms,
+  ≈266 ms), `F63_LOOKUP_VALUE=undefined`, rồi bên thắng commit **đúng** sự kiện
+  mà bên thua vừa bị từ chối replay. **Xác nhận là lỗi sản phẩm**, không phải
+  test rung. Ảnh hưởng **cả ba** call site: `commit.service.ts:563` (đã tái
+  hiện), `:879`, `:896`. Bản sửa nằm trong `submission` state machine —
+  `AGENTS.md` **Ask first**, chờ anh quyết. Chi tiết: `AGENTS.md` **Ask
   first**, chưa thiết kế bản sửa. Bên thua tiêu hết hai cửa sổ khoá 250 ms
   (`commit.service.ts:533` và `:547`) rồi rơi vào `replayProcessingClaim`
   (`:634`) **trước khi bên thắng kịp commit sự kiện**, nên tra không thấy và ném
