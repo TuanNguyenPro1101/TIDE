@@ -1029,3 +1029,94 @@ gate because the database package tried to connect to `127.0.0.1:5432` after the
 disposable demo had been torn down (`EPERM`); its 76 database tests were skipped
 or failed at setup, while the calc-engine and shared-package tests completed.
 No database was restarted merely to turn this UAT cleanup condition green.
+
+## poc-demo-3 — second CTO-requested E2E walk (v2, C before B)
+
+Execution record: 2026-09-04, the second run of `founder docs/QA-E2E-POC3.md`
+v2. This supplements the preceding run; it does not replace it. The preceding
+run found no product defect. This run covers A for all three units, C1-C4, the
+full B1-B9 revision path, C5 after B, and E2 with the corrected token client.
+
+**Capture limitation:** the Codex Browser runtime used for this run can emit
+screenshots inline but cannot save them to filesystem files. I therefore emitted
+inline captures under the step labels below and do not claim them as PNG files.
+The repeated B/C unit-A walks are additionally supported by fresh accessibility
+state and the final database readback.
+
+**Environment:** date `2026-09-04`; latest `main` at run start and end was
+`c1f6ced4968997e214c93f8d562d3622fad0a9fa`; the disposable QA worktree was
+detached at tag `poc-demo-3`, exact SHA
+`ae52a83934d347c3fbe65a448250401e35752845`; URL printed by `demo-up.sh` was
+`http://localhost:8080/`; the API image preflight reported Node `v22.18.0`.
+Browser: Codex in-app Browser, outer window `1466 x 921`, content viewport
+`690 x 835` CSS pixels, devicePixelRatio `2`. The host `fnm use` still printed
+permission warnings, so host Node was not used as the acceptance runtime.
+
+**Machine verdict: `PASS WITH FINDINGS` for the requested second-run scope.**
+All requested functional paths completed. C2 pinned all three child versions at
+v1, B9 preserved the original v1 figure after v2 approval, C5 detected the
+newer child while retaining the pinned v1 data, and E2 was denied with a token
+issued by `tide-api`. D and the remaining E controls were not rerun because the
+first run passed them and this run found no abnormality requiring a rerun.
+
+| Step | Result | What was observed |
+|---|---|---|
+| A1 | PASS | `unit-a-preparer-demo` profile showed `Người lập đơn vị`, Unit A / `UNIT_A`. |
+| A2 | PASS | Unit A March draft was editable. B7 `Thu từ khách hàng` was set to `1.000.000.000`; the derived operating total became `1.000.000.000`, and the below-minimum warning reduced from six months to five. |
+| A3 | PASS | `Gửi duyệt` required the below-minimum explanation; a real explanation was accepted and the dossier became `Đã nộp`. |
+| A4 | PASS | The preparer had no approval action after submission. |
+| A5 | PASS | The preparer had no return path. |
+| A6 | PASS | `unit-a-demo` received the submission and then saw `Phê duyệt`. |
+| A7 | PASS | Unit A v1 became `Đã phê duyệt`; approval record named `Trần Thị Bình`. |
+| A8 | PASS | The unit approver had no `Tạo bản sửa mới` action. |
+| A — UNIT_B | PASS | Unit B preparer submitted March v1 with the required explanation; `unit-b-demo` approved it as v1. |
+| A — UNIT_C | PASS | Unit C preparer submitted March v1 with the required explanation; `unit-c-demo` approved it as v1. |
+| C1 | PASS | Parent saw `1/3` approved, Unit B/C drafts listed, and no submit path. |
+| C2 | PASS | After B/C approval and refresh, UI showed `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt`: `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`. No child was v2. |
+| C3 | PASS | Parent submit → receive → approve completed; the consolidated v1 record showed 3/3 pinned units and parent approval. |
+| C4 | PASS | Unit A `DEBT_PLAN` showed linked values: B4 `5.110.998.990`, B5 `5.000.001.013`, B6 `0`. |
+| B1 | PASS | Parent opened approved Unit A v1 and saw `Tạo bản sửa mới`; the pre-revision customer-receipt witness was B7 `1.000.000.000`. |
+| B2 | PASS | Blank revision reason was refused with `Vui lòng nhập lý do mở phiên bản mới.` |
+| B3 | PASS | The entered reason opened Unit A-owned version 2 as `Bản nháp`; UI said it was opened from approved v1. |
+| B4 | PASS | v2 preserved due date `09/03/2026` and showed opening time `12:27 04/09/2026`; the old period was correctly overdue. |
+| B5 | PASS | History recorded opening v2 from approved v1 and retained the exact entered reason. |
+| B6 | PASS | Unit A preparer saw an editable v2 with v1 values already present. |
+| B7 | PASS | B7 changed to `2.000.000.000`; the corrected v2 was submitted. |
+| B8 | PASS | v2 became `Đã phê duyệt`, with approval by `Trần Thị Bình`. |
+| B9 | PASS | Returning to v1 showed `Đã phê duyệt`, read-only, no workflow action, and B7 remained `1.000.000.000`. DB readback matched v1 `1000000000` and v2 `2000000000`. |
+| C5 | PASS | Approved consolidation retained `UNIT_A · phiên bản 1 · đã có phiên bản mới hơn`, while the correct CHILDREN witness B35 showed `1.000.000.000 VND` from `receipts`; Unit A v2 held `2.000.000.000`. |
+| E2 | PASS (denied) | Preparer UI showed no approval action. With a password-grant token issued by `client_id=tide-api`, direct approve was refused HTTP `409`, code `ILLEGAL_TRANSITION`; it was not `REQUEST_CONTEXT_INVALID`. Because the target was already approved, the state-machine check ran before the role check, so this is a direct-denial witness, not a role-specific 403. |
+
+### Second-run findings and anomalies
+
+1. At the narrow browser viewport, the first B7 keyboard entry appended to the
+   existing draft value instead of replacing it, producing a malformed large
+   number. I corrected it with select-all, verified the visible cell as
+   `2.000.000.000`, saved, and the final DB value was correct. This was an
+   operator/input interaction anomaly, not a persisted product defect.
+2. On the first Unit B `Nhận xử lý` click, the state did not change within the
+   observed wait; a fresh retry succeeded. No data or state corruption followed.
+3. While v2 was still a draft, its source panel continued to describe the
+   approved v1 fact even though the editable grid showed the draft 2-billion
+   overlay. After v2 approval, the source panel correctly listed current 2
+   billion and prior 1 billion values. This is an observability nuance, not a
+   final-data failure.
+4. The C5 numeric witness is B35, the deliberate `CHILDREN` binding
+   (`Thu từ khách hàng · đơn vị con`), not B7, which is the unit-owned input
+   cell. The browser and read-only API detail both showed B35 as
+   `1.000.000.000 VND` after Unit A v2 existed.
+
+Final DB state: parent consolidation v1 and Unit B/C v1 were `APPROVED`; Unit
+A v1 and v2 were both `APPROVED`, with v2 current and v1 superseded. The
+consolidation input rows were exactly Unit A v1, Unit B v1, and Unit C v1.
+The machine-readable direct E2 refusal is
+[`e2-direct-approve.json`](/private/tmp/tide-qa-poc3-v2-evidence/e2-direct-approve.json);
+the read-only C5 detail receipt is
+[`c5-consolidation-detail.json`](/private/tmp/tide-qa-poc3-v2-evidence/c5-consolidation-detail.json).
+
+Teardown: `./tools/demo-down.sh` completed successfully; QA containers,
+network, and named volumes were removed; the QA worktree was removed; ports
+5432, 8080, 8081, and 9000 were free; no matching `tsx.*src/main.ts` /
+`node.*apps/api` process remained; no k3d cluster or registry remained. No
+source code was changed. The only intentional repository change is this
+appended UAT section.

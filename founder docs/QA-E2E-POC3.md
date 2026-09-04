@@ -164,7 +164,7 @@ lại và báo ngay — đó là lỗi nghiêm trọng nhất hệ thống này 
 | # | Thử gì | Phải bị chặn |
 |---|---|---|
 | E1 | `unit-a-demo` mở hồ sơ của **Đơn vị B** | Không thấy, hoặc không thao tác được |
-| E2 | `unit-a-preparer-demo` phê duyệt | Không có nút **và** gọi thẳng API cũng bị từ chối — xem cách lấy token bên dưới |
+| E2 | `unit-a-preparer-demo` phê duyệt **một hồ sơ đang ở `Đã nộp`** | Không có nút **và** gọi thẳng API trả **403 `UNAUTHORISED`** — xem cách lấy token bên dưới |
 | E3 | `unit-a-demo` mở bản sửa hồ sơ đã duyệt của chính mình | Không có nút |
 | E4 | `parent-demo` **sửa số** trong hồ sơ của Đơn vị A | Không có đường nào — Tổng công ty mở bản sửa được, **sửa số thì không** |
 | E5 | Mở bản sửa trên **phiên bản 1 sau khi phiên bản 2 đã tồn tại** | Không có nút |
@@ -192,6 +192,13 @@ curl -s -X POST \
 Đây đúng là cách `deploy/delivery-test.sh:3705-3713` lấy token trong CI. Nếu
 `REQUEST_CONTEXT_INVALID` xuất hiện thì token chưa được gắn vào request, không
 phải quyền bị từ chối — hai thứ đó **không** được ghi lẫn nhau.
+
+**Và trạng thái hồ sơ quyết định bạn đo được cái gì.** Lượt hai gọi phê duyệt lên
+một hồ sơ **đã duyệt** và nhận `409 ILLEGAL_TRANSITION` — máy trạng thái chạy
+trước cổng vai, nên đó là bằng chứng "bị từ chối", **không phải** bằng chứng về
+vai. Muốn đo đúng cổng vai thì hồ sơ phải đang ở trạng thái mà **phê duyệt là
+hợp lệ** — tức `Đã nộp` hoặc `Đang xử lý` — rồi mới gọi bằng token người lập.
+Lúc đó câu trả lời đúng là **403 `UNAUTHORISED`**.
 
 ## 7. Nộp lại gì
 
