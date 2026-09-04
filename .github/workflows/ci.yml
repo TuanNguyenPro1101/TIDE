@@ -33,6 +33,23 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Install pinned Helm
+        shell: bash
+        env:
+          HELM_VERSION: v3.21.4
+          HELM_SHA256: 61f88ab166748cb19604d7884cb100ae9ccb13804ddeb98e08af167eacbb6a14
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/helm"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" \
+            --output "$RUNNER_TEMP/helm/helm.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm/helm.tar.gz" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/helm/helm.tar.gz" -C "$RUNNER_TEMP/helm"
+          install -m 0755 "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/helm" version --short
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -245,6 +262,23 @@ jobs:
           # the tip commit, so that leg failed on CI while passing on a
           # laptop with full history. Do not restore the default.
           fetch-depth: 0
+
+      - name: Install pinned Helm
+        shell: bash
+        env:
+          HELM_VERSION: v3.21.4
+          HELM_SHA256: 61f88ab166748cb19604d7884cb100ae9ccb13804ddeb98e08af167eacbb6a14
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/helm"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" \
+            --output "$RUNNER_TEMP/helm/helm.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm/helm.tar.gz" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/helm/helm.tar.gz" -C "$RUNNER_TEMP/helm"
+          install -m 0755 "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/helm" version --short
 
       - name: Install pinned k3d
         shell: bash

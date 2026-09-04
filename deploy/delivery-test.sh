@@ -105,6 +105,27 @@ require_command() {
   fi
 }
 
+require_helm_major() {
+  local version_output=""
+  local major=""
+
+  if ! version_output="$(helm version --short 2>/dev/null)"; then
+    echo '[delivery-test] Helm version could not be read; require Helm 3.21.4' >&2
+    exit 1
+  fi
+  if [[ "$version_output" =~ ^v([0-9]+)\. ]]; then
+    major="${BASH_REMATCH[1]}"
+  else
+    echo "[delivery-test] unsupported Helm version output '${version_output}'; require Helm 3.21.4" >&2
+    exit 1
+  fi
+  if [ "$major" != '3' ]; then
+    echo "[delivery-test] unsupported Helm major ${major} (found ${version_output}); require Helm 3.21.4" >&2
+    exit 1
+  fi
+  echo "[delivery-test] Helm major 3 accepted: ${version_output}"
+}
+
 # D28 fallback 5 made `idempotencyKey` a required field on submit, and this
 # script is the only caller that exercises submit through a real ingress. When
 # the field arrived, every submit here started answering 400 VALIDATION_FAILED
@@ -4272,7 +4293,7 @@ f60_prove_watched_red_and_restore() {
     return 1
   fi
   echo "[delivery-test] F60 restoring the corrected chart"
-  apply_tide_release "$REPOSITORY_ROOT/deploy/helm/tide" yes no yes
+  apply_tide_release "$REPOSITORY_ROOT/deploy/helm/tide" yes no
   if ! wait_for_old_api_pods_to_disappear "$old_api_pod_records"; then
     echo "[delivery-test] F60 chart restoration did not replace every live-negative API pod UID" >&2
     return 1
@@ -4616,16 +4637,12 @@ apply_tide_release() {
   local reset_values="$2"
   local include_migrations_credential="$3"
   local -a optional_arguments=()
-  local force_conflicts="${4:-no}"
 
   if [ "$reset_values" = "yes" ]; then
     optional_arguments+=(--reset-values)
   fi
   if [ "$include_migrations_credential" = "yes" ]; then
     optional_arguments+=(--set-string "secret.migrationsDatabaseUrl=${DELIVERY_MIGRATIONS_DATABASE_URL}")
-  fi
-  if [ "$force_conflicts" = "yes" ]; then
-    optional_arguments+=(--force-conflicts)
   fi
 
   helm upgrade --install "$RELEASE_NAME" "$chart_path" \
@@ -7857,6 +7874,7 @@ require_command docker
 require_command k3d
 require_command kubectl
 require_command helm
+require_helm_major
 require_command curl
 require_command git
 require_command node
