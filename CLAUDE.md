@@ -276,6 +276,17 @@ the agent is. Three ways mine have failed:
   and I reasoned about which resource looked suspicious instead of reading the
   two fields in front of me.** `node_modules` is one `sed -n` away and it is the
   code that will actually run.
+- **Writing a round whose second part defeats its first.** F62 v1 put a helm pin
+  (which exists so CI can reach the delivery job at all) beside a deliberate
+  red test — and the delivery job is `needs: validate`. Merging that round would
+  have turned `validate` red and **skipped the very job the round existed to
+  unblock**, while the header still said `PASS`. I checked each part against the
+  source and never asked **what the parts do to each other**. When a brief has
+  two parts, walk the merge: what state does the tree end in, which gates read
+  that state, and does part two take away what part one bought? A round with a
+  deliberately red commit needs a **merge boundary** in writing — which commit is
+  mergeable, which is not, and what the expected failure set is, because "one
+  failure" cannot tell the intended red from an unrelated one.
 - **Merging on a local delivery run without asking which of my tools CI does not
   have.** F60 added `--force-conflicts` to `helm upgrade`. My laptop runs helm
   **v4.2.3**, where that flag exists; the CI runner uses whatever helm
