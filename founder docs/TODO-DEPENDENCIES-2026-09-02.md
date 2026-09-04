@@ -8,52 +8,32 @@ F56 bị rút.
 đường găng nằm ở mã nguồn; giờ nó nằm ở **bốn câu hỏi gửi PTSC và một biểu mẫu
 thứ ba**. Không còn vòng kỹ thuật nào chặn việc mở pilot.
 
-**Trạng thái mã nguồn — cập nhật 2026-09-04 chiều, sau khi đọc CI.**
-`origin/main` ở `451544e`. Run `33869391007`: `validate` đỏ lần đầu rồi **xanh
-khi chạy lại cùng commit**, `images` và `Gate 1` xanh, **`Kubernetes delivery
-path` đỏ**.
+**Trạng thái mã nguồn — cập nhật 2026-09-04 tối, sau khi push và đọc CI.**
+`origin/main` ở **`8dbd7df`**, run `33894504133` **xanh cả bốn job**. Không còn
+commit nào chưa push.
 
-**F61 đã làm đúng việc của nó:** cả run không còn một dòng `57P01`,
-`admin_shutdown` hay `Errors N error` nào — lần trước là `367 passed` *kèm*
-`Errors 1 error`, lần này `0 error`. Nhưng **bản vá token vẫn chưa được chứng
-minh trên CI**: delivery chết ở bước 3/7, còn rất xa bước 5/7.
+**Đây là lần đầu tiên delivery job chạm tới bước 5/7 trên runner**, nên cũng là
+**bằng chứng CI đầu tiên** cho bản vá token F61 — trước đó nó chỉ được chứng minh
+trên laptop ARM64:
 
-Và lộ ra **hai khuyết tật mới, không cái nào do F61**:
+```
+16:29:37  Helm major 3 accepted: v3.21.4+g813176c
+16:37:12  F60 restoring the corrected chart
+16:37:29  F60 clean in-container assertion: apiPods=1 webPods=1
+16:50:12  F61_TOKEN_NEGATIVE_RED=aged token ... after 310s: HTTP 401
+16:50:13  F61 aged-token negative restored: ... HTTP 200 after the boundary re-mint
+```
 
-- ~~**F62**~~ — **ĐÃ ĐÓNG Part A 2026-09-04**, merge `b705d1e`. Ghim helm
-  **v3.21.4** kèm SHA256 ở **cả hai** job dùng helm (`validate` và `delivery` —
-  v1 brief chỉ ghim một, review bắt được), bỏ `--force-conflicts`, và
-  `delivery-test.sh` giờ **tự từ chối** helm major khác 3, fail closed khi output
-  lạ. CTO tự bẻ guard **5 kiểu** (helm 4, helm 3, output rác, helm 2 giả, helm
-  lỗi) — phân biệt đúng cả 5. Tự chạy delivery test dưới helm 3.21.4: exit 0, log
-  **không còn chữ `force-conflicts`**, và **F60 restore chạy qua mà không cần
-  cờ đó** — suy luận "helm 3 apply client-side nên không có xung đột
-  field-manager" giờ là phép đo. **Chưa chứng minh:** F61 và deployment-surface
-  check trên CI amd64 — chờ anh push. Nguyên nhân gốc: `--force-conflicts` do F60 thêm vào
-  `helm upgrade` (`delivery-test.sh:4628`, commit `503a176`). Máy CTO chạy helm
-  **v4.2.3** nên nó hợp lệ; runner CI dùng helm có sẵn của `ubuntu-24.04` và trả
-  `unknown flag: --force-conflicts` **ngay lần đầu tiên chân đó được chạy trên
-  CI**. `ci.yml` ghim k3d **bằng SHA256** và **không ghim helm dòng nào**. Đây là
-  lỗi của CTO: merge F60 dựa trên một lần chạy delivery ở máy mình mà không hỏi
-  CI có phiên bản công cụ nào.
-- **F63 — race trong replay idempotency của `submission`. ĐÃ TÁI HIỆN ỔN ĐỊNH,
-  CHƯA SỬA.** Nhánh `feature/f62-helm-pin`, commit `c91418f` — **đỏ có chủ ý,
-  không merge**, vì delivery job là `needs: validate` nên một test đỏ trên `main`
-  sẽ skip đúng cái job vừa mở khoá. CTO tự chạy 3/3 lần: `F63_BARRIER=winner CAS
-  returned true before event insert`, loser tiêu hết hai cửa sổ (≈275 ms,
-  ≈266 ms), `F63_LOOKUP_VALUE=undefined`, rồi bên thắng commit **đúng** sự kiện
-  mà bên thua vừa bị từ chối replay. **Xác nhận là lỗi sản phẩm**, không phải
-  test rung. Ảnh hưởng **cả ba** call site: `commit.service.ts:563` (đã tái
-  hiện), `:879`, `:896`. Bản sửa nằm trong `submission` state machine —
-  `AGENTS.md` **Ask first**, chờ anh quyết. Chi tiết: `AGENTS.md` **Ask
-  first**, chưa thiết kế bản sửa. Bên thua tiêu hết hai cửa sổ khoá 250 ms
-  (`commit.service.ts:533` và `:547`) rồi rơi vào `replayProcessingClaim`
-  (`:634`) **trước khi bên thắng kịp commit sự kiện**, nên tra không thấy và ném
-  `CONFLICT: "token đã dùng cho tenant hoặc hồ sơ khác"` — trong khi token đó
-  chưa được dùng lần nào. **Nếu đúng thì là lỗi sản phẩm chứ không chỉ test
-  rung:** một lần nộp lặp hợp lệ nhận sai thông báo. Chạy 5 lần trên máy CTO:
-  5/5 xanh, không tái hiện được; chạy lại trên CI: xanh. Bốn run CI trước đó
-  chưa lần nào hỏng ở đây.
+`validate` cũng chạy deployment-surface check dưới helm ghim và xanh — consumer
+thứ hai mà brief F62 v1 bỏ sót.
+
+**Biên delivery job, đã đo chứ không còn ước lượng:** `16:29:31 → 16:50:26` =
+**20 phút 55 giây** trên trần `timeout-minutes: 30` → **còn 9 phút 5 giây**, và
+`sleep 310` của F61 chiếm 5 phút 10 trong đó. Đây là con số phải canh mỗi khi
+thêm chân mới vào delivery test.
+
+**Việc kỹ thuật còn lại đúng một cái: F63**, và nó đang chờ quyết định của
+founder chứ không chờ code.
 
 Không có vòng kỹ thuật nào đang chạy, không có worktree nào mở, cluster/registry
 sạch, build cache đã prune 13,22 GB.
