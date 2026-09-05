@@ -127,7 +127,18 @@ The suite never writes to the development database. CI runs it against a
     (`0025`), and `RenderDriftService` recomputes it at the pinned watermark.
     **It enumerates no table, verb or grant**, which is the whole point: the
     controls above close the paths we can name, and this one is what catches
-    the next one. Never make the drift record depend on a list.
+    the next one. Never make the drift record depend on a list. It runs
+    nightly and says the result out loud; verifying and staying silent is the
+    same as not verifying.
+  - **`valid_from` is not constrained at the database, and that is a measured
+    decision, not an omission.** A trigger refusing any insert dated at or
+    behind an approved watermark in the same tenant and scenario turns twenty
+    existing fixtures red, starting with the seed — that predicate cannot tell
+    the product's own history loading and corrections from the attack, and one
+    that could would have to resolve `period_offset`, `entity_scope` and the
+    org tree on every fact insert. The product route is closed in the
+    opening-balance loader instead; the rest is detection. Do not re-open this
+    without new evidence.
 - Business dimensions live in `dimension` + `dimension_member` (D1).
   `entity`, `period`, `indicator`, `scenario`, `currency` keep their own tables.
 - The org tree is versioned — `hierarchy_version` + `entity_edge` with
