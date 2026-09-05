@@ -62,6 +62,18 @@ docker image prune --force >/dev/null 2>&1 || true
 after=$(docker images -f dangling=true -q | wc -l | tr -d ' ')
 echo "removed $((before - after)) untagged image(s)"
 
+# Compose is only half of "leave the machine as you found it". A process a round
+# started outside compose — a dev server, a shell probe blocked on a fifo —
+# survives every line above, and the name-based check every brief used to carry
+# could not see one: F63 handed back with eleven of them running, having run
+# that check honestly and got an empty result.
+echo
+if ! "$(dirname "$0")/stray-processes.sh" "$repo_root"; then
+	echo
+	echo "compose disposal completed, but the machine is NOT as you found it." >&2
+	exit 1
+fi
+
 echo
 echo "disposed. Build cache is not touched here — it is shared across projects"
 echo "and rebuilding it is slow. Prune it deliberately, not every round:"

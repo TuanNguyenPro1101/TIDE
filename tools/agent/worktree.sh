@@ -92,6 +92,15 @@ done)
 		exit 1
 	fi
 
+	# Refuse for the same reason as uncommitted changes: retiring the directory
+	# does not stop what is running in it. The kernel keeps the path on the
+	# process, so those strays go on reporting against a worktree nobody can
+	# open any more — which is how F63's eleven were eventually found.
+	if ! "$(dirname "$0")/stray-processes.sh" "$path"; then
+		echo "refusing to retire a worktree with live processes — stop them first" >&2
+		exit 1
+	fi
+
 	# `docker compose` names its project after the directory, so every worktree
 	# that was ever brought up owns its own postgres and minio volumes. Removing
 	# the worktree used to leave them behind for good: eight orphaned volumes

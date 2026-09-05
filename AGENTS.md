@@ -283,10 +283,31 @@ rounds chasing an "intermittent PDF bug" that was one stray process. Before you
 hand back:
 
 ```bash
-ps aux | grep -E "tsx.*src/main.ts|node.*apps/api" | grep -v grep
+tools/agent/stray-processes.sh "$PWD"
 docker compose exec -T postgres psql -U tide -d tide \
   -c "select client_addr, count(*) from pg_stat_activity where application_name like 'pgboss%' group by client_addr;"
 ```
+
+**That first command replaced a `ps | grep` on 2026-09-05, and the reason is the
+rule two paragraphs up.** The old check was
+
+```
+ps aux | grep -E "tsx.*src/main.ts|node.*apps/api" | grep -v grep
+```
+
+which enumerates by **process name**. F63 ran exactly that, honestly, got an
+empty result and said so — while **eleven** of its own shells, blocked on a
+fifo, were still running 68 to 86 minutes later. None was `node`, so that set
+could never have contained them. The replacement enumerates by **working
+directory**, the one property every process a round starts actually shares; it
+finds them in 0.4 s, and it still finds them after `worktree.sh done` has
+deleted the directory, because the kernel keeps the path on the process. It
+refuses to run in the primary checkout, where editors and language servers live
+there legitimately and the answer would be noise.
+
+`dispose.sh` now runs it and exits non-zero when anything is left, and
+`worktree.sh done` refuses to retire a worktree with live processes for the same
+reason it refuses on uncommitted changes.
 
 One `pgboss` client address is correct. **Two means someone else is eating your
 jobs**, and the second one is usually a dev server from a round that ended.
@@ -454,6 +475,7 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `cell_binding_fact_owner_coordinate` CHECK, asserted by a negative fixture | A fact-owning binding writes at `entity_scope = SELF` and `period_offset >= 0`. Negative offsets stay forbidden — an owner writing into a past period could restate approved data (R6) |
 | `cell_binding_component_registry_fk` and publish-time registration | A `component_key` is registered vocabulary per indicator, not free text. `fact_cell` **sums** live components, so two spellings of one component do not lose a figure — they double it |
 | `migration-check` — static `-- up`/`-- down` symmetry with A1/A2/A3 fixtures | Each migration owns the objects it creates and drops, over-drops are rejected, and idempotent `CREATE`/`ADD ... IF NOT EXISTS` needs a named migration/rule exemption |
+| `tools/agent/stray-processes.sh` — enumerates by **working directory**, wired into `dispose.sh` and `worktree.sh done`, with a watched-red fixture | *"Leave the machine as you found it"*, which `dispose.sh` alone could not deliver: it takes down compose, and a shell blocked on a fifo is not a container. Watched red on a planted stray of F63's exact shape, watched green after the kill, and proved still reporting once the worktree directory was gone. The name-based check it replaced returned **0** against the same live process |
 | `container-licences` — Dockerfile inventory in `validate`, image package/asset inventory in `images` | Every Dockerfile, base image and install is declared; sorted OS package baselines and non-`node_modules` font/binary assets are compared, with adjacent licence/copyright files required. Human licence classification remains open |
 
 **Every guard ships with a negative fixture that has been watched to fail.** A
