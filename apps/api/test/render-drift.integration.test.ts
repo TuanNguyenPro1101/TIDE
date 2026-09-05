@@ -174,28 +174,6 @@ describe('D7-GAP — an approved render is recomputed and compared', () => {
     expect(report.verifiedCount).toBe(0);
   }, 180_000);
 
-  it('reports drift when a PUBLISHED cell_binding is repointed', async () => {
-    // One UPDATE moves every approved submission on this template version at
-    // once, and `template_version` is PUBLISHED — the publisher only ever
-    // writes bindings while it is DRAFT.
-    const updated = await sql<{ binding_id: string }>`
-      UPDATE cell_binding
-         SET indicator_id = ${uuid(SEED_IDS.indicators.cashMinBuffer)}
-       WHERE tv_id = ${uuid(SEED_IDS.templateVersion)}
-         AND tenant_id = ${uuid(SEED_IDS.tenant)}
-         AND direction = 'READ'
-         AND entity_scope = 'CHILDREN'
-         AND indicator_id = ${uuid(SEED_IDS.indicators.cashReceipts)}
-      RETURNING binding_id
-    `.execute(testDatabase.database);
-    expect(updated.rows.length).toBeGreaterThan(0);
-
-    const report = await drift().verify();
-    expect(report.drift.map((finding) => finding.submissionId))
-      .toEqual([SEED_IDS.submissions.consolidated]);
-    expect(report.verifiedCount).toBe(0);
-  }, 180_000);
-
   // Without this, the whole fixture cannot tell D7's pinned watermark from
   // `now()`: every other fact here is older than both. A verifier that ignored
   // the pin would pass all four tests above, and would then alarm on every
@@ -221,17 +199,23 @@ describe('D7-GAP — an approved render is recomputed and compared', () => {
     expect(report.verifiedCount).toBe(1);
   }, 180_000);
 
-  it('reports drift when a consolidation pin is deleted', async () => {
-    // The D6 pin is what makes a signed consolidated report mean one specific
-    // set of child versions. 0024 revoked UPDATE/DELETE on three tables and
-    // called them "the same kind of record". There were four.
-    const deleted = await sql`
-      DELETE FROM consolidation_input
-       WHERE consolidated_submission_id = ${uuid(SEED_IDS.submissions.consolidated)}
-         AND child_submission_id = ${uuid(SEED_IDS.submissions.unitA)}
-         AND tenant_id = ${uuid(SEED_IDS.tenant)}
+  // 0026 refuses the two writes the audit found — a repointed binding under a
+  // published version, a deleted D6 pin — so neither is reachable here any
+  // more, and both moved to the write-path fixture as refusals. This one is
+  // still open, and nobody listed it: `submission_cell_value` carries full
+  // CRUD for tide_app, `patchDraftCells` refuses an approved submission in
+  // application code only, and the resolver reads the overlay of whichever
+  // submission is current. The detector was told about this no more than it
+  // was told about the other three.
+  it('reports drift when the draft overlay of an approved submission is rewritten', async () => {
+    await sql`
+      INSERT INTO submission_cell_value (
+        submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by
+      ) VALUES (
+        ${uuid(SEED_IDS.submissions.consolidated)}, 'Dòng tiền', 'B7',
+        ${uuid(SEED_IDS.tenant)}, '424242000', 'NUMBER', 'drift-attacker'
+      )
     `.execute(testDatabase.database);
-    expect(Number(deleted.numAffectedRows ?? 0)).toBe(1);
 
     const report = await drift().verify();
     expect(report.drift.map((finding) => finding.submissionId))

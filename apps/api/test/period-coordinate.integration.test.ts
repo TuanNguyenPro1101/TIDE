@@ -121,7 +121,7 @@ async function insertTemplate(database: TideDatabase): Promise<void> {
       tv_id, template_id, tenant_id, version_no, status,
       workbook_file_id, published_at, published_by
     ) VALUES (
-      ${uuid(TEMPLATE_VERSION_ID)}, ${uuid(TEMPLATE_ID)}, ${uuid(SEED_IDS.tenant)}, 1, 'PUBLISHED',
+      ${uuid(TEMPLATE_VERSION_ID)}, ${uuid(TEMPLATE_ID)}, ${uuid(SEED_IDS.tenant)}, 1, 'DRAFT',
       ${WORKBOOK_FILE_ID}, TIMESTAMPTZ '2026-01-01 08:00:00+00', 'period-fixture'
     )
   `.execute(database);
@@ -155,6 +155,16 @@ async function insertTemplate(database: TideDatabase): Promise<void> {
       )
     `.execute(database);
   }
+
+  // 0026 refuses a binding write under a version that is not DRAFT, so this
+  // fixture now publishes in the order the publisher does: bindings while the
+  // version is a draft, status last.
+  await sql`
+    UPDATE template_version
+       SET status = 'PUBLISHED'
+     WHERE tv_id = ${uuid(TEMPLATE_VERSION_ID)}
+       AND tenant_id = ${uuid(SEED_IDS.tenant)}
+  `.execute(database);
 }
 
 async function insertSubmission(input: {
