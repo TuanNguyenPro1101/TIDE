@@ -242,6 +242,13 @@ export interface BindingRepository {
     readonly periodId: string;
     readonly scenarioId: string;
   }): Promise<SubmissionOverlay>;
+  /**
+   * The overlay of one named submission, rather than of whichever version of
+   * its slot is current. D7-GAP — verifying an approved render must read the
+   * cells of the submission that was approved, and a revision makes those two
+   * different submissions.
+   */
+  getSubmissionOverlayById(submissionId: string): Promise<SubmissionOverlay>;
   resolveFacts(input: {
     readonly tenantId: string;
     readonly entityId: string;

@@ -117,6 +117,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {
@@ -148,6 +149,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {
@@ -172,6 +174,7 @@ describe('xlsx export queue boundary', () => {
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {
@@ -208,6 +211,7 @@ describe('xlsx export queue boundary', () => {
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {
@@ -240,6 +244,7 @@ describe('xlsx export queue boundary', () => {
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {
@@ -278,6 +283,7 @@ describe('xlsx export queue boundary', () => {
       logger,
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await expect((queue as unknown as {
@@ -306,6 +312,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await expect((queue as unknown as {
@@ -392,6 +399,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
     const boss = {
       findJobs: vi.fn().mockResolvedValue([
@@ -435,6 +443,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
     const calls: string[] = [];
     const boss = {
@@ -470,7 +479,21 @@ describe('xlsx export queue boundary', () => {
     expect(boss.updateQueue).toHaveBeenCalledWith('tide-export-xlsx', { notify: false });
     expect(boss.createQueue).toHaveBeenCalledWith('tide-export-retention', { notify: false });
     expect(boss.updateQueue).toHaveBeenCalledWith('tide-export-retention', { notify: false });
+    // D7-GAP — the nightly drift verification rides this same client. Its
+    // queue must exist, be worked, and be scheduled at 03:30 in the users'
+    // zone: a detector that is registered but never scheduled is a record, not
+    // a control, and one scheduled in UTC runs at 10:30 in Vietnam.
+    expect(boss.createQueue).toHaveBeenCalledWith('tide-render-drift', { notify: false });
+    expect(boss.updateQueue).toHaveBeenCalledWith('tide-render-drift', { notify: false });
+    expect(calls).toContain('work:tide-render-drift');
+    expect(boss.schedule).toHaveBeenCalledWith(
+      'tide-render-drift',
+      '30 3 * * *',
+      {},
+      { tz: 'Asia/Ho_Chi_Minh' },
+    );
   });
+
 
   it('expires old DONE objects, keeps young objects readable, and preserves file_id in the row', async () => {
     const oldId = '00000000-0000-0000-0000-000000000006';
@@ -512,6 +535,7 @@ describe('xlsx export queue boundary', () => {
       new JsonLogger(),
       { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
       10,
+      { verifyAllTenants: async () => [] },
     );
 
     await (queue as unknown as {

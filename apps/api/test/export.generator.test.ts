@@ -234,6 +234,7 @@ class ExportBindingRepository implements BindingRepository {
   async getBindings(): Promise<readonly BindingRecord[]> { return this.bindingRows; }
   async getPlatformCalls(): Promise<readonly PlatformCallRecord[]> { return []; }
   async getSubmissionOverlay(): Promise<SubmissionOverlay> { return { state: 'APPROVED', cells: [] }; }
+  async getSubmissionOverlayById(): Promise<SubmissionOverlay> { return { state: 'APPROVED', cells: [] }; }
 
   async resolveFacts(input: {
     readonly bindings: readonly BindingRecord[];

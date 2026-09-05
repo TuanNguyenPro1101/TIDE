@@ -49,6 +49,7 @@ function exportQueue(logger = new JsonLogger()): ExportQueueService {
     logger,
     { pollingIntervalSeconds: 2, notify: false, batchSize: 1 },
     10,
+    { verifyAllTenants: async () => [] },
   );
 }
 

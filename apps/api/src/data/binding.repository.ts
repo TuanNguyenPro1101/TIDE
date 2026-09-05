@@ -342,6 +342,49 @@ export class PostgresBindingRepository implements BindingRepository {
     }));
   }
 
+  /**
+   * D7-GAP — the same projection keyed by submission_id. getSubmissionOverlay
+   * filters `is_current = true`, which is right for opening a form and wrong
+   * for replaying a superseded approved version: it would return a different
+   * submission's cells.
+   */
+  async getSubmissionOverlayById(submissionId: string): Promise<SubmissionOverlay> {
+    if (!this.tenantId) {
+      throw new Error('PostgresBindingRepository must be bound to a tenant.');
+    }
+    const rows = await this.db
+      .selectFrom('submission as s')
+      .leftJoin('submission_cell_value as c', (join) => join
+        .onRef('c.submission_id', '=', 's.submission_id')
+        .onRef('c.tenant_id', '=', 's.tenant_id'))
+      .select([
+        's.state as state',
+        'c.sheet_name as sheet_name',
+        'c.cell_ref as cell_ref',
+        'c.raw_value as raw_value',
+        'c.value_type as value_type',
+        'c.reason as reason',
+      ])
+      .where('s.submission_id', '=', submissionId)
+      .where('s.tenant_id', '=', this.tenantId)
+      .execute();
+
+    return {
+      state: submissionState(rows[0]?.state ?? 'DRAFT'),
+      cells: rows
+        .filter((row): row is typeof row & { sheet_name: string; cell_ref: string; value_type: string } => (
+          row.sheet_name !== null && row.cell_ref !== null && row.value_type !== null
+        ))
+        .map((row) => ({
+          sheetName: row.sheet_name,
+          cellRef: row.cell_ref,
+          rawValue: row.raw_value,
+          valueType: row.value_type as SubmissionOverlay['cells'][number]['valueType'],
+          reason: row.reason,
+        })),
+    };
+  }
+
   async getSubmissionOverlay(input: {
     readonly tvId: string;
     readonly tenantId: string;

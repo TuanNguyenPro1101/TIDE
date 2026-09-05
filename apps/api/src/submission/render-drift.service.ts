@@ -3,8 +3,13 @@ import type { ICalcEngine } from '@tide/calc-engine';
 import { BindingService } from '../binding/binding.service';
 import { PublishedWorkbookCache } from '../binding/file-store';
 import type { WorkbookFileStore } from '../binding/types';
+import type { JsonLogger } from '../json.logger';
 import { renderedCells, renderedHash } from './approved-render';
-import type { ApprovedRenderRecord, TenantSubmissionRepository } from './types';
+import type {
+  ApprovedRenderRecord,
+  SubmissionRepositoryFactory,
+  TenantSubmissionRepository,
+} from './types';
 
 /**
  * Recompute what every approved submission renders, and compare it with the
@@ -92,6 +97,13 @@ export class RenderDriftService {
     try {
       // The same materialisation approve performed: the pinned watermark and
       // the pinned eval context, never `now()`.
+      // The overlay of *this* submission, supplied rather than looked up.
+      // materialise's own lookup filters `is_current = true`, which is right
+      // for opening a form and wrong here: after a revision the current
+      // version is a different submission, and a superseded approved version
+      // would verify against somebody else's draft cells.
+      const submissionOverlay = await this.repository.bindingRepository
+        .getSubmissionOverlayById(record.submissionId);
       const materialised = await new BindingService(
         this.repository.bindingRepository,
         this.fileStore,
@@ -103,6 +115,7 @@ export class RenderDriftService {
         scenarioId: record.scenarioId,
         watermark: record.snapshot.factWatermark,
         evalContext: record.snapshot.evalContext,
+        submissionOverlay,
         ...(record.kind === 'CONSOLIDATED'
           ? { consolidatedSubmissionId: record.submissionId }
           : {}),
@@ -144,5 +157,89 @@ export class RenderDriftService {
         engine.dispose(session);
       }
     }
+  }
+}
+
+export interface TenantRenderDriftReport extends RenderDriftReport {
+  readonly tenantId: string;
+}
+
+/**
+ * Every tenant's approved submissions, verified on a schedule, with the result
+ * said out loud.
+ *
+ * A detector nobody runs is a record, not a control. This is the half that
+ * makes 0025 mean something in production: it walks the tenants, verifies each
+ * one, and raises the finding to `error` when a signed figure has moved.
+ *
+ * Drift is not a job failure. Throwing would make pg-boss retry a
+ * recomputation that will reach the same answer, and would bury the finding
+ * under retry noise. The job completes; the log line is the alarm.
+ */
+/**
+ * The port the scheduled job depends on. An interface rather than the class so
+ * the queue module does not take a structural dependency on submission
+ * internals, and so a fixture can supply a stub.
+ */
+export interface RenderDriftVerification {
+  verifyAllTenants(): Promise<readonly TenantRenderDriftReport[]>;
+}
+
+export class RenderDriftVerifier implements RenderDriftVerification {
+  constructor(
+    private readonly repositoryFactory: SubmissionRepositoryFactory,
+    private readonly fileStore: WorkbookFileStore,
+    private readonly engineFactory: () => ICalcEngine,
+    private readonly logger: JsonLogger,
+  ) {}
+
+  async verifyAllTenants(): Promise<readonly TenantRenderDriftReport[]> {
+    const tenantIds = await this.repositoryFactory.listTenantIds();
+    const reports: TenantRenderDriftReport[] = [];
+
+    for (const tenantId of tenantIds) {
+      const report = await new RenderDriftService(
+        this.repositoryFactory.forTenant(tenantId),
+        this.fileStore,
+        this.engineFactory,
+      ).verify();
+      reports.push({ tenantId, ...report });
+
+      const summary = {
+        event: 'render_drift_verified',
+        tenantId,
+        approvedCount: report.approvedCount,
+        verifiedCount: report.verifiedCount,
+        unverifiableCount: report.unverifiableCount,
+        driftCount: report.drift.length,
+      };
+      if (report.drift.length > 0) {
+        this.logger.error(
+          {
+            ...summary,
+            event: 'render_drift_detected',
+            drift: report.drift.map((finding) => ({
+              submissionId: finding.submissionId,
+              versionNo: finding.versionNo,
+              reason: finding.reason,
+              expectedHash: finding.expectedHash,
+              actualHash: finding.actualHash,
+              expectedCellCount: finding.expectedCellCount,
+              actualCellCount: finding.actualCellCount,
+              error: finding.error,
+            })),
+          },
+          'RenderDrift',
+        );
+      } else if (report.unverifiableCount > 0) {
+        // Not clean. An approved submission with no recorded render is one
+        // this control cannot speak for, and silence would read as a pass.
+        this.logger.warn(summary, 'RenderDrift');
+      } else {
+        this.logger.log(summary, 'RenderDrift');
+      }
+    }
+
+    return reports;
   }
 }

@@ -58,6 +58,7 @@ function queueService(configuration: { readonly pollingIntervalSeconds: number; 
     new JsonLogger(),
     configuration,
     10,
+    { verifyAllTenants: async () => [] },
   );
 }
 

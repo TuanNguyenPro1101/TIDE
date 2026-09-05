@@ -13,6 +13,7 @@ import {
   type QueueHeartbeat,
   type QueueStartStatus,
 } from '../queue/start-retry';
+import type { RenderDriftVerification } from '../submission/render-drift.service';
 import { ExportError } from './export.errors';
 import type { ExportFileStore, ExportGenerator, ExportJob, ExportRepositoryFactory } from './types';
 
@@ -38,6 +39,24 @@ const EXPORT_RETENTION_CRON = '0 3 * * *';
  * working; naming the zone is what makes that true.
  */
 const EXPORT_RETENTION_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+/**
+ * D7-GAP — the nightly re-verification of every approved render (0025).
+ *
+ * It rides this boss rather than opening its own. A second pg-boss client is a
+ * second connection pool, and the deployed envelope is a committed formula
+ * (`R × 30`, `deploy/database-roles.md`); a housekeeping job is not worth
+ * moving it. The retention queue already established that this client hosts
+ * scheduled work that is not an export.
+ *
+ * 03:30 rather than 03:00 so the two nightly jobs do not start together: this
+ * one loads the calc engine and re-renders every approved submission, and the
+ * point of quiet hours is that nothing else is competing.
+ */
+export const RENDER_DRIFT_QUEUE_NAME = 'tide-render-drift';
+const RENDER_DRIFT_CRON = '30 3 * * *';
+const RENDER_DRIFT_TIMEZONE = EXPORT_RETENTION_TIMEZONE;
+export const RENDER_DRIFT_VERIFIER = Symbol('RENDER_DRIFT_VERIFIER');
 
 // Mirrors the submit queue (`submit-queue.service.ts:34-39`). A boot-only
 // reconcile leaves an export whose worker died after start stuck QUEUED/RUNNING
@@ -154,6 +173,8 @@ export class ExportQueueService {
     private readonly drainConfiguration: ExportQueueDrainConfiguration,
     @Inject(EXPORT_QUEUE_MAX_CONNECTIONS)
     private readonly maxConnections: number,
+    @Inject(RENDER_DRIFT_VERIFIER)
+    private readonly renderDriftVerifier: RenderDriftVerification,
   ) {}
 
   getStatus(): QueueStartStatus {
@@ -320,7 +341,10 @@ export class ExportQueueService {
     try {
       await this.startWithClient(boss);
       this.logger.log(
-        { event: 'export_queue_started', queues: [EXPORT_QUEUE_NAME, EXPORT_RETENTION_QUEUE_NAME] },
+        {
+          event: 'export_queue_started',
+          queues: [EXPORT_QUEUE_NAME, EXPORT_RETENTION_QUEUE_NAME, RENDER_DRIFT_QUEUE_NAME],
+        },
         'ExportQueue',
       );
     } catch (error) {
@@ -352,6 +376,8 @@ export class ExportQueueService {
     await boss.updateQueue(EXPORT_QUEUE_NAME, notify);
     await boss.createQueue(EXPORT_RETENTION_QUEUE_NAME, notify);
     await boss.updateQueue(EXPORT_RETENTION_QUEUE_NAME, notify);
+    await boss.createQueue(RENDER_DRIFT_QUEUE_NAME, notify);
+    await boss.updateQueue(RENDER_DRIFT_QUEUE_NAME, notify);
     await this.reconcilePendingExports(boss);
     // The poll interval is a `work()` option, not a constructor option:
     // `checkWorkArgs` re-applies pg-boss's 2,000 ms default to whatever is
@@ -367,6 +393,7 @@ export class ExportQueueService {
       async (jobs) => this.process(jobs),
     );
     await boss.work<RetentionJob>(EXPORT_RETENTION_QUEUE_NAME, async (jobs) => this.processRetention(jobs));
+    await boss.work<RetentionJob>(RENDER_DRIFT_QUEUE_NAME, async () => this.processRenderDrift());
     // schedule is an upsert in pg-boss. Calling it on every API start keeps
     // the schedule present and is safe when several API pods start together.
     await boss.schedule(
@@ -374,6 +401,12 @@ export class ExportQueueService {
       EXPORT_RETENTION_CRON,
       {},
       { tz: EXPORT_RETENTION_TIMEZONE },
+    );
+    await boss.schedule(
+      RENDER_DRIFT_QUEUE_NAME,
+      RENDER_DRIFT_CRON,
+      {},
+      { tz: RENDER_DRIFT_TIMEZONE },
     );
     this.boss = boss;
     // A boot-only reconcile cannot see a worker that dies after start. Match
@@ -398,6 +431,29 @@ export class ExportQueueService {
   private async process(jobs: BossJob<ExportJob>[]): Promise<void> {
     for (const job of jobs) {
       await this.processOne(job.data);
+    }
+  }
+
+  /**
+   * D7-GAP — re-verify every approved render, nightly.
+   *
+   * The verifier logs the finding itself; a drifted tenant is not a failed
+   * job. What is left here is the failure of the *run*, which is a different
+   * thing and must not be silent either: a verification that never completed
+   * has told us nothing, and nothing is not the same as clean.
+   */
+  private async processRenderDrift(): Promise<void> {
+    try {
+      await this.renderDriftVerifier.verifyAllTenants();
+    } catch (error) {
+      this.logger.error(
+        {
+          event: 'render_drift_run_failed',
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'RenderDrift',
+      );
+      throw error;
     }
   }
 

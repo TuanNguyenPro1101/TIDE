@@ -200,6 +200,11 @@ class CountingRepository implements BindingRepository {
     return this.overlay;
   }
 
+  async getSubmissionOverlayById(): Promise<SubmissionOverlay> {
+    this.queryCounts.submissionOverlay += 1;
+    return this.overlay;
+  }
+
   async resolveFacts(input: {
     readonly bindings: readonly BindingRecord[];
     readonly watermark: Date;
