@@ -29,6 +29,7 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
   COMMENT_REQUIRED: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.commentRequired' },
   MIN_CASH_COMMENT_REQUIRED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.minCashCommentRequired' },
   QUEUE_UNAVAILABLE: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'submission.error.queueUnavailable' },
+  SUBMIT_CONTENDED: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'submission.error.submitContended' },
   WORKER_LOST: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.workerLost' },
   CONSOLIDATION_NOT_READY: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.consolidationNotReady' },
 };

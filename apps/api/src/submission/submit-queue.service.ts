@@ -464,6 +464,7 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
           'SubmitQueue',
         );
         if (error instanceof SubmissionCommitError) {
+          if (error.code === 'SUBMIT_CONTENDED') throw error;
           const recovered = await this.processor.recover(job.data, error.code);
           this.logger.warn(
             {
