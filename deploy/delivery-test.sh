@@ -7217,6 +7217,10 @@ prove_period_cycle() {
     return 1
   fi
   echo "[delivery-test] adjustment input through ingress: HTTP 200"
+  # F63's contention leg performs this submission's ONLY submit through
+  # ingress, and it polls to SUBMITTED exactly as the loop's submit arm did
+  # before. Deleting it silently removes the submit proof from this leg, not
+  # just the contention proof.
   prove_f63_submit_contended "$unit_a_token" "$unit_a_submission_id"
   for transition in under-review; do
     local transition_target="SUBMITTED"
@@ -7247,9 +7251,6 @@ prove_period_cycle() {
       echo "[delivery-test] ${transition} returned HTTP $action_status" >&2
       cat "$action_response" >&2
       return 1
-    fi
-    if [ "$transition" = "submit" ]; then
-      wait_until_submitted "$unit_a_token" "$unit_a_submission_id" unit-a-demo || return 1
     fi
     echo "[delivery-test] ${transition} through ingress: HTTP ${action_status}"
   done
