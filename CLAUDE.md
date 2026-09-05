@@ -276,6 +276,24 @@ the agent is. Three ways mine have failed:
   and I reasoned about which resource looked suspicious instead of reading the
   two fields in front of me.** `node_modules` is one `sed -n` away and it is the
   code that will actually run.
+- **Asserting the negative of a fact the code comments three lines above.**
+  F63 v1's central sentence was *"an absent event cannot mean the token belongs
+  to someone else."* `submission_event.event_id` is a **global**
+  `UUID PRIMARY KEY` and `getSubmissionEventById` filters by tenant, so a
+  committed foreign-tenant event returns exactly `undefined` — and
+  `commit.service.ts:588-590` says so in prose, immediately above the condition
+  I quoted. The brief would have downgraded a real cross-tenant token collision
+  to a retryable 503, in a file whose own header comment says it exists to prove
+  that collision is refused. **I read the branch and skipped the paragraph
+  attached to it.** Two more in the same brief, same root: I told a round to
+  split a condition inside a helper reached from three call sites while my
+  out-of-scope list forbade two of them — **editing an in-scope function can
+  change out-of-scope callers, and "which files does this touch" is not the same
+  question as "which behaviour does this change"** — and I claimed a shared enum
+  had no consumer after grepping the array's name, `submissionFailureCodes`,
+  while the consumer that would have gone red imports the *schema*,
+  `submissionFailureCodeSchema`. **Grep the exported surface, not the one
+  identifier you happen to have in your hand.**
 - **Writing a round whose second part defeats its first.** F62 v1 put a helm pin
   (which exists so CI can reach the delivery job at all) beside a deliberate
   red test — and the delivery job is `needs: validate`. Merging that round would
