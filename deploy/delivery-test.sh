@@ -3865,6 +3865,32 @@ mint_parent_token_at_boundary() {
   echo "[delivery-test] F61 parent token re-minted at ${section} boundary: subject=${subject}"
 }
 
+mint_unit_ab_tokens_at_boundary() {
+  local section="$1"
+  local token_a=""
+  local token_b=""
+
+  if ! token_a="$(fetch_token_for_user unit-a-demo)"; then
+    echo "[delivery-test] F63 could not re-mint the unit A token at the ${section} boundary" >&2
+    return 1
+  fi
+  if [ "$(token_subject "$token_a")" != '00000000-0000-4000-8000-000000000962' ]; then
+    echo "[delivery-test] F63 unit A token changed actor at the ${section} boundary" >&2
+    return 1
+  fi
+  if ! token_b="$(fetch_token_for_user unit-b-demo)"; then
+    echo "[delivery-test] F63 could not re-mint the unit B token at the ${section} boundary" >&2
+    return 1
+  fi
+  if [ "$(token_subject "$token_b")" != '00000000-0000-4000-8000-000000000963' ]; then
+    echo "[delivery-test] F63 unit B token changed actor at the ${section} boundary" >&2
+    return 1
+  fi
+  unit_a_token="$token_a"
+  unit_b_token="$token_b"
+  echo "[delivery-test] F63 unit A and B tokens re-minted at ${section} boundary"
+}
+
 mint_unit_c_token_at_boundary() {
   local section="$1"
   local token=""
@@ -7448,6 +7474,12 @@ prove_period_cycle() {
   echo "[delivery-test] D65 distinct unit B witness through ingress: HTTP 200"
 
   prove_minimum_cash_comment "$unit_b_token" "$unit_b_submission_id" "$parent_token"
+  # These two were minted 200-odd lines above, and F63's contention leg has
+  # since spent ~56 s of their 305 s budget on two pod rollouts. CI crossed the
+  # ceiling here on run 33943942999: minted just before 04:32:33, refused 401 at
+  # 04:37:38 — 305 s exactly. Re-mint at the boundary, as F61 does for the
+  # parent and unit C tokens.
+  mint_unit_ab_tokens_at_boundary d65-consolidation
   prove_d65_consolidation "$parent_token" "$unit_a_token" "$unit_b_token" "" \
     "$unit_a_submission_id" "$unit_b_submission_id" "$unit_c_submission_id" "$consolidated_submission_id"
 
