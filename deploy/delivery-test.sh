@@ -4025,6 +4025,109 @@ prove_runtime_database_role() {
   echo "[delivery-test] runtime DELETE on audit_log refused by PostgreSQL"
 }
 
+# D7-GAP — 0026's refusals, as the credential the deployed Secret carries.
+#
+# The fifteen-operation guard beside this one greps for `permission denied`,
+# because those refusals are grants. These three are triggers, so they must
+# say the trigger's own word, and they must target rows that exist: a BEFORE
+# ROW trigger does not fire for an UPDATE that matches nothing, so the
+# `WHERE false` shape the grant probes use would pass here without proving
+# anything. Each statement is wrapped in an explicit transaction that rolls
+# back, so a *missing* trigger is reported rather than committed.
+d7_gap_count() {
+  kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=15s -- env PGPASSWORD="$2" \
+      psql --host=127.0.0.1 --username="$1" --dbname=tide \
+        --tuples-only --no-align --set=ON_ERROR_STOP=1 --command="$3" | tr -d '[:space:]'
+}
+
+d7_gap_expect_refusal() {
+  local role="$1"
+  local password="$2"
+  local label="$3"
+  local statement="$4"
+  local error_file="$TMP_DIR/d7-gap-${label}.error"
+
+  if kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=15s -- env PGPASSWORD="$password" \
+      psql --host=127.0.0.1 --username="$role" --dbname=tide \
+        --set=ON_ERROR_STOP=1 --command="$statement" \
+        >/dev/null 2>"$error_file"; then
+    echo "[delivery-test] D7-GAP ${label} was NOT refused for role ${role}" >&2
+    return 1
+  fi
+  if ! grep -q 'is refused' "$error_file"; then
+    echo "[delivery-test] D7-GAP ${label} failed for an unexpected reason:" >&2
+    sed -n '1,4p' "$error_file" >&2
+    return 1
+  fi
+  echo "[delivery-test] D7-GAP ${label} refused as ${role}"
+}
+
+prove_approved_write_paths_refused() {
+  local database_url database_user database_password
+  local published_bindings published_versions approved_pins
+
+  database_url="$(kubectl get secret "${RELEASE_NAME}-tide-api-secrets" \
+    --namespace "$NAMESPACE" \
+    --output jsonpath='{.data.DATABASE_URL}' \
+    --request-timeout=15s | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => process.stdout.write(Buffer.from(input.trim(), 'base64').toString('utf8')));")"
+  if [ -z "$database_url" ]; then
+    echo "[delivery-test] D7-GAP: API Secret did not expose DATABASE_URL" >&2
+    return 1
+  fi
+  database_user="$(node -e "const url = new URL(process.argv[1]); process.stdout.write(decodeURIComponent(url.username));" "$database_url")"
+  database_password="$(node -e "const url = new URL(process.argv[1]); process.stdout.write(decodeURIComponent(url.password));" "$database_url")"
+  if [ -z "$database_user" ] || [ "$database_user" = 'tide' ]; then
+    echo "[delivery-test] D7-GAP: API Secret still points at the schema owner" >&2
+    return 1
+  fi
+
+  # A probe over an empty set proves nothing and reads as a pass. Refuse to
+  # report success unless each target actually has rows to refuse.
+  published_bindings="$(d7_gap_count "$database_user" "$database_password" \
+    "SELECT count(*) FROM cell_binding b JOIN template_version v ON v.tv_id = b.tv_id AND v.tenant_id = b.tenant_id WHERE v.status <> 'DRAFT';")"
+  published_versions="$(d7_gap_count "$database_user" "$database_password" \
+    "SELECT count(*) FROM template_version WHERE status <> 'DRAFT';")"
+  approved_pins="$(d7_gap_count "$database_user" "$database_password" \
+    "SELECT count(*) FROM consolidation_input ci JOIN submission s ON s.submission_id = ci.consolidated_submission_id AND s.tenant_id = ci.tenant_id WHERE s.state = 'APPROVED';")"
+  if [ "${published_bindings:-0}" -lt 1 ] || [ "${published_versions:-0}" -lt 1 ] || [ "${approved_pins:-0}" -lt 1 ]; then
+    echo "[delivery-test] D7-GAP has nothing to refuse: bindings=${published_bindings} versions=${published_versions} pins=${approved_pins}" >&2
+    return 1
+  fi
+  echo "[delivery-test] D7-GAP targets: publishedBindings=${published_bindings} publishedVersions=${published_versions} approvedPins=${approved_pins}"
+
+  d7_gap_expect_refusal "$database_user" "$database_password" 'cell-binding-update' \
+    "BEGIN; UPDATE cell_binding SET period_offset = period_offset + 1 WHERE tv_id IN (SELECT tv_id FROM template_version WHERE status <> 'DRAFT'); ROLLBACK;" || return 1
+  d7_gap_expect_refusal "$database_user" "$database_password" 'platform-call-insert' \
+    "BEGIN; INSERT INTO platform_call (call_id, tv_id, tenant_id, sheet_name, cell_ref, fn_name, args_json, call_key) SELECT gen_random_uuid(), tv_id, tenant_id, 'D7GAP', 'A1', 'TIDE_LOOKUP', '[]'::jsonb, 'd7-gap-witness' FROM template_version WHERE status <> 'DRAFT' LIMIT 1; ROLLBACK;" || return 1
+  d7_gap_expect_refusal "$database_user" "$database_password" 'consolidation-pin-delete' \
+    "BEGIN; DELETE FROM consolidation_input ci USING submission s WHERE s.submission_id = ci.consolidated_submission_id AND s.tenant_id = ci.tenant_id AND s.state = 'APPROVED'; ROLLBACK;" || return 1
+}
+
+# D7-GAP — the nightly render-drift verification is a new path, and a path that
+# has only ever run on a laptop has not been delivered. This is the deployed
+# image saying it registered the queue on the boss it shares with export.
+prove_render_drift_queue_registered() {
+  local logs_file="$TMP_DIR/render-drift-queue.log"
+
+  if ! kubectl logs --namespace "$NAMESPACE" deployment/"$RELEASE_NAME-tide-api" \
+    --request-timeout=30s --tail=-1 >"$logs_file" 2>&1; then
+    echo '[delivery-test] D7-GAP could not read API logs for the queue start line' >&2
+    return 1
+  fi
+  if ! grep -q 'export_queue_started' "$logs_file"; then
+    echo '[delivery-test] D7-GAP found no export_queue_started line in the API log' >&2
+    return 1
+  fi
+  if ! grep 'export_queue_started' "$logs_file" | grep -q 'tide-render-drift'; then
+    echo '[delivery-test] D7-GAP: the API started its queues without tide-render-drift' >&2
+    grep 'export_queue_started' "$logs_file" | tail -1 >&2
+    return 1
+  fi
+  echo '[delivery-test] D7-GAP render-drift queue registered by the deployed API'
+}
+
 prove_api_environment_database_credentials() {
   local selector="app.kubernetes.io/instance=${RELEASE_NAME},app.kubernetes.io/component=api"
   local expected_secret="${RELEASE_NAME}-tide-api-secrets"
@@ -8459,6 +8562,12 @@ prove_export XLSX 504b unit-c-demo
 prove_export PDF 2550 unit-c-demo
 prove_dev_headers_rejected
 prove_f61_token_guard "$F61_D65_CONSOLIDATED_SUBMISSION_ID"
+# D7-GAP — runs here because it needs what the steps above created: a PUBLISHED
+# template version with bindings, and an APPROVED consolidated submission with
+# its D6 pins. Both preconditions are counted before anything is attempted.
+echo "[delivery-test] step 5/7: prove the approved-render write paths are refused"
+prove_approved_write_paths_refused
+prove_render_drift_queue_registered
 
 echo "[delivery-test] step 6/7: prove web through ingress"
 wait_for_ingress web /
