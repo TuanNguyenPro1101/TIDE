@@ -17,8 +17,13 @@ Docker image -> k3d registry -> Helm release -> ingress-nginx -> HTTP/export pro
 - `k3d` **5.9.0**.
 - `kubectl` **1.31 or newer**. The cluster is pinned to K3s
   `v1.31.14-k3s1` (Kubernetes 1.31.14).
-- Helm **3.15 or newer** (Helm 4 is also supported by this chart; Helm
-  `4.2.3` was used for verification).
+- Helm **3.x**, and the delivery test refuses anything else. F62 pinned CI to
+  `3.21.4` by SHA256 in both the `validate` and delivery jobs after F60 shipped
+  `--force-conflicts` — a flag Helm 4 has and Helm 3 does not — and CI answered
+  `unknown flag` the first time it ever ran that leg. `deploy/delivery-test.sh`
+  now reads `helm version` and stops on any major but 3, so a laptop running
+  Helm 4 must put a 3.x binary earlier on `PATH` for a local run. The chart
+  itself is not the constraint; the guard's own environment is.
 - Bash **3.2 or newer**, `curl`, and `git`.
 - Internet access on the first run so k3d can pull K3s/ingress-nginx images
   and Helm can fetch the pinned ingress-nginx chart.

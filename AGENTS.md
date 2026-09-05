@@ -206,7 +206,10 @@ the time anyone notices there is signed financial data on top of it.
 3. **Store native currency plus its code. Never store a converted value** (D24) — rates change and history must stay recomputable.
 4. **`indicator.agg_method` is mandatory** (D3). Missing it makes every time roll-up silently wrong.
 5. **Figures entering approval are recalculated by the server** (R5). Never trust what the browser posts.
-6. **Approved data is immutable** (R6). Editing means a new version.
+6. **Approved data is immutable** (R6). Editing means a new version. D7 pins a
+   `tv_id` and a `fact_watermark`, which are *identifiers* — the controls that
+   make the rule true about *content* are in `packages/db/AGENTS.md`, and one
+   write path is left detect-only on purpose. Read that before adding another.
 7. **No `@univerjs/*` import outside `packages/calc-engine/` and `packages/grid/`** (D47). Two named packages, never more: the engine goes through `ICalcEngine`, the grid UI through `@tide/grid`.
 8. **Never write a formula function to patch an engine gap** (D36). Platform semantic functions are required and are a different thing — see the calc-engine rules.
 9. **Projects and departments are dimensions, never rows in `entity`** (D37).
@@ -425,6 +428,12 @@ Two rules about evidence, both learned the expensive way:
   fixture asserted a parent `onWheel` was never called — which stopping
   propagation satisfies while the browser scrolls the ancestor anyway. **A spy
   that was not called is not a panel that did not move.**
+- **A prediction coming true does not confirm its mechanism.** The delivery
+  path went green after F28 was *rejected*; crediting its hypothesis would have
+  been false, because none of its code shipped. Ask what else changed.
+- **A plan rewrite can delete the node a structural counter locates.** A zero
+  from an instrument may mean *unmeasurable*, not *fixed* — and the two read
+  identically in a report.
 - **A green suite is not evidence for the delivery path.** Open the app, and
   push and read CI. Eight rounds were merged on a laptop while the API could not
   start in a container at all.
@@ -476,7 +485,20 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `cell_binding_component_registry_fk` and publish-time registration | A `component_key` is registered vocabulary per indicator, not free text. `fact_cell` **sums** live components, so two spellings of one component do not lose a figure — they double it |
 | `migration-check` — static `-- up`/`-- down` symmetry with A1/A2/A3 fixtures | Each migration owns the objects it creates and drops, over-drops are rejected, and idempotent `CREATE`/`ADD ... IF NOT EXISTS` needs a named migration/rule exemption |
 | `tools/agent/stray-processes.sh` — enumerates by **working directory**, wired into `dispose.sh` and `worktree.sh done`, with a watched-red fixture | *"Leave the machine as you found it"*, which `dispose.sh` alone could not deliver: it takes down compose, and a shell blocked on a fifo is not a container. Watched red on a planted stray of F63's exact shape, watched green after the kill, and proved still reporting once the worktree directory was gone. The name-based check it replaced returned **0** against the same live process |
+| **the binding layer, the D6 pins and the typed figures are immutable once the thing above them is not a draft** — triggers on `cell_binding`, `platform_call`, `consolidation_input` and `submission_cell_value`, attempted in the delivery test **as the credential the deployed Secret carries** | #6, from the inside. An adversarial audit, not our own guards, found that D7 pins identifiers and never content: one UPDATE repointed a binding under a PUBLISHED version for every approved submission at once, one DELETE removed a D6 pin, and one INSERT into `submission_cell_value` while a form was UNDER_REVIEW became a **signed fact**. The fifteen-operation guard beside these greps for `permission denied` and uses `WHERE false`; **a BEFORE ROW trigger does not fire on a statement that matches no rows**, so these target real rows, expect the trigger's own word, and count their targets first — a probe over an empty set reads as a pass |
+| `approval.rendered_hash` — every cell an approved workbook rendered, recomputed nightly at the pinned watermark and compared | #6, from the outside, and the only control here that **enumerates no table, verb or grant**. The four triggers close the paths we can name; this is what catches the next one, and it already has — `submission_cell_value` was found by the detector, not by the audit. `valid_from` is deliberately **not** constrained at the database: the obvious trigger turns twenty existing fixtures red starting with the seed, and the evidence is in `packages/db/AGENTS.md`. A verification that finds drift and says nothing is the same as no verification, so the job raises `error` with the drifted submissions and `warn` for an approved submission it cannot speak for |
 | `container-licences` — Dockerfile inventory in `validate`, image package/asset inventory in `images` | Every Dockerfile, base image and install is declared; sorted OS package baselines and non-`node_modules` font/binary assets are compared, with adjacent licence/copyright files required. Human licence classification remains open |
+
+**A guard that depends on the environment must say so when it fails.** Four
+separate 401s in the delivery test were diagnosed by hand the same way — decode
+the token, subtract, compare with the 305 s ceiling (300 s of realm lifespan
+plus 5 s of clock tolerance). The fourth was `parent_token` at 311.87 s, and it
+fired seventy milliseconds after a line saying tokens had just been re-minted,
+so every signal on screen said *anything but expiry*. The trap now reports the
+age of every token still in scope and marks the one past the ceiling; it reads
+function locals, because bash scopes dynamically and the trap runs while those
+frames are still on the stack. **Patching the instance guarantees the next
+one** — fix the class in the same round.
 
 **Every guard ships with a negative fixture that has been watched to fail.** A
 check nobody has seen go red is not a check — break it on purpose, watch it, then

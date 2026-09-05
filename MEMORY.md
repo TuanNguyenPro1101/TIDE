@@ -23,7 +23,7 @@ Read it at the start of a session. Update it before handing the project back.
 
 ---
 
-## Current state — 2026-09-02
+## Current state — 2026-09-06
 
 **Two PoC tags are frozen and neither may move:** `poc-demo-1` (`e375657`) and
 `poc-demo-2` (`84caf1c`, the founder-selected D65 + redesigned-UX demonstration,
@@ -34,6 +34,19 @@ fixture.
 
 Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers live
 in `founder docs/TODO-DEPENDENCIES-2026-09-02.md`** — maintain them there.
+
+**Rule #6 became a control on 2026-09-05, and the rules are in
+`packages/db/AGENTS.md`, not here.** What that file does not carry: an
+adversarial audit, not our own guards, is what found that D7 pins identifiers
+and never content. Four write paths are now refused at the database and one is
+left detect-only on purpose, with the measurement behind that choice written
+into the package file. Read it before proposing a fifth trigger.
+
+**The delivery job's margin is the thing to watch, not its colour.** Recent
+green runs: 12m29s, 14m39s, 14m57s, 17m57s, **21m44s** against a 30-minute
+ceiling. It grew 21% on 2026-09-05 alone, and the run before D65 growing longer
+is what pushed `parent_token` past the 305 s token ceiling and turned CI red on
+an innocent commit. Every round that adds a proof spends this budget.
 
 **Phạm vi đã ký là Tổng công ty + 03 đơn vị** (`PTSC-Dinh-vi-Pham-vi-GD1.md`
 §4.3), 3–5 biểu mẫu, ≥2 kỳ thật. 18 đơn vị là ý định của founder, **chưa phải
@@ -50,21 +63,14 @@ Biểu mẫu thứ ba không thay thế được nó.
 Write-ups: `REPORT-PERFORMANCE-LINE-F38-F46.md`, `REPORT-F47.md`,
 `REPORT-F48.md`. Only what is not in them:
 
-**B2 is product source** — `coarse_candidates` in `binding.repository.ts` is the
-`LATERAL DISTINCT ON` form, on **both** entry points. F48 proves `fromDatabase`
-and `fromTransaction` run the same SQL, so the pre-F44 note that "B2 never runs
-on the write path" is dead; it described F41's measurement decorator only.
-
-**`STRUCTURAL_CEILING = 460_000` is not a B2 number** — it sums the *maximum*
-loops per partition, so reading it as B2's cost concludes the opposite.
-
-**Auto-analyse still flips the plan; B2 made it not matter, not go away.** It
-fires around the **fourth** org-structure version — an ordinary reorg. The slow
-plan is not production's default and the table is not permanently unanalysed; I
-asserted both and both were wrong.
-
-**Exact-two concurrency in F35 is a validity witness, not a D28 invariant** — D28
-defines a load-shed *ceiling*, so one session means the race was not exercised.
+Four assertions of mine that were wrong, kept because the correction is the
+useful part: **B2 is product source** on both entry points (F48 proves
+`fromDatabase` and `fromTransaction` run the same SQL); **`STRUCTURAL_CEILING =
+460_000` is not a B2 number**, it sums the *maximum* loops per partition;
+**auto-analyse still flips the plan** around the fourth org-structure version,
+so the slow plan is not production's default and the table is not permanently
+unanalysed; and **exact-two concurrency in F35 is a validity witness, not a D28
+invariant**, because D28 defines a load-shed *ceiling*.
 
 **The queued path's cost was a two-second poll, and the line is closed — F49
 through F55, 2026-08-31 to 09-01.** Full write-ups in `REPORT-F49.md` through
@@ -77,20 +83,12 @@ through F55, 2026-08-31 to 09-01.** Full write-ups in `REPORT-F49.md` through
 - **`notify` alone is 25× worse, not equivalent.** `beenNotified` resets before
   each fetch, a backlog produces no new NOTIFY, and `notifyPollingInterval`
   defaults to `max(30000, base)`. Measured: 29,203 ms between jobs.
-- **`createQueue` is `ON CONFLICT DO NOTHING`** — its options are discarded for
-  any queue that already exists. Call `updateQueue` too, and prove it with
-  behaviour, never with an argument assertion.
 - **Memory was never the constraint.** Admission 1→4 spans **3.97 Mi**; idle
   baseline is 131 Mi and C3's marginal cost is 13–17 Mi. Four rounds treated it
   as the deciding variable.
 - **A pod holds 30 connections** — Kysely 10 plus two pg-boss pools that build
   their own and were invisible from the chart. The formula PTSC provisions
   against lives in `deploy/database-roles.md`.
-
-Three fixtures in this line were green when they should have been red. All three
-are now **rules in `AGENTS.md`** — a prescribed shape is still yours to
-interrogate, an instrument must own the work it measures, and two guards can
-leave the seam between them unguarded.
 
 Hardware can be requested to fit the need (founder, 2026-08-31), so we choose
 the envelope, measure it and hand PTSC the requirement — B1.5, done 2026-09-01.
@@ -99,45 +97,31 @@ the envelope, measure it and hand PTSC the requirement — B1.5, done 2026-09-01
 
 **Any asset added to the web image needs a `container-licences.json` entry**
 with a notice file beside it, or the `images` job goes red. Brand PNGs live in
-`apps/web/public/brand/`; the light-surface constraint is a comment in
-`styles.css`.
+`apps/web/public/brand/`.
 
-**B2.3 and B2.4 are closed** (F47, F53, F54). `/readyz` checks the database
-live, requires `submitStartup === 'connected'`, and carries a **runtime
-heartbeat** beside `startup` — `boss.getQueue()` every 60 s on both queues,
-returning the backlog counts from the same call. The heartbeat **reports and
-does not gate**, deliberately: with one replica a second gate driven by a
-periodic probe turns a blip into a continuous 503.
+**B2.3 and B2.4 are closed** (F47, F53, F54) — details in
+`PLAN-PoC-Pilot.md` §B2. The one thing not written there: the heartbeat
+**reports and does not gate**, deliberately, because with one replica a second
+gate driven by a periodic probe turns a blip into a continuous 503.
 
-**B2.8, found by F47 and deliberately unfixed:** `submit-coordinator.service.ts`
-commits `PROCESSING` before it enqueues, `enqueue` throws `QUEUE_UNAVAILABLE`,
-and the only reconciler runs inside the queue service after the boss starts, so
-with pg-boss down a load-shed submit can strand. `submission` is **Ask first**.
-F53 narrowed it — `/readyz` no longer reports ready through the ~31 s retry
-window — but the two-commit gap is still there.
+**B2.8 is measured, bounded and deliberately deferred** — full reasoning in
+`PLAN-PoC-Pilot.md` §B2. Closing it properly means an atomic claim-and-enqueue,
+which is `packages/db` and the `submission` state machine: **Ask first**.
 
 **Cash-flow consolidation is `FULL` regardless of `ownership_pct`** (PTSC via
 founder, 2026-09-01), so the resolver's unweighted `SUM` is correct, not
 provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
-implements the other two. **There is still no way to correct an approved
-submission** — `supersedes_id` has no writer — and the founder chose manual
-database correction meanwhile, which makes B2.6's runbook a pilot blocker.
+implements the other two. F57 (2026-09-03) gave `supersedes_id` its writer, so an approved
+submission is corrected by opening a new version rather than by hand.
 
 **`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
 retry, threshold untouched; if it recurs it deserves its own round.
 
-**Every brief goes through a second model, and it keeps paying.** F47 and F48
-returned ten upheld blockers, four of them repeats of faults already in
-`CLAUDE.md`; F49's review found the queue-drain premise above was wrong. Do not
-drop the step.
-
 ### PoC readiness
 
-PoC 2's story was walked on its exact frozen SHA, including D65's negative and
-positive paths, consolidation refresh, cross-template flow, provenance, both
-downloads and the redesigned desktop screens
-(`founder docs/REPORT-POC-DEMO-2-2026-08-28.md`). The earlier full E2E record is
-in `founder docs/REPORT-UAT-E2E-2026-08-24.md`.
+PoC 2's story was walked on its exact frozen SHA
+(`REPORT-POC-DEMO-2-2026-08-28.md`); the earlier full E2E record is in
+`REPORT-UAT-E2E-2026-08-24.md`.
 
 PoC performance is visible but not blocking under the measured demo shape, and
 the demo database leaves `entity_edge` **unanalysed** — the fast side of the plan
@@ -175,21 +159,17 @@ real.
 
 ## Performance evidence that still governs F31
 
-`resolveBindings` runs on every form open, submit, approval and export. All
-figures come from fresh private PostgreSQL 17 databases with the real
-101-binding demo workbook. **Conditions matter: never combine numbers from
-different volumes, statistics states, Node versions or sessions.**
-
-### What is established
+`resolveBindings` runs on every form open, submit, approval and export.
+**Conditions matter: never combine numbers from different volumes, statistics
+states, Node versions or sessions.**
 
 - The pathology is the planner's treatment of a **three-row `entity_edge`
-  table**, not a large hierarchy table. Adding only `ANALYZE entity_edge` flips
-  the plan; catalogue-wide `ANALYZE` is **not** a repair — it made one volume
-  ~33× slower, so routine DBA maintenance could expose the bad plan.
-- Non-monotonic results are three distinct plan shapes, not noise. More data did
-  not make one plan faster; it selected another plan.
+  table**, not a large hierarchy table. `ANALYZE entity_edge` alone flips the
+  plan; catalogue-wide `ANALYZE` is **not** a repair — it made one volume ~33×
+  slower, so routine DBA maintenance could expose the bad plan.
+- Non-monotonic results are three distinct plan shapes, not noise.
 - The residual looks like **fixed execution cost** (~30 ms). Attribute that
-  constant before changing SQL; join method, sort and JIT are hypotheses.
+  constant before changing SQL.
 
 ### Candidates that failed and must not be relabelled
 
@@ -200,38 +180,22 @@ different volumes, statistics states, Node versions or sessions.**
   near-pass.** It is both a useful shape and a failed candidate.
 - **F32** and **F33** both failed the unchanged gates and were restored.
 
-### What F34–F36 settled
-
-F35 proved a **real** worker failure (`57014` under the 500m PostgreSQL cap),
-not a blind poll message; F36 supports **observer amplification** under that
-runner condition without proving a sole cause. F45 rebuilt both delivery legs —
-read them there.
-
 ### Measurement cautions specific to this work
 
-- `EXPLAIN ANALYZE` adds 14–55% overhead on plans with millions of node
-  executions. Time the statement separately.
-- **A plan rewrite can delete the node a structural counter locates.** Zero may
-  mean "unmeasurable", not "fixed".
-- The submit-size probe is narrower than its name: one bound cell per binding,
-  no formulas or labels. It measures resolution and fact writes, **not** a
-  5,000-cell workbook — do not extrapolate it linearly.
-
+`EXPLAIN ANALYZE` adds 14–55% overhead on plans with millions of node
+executions — time the statement separately. And the submit-size probe is
+narrower than its name: one bound cell per binding, no formulas or labels, so
+it measures resolution and fact writes rather than a 5,000-cell workbook. Do
+not extrapolate it linearly.
 ---
 
 ## Consolidation and submission policy
 
-**D65 policy is fully ratified (2026-08-25).** Issuance creates a visible
-`CONSOLIDATED/DRAFT` work item and explicit refresh may show partial figures.
-Submit and approval are both blocked until the pins exactly match every current
-approved direct child under the submission's `hv_id`; approval rechecks
-atomically. Refresh stays manual, and an approved historical consolidation stays
-frozen after a child revision.
-
-**Refresh is what pins child versions. Approval alone pins nothing.** The proven
-demonstration sequence: approve all units → `Làm mới dữ liệu hợp nhất` → verify
-every child pinned at version 1 and none missing → submit/review/approve the
-consolidated submission.
+**D65 policy is fully ratified (2026-08-25)** — issuance, refresh, the exact-set
+gate at submit and approval, and a frozen historical consolidation after a child
+revision. The walked sequence is in `UAT.md` and
+`REPORT-POC-DEMO-2-2026-08-28.md`. The one sentence worth repeating: **refresh
+is what pins child versions, and approval alone pins nothing.**
 
 Settled — do not reopen without a new client fact:
 
@@ -257,8 +221,6 @@ deliberately did **not** close:
 - Helm release history retains the old Secret; rollback to a pre-S5 revision
   restores the vulnerable manifest. Purging needs rotation and an operator
   decision.
-- `automountServiceAccountToken` is unset, so the API pod gets the default
-  ServiceAccount token.
 - The credential enumerator ran with one API replica; its all-pod path is
   unexercised at N > 1.
 
@@ -294,18 +256,7 @@ this file without writing them into one first.)*
 the delivery script two legs earlier. "Known red for one reason" does not mean
 the later proofs pass.
 
-**A prediction coming true does not confirm its mechanism.** Delivery went green
-after F28 was *rejected*; crediting its hypothesis would have been false,
-because none of its code shipped.
-
-**Read a hash for exactly what it covers.** F29's artefacts proved compiled SQL
-and EXPLAIN shared parameters *within one database*; they proved nothing about
-input identity across databases.
-
 **The delivery script's ERR trap is diagnostic, not its verdict.** A printed
 `FAILED at line N` may be a probe it catches and retries; only the final line
 distinguishes `completed and cleaned up` from `cleanup completed after failure`.
 
-**Performance probes are product code and need the same adversarial control.**
-Pipeline exit codes, stale browser DOM, undisposed engine sessions, stale
-artefacts and stray workers have each produced plausible but false findings.
