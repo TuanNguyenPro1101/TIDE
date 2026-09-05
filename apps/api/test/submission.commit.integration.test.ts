@@ -308,7 +308,7 @@ async function insertBindingReasonFixture(database: TideDatabase): Promise<void>
       ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
       ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${SEED_IDS.unitA}'::uuid`)},
       ${sql.raw(`'${SEED_IDS.months[8]}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
-      'UNDER_REVIEW', TIMESTAMPTZ '2026-02-04 08:00:00+00',
+      'DRAFT', TIMESTAMPTZ '2026-02-04 08:00:00+00',
       TIMESTAMPTZ '2026-02-03 08:00:00+00', TIMESTAMPTZ '2026-02-03 08:00:00+00',
       'UNIT', 1, TRUE
     )
@@ -340,6 +340,14 @@ async function insertBindingReasonFixture(database: TideDatabase): Promise<void>
       (${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}, 'Dòng tiền', 'B32',
        ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}, NULL, 'NUMBER', 'fixture-owner',
        TIMESTAMPTZ '2026-02-03 08:00:00+00', NULL)
+  `.execute(database);
+  // 0027 refuses a cell write to a submission that is not DRAFT or RETURNED,
+  // so the fixture types first and moves the state afterwards — the order the
+  // product itself works in.
+  await sql`
+    UPDATE submission
+       SET state = 'UNDER_REVIEW'
+     WHERE submission_id = ${sql.raw(`'${BINDING_REASON.submissionId}'::uuid`)}
   `.execute(database);
   await sql`
     INSERT INTO fact_value (
@@ -393,7 +401,7 @@ async function insertApprovalFixture(
       ${sql.raw(`'${fixture.submissionId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)},
       ${sql.raw(`'${SEED_IDS.templateVersion}'::uuid`)}, ${sql.raw(`'${entityId}'::uuid`)},
       ${sql.raw(`'${periodId}'::uuid`)}, ${sql.raw(`'${SEED_IDS.scenarioPlan}'::uuid`)},
-      'UNDER_REVIEW', TIMESTAMPTZ '2026-02-04 08:00:00+00',
+      'DRAFT', TIMESTAMPTZ '2026-02-04 08:00:00+00',
       TIMESTAMPTZ '2026-02-03 08:00:00+00', TIMESTAMPTZ '2026-02-03 08:00:00+00',
       'UNIT', 1, TRUE
     )
@@ -500,6 +508,46 @@ async function insertApprovalFixture(
          AND cell_ref = 'B32'
     `.execute(database);
   }
+  // 0027 refuses a cell write to a submission that is not DRAFT or RETURNED,
+  // so the fixture types first and moves the state afterwards — the order the
+  // product itself works in.
+  await sql`
+    UPDATE submission
+       SET state = 'UNDER_REVIEW'
+     WHERE submission_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
+  `.execute(database);
+}
+
+/**
+ * Change a typed figure after the form has left the unit's hands.
+ *
+ * 0027 refuses exactly this: a cell write to a submission that is not DRAFT or
+ * RETURNED. The fixtures below need it anyway, because what they are testing
+ * is what approval does when the stored figure and the stored reason disagree
+ * — a state the product can no longer reach, and reaching it is the fixture's
+ * job. The state is stepped back and restored around the write, so the
+ * submission is exactly as it was.
+ */
+async function rewritingCellsOutsideDraft<T>(
+  database: TideDatabase,
+  submissionId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const { rows: [before] } = await sql<{ state: string }>`
+    SELECT state FROM submission WHERE submission_id = ${sql.raw(`'${submissionId}'::uuid`)}
+  `.execute(database);
+  if (!before) throw new Error(`Fixture submission ${submissionId} was not found.`);
+  await sql`
+    UPDATE submission SET state = 'DRAFT' WHERE submission_id = ${sql.raw(`'${submissionId}'::uuid`)}
+  `.execute(database);
+  try {
+    return await run();
+  } finally {
+    await sql`
+      UPDATE submission SET state = ${before.state}
+       WHERE submission_id = ${sql.raw(`'${submissionId}'::uuid`)}
+    `.execute(database);
+  }
 }
 
 describe('submission submit and approve against seeded PostgreSQL', () => {
@@ -575,12 +623,14 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
        WHERE submission_id = ${sql.raw(`'${SUBMIT_STALE_REASON.submissionId}'::uuid`)}
          AND cell_ref = 'B32'
     `.execute(database);
-    await sql`
-      UPDATE submission_cell_value
-         SET raw_value = '4242', reason = 'Unit-specific explanation for the changed adjustment.'
-       WHERE submission_id = ${sql.raw(`'${UNIT_REASON.submissionId}'::uuid`)}
-         AND cell_ref = 'B32'
-    `.execute(database);
+    await rewritingCellsOutsideDraft(database, UNIT_REASON.submissionId, async () => {
+      await sql`
+        UPDATE submission_cell_value
+           SET raw_value = '4242', reason = 'Unit-specific explanation for the changed adjustment.'
+         WHERE submission_id = ${sql.raw(`'${UNIT_REASON.submissionId}'::uuid`)}
+           AND cell_ref = 'B32'
+      `.execute(database);
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -957,12 +1007,14 @@ describe('submission submit and approve against seeded PostgreSQL', () => {
     // stored reason onto a *different* number would produce a signed
     // adjustment whose stated justification is about some other figure.
     await insertApprovalFixture(database, STALE_REASON);
-    await sql`
-      UPDATE submission_cell_value
-         SET raw_value = '4242'
-       WHERE submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
-         AND cell_ref = 'B32'
-    `.execute(database);
+    await rewritingCellsOutsideDraft(database, STALE_REASON.submissionId, async () => {
+      await sql`
+        UPDATE submission_cell_value
+           SET raw_value = '4242'
+         WHERE submission_id = ${sql.raw(`'${STALE_REASON.submissionId}'::uuid`)}
+           AND cell_ref = 'B32'
+      `.execute(database);
+    });
 
     await expect(service().approve(STALE_REASON.submissionId, {
       userId: 'stale-reason-approver',

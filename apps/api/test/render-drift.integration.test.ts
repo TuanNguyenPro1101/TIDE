@@ -248,29 +248,6 @@ describe('D7-GAP — an approved render is recomputed and compared', () => {
     expect(report.verifiedCount).toBe(1);
   }, 180_000);
 
-  // 0026 refuses the two writes the audit found — a repointed binding under a
-  // published version, a deleted D6 pin — so neither is reachable here any
-  // more, and both moved to the write-path fixture as refusals. This one is
-  // still open, and nobody listed it: `submission_cell_value` carries full
-  // CRUD for tide_app, `patchDraftCells` refuses an approved submission in
-  // application code only, and the resolver reads the overlay of whichever
-  // submission is current. The detector was told about this no more than it
-  // was told about the other three.
-  it('reports drift when the draft overlay of an approved submission is rewritten', async () => {
-    await sql`
-      INSERT INTO submission_cell_value (
-        submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by
-      ) VALUES (
-        ${uuid(SEED_IDS.submissions.consolidated)}, 'Dòng tiền', 'B7',
-        ${uuid(SEED_IDS.tenant)}, '424242000', 'NUMBER', 'drift-attacker'
-      )
-    `.execute(testDatabase.database);
-
-    const report = await drift().verify();
-    expect(report.drift.map((finding) => finding.submissionId))
-      .toEqual([SEED_IDS.submissions.consolidated]);
-    expect(report.verifiedCount).toBe(0);
-  }, 180_000);
   // The alarm is the deliverable of the scheduled half. A verification that
   // finds a moved figure and says nothing is the same as no verification, and
   // the level decides whether anyone is woken.
@@ -283,12 +260,22 @@ describe('D7-GAP — an approved render is recomputed and compared', () => {
     expect(clean[0]!.message).toContain('render_drift_verified');
     expect(clean[0]!.message).toContain('"unverifiableCount":3');
 
+    // The backdated insert, because it is the one path left open by design:
+    // rule #1 permits INSERT, and 0026/0027 close the write paths that could
+    // be closed. A detector whose only witness was a path the database now
+    // refuses would be testing nothing reachable.
     await sql`
-      INSERT INTO submission_cell_value (
-        submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
       ) VALUES (
-        ${uuid(SEED_IDS.submissions.consolidated)}, 'Dòng tiền', 'B7',
-        ${uuid(SEED_IDS.tenant)}, '515151000', 'NUMBER', 'drift-attacker'
+        gen_random_uuid(), ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.unitA)},
+        ${uuid(SEED_IDS.months[0]!)}, ${uuid(SEED_IDS.indicators.cashReceipts)},
+        ${uuid(SEED_IDS.scenarioPlan)}, ${uuid(SEED_IDS.emptyTuple)}, 2026,
+        'INPUT', 'drift-alarm', 515151000, 'VND',
+        TIMESTAMPTZ ${sql.lit(CHILD_WATERMARK)}, 'drift-attacker', NULL, NULL,
+        'D7-GAP witness: a backdated insert behind an approved watermark.'
       )
     `.execute(testDatabase.database);
 

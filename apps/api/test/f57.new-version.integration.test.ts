@@ -72,6 +72,14 @@ describe('F57 approved submission revision', () => {
       INSERT INTO tenant (tenant_id, code, name)
       VALUES (${uuid(foreignTenant)}, 'F57_FOREIGN', 'F57_FOREIGN')
     `.execute(testDatabase.database);
+    // The predecessor is the seeded APPROVED submission, and 0027 refuses a
+    // cell write to anything but a DRAFT or RETURNED form. The unit typed
+    // these before approval, so the fixture steps the state back to say so and
+    // restores it — what is under test is the *copy* onto the successor.
+    await sql`
+      UPDATE submission SET state = 'DRAFT'
+       WHERE submission_id = ${uuid(predecessor.submissionId)}
+    `.execute(testDatabase.database);
     await sql`
       INSERT INTO submission_cell_value (
         submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type,
@@ -82,6 +90,10 @@ describe('F57 approved submission revision', () => {
         (${uuid(predecessor.submissionId)}, ${sheetName}, 'B32', ${uuid(SEED_IDS.tenant)},
          '600000000', 'NUMBER', 'f57-adjustment-owner', TIMESTAMPTZ '2026-01-30 08:01:00+00',
          'F57 adjustment fixture reason.')
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission SET state = 'APPROVED'
+       WHERE submission_id = ${uuid(predecessor.submissionId)}
     `.execute(testDatabase.database);
     await sql`
       INSERT INTO submission_cell_value (

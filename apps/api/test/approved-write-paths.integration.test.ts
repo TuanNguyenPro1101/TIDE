@@ -209,4 +209,82 @@ describe('D7-GAP — writes under a published template and an approved pin', () 
     await approve(SEED_IDS.submissions.unitB);
     await approve(SEED_IDS.submissions.unitC);
   }
+  // F72 — the fourth surface, and the one the adversarial audit did not find:
+  // 0025's drift detector did. `submission_cell_value` holds the figures the
+  // unit typed, `0008` grants tide_app full CRUD on it, and the rule saying
+  // when they may change lived only in application code. The resolver reads
+  // the overlay whatever the state, so a swapped row moves the rendered
+  // figure — and swapped *before* approval it becomes a signed fact.
+  it('refuses to let tide_app rewrite the typed figures of a submission under review', async () => {
+    await sql`
+      UPDATE submission SET state = 'UNDER_REVIEW'
+       WHERE submission_id = ${uuid(SEED_IDS.submissions.unitA)}
+    `.execute(testDatabase.database);
+    const before = await typedCells(SEED_IDS.submissions.unitA);
+    expect(before.length).toBeGreaterThan(0);
+
+    await expect(sql`
+      UPDATE submission_cell_value SET raw_value = '424242'
+       WHERE submission_id = ${uuid(SEED_IDS.submissions.unitA)}
+    `.execute(applicationDatabase)).rejects.toThrow(/refused/);
+    await expect(sql`
+      DELETE FROM submission_cell_value
+       WHERE submission_id = ${uuid(SEED_IDS.submissions.unitA)}
+    `.execute(applicationDatabase)).rejects.toThrow(/refused/);
+
+    expect(await typedCells(SEED_IDS.submissions.unitA)).toEqual(before);
+  }, 120_000);
+
+  it('refuses to let tide_app add a typed figure to an approved submission', async () => {
+    await approve(SEED_IDS.submissions.unitA);
+
+    await expect(sql`
+      INSERT INTO submission_cell_value (
+        submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by
+      ) VALUES (
+        ${uuid(SEED_IDS.submissions.unitA)}, 'Dòng tiền', 'B7',
+        ${uuid(SEED_IDS.tenant)}, '424242', 'NUMBER', 'write-path-attacker'
+      )
+    `.execute(applicationDatabase)).rejects.toThrow(/refused/);
+  }, 120_000);
+
+  // The control, and it must cover **both** editable states: the rule permits
+  // DRAFT and RETURNED, and a trigger that refused either would break the
+  // product outright — RETURNED is where a unit fixes what a reviewer sent
+  // back, which is the busiest writing there is.
+  it('still lets a draft and a returned form take a typed figure', async () => {
+    const { rows: states } = await sql<{ submission_id: string; state: string }>`
+      SELECT submission_id, state FROM submission
+       WHERE submission_id IN (${uuid(SEED_IDS.submissions.unitA)}, ${uuid(SEED_IDS.submissions.unitB)})
+       ORDER BY submission_id
+    `.execute(testDatabase.database);
+    expect(states.map((row) => row.state)).toEqual(['DRAFT', 'RETURNED']);
+
+    for (const submissionId of [SEED_IDS.submissions.unitA, SEED_IDS.submissions.unitB]) {
+      await sql`
+        INSERT INTO submission_cell_value (
+          submission_id, sheet_name, cell_ref, tenant_id, raw_value, value_type, updated_by
+        ) VALUES (
+          ${uuid(submissionId)}, 'Dòng tiền', 'B7',
+          ${uuid(SEED_IDS.tenant)}, '777777', 'NUMBER', 'write-path-preparer'
+        )
+        ON CONFLICT (submission_id, sheet_name, cell_ref) DO UPDATE SET raw_value = '777777'
+      `.execute(applicationDatabase);
+
+      const { rows: written } = await sql<{ raw_value: string }>`
+        SELECT raw_value FROM submission_cell_value
+         WHERE submission_id = ${uuid(submissionId)} AND cell_ref = 'B7'
+      `.execute(testDatabase.database);
+      expect(written[0]?.raw_value).toBe('777777');
+    }
+  }, 120_000);
+
+  async function typedCells(submissionId: string) {
+    const { rows } = await sql<{ cell_ref: string; raw_value: string | null }>`
+      SELECT cell_ref, raw_value FROM submission_cell_value
+       WHERE submission_id = ${uuid(submissionId)}
+       ORDER BY cell_ref
+    `.execute(testDatabase.database);
+    return rows;
+  }
 });

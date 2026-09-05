@@ -4066,7 +4066,7 @@ d7_gap_expect_refusal() {
 
 prove_approved_write_paths_refused() {
   local database_url database_user database_password
-  local published_bindings published_versions approved_pins
+  local published_bindings published_versions approved_pins signed_cells
 
   database_url="$(kubectl get secret "${RELEASE_NAME}-tide-api-secrets" \
     --namespace "$NAMESPACE" \
@@ -4091,11 +4091,13 @@ prove_approved_write_paths_refused() {
     "SELECT count(*) FROM template_version WHERE status <> 'DRAFT';")"
   approved_pins="$(d7_gap_count "$database_user" "$database_password" \
     "SELECT count(*) FROM consolidation_input ci JOIN submission s ON s.submission_id = ci.consolidated_submission_id AND s.tenant_id = ci.tenant_id WHERE s.state = 'APPROVED';")"
-  if [ "${published_bindings:-0}" -lt 1 ] || [ "${published_versions:-0}" -lt 1 ] || [ "${approved_pins:-0}" -lt 1 ]; then
-    echo "[delivery-test] D7-GAP has nothing to refuse: bindings=${published_bindings} versions=${published_versions} pins=${approved_pins}" >&2
+  signed_cells="$(d7_gap_count "$database_user" "$database_password" \
+    "SELECT count(*) FROM submission_cell_value c JOIN submission s ON s.submission_id = c.submission_id AND s.tenant_id = c.tenant_id WHERE s.state NOT IN ('DRAFT', 'RETURNED');")"
+  if [ "${published_bindings:-0}" -lt 1 ] || [ "${published_versions:-0}" -lt 1 ] || [ "${approved_pins:-0}" -lt 1 ] || [ "${signed_cells:-0}" -lt 1 ]; then
+    echo "[delivery-test] D7-GAP has nothing to refuse: bindings=${published_bindings} versions=${published_versions} pins=${approved_pins} cells=${signed_cells}" >&2
     return 1
   fi
-  echo "[delivery-test] D7-GAP targets: publishedBindings=${published_bindings} publishedVersions=${published_versions} approvedPins=${approved_pins}"
+  echo "[delivery-test] D7-GAP targets: publishedBindings=${published_bindings} publishedVersions=${published_versions} approvedPins=${approved_pins} nonDraftCells=${signed_cells}"
 
   d7_gap_expect_refusal "$database_user" "$database_password" 'cell-binding-update' \
     "BEGIN; UPDATE cell_binding SET period_offset = period_offset + 1 WHERE tv_id IN (SELECT tv_id FROM template_version WHERE status <> 'DRAFT'); ROLLBACK;" || return 1
@@ -4103,6 +4105,10 @@ prove_approved_write_paths_refused() {
     "BEGIN; INSERT INTO platform_call (call_id, tv_id, tenant_id, sheet_name, cell_ref, fn_name, args_json, call_key) SELECT gen_random_uuid(), tv_id, tenant_id, 'D7GAP', 'A1', 'TIDE_LOOKUP', '[]'::jsonb, 'd7-gap-witness' FROM template_version WHERE status <> 'DRAFT' LIMIT 1; ROLLBACK;" || return 1
   d7_gap_expect_refusal "$database_user" "$database_password" 'consolidation-pin-delete' \
     "BEGIN; DELETE FROM consolidation_input ci USING submission s WHERE s.submission_id = ci.consolidated_submission_id AND s.tenant_id = ci.tenant_id AND s.state = 'APPROVED'; ROLLBACK;" || return 1
+  # F72 — the typed figures of a form that has left the unit's hands. Swapped
+  # before approval they become a signed fact, which no control detects.
+  d7_gap_expect_refusal "$database_user" "$database_password" 'typed-cell-update' \
+    "BEGIN; UPDATE submission_cell_value c SET raw_value = '424242' FROM submission s WHERE s.submission_id = c.submission_id AND s.tenant_id = c.tenant_id AND s.state NOT IN ('DRAFT', 'RETURNED'); ROLLBACK;" || return 1
 }
 
 # D7-GAP — the nightly render-drift verification is a new path, and a path that

@@ -123,6 +123,13 @@ The suite never writes to the development database. CI runs it against a
     blanket `REVOKE` on `consolidation_input` breaks the product:
     `refreshConsolidationInputs` deletes and re-inserts the whole pin set, and
     it is the only way that set is ever built.
+  - **`submission_cell_value` is writable only while its submission is DRAFT or
+    RETURNED** (`0027`) — `isSubmissionCellEditable`, moved out of application
+    code. The resolver reads the overlay whatever the state
+    (`binding.service.ts:875`), so a swapped row after approval makes the
+    approved form contradict the fact store, and a swapped row *before* it
+    becomes a signed `fact_value` — permanent, and undetectable, because the
+    render hash has no baseline until the poisoned approval has happened.
   - `approval.rendered_hash` records every cell the approved workbook rendered
     (`0025`), and `RenderDriftService` recomputes it at the pinned watermark.
     **It enumerates no table, verb or grant**, which is the whole point: the

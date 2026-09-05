@@ -176,6 +176,9 @@ async function insertSubmission(input: {
   readonly values?: readonly number[];
 }): Promise<void> {
   const { database, submissionId, periodId, state, entityId = SEED_IDS.unitA, values = [] } = input;
+  // Created DRAFT and moved afterwards, in the product's own order: a unit
+  // types while the form is a draft, and 0027 refuses a cell write to a
+  // submission in any other state.
   await sql`
     INSERT INTO submission (
       submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
@@ -183,11 +186,22 @@ async function insertSubmission(input: {
     ) VALUES (
       ${uuid(submissionId)}, ${uuid(SEED_IDS.tenant)}, ${uuid(TEMPLATE_VERSION_ID)},
       ${uuid(entityId)}, ${uuid(periodId)}, ${uuid(SEED_IDS.scenarioPlan)},
-      ${state}, TIMESTAMPTZ '2026-12-01 08:00:00+00',
-      ${state === 'UNDER_REVIEW' ? sql`TIMESTAMPTZ '2026-12-01 08:00:00+00'` : sql`NULL`},
+      'DRAFT', TIMESTAMPTZ '2026-12-01 08:00:00+00', NULL,
       TIMESTAMPTZ '2026-12-01 08:00:00+00', 'UNIT', 1, NULL, TRUE
     )
   `.execute(database);
+
+  for (const [index, value] of values.entries()) {
+    await sql`
+      INSERT INTO submission_cell_value (
+        submission_id, sheet_name, cell_ref, tenant_id, raw_value,
+        value_type, updated_by, updated_at
+      ) VALUES (
+        ${uuid(submissionId)}, ${SHEET}, ${CELL_REFS[index]}, ${uuid(SEED_IDS.tenant)},
+        ${String(value)}, 'NUMBER', 'period-fixture-user', TIMESTAMPTZ '2026-12-31 08:00:00+00'
+      )
+    `.execute(database);
+  }
 
   if (state === 'UNDER_REVIEW') {
     const snapshotId = randomUUID();
@@ -204,21 +218,11 @@ async function insertSubmission(input: {
     `.execute(database);
     await sql`
       UPDATE submission
-         SET snapshot_id = ${uuid(snapshotId)}
+         SET snapshot_id = ${uuid(snapshotId)},
+             state = 'UNDER_REVIEW',
+             submitted_at = TIMESTAMPTZ '2026-12-01 08:00:00+00'
        WHERE submission_id = ${uuid(submissionId)}
          AND tenant_id = ${uuid(SEED_IDS.tenant)}
-    `.execute(database);
-  }
-
-  for (const [index, value] of values.entries()) {
-    await sql`
-      INSERT INTO submission_cell_value (
-        submission_id, sheet_name, cell_ref, tenant_id, raw_value,
-        value_type, updated_by, updated_at
-      ) VALUES (
-        ${uuid(submissionId)}, ${SHEET}, ${CELL_REFS[index]}, ${uuid(SEED_IDS.tenant)},
-        ${String(value)}, 'NUMBER', 'period-fixture-user', TIMESTAMPTZ '2026-12-31 08:00:00+00'
-      )
     `.execute(database);
   }
 }
