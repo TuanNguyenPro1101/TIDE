@@ -111,6 +111,23 @@ The suite never writes to the development database. CI runs it against a
 - `audit_log` is hash-chained, and `UPDATE`/`DELETE` are revoked from the
   application role in a migration (D13). Proving immutability technically is
   the point; a promise is not a control.
+- **D7 pins identifiers, so rule #6 needs more than D7.** `tv_id` and
+  `fact_watermark` say *which* template version and *which* moment; neither
+  says what those resolved to, and every table the resolver walks in between
+  carries CRUD for `tide_app`. Two controls stand on that, and a change to
+  either is Ask first:
+  - `cell_binding` and `platform_call` are **immutable once their
+    `template_version` leaves `DRAFT`**, and `consolidation_input` is immutable
+    once its consolidated `submission` is `APPROVED` — triggers, not grants,
+    because both rules are conditional on another table's row (`0026`). A
+    blanket `REVOKE` on `consolidation_input` breaks the product:
+    `refreshConsolidationInputs` deletes and re-inserts the whole pin set, and
+    it is the only way that set is ever built.
+  - `approval.rendered_hash` records every cell the approved workbook rendered
+    (`0025`), and `RenderDriftService` recomputes it at the pinned watermark.
+    **It enumerates no table, verb or grant**, which is the whole point: the
+    controls above close the paths we can name, and this one is what catches
+    the next one. Never make the drift record depend on a list.
 - Business dimensions live in `dimension` + `dimension_member` (D1).
   `entity`, `period`, `indicator`, `scenario`, `currency` keep their own tables.
 - The org tree is versioned — `hierarchy_version` + `entity_edge` with
