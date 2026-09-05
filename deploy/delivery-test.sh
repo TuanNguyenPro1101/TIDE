@@ -135,6 +135,28 @@ new_idempotency_key() {
   node -e 'process.stdout.write(require("node:crypto").randomUUID())'
 }
 
+f63_assert_submit_contended_response() {
+  local status="$1"
+  local response_file="$2"
+  F63_RESPONSE_STATUS="$status" F63_RESPONSE_FILE="$response_file" node -e '
+    const fs = require("node:fs");
+    const response = JSON.parse(fs.readFileSync(process.env.F63_RESPONSE_FILE, "utf8"));
+    if (process.env.F63_RESPONSE_STATUS !== "503"
+      || response.error?.code !== "SUBMIT_CONTENDED"
+      || response.error?.messageKey !== "submission.error.submitContended") process.exit(1);
+  '
+}
+
+f63_response_validator_probe() {
+  local old_response="$TMP_DIR/f63-old-409-conflict.body"
+  printf '%s\n' '{"error":{"code":"CONFLICT","messageKey":"submission.error.conflict","params":{}}}' > "$old_response"
+  if f63_assert_submit_contended_response 409 "$old_response"; then
+    echo '[delivery-test] F63 old 409/CONFLICT fixture was incorrectly accepted' >&2
+    return 1
+  fi
+  echo '[delivery-test] F63_RED_3_OLD_409_FIXTURE=REJECTED status=409 code=CONFLICT'
+}
+
 # D28 fallback 4: a submit that outruns the hard timeout answers 201 and leaves
 # the submission in PROCESSING while the queue finishes it. That is not an edge
 # case here — the demo form is 101 bindings and takes 761 ms on an M4, and it
@@ -3328,6 +3350,46 @@ upgrade_submit_timeout() {
   wait_for_ingress_consecutive api /api/healthz 5
 }
 
+f63_read_submit_settings() {
+  kubectl exec --namespace "$NAMESPACE" --request-timeout=15s \
+    deployment/"$RELEASE_NAME-tide-api" -- node -e '
+      const { loadEnvironment } = require("/app/dist/config.js");
+      const environment = loadEnvironment();
+      process.stdout.write(JSON.stringify({
+        submitTimeoutMs: environment.SUBMIT_TIMEOUT_MS,
+        submitMaxConcurrentRecalculations: environment.SUBMIT_MAX_CONCURRENT_RECALCULATIONS,
+      }));
+    '
+}
+
+f63_assert_submit_settings() {
+  local expected_timeout="$1"
+  local expected_ceiling="$2"
+  local actual=''
+  if ! actual="$(f63_read_submit_settings)"; then
+    echo '[delivery-test] F63 could not read submit settings inside the API container' >&2
+    return 1
+  fi
+  echo "[delivery-test] F63 submit settings in container: ${actual}"
+  F63_SETTINGS="$actual" F63_EXPECTED_TIMEOUT="$expected_timeout" F63_EXPECTED_CEILING="$expected_ceiling" node -e '
+    const settings = JSON.parse(process.env.F63_SETTINGS);
+    if (settings.submitTimeoutMs !== Number(process.env.F63_EXPECTED_TIMEOUT)
+      || settings.submitMaxConcurrentRecalculations !== Number(process.env.F63_EXPECTED_CEILING)) process.exit(1);
+  '
+}
+
+f63_release_holder() {
+  if [ "${F63_HOLDER_FD_OPEN:-0}" -eq 1 ]; then
+    printf 'ROLLBACK;\n' >&8 2>/dev/null || true
+    exec 8>&-
+    F63_HOLDER_FD_OPEN=0
+  fi
+  if [ -n "${F63_HOLDER_PID:-}" ]; then
+    wait "$F63_HOLDER_PID" >/dev/null 2>&1 || true
+    F63_HOLDER_PID=''
+  fi
+}
+
 registry_exists() {
   k3d registry list 2>/dev/null | awk -v expected="$REGISTRY_NAME" \
     '$1 == expected || $1 == "k3d-" expected { found = 1 } END { exit(found ? 0 : 1) }'
@@ -3435,6 +3497,7 @@ cleanup() {
   status=$?
   set +e
   trap - EXIT ERR
+  f63_release_holder
 
   echo "[delivery-test] cleaning Helm release and namespace"
   helm uninstall "$RELEASE_NAME" --namespace "$NAMESPACE" --wait --timeout 120s >/dev/null 2>&1 || true
@@ -6735,6 +6798,196 @@ prove_d65_consolidation() {
     'D65 consolidated submit/review/approval through ingress'
 }
 
+prove_f63_submit_contended() {
+  local unit_token="$1"
+  local submission_id="$2"
+  local event_id="$(new_idempotency_key)"
+  local holder_fifo="$TMP_DIR/f63-holder.fifo"
+  local holder_output="$TMP_DIR/f63-holder.output"
+  local holder_error="$TMP_DIR/f63-holder.error"
+  local winner_response="$TMP_DIR/f63-winner.body"
+  local winner_error="$TMP_DIR/f63-winner.error"
+  local winner_status_file="$TMP_DIR/f63-winner.status"
+  local loser_response="$TMP_DIR/f63-loser.body"
+  local loser_error="$TMP_DIR/f63-loser.error"
+  local loser_status_file="$TMP_DIR/f63-loser.status"
+  local winner_pid=''
+  local loser_pid=''
+  local holder_ready=0
+  local wait_observed=0
+  local wait_receipt=''
+  local winner_status=''
+  local loser_status=''
+  local event_count=''
+  local wait_query="SELECT count(*)::text, coalesce(max(wait_event_type), ''), coalesce(max(wait_event), '')
+      FROM pg_stat_activity
+     WHERE datname = current_database()
+       AND usename = 'tide_runtime'
+       AND state = 'active'
+       AND wait_event_type = 'Lock'
+       AND query ILIKE '%INSERT INTO submission_event%'
+       AND query ILIKE '%ON CONFLICT (event_id)%';"
+
+  F63_HOLDER_FD_OPEN=0
+  F63_HOLDER_PID=''
+  rm -f "$holder_fifo" "$holder_output" "$holder_error" \
+    "$winner_response" "$winner_error" "$winner_status_file" \
+    "$loser_response" "$loser_error" "$loser_status_file"
+
+  if ! upgrade_submit_timeout 15000 1; then
+    echo '[delivery-test] F63 could not apply submit settings 15000 1' >&2
+    return 1
+  fi
+  f63_assert_submit_settings 15000 1
+
+  if ! mkfifo "$holder_fifo"; then
+    echo '[delivery-test] F63 could not create the holder FIFO' >&2
+    return 1
+  fi
+  (
+    exec 8>&-
+    kubectl exec -i --namespace "$NAMESPACE" deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --set=ON_ERROR_STOP=1 --tuples-only --no-align --pset=pager=off \
+        < "$holder_fifo" > "$holder_output" 2> "$holder_error"
+  ) &
+  F63_HOLDER_PID="$!"
+  if ! exec 8> "$holder_fifo"; then
+    echo '[delivery-test] F63 could not open the holder FIFO writer' >&2
+    f63_release_holder
+    return 1
+  fi
+  F63_HOLDER_FD_OPEN=1
+  printf "BEGIN;\nINSERT INTO submission_event (event_id, submission_id, tenant_id, from_state, to_state, actor, comment) VALUES ('%s'::uuid, '%s'::uuid, '%s'::uuid, 'DRAFT', 'PROCESSING', 'f63-holder', NULL);\nSELECT 'F63_HOLDER_INSERTED';\n" \
+    "$event_id" "$submission_id" "$F35_DELIVERY_TENANT_ID" >&8
+  for _ in $(seq 1 200); do
+    if grep -Fq 'F63_HOLDER_INSERTED' "$holder_output" 2>/dev/null; then
+      holder_ready=1
+      break
+    fi
+    if ! kill -0 "$F63_HOLDER_PID" 2>/dev/null; then
+      echo '[delivery-test] F63 holder psql exited before the insert marker' >&2
+      sed -n '1,8p' "$holder_error" >&2 || true
+      f63_release_holder
+      return 1
+    fi
+    sleep 0.05
+  done
+  if [ "$holder_ready" -ne 1 ]; then
+    echo '[delivery-test] F63 holder did not prove its insert before the winner started' >&2
+    f63_release_holder
+    return 1
+  fi
+  echo '[delivery-test] F63 holder insert completed before winner started'
+
+  curl --silent --show-error --connect-timeout 2 --max-time 60 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${event_id}\",\"comment\":\"F63 delivery contention witness.\"}" \
+    --output "$winner_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 8>&- \
+    > "$winner_status_file" 2> "$winner_error" &
+  winner_pid="$!"
+
+  for _ in $(seq 1 120); do
+    wait_receipt="$(kubectl exec --namespace "$NAMESPACE" --request-timeout=15s deployment/postgresql -- \
+      env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+        psql --host=127.0.0.1 --username=tide --dbname=tide --tuples-only --no-align \
+          --field-separator='|' --pset=pager=off --command="$wait_query" 2>/dev/null \
+      | sed -n '1p' | tr -d '[:space:]' || true)"
+    if [[ "$wait_receipt" == 1\|Lock\|* ]]; then
+      wait_observed=1
+      echo "[delivery-test] F63_DELIVERY_WAIT_OBSERVED=YES pg_stat_activity=${wait_receipt}"
+      break
+    fi
+    if ! kill -0 "$winner_pid" 2>/dev/null; then
+      echo '[delivery-test] F63 winner exited before its event insert wait was observed' >&2
+      sed -n '1,8p' "$winner_error" >&2 || true
+      f63_release_holder
+      wait "$winner_pid" >/dev/null 2>&1 || true
+      return 1
+    fi
+    sleep 0.25
+  done
+  if [ "$wait_observed" -ne 1 ]; then
+    echo "[delivery-test] F63 did not observe the winner waiting in pg_stat_activity; last=${wait_receipt}" >&2
+    f63_release_holder
+    wait "$winner_pid" >/dev/null 2>&1 || true
+    return 1
+  fi
+
+  curl --silent --show-error --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${submission_id}\",\"idempotencyKey\":\"${event_id}\",\"comment\":\"F63 delivery contention witness.\"}" \
+    --output "$loser_response" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/submit" 8>&- \
+    > "$loser_status_file" 2> "$loser_error" &
+  loser_pid="$!"
+  if wait "$loser_pid"; then
+    :
+  else
+    echo '[delivery-test] F63 loser request could not complete' >&2
+    sed -n '1,8p' "$loser_error" >&2 || true
+    f63_release_holder
+    wait "$winner_pid" >/dev/null 2>&1 || true
+    return 1
+  fi
+  loser_status="$(tr -d '[:space:]' < "$loser_status_file")"
+  if [ "$loser_status" != '503' ] || ! f63_assert_submit_contended_response "$loser_status" "$loser_response"; then
+    echo "[delivery-test] F63 loser response was not HTTP 503/SUBMIT_CONTENDED: HTTP ${loser_status}" >&2
+    cat "$loser_response" >&2 || true
+    f63_release_holder
+    wait "$winner_pid" >/dev/null 2>&1 || true
+    return 1
+  fi
+  echo "[delivery-test] F63 loser through ingress: HTTP 503 code=SUBMIT_CONTENDED body=$(tr -d '\n' < "$loser_response")"
+
+  f63_release_holder
+  if wait "$winner_pid"; then
+    :
+  else
+    echo '[delivery-test] F63 winner request failed after holder rollback' >&2
+    sed -n '1,8p' "$winner_error" >&2 || true
+    return 1
+  fi
+  winner_status="$(tr -d '[:space:]' < "$winner_status_file")"
+  if [ "$winner_status" != '201' ]; then
+    echo "[delivery-test] F63 winner did not succeed after holder rollback: HTTP ${winner_status}" >&2
+    cat "$winner_response" >&2 || true
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$winner_response', 'utf8'));
+    if (!['PROCESSING', 'SUBMITTED'].includes(response.submission?.state)
+      || (response.event?.submissionId !== undefined && response.event.submissionId !== '$submission_id')) process.exit(1);
+  "
+  echo "[delivery-test] F63 winner through ingress: HTTP 201 body=$(tr -d '\n' < "$winner_response")"
+  event_count="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql -- \
+    env PGPASSWORD=tide_dev_password PGOPTIONS='-c statement_timeout=1000' \
+      psql --host=127.0.0.1 --username=tide --dbname=tide --tuples-only --no-align --pset=pager=off \
+        --command="SELECT count(*) FROM submission_event WHERE event_id = '${event_id}'::uuid AND submission_id = '${submission_id}'::uuid AND tenant_id = '${F35_DELIVERY_TENANT_ID}'::uuid AND from_state = 'DRAFT' AND to_state = 'PROCESSING' AND actor = '00000000-0000-4000-8000-000000000952' AND comment = 'F63 delivery contention witness.';" \
+    | sed -n '1p' | tr -d '[:space:]')"
+  if [ "$event_count" != '1' ]; then
+    echo "[delivery-test] F63 winner event identity count was ${event_count}, expected 1" >&2
+    return 1
+  fi
+  echo '[delivery-test] F63 winner after holder rollback: HTTP 201 matching event count=1'
+  wait_until_submitted "$unit_token" "$submission_id" unit-a-demo || return 1
+  echo '[delivery-test] F63 winner processing cleaned up through ingress: state=SUBMITTED'
+
+  if ! upgrade_submit_timeout 15000 4; then
+    echo '[delivery-test] F63 could not restore submit settings 15000 4' >&2
+    return 1
+  fi
+  f63_assert_submit_settings 15000 4
+  echo '[delivery-test] F63 submit settings restored: timeout=15000 maxConcurrentRecalculations=4'
+}
+
 prove_period_cycle() {
   local parent_token="$1"
   local unit_a_token=""
@@ -6964,7 +7217,8 @@ prove_period_cycle() {
     return 1
   fi
   echo "[delivery-test] adjustment input through ingress: HTTP 200"
-  for transition in submit under-review; do
+  prove_f63_submit_contended "$unit_a_token" "$unit_a_submission_id"
+  for transition in under-review; do
     local transition_target="SUBMITTED"
     local transition_path="submit"
     local transition_token="$unit_a_token"
@@ -7864,6 +8118,11 @@ if [[ "${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}" == '1' && "${BASH_SOURCE[0]}" != "
   fi
   if [[ "${TIDE_F45_Q2_GATE_PROBE:-0}" == '1' ]]; then
     if ! f45_q2_gate_probe; then
+      return 1
+    fi
+  fi
+  if [[ "${TIDE_F63_RESPONSE_VALIDATOR_PROBE:-0}" == '1' ]]; then
+    if ! f63_response_validator_probe; then
       return 1
     fi
   fi

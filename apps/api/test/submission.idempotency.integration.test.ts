@@ -24,7 +24,9 @@ interface CompareAndSetAttempt {
 
 interface TransactionInstrumentation {
   readonly casAttempts?: CompareAndSetAttempt[];
+  readonly beforeCompareAndSet?: (input: CompareAndSetInput) => Promise<void>;
   readonly afterSuccessfulClaim?: () => Promise<void>;
+  readonly onEventLookup?: (lookupNumber: number, value: SubmissionEventIdentity | undefined) => void;
   readonly onReplayLookup?: (value: SubmissionEventIdentity | undefined) => void;
 }
 
@@ -37,6 +39,7 @@ function instrumentTransaction(
     get(target, property, receiver) {
       if (property === 'compareAndSetState') {
         return async (input: CompareAndSetInput): Promise<boolean> => {
+          await instrumentation.beforeCompareAndSet?.(input);
           const startedAt = process.hrtime.bigint();
           const claimed = await target.compareAndSetState(input);
           const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
@@ -56,6 +59,7 @@ function instrumentTransaction(
         return async (eventId: string): Promise<SubmissionEventIdentity | undefined> => {
           const value = await target.getSubmissionEventById(eventId);
           eventLookupCount += 1;
+          instrumentation.onEventLookup?.(eventLookupCount, value);
           if (eventLookupCount === 2) instrumentation.onReplayLookup?.(value);
           return value;
         };
@@ -275,30 +279,33 @@ describe('submission idempotency tenant boundary', () => {
     );
 
     await replayLookup;
-    const lockAttempts = loserAttempts.filter((attempt) => (
-      attempt.input.from === 'DRAFT'
-      && attempt.input.to === 'PROCESSING'
-      && attempt.input.lockTimeoutMs === 250
-    ));
-    expect(lockAttempts).toHaveLength(2);
-    expect(lockAttempts.every((attempt) => !attempt.claimed && attempt.durationMs >= 200)).toBe(true);
-    expect(replayLookupObserved).toBe(true);
-    expect(replayLookupValue).toBeUndefined();
-    console.log(
-      `F63_BARRIER=winner CAS returned true before event insert; winner held=${winnerClaimed}`,
+    const loserOutcome = loser.then(
+      () => ({ kind: 'RESOLVED' as const }),
+      (error: unknown) => ({ kind: 'REJECTED' as const, error }),
     );
-    console.log(
-      `F63_LOSER_EXHAUSTED_BOTH=YES attempts=${lockAttempts.length}`
-      + ` durationsMs=${lockAttempts.map((attempt) => attempt.durationMs.toFixed(1)).join(',')}`
-      + ` winnerHeld=${winnerClaimed}`,
-    );
-    console.log(`F63_LOOKUP_VALUE=${String(replayLookupValue)}`);
-
-    releaseWinner();
+    let winnerReleased = false;
     try {
-      await loser;
-      throw new Error('F63 loser unexpectedly replayed after an absent event lookup.');
-    } finally {
+      const lockAttempts = loserAttempts.filter((attempt) => (
+        attempt.input.from === 'DRAFT'
+        && attempt.input.to === 'PROCESSING'
+        && attempt.input.lockTimeoutMs === 250
+      ));
+      expect(lockAttempts).toHaveLength(2);
+      expect(lockAttempts.every((attempt) => !attempt.claimed && attempt.durationMs >= 200)).toBe(true);
+      expect(replayLookupObserved).toBe(true);
+      expect(replayLookupValue).toBeUndefined();
+      console.log(
+        `F63_BARRIER=winner CAS returned true before event insert; winner held=${winnerClaimed}`,
+      );
+      console.log(
+        `F63_LOSER_EXHAUSTED_BOTH=YES attempts=${lockAttempts.length}`
+        + ` durationsMs=${lockAttempts.map((attempt) => attempt.durationMs.toFixed(1)).join(',')}`
+        + ` winnerHeld=${winnerClaimed}`,
+      );
+      console.log(`F63_LOOKUP_VALUE=${String(replayLookupValue)}`);
+
+      releaseWinner();
+      winnerReleased = true;
       const winnerResult = await winner;
       expect(winnerResult.kind).toBe('CLAIMED');
       expect(winnerResult.result.event?.eventId).toBe(concurrentToken);
@@ -327,6 +334,201 @@ describe('submission idempotency tenant boundary', () => {
         comment: null,
       }]);
       console.log(`F63_WINNER_COMMITTED_MATCHING=YES event=${concurrentToken}`);
+
+      const loserResult = await loserOutcome;
+      expect(loserResult.kind).toBe('REJECTED');
+      if (loserResult.kind === 'REJECTED') {
+        expect(loserResult.error).toMatchObject({
+          code: 'SUBMIT_CONTENDED',
+        } satisfies Partial<SubmissionCommitError>);
+      }
+    } finally {
+      if (!winnerReleased) releaseWinner();
+      await winner.catch(() => undefined);
+      await sql`DELETE FROM submission_event WHERE event_id = ${concurrentToken}::uuid`.execute(testDatabase.database);
+      await sql`
+        UPDATE submission
+           SET state = 'DRAFT', submitted_at = NULL
+         WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+           AND tenant_id = ${SEED_IDS.tenant}::uuid
+      `.execute(testDatabase.database);
+    }
+  });
+
+  it('replays through the helper when the winner commits before the loser CAS', async () => {
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    const loserAttempts: CompareAndSetAttempt[] = [];
+    const loserLookups: Array<SubmissionEventIdentity | undefined> = [];
+    let releaseLoserCas!: () => void;
+    const loserCasBarrier = new Promise<void>((resolve) => { releaseLoserCas = resolve; });
+    let resolveBeforeCas!: () => void;
+    const beforeCas = new Promise<void>((resolve) => { resolveBeforeCas = resolve; });
+    let loserCasPaused = false;
+    const loserRepository = instrumentRepository(repository, {
+      casAttempts: loserAttempts,
+      beforeCompareAndSet: async (input) => {
+        if (loserCasPaused || input.lockTimeoutMs !== 250) return;
+        loserCasPaused = true;
+        resolveBeforeCas();
+        await loserCasBarrier;
+      },
+      onEventLookup: (_lookupNumber, value) => loserLookups.push(value),
+    });
+    const loserService = new SubmissionCommitService(
+      loserRepository,
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The helper control must not load the workbook.'); },
+    );
+    const winnerService = new SubmissionCommitService(
+      repository,
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The helper control must not load the workbook.'); },
+    );
+    const concurrentToken = randomUUID();
+    const loser = loserService.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      concurrentToken,
+    );
+
+    await beforeCas;
+    expect(loserLookups).toEqual([undefined]);
+
+    const winnerResult = await winnerService.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      concurrentToken,
+    );
+    expect(winnerResult.kind).toBe('CLAIMED');
+    expect(winnerResult.result.event?.eventId).toBe(concurrentToken);
+
+    releaseLoserCas();
+    const replayed = await loser;
+    expect(replayed.kind).toBe('REPLAYED');
+    expect(replayed.result.event?.eventId).toBe(concurrentToken);
+    expect(loserAttempts).toHaveLength(1);
+    expect(loserAttempts[0]?.claimed).toBe(false);
+    expect(loserLookups).toHaveLength(2);
+    expect(loserLookups[1]).toMatchObject({
+      tenantId: SEED_IDS.tenant,
+      event: {
+        eventId: concurrentToken,
+        submissionId: SEED_IDS.submissions.unitA,
+      },
+    });
+
+    await sql`DELETE FROM submission_event WHERE event_id = ${concurrentToken}::uuid`.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'DRAFT', submitted_at = NULL
+       WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+         AND tenant_id = ${SEED_IDS.tenant}::uuid
+    `.execute(testDatabase.database);
+  });
+
+  it('keeps an in-tenant token mismatch as CONFLICT while the row is contended', async () => {
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    const mismatchedToken = randomUUID();
+    const loserAttempts: CompareAndSetAttempt[] = [];
+    const loserLookups: Array<SubmissionEventIdentity | undefined> = [];
+    let releaseEvent!: () => void;
+    const eventBarrier = new Promise<void>((resolve) => { releaseEvent = resolve; });
+    let resolveEventInserted!: () => void;
+    const eventInserted = new Promise<void>((resolve) => { resolveEventInserted = resolve; });
+    const eventHolder = testDatabase.database.transaction().execute(async (transaction) => {
+      await sql`
+        INSERT INTO submission_event (
+          event_id, submission_id, tenant_id, from_state, to_state, actor, comment
+        ) VALUES (
+          ${mismatchedToken}::uuid, ${SEED_IDS.submissions.unitB}::uuid,
+          ${SEED_IDS.tenant}::uuid, 'DRAFT', 'PROCESSING', 'tenant-b-actor', NULL
+        )
+      `.execute(transaction);
+      resolveEventInserted();
+      await eventBarrier;
+    });
+    await eventInserted;
+
+    let releaseRow!: () => void;
+    const rowBarrier = new Promise<void>((resolve) => { releaseRow = resolve; });
+    let resolveRowLocked!: () => void;
+    const rowLocked = new Promise<void>((resolve) => { resolveRowLocked = resolve; });
+    const rowHolder = testDatabase.database.transaction().execute(async (transaction) => {
+      await sql`
+        SELECT submission_id
+          FROM submission
+         WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+           AND tenant_id = ${SEED_IDS.tenant}::uuid
+         FOR UPDATE
+      `.execute(transaction);
+      resolveRowLocked();
+      await rowBarrier;
+    });
+    await rowLocked;
+
+    const loserLookupsBeforeCas: Array<SubmissionEventIdentity | undefined> = [];
+    let loserCasPaused = false;
+    let resolveBeforeCas!: () => void;
+    const beforeCas = new Promise<void>((resolve) => { resolveBeforeCas = resolve; });
+    const loserRepository = instrumentRepository(repository, {
+      casAttempts: loserAttempts,
+      beforeCompareAndSet: async (input) => {
+        if (loserCasPaused || input.lockTimeoutMs !== 250) return;
+        loserCasPaused = true;
+        resolveBeforeCas();
+      },
+      onEventLookup: (_lookupNumber, value) => {
+        loserLookups.push(value);
+        if (loserLookups.length === 1) loserLookupsBeforeCas.push(value);
+      },
+    });
+    const loserService = new SubmissionCommitService(
+      loserRepository,
+      new InMemoryWorkbookFileStore(),
+      () => { throw new Error('The in-tenant mismatch must not load the workbook.'); },
+    );
+    const loser = loserService.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      mismatchedToken,
+    );
+
+    await beforeCas;
+    expect(loserLookupsBeforeCas).toEqual([undefined]);
+    releaseEvent();
+    await eventHolder;
+
+    const loserOutcome = loser.then(
+      () => ({ kind: 'RESOLVED' as const }),
+      (error: unknown) => ({ kind: 'REJECTED' as const, error }),
+    );
+    try {
+      const loserResult = await loserOutcome;
+      expect(loserResult.kind).toBe('REJECTED');
+      if (loserResult.kind === 'REJECTED') {
+        expect(loserResult.error).toMatchObject({
+          code: 'CONFLICT',
+        } satisfies Partial<SubmissionCommitError>);
+      }
+      expect(loserAttempts).toHaveLength(2);
+      expect(loserAttempts.every((attempt) => !attempt.claimed && attempt.durationMs >= 200)).toBe(true);
+      expect(loserLookups).toHaveLength(3);
+      for (const lookup of loserLookups.slice(1)) {
+        expect(lookup).toMatchObject({
+          tenantId: SEED_IDS.tenant,
+          event: {
+            eventId: mismatchedToken,
+            submissionId: SEED_IDS.submissions.unitB,
+          },
+        });
+      }
+    } finally {
+      releaseRow();
+      await rowHolder;
+      await sql`DELETE FROM submission_event WHERE event_id = ${mismatchedToken}::uuid`.execute(testDatabase.database);
     }
   });
 });

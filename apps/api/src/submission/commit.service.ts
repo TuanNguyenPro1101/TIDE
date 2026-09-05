@@ -58,9 +58,12 @@ export interface SubmissionTransitionAuthorization {
   readonly roleCode: string;
 }
 
+type TransientSubmissionCommitCode = 'SUBMIT_CONTENDED';
+type SubmissionCommitCode = SubmissionFailureCode | TransientSubmissionCommitCode;
+
 export class SubmissionCommitError extends Error {
   constructor(
-    readonly code: SubmissionFailureCode,
+    readonly code: SubmissionCommitCode,
     message: string,
     readonly params: Readonly<Record<string, unknown>> = {},
   ) {
@@ -558,6 +561,16 @@ export class SubmissionCommitService {
               event: null,
             },
           };
+        }
+        if (!claimed && current?.state === 'DRAFT') {
+          const contendedEvent = await transaction.getSubmissionEventById(idempotencyKey);
+          if (contendedEvent === undefined) {
+            throw new SubmissionCommitError(
+              'SUBMIT_CONTENDED',
+              'The submission was concurrently busy; retry the same submit.',
+              { submissionId },
+            );
+          }
         }
         if (!claimed) {
           return this.replayProcessingClaim(
