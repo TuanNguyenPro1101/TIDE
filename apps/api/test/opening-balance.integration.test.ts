@@ -335,4 +335,58 @@ describe('controlled opening-balance load against PostgreSQL', () => {
       previous = row.entry_hash;
     }
   });
+
+  // D7-GAP / S1 — the audit's attack through the product's own route. Rule #1
+  // permits INSERT and this loader lets the caller choose `valid_from`, so a
+  // prior-period figure dated behind the watermark of the *next* period's
+  // approved submission changes a signed report with no UPDATE and no new
+  // version. This runs last in the file: it approves a seeded submission, and
+  // that is not a state the earlier cases should inherit.
+  it('refuses an entry dated behind the watermark of a later approved period', async () => {
+    const snapshotId = '00000000-0000-4000-8000-00000000d903';
+    await sql`
+      INSERT INTO derivation_snapshot (
+        snapshot_id, tenant_id, submission_id, tv_id, fact_watermark,
+        eval_context, fx_rate_scenario, calendar_version
+      ) VALUES (
+        ${uuid(snapshotId)}, ${uuid(SEED_IDS.tenant)},
+        ${uuid(SEED_IDS.submissions.unitCFebruary)}, ${uuid(SEED_IDS.templateVersion)},
+        TIMESTAMPTZ '2026-02-10 08:00:00+00', '{"today":"2026-02-10"}'::jsonb,
+        'PLAN-DEFAULT', '2026-DEMO'
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE submission
+         SET state = 'APPROVED', snapshot_id = ${uuid(snapshotId)}
+       WHERE submission_id = ${uuid(SEED_IDS.submissions.unitCFebruary)}
+    `.execute(testDatabase.database);
+
+    const behind = loadInput({
+      actor: 'opening-backdater',
+      value: '9999000000',
+      validFrom: '2026-02-01T08:00:00.000Z',
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.months[0],
+    });
+    await expect(loader.load(behind)).rejects.toThrow(/at or behind the watermark/);
+
+    const { rows: written } = await sql<{ count: number }>`
+      SELECT count(*)::int AS count FROM fact_value
+       WHERE entity_id = ${uuid(SEED_IDS.unitC)}
+         AND created_by = 'opening-backdater'
+    `.execute(testDatabase.database);
+    expect(written[0]?.count).toBe(0);
+
+    // The same coordinate, dated after the watermark, is ordinary forward
+    // activity and stays legal. Without this the fixture could not tell a
+    // working rule from one that refuses every load for that entity.
+    const ahead = await loader.load(loadInput({
+      actor: 'opening-forward',
+      value: '1111000000',
+      validFrom: '2026-02-20T08:00:00.000Z',
+      entityId: SEED_IDS.unitC,
+      periodId: SEED_IDS.months[0],
+    }));
+    expect(ahead.factIds).toHaveLength(1);
+  });
 });

@@ -43,6 +43,51 @@ export class PostgresOpeningBalanceRepository {
         );
       }
 
+      // D7-GAP / S1 — the product route into the fact store that lets a signed
+      // figure move.
+      //
+      // Rule #1 permits INSERT and `valid_from` is writer-supplied, so a load
+      // dated behind a watermark that has already been signed changes an
+      // approved report with no UPDATE and no new version. The audit's own
+      // demonstration was exactly this shape: a prior-period closing balance,
+      // dated behind the watermark of the *next* period's approved
+      // submission, which reads it as its opening.
+      //
+      // So the check looks forward as well as at the coordinate itself: this
+      // entity's approved submissions in the same scenario, at this period or
+      // any later one, whose watermark is at or after the entry's date. It is
+      // application-level and it is not a control against a direct SQL writer
+      // — that residue is what the approval render hash detects (0025). This
+      // closes the route the product itself offers.
+      for (const entry of input.entries) {
+        const signed = await transaction
+          .selectFrom('submission as s')
+          .innerJoin('derivation_snapshot as snapshot', (join) => join
+            .onRef('snapshot.snapshot_id', '=', 's.snapshot_id')
+            .onRef('snapshot.tenant_id', '=', 's.tenant_id'))
+          .innerJoin('period as signed_period', (join) => join
+            .onRef('signed_period.period_id', '=', 's.period_id')
+            .onRef('signed_period.tenant_id', '=', 's.tenant_id'))
+          .innerJoin('period as entry_period', (join) => join
+            .on('entry_period.period_id', '=', entry.periodId)
+            .onRef('entry_period.tenant_id', '=', 's.tenant_id'))
+          .select(['s.submission_id', 'snapshot.fact_watermark'])
+          .where('s.tenant_id', '=', input.tenantId)
+          .where('s.entity_id', '=', entry.entityId)
+          .where('s.scenario_id', '=', entry.scenarioId)
+          .where('s.state', '=', 'APPROVED')
+          .whereRef('signed_period.start_date', '>=', 'entry_period.start_date')
+          .where('snapshot.fact_watermark', '>=', new Date(entry.validFrom))
+          .orderBy('snapshot.fact_watermark', 'desc')
+          .executeTakeFirst();
+        if (signed) {
+          throw new Error(
+            `Opening-balance entry is dated ${entry.validFrom}, at or behind the watermark `
+            + `${signed.fact_watermark.toISOString()} of approved submission ${signed.submission_id}`,
+          );
+        }
+      }
+
       // Keep each fact write inside this transaction. A later bad coordinate
       // must roll back earlier rows; one multi-row INSERT would make the
       // transaction boundary impossible to prove with the negative fixture.
