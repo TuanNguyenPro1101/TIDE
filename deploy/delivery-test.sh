@@ -3485,6 +3485,7 @@ on_error() {
   status=$?
   trap - ERR
   echo "[delivery-test] FAILED at line ${BASH_LINENO[0]}: ${BASH_COMMAND}" >&2
+  report_token_ages
   if [ "$F35_FORCED_FAILURE" -eq 1 ]; then
     echo "[delivery-test] F35 forced-failure diagnostics already emitted as a redacted summary" >&2
   else
@@ -4933,6 +4934,66 @@ prove_api_credential_guard_controls() {
 
 token_subject() {
   printf '%s' "$1" | node -e "let input=''; process.stdin.on('data', (chunk) => input += chunk).on('end', () => { const payload=JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8')); process.stdout.write(typeof payload.sub === 'string' ? payload.sub : ''); });"
+}
+
+# F65 — a 401 in this script has now been diagnosed by hand four times, and
+# each time the diagnosis was one token decode and one subtraction:
+# `PUBLISH_TOKEN` and `ACCESS_TOKEN` (F61), `unit_b_token` (3d39cbb), and
+# `parent_token` inside prove_period_cycle, which aged out at 311.87 s once
+# D7-GAP made the run before it longer.
+#
+# Patching the tokens one at a time is treating the symptom; the fifth was
+# always going to arrive. This makes the failure state its own cause: on any
+# error, every token still in scope reports its age against the ceiling. The
+# ceiling is 300 s of realm access-token lifespan plus the API's 5 s of clock
+# tolerance, both of which are facts about the environment rather than about
+# any commit — which is precisely why a guard that depends on them has to say
+# so itself.
+TOKEN_CEILING_SECONDS=305
+
+token_age_line() {
+  local label="$1"
+  local token="${2:-}"
+  [ -n "$token" ] || return 0
+  printf '%s' "$token" | node -e "
+    let input = '';
+    process.stdin.on('data', (chunk) => input += chunk).on('end', () => {
+      const label = process.argv[1];
+      const ceiling = Number(process.argv[2]);
+      let payload;
+      try {
+        payload = JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8'));
+      } catch {
+        process.stdout.write('[delivery-test] F65 ' + label + ': not a decodable JWT\n');
+        return;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const age = typeof payload.iat === 'number' ? now - payload.iat : null;
+      const remaining = typeof payload.exp === 'number' ? payload.exp - now : null;
+      process.stdout.write(
+        '[delivery-test] F65 ' + label
+        + ' age=' + (age === null ? 'unknown' : age + 's')
+        + ' remaining=' + (remaining === null ? 'unknown' : remaining + 's')
+        + ' ceiling=' + ceiling + 's'
+        + (age !== null && age > ceiling ? ' PAST THE CEILING - this token is the cause' : '')
+        + '\n');
+    });
+  " "$label" "$TOKEN_CEILING_SECONDS" >&2 || true
+}
+
+# Locals of the function that failed are visible here: bash scopes dynamically,
+# and the trap runs while those frames are still on the stack. That is what
+# lets this see `parent_token` and the unit tokens, which are locals of
+# prove_period_cycle and never globals.
+report_token_ages() {
+  echo "[delivery-test] F65 token ages at failure (ceiling ${TOKEN_CEILING_SECONDS}s = 300s realm lifespan + 5s clock tolerance):" >&2
+  token_age_line PUBLISH_TOKEN "${PUBLISH_TOKEN:-}"
+  token_age_line ACCESS_TOKEN "${ACCESS_TOKEN:-}"
+  token_age_line parent_token "${parent_token:-}"
+  token_age_line unit_token "${unit_token:-}"
+  token_age_line unit_a_token "${unit_a_token:-}"
+  token_age_line unit_b_token "${unit_b_token:-}"
+  token_age_line unit_c_token "${unit_c_token:-}"
 }
 
 f61_prove_d65_detail() {
@@ -7588,7 +7649,12 @@ prove_period_cycle() {
   # ceiling here on run 33943942999: minted just before 04:32:33, refused 401 at
   # 04:37:38 — 305 s exactly. Re-mint at the boundary, as F61 does for the
   # parent and unit C tokens.
+  # The parent token is used again here — prove_d65_child_approval sends the
+  # review transition with it — and it was minted at the period-cycle boundary,
+  # 311.87 s earlier on run 33966245498. Re-mint it beside the unit tokens.
   mint_unit_ab_tokens_at_boundary d65-consolidation
+  mint_parent_token_at_boundary d65-consolidation
+  parent_token="$PUBLISH_TOKEN"
   prove_d65_consolidation "$parent_token" "$unit_a_token" "$unit_b_token" "" \
     "$unit_a_submission_id" "$unit_b_submission_id" "$unit_c_submission_id" "$consolidated_submission_id"
 

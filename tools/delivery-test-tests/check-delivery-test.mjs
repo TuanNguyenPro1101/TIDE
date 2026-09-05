@@ -206,4 +206,34 @@ assert.equal(exportFileRefresh.status, 0, `an export file GET may recover once a
 assert.equal(exportFileRefresh.fileCalls, 2, 'the file GET refresh path must make one retry');
 assert.equal(exportFileRefresh.tokenCalls, 1, 'the file GET may refresh only once');
 
-console.log('delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, and refresh failure.');
+// F65 — four separate 401s in this script have been diagnosed by hand, each
+// time by decoding a token and subtracting. The reporter that makes the
+// failure name its own cause is itself a guard, so it gets its own fixture:
+// a token past the 305 s ceiling must be named, and a fresh one must not be,
+// or the line is noise on every unrelated failure.
+function jwtAged(ageSeconds) {
+  const issued = Math.floor(Date.now() / 1000) - ageSeconds;
+  const payload = Buffer.from(JSON.stringify({ iat: issued, exp: issued + 300 })).toString('base64url');
+  return `header.${payload}.signature`;
+}
+
+const agedToken = runFixture('refresh-success', `token_age_line parent_token ${jwtAged(400)}`);
+assert.match(agedToken.output, /F65 parent_token age=4\d\ds .*PAST THE CEILING/u, agedToken.output);
+
+const freshToken = runFixture('refresh-success', `token_age_line parent_token ${jwtAged(10)}`);
+assert.match(freshToken.output, /F65 parent_token age=\d+s remaining=\d+s ceiling=305s\s*$/mu, freshToken.output);
+assert.doesNotMatch(freshToken.output, /PAST THE CEILING/u, freshToken.output);
+
+const undecodable = runFixture('refresh-success', 'token_age_line parent_token not-a-jwt');
+assert.match(undecodable.output, /F65 parent_token: not a decodable JWT/u, undecodable.output);
+
+// The trap reads locals of the frame that failed, so the report must reach
+// every token variable by name rather than only the run-global ones.
+const allTokens = runFixture(
+  'refresh-success',
+  `parent_token=${jwtAged(400)}; unit_b_token=${jwtAged(10)}; report_token_ages`,
+);
+assert.match(allTokens.output, /F65 parent_token age=4\d\ds .*PAST THE CEILING/u, allTokens.output);
+assert.match(allTokens.output, /F65 unit_b_token age=\d+s/u, allTokens.output);
+
+console.log('delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, refresh failure, and an expired token naming itself.');
