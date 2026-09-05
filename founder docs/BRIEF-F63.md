@@ -1,55 +1,63 @@
-# BRIEF-F63 — tell the truth when a claim is contended
+# BRIEF-F63 — say the submission is busy, because that is all we can see
 
-**Version 2.** Packages: `apps/api`, `packages/shared`, `apps/web` (i18n only),
+**Version 3.** Packages: `apps/api`, `packages/shared`, `apps/web` (i18n only),
 `deploy`.
 Rules that bind: `AGENTS.md` — the **Ask first** list (`submission` state
-machine, authorised below by the founder), rule **#10**, the delivery-test rule
-at `AGENTS.md:442`, and *"a fixture that cannot tell the right answer from the
+machine, authorised by the founder), rule **#10**, the delivery-test rule at
+`AGENTS.md:442`, and *"a fixture that cannot tell the right answer from the
 wrong one is not a fixture."*
 
 ## Revision
 
-This is **v2**, written against `1b21433` on local `main`. **Run
-`git rev-list --count origin/main..HEAD` yourself** rather than trusting a
-number here.
+This is **v3**, written against `9bfc3ca` on local `main`. **Run
+`git rev-list --count origin/main..HEAD` yourself.**
 
-The reproduction this round must turn green is **not on `main`**. It is
-`c91418f` on the branch `feature/f62-helm-pin`, left deliberately red and
-unmerged by F62 Part B. Cherry-pick it onto your branch as your first step.
+The reproduction this round must turn green is **not on `main`**: `c91418f` on
+`feature/f62-helm-pin`, left deliberately red and unmerged by F62 Part B.
+Cherry-pick it onto your branch as your first step.
 
-A review returned `NO-GO` on v1 with six blockers. **All six held**, and the
-first one refuted v1's central sentence.
+Two review rounds returned `NO-GO` — six blockers on v1, four on v2. **All ten
+held against the source.** Between them they refuted this brief's headline
+twice: v1 claimed an absent event proves the token is unused, and v2 claimed a
+failed claim proves a competing submit. Neither is true.
 
 ## Changed from v1
 
-- **v1's premise was false, and the refutation was written three lines above the
-  code v1 cited.** v1 said an absent event "cannot mean the token belongs to
-  someone else". `submission_event.event_id` is a **global** `UUID PRIMARY KEY`
+- **v1 said an absent event "cannot mean the token belongs to someone else".**
+  `submission_event.event_id` is a global `UUID PRIMARY KEY`
   (`0006_submission_workflow.sql:60`) and `getSubmissionEventById` filters by
-  tenant (`submission.repository.ts:1413`), so a **committed foreign-tenant
-  event returns `undefined`** — and the comment at `commit.service.ts:588-590`
-  says exactly that. v1 would have downgraded a genuine cross-tenant token
-  collision to a retryable 503.
-- **The fix moved out of the shared helper.** v1 told the round to split the
-  condition inside `replayProcessingClaim`, which is reached from three call
-  sites — so it would have changed `:879` and `:896`, which v1's own out-of-scope
-  list forbade. v2 puts the new answer at `:563` alone and leaves the helper's
-  meaning untouched.
-- **The control did not reach the code it guarded.** v1's uncontended test
-  returns `REPLAYED` from the early lookup at `:495` and never calls the helper,
-  so a fix that always threw the new code would have passed both v1 tests.
-- **v1's claim that `submissionFailureCodes` has no other consumer was wrong**,
-  and it would have turned `pnpm -F web test` red — the command v1 itself put in
-  the handback sequence. `apps/web/test/vocabulary.test.ts:59-60` enumerates
-  `submissionFailureCodeSchema.options` and requires `detail.submitFailure.<CODE>`
-  for every one. I grepped the array name and missed the schema name.
-- **"Change only the expectation" was wrong about the file.** `c91418f` deletes
-  the `['CLAIMED', 'REPLAYED']` assertion; its red is an **uncaught rejection**
-  that accepts any exception from the loser.
-- **The delivery leg is back in.** v1 declared it impractical without trying;
-  the review supplied a deterministic recipe built on an existing knob.
-- **The acceptance block is fail-closed**, with terminal fields separated from
-  evidence text.
+  tenant (`submission.repository.ts:1413`), so a committed foreign-tenant event
+  returns `undefined` — as the comment at `commit.service.ts:588-590` says.
+- **The fix moved out of the shared helper**, which three call sites reach, two
+  of them on v1's own out-of-scope list.
+- **v1's control never reached the code it guarded** (early lookup at `:495`).
+- **v1 said `submissionFailureCodes` has no other consumer.** It does, and v1
+  would have reddened `pnpm -F web test`.
+- **v1 was wrong about the fixture file**, and dropped the delivery leg without
+  trying.
+
+## Changed from v2
+
+- **The code no longer claims a submit is in progress, because the call site
+  cannot see one.** `compareAndSetState` returns the same `false` for *zero rows
+  matched* (`submission.repository.ts:1587`) and *lock timeout* (`:1594`), so
+  two false results do not prove two lock timeouts. And a non-submit holder can
+  own the row: `refreshConsolidationInputs` takes `FOR UPDATE` on an editable
+  consolidated submission and leaves it `DRAFT` (`:1492`). The code is now
+  **`SUBMIT_CONTENDED`** and says only what is observable.
+- **v2's "one extra round trip" was false**, and the correction is a founder
+  decision recorded below rather than a fix.
+- **The delivery recipe is specified exactly.** v2 said "set the limiter to 1
+  through the existing upgrade helper"; that helper takes **two** arguments
+  (`delivery-test.sh:3300-3302`) and the only precedent passes
+  `upgrade_submit_timeout 1 1` (`:991`) — a 1 ms submit timeout, which routes
+  the winner into its own `claimAfterTimeout` and destroys the ordering.
+- **v2's delivery watched-red proved nothing.** "Break the assertion and show it
+  red" only shows that a false assertion fails. It is now a fixture negative.
+- **The acceptance block gates every required proof**, not only the ones already
+  shaped `PASS | FAIL | NOT_RUN`.
+- **The new code goes in its own transient union**, not the persisted D2
+  vocabulary.
 
 ## Why this round exists
 
@@ -63,68 +71,85 @@ F63_WINNER_COMMITTED_MATCHING=YES
 ```
 
 Two submits of one submission arrive together. The winner claims `PROCESSING`
-and is still inside its transaction. The loser exhausts both 250 ms lock windows
-(`commit.service.ts:533`, `:547`), re-reads the row — still `DRAFT`, so not the
-`SUBMITTED` branch at `:551` — and calls `replayProcessingClaim` at `:563`. The
-lookup at `:625` finds nothing, because the winner has not committed, and the
-loser is told:
+and is still inside its transaction. The loser's two CAS attempts fail, it
+re-reads the row — still `DRAFT`, so not the `SUBMITTED` branch at
+`commit.service.ts:551` — and calls `replayProcessingClaim` at `:563`. The
+lookup at `:625` finds nothing, and the loser is told:
 
 > `CONFLICT` — *"The submit token is already used for a different tenant or
 > submission."*
 
-That message points at a tenancy defect that does not exist, and it tells the
-user a submit failed that actually succeeded. No data is corrupted and the
-winner's claim is correct.
+That points at a tenancy defect that does not exist, and tells the user a submit
+failed that actually succeeded. No data is corrupted.
 
-## The ambiguity this round must respect
+## What the call site can and cannot see
 
-**An absent event has two meanings, and they need different answers.**
+This is the centre of the round, and both earlier versions got it wrong.
 
-| Why the lookup returned nothing | Correct answer |
-|---|---|
-| the winner is mid-transaction and has not committed | contention — retry with the same key |
-| **a different tenant owns the token** (global PK, tenant-scoped read) | `CONFLICT`, unchanged |
+**Wanted:** *another submit currently owns this submission.*
+**Observable at `:541-563`:** *two `compareAndSetState` calls returned `false`,
+and the latest read of the row says `DRAFT`.*
 
-So the discriminator is **not** the absent event. It is *how the caller got
-there*: only `:563` arrives after **two lock timeouts on this tenant's own row,
-with the row still `DRAFT`** — positive evidence that a competing transaction
-holds that row now. `:879` and `:896` arrive with no lock timeout at all,
-because their `compareAndSetState` (`:874-878`) passes no `lockTimeoutMs` and
+They are not the same quantity:
+
+- a `false` CAS is returned both when **no row matched** (`:1587`) and when the
+  **lock timed out** (`:1594`), and the caller cannot tell them apart;
+- the row lock can be held by something that is **not a submit** —
+  `refreshConsolidationInputs` takes `FOR UPDATE` and leaves the row `DRAFT`
+  (`:1492`);
+- the holder may have **rolled back** between the second attempt and the final
+  read, so by the time we answer, nothing is in progress at all.
+
+**So the code must be named and worded for the observable condition, not the
+inferred one.** `SUBMIT_CONTENDED`: this submission was concurrently busy;
+retrying with the same key is the right move. It must not say a submit is
+running, because we do not know that.
+
+The correctness argument for the *placement* is unaffected: `:563` is the only
+site that arrives after bounded lock attempts with the row still `DRAFT`.
+`:879` and `:896` pass no `lockTimeoutMs` (`:874-878`), and
 `submission.repository.ts:1569` only arms the timeout when that parameter is
-present, and because `ON CONFLICT (event_id) DO NOTHING`
-(`submission.repository.ts:1671`) blocks on an uncommitted row rather than
-returning empty. When those two see `undefined`, the winner **has** committed —
-so an absent event there really does mean a foreign tenant.
-
-**A residual ambiguity remains and the brief is not going to pretend otherwise:**
-a foreign tenant could own the token *while* a local claim is in flight on the
-same row. Then `:563` answers `SUBMIT_IN_PROGRESS` for something that is
-actually a conflict, and the client retries once and is refused properly on the
-next pass, because by then the row is no longer `DRAFT`. That costs one extra
-round trip in a case requiring a UUID collision across tenants. **If you think
-that reasoning is wrong, stop and say so** — the alternative is a tenant-agnostic
-existence probe in `apps/api/src/data/`, which is a danger zone and a decision
-the founder has not been asked for.
+present; `ON CONFLICT (event_id) DO NOTHING` (`:1671`) blocks on an uncommitted
+row rather than returning empty. When those two see `undefined`, the winner has
+committed, so absence there really does mean a foreign tenant — which is why
+their behaviour must not change.
 
 **This depends on Read Committed.** The repository neither sets nor asserts an
-isolation level; under Repeatable Read the later-statement visibility the
-`:879`/`:896` argument relies on would not hold. Record the isolation you
-observed.
+isolation level. Record what you observed.
 
-## The founder's ruling — 2026-09-05
+## The founder decision this round is built on — 2026-09-05
 
-**Option A, this round.** Answer the contended case with a distinct, retryable
-code. Three alternatives were refused: a bounded re-read inside the request (a
-timing patch on a timing defect, making a rare failure rarer and harder to
-diagnose); removing the lock timeout so `:563` blocks like the other two (the
-winner's transaction runs a full server recalculation, and the pool is capped at
-10 per client — F52); and leaving it (the misdirecting message is a debugging
-cost that lands on whoever is on call).
+A foreign tenant can own the token *while* the local row is contended. v2 said
+that costs one extra round trip. **It does not.** Two orderings, both traced on
+the source:
+
+1. **Same key.** The local holder's own event insert loses to the committed
+   foreign event, the inline condition at `:591-604` throws `CONFLICT`, and its
+   transaction rolls the row back to `DRAFT`. A retry arriving before that
+   rollback gets another `SUBMIT_CONTENDED`; one arriving after gets the
+   intended `CONFLICT`. **The number of contention answers depends on retry
+   timing and is not bounded to one.**
+2. **Different local token.** The holder commits `PROCESSING`. A retry with the
+   foreign token then fails `assertTransition` (`:527`, throwing at `:131-137`)
+   with **`ILLEGAL_TRANSITION`** — not the token conflict at all.
+
+So the honest statement is: **a generic contention answer can delay the
+foreign-token diagnosis, and in ordering 2 replaces it with a different error.**
+
+The founder is asked to confirm this round proceeds on that basis. The
+alternative — a tenant-agnostic existence probe so the code can tell the two
+apart — lives in `apps/api/src/data/`, is a danger zone, and means one tenant's
+request reading another tenant's row. **It is not in this round.** The practical
+trigger for the defect is a user double-clicking their own submit, where the
+token is the same and local; the foreign-token case needs a UUID collision
+across tenants, which is closer to a deliberate act than an accident.
+
+**If the founder rules otherwise, this brief stops and is rewritten.**
 
 ## The work
 
-**1 — Answer at the call site, not in the helper.** In `claimProcessing`, at the
-point where both CAS attempts have failed and `current?.state` is still `DRAFT`
+**1 — Answer at the call site, not in the helper.** In `claimProcessing`, where
+both CAS attempts have failed and `current?.state` is still `DRAFT`
 (`commit.service.ts:541-563`), throw the new code **before** calling
 `replayProcessingClaim`.
 
@@ -133,118 +158,132 @@ change at all.** Both keep meaning *absent-or-mismatched ⇒ `CONFLICT`*, which 
 correct at every ordering that reaches them. If your change alters what `:879`
 or `:896` return, it is the wrong change.
 
-**2 — Add the code to the contract.** `SUBMIT_IN_PROGRESS` in
-`submissionFailureCodes` (`packages/shared/src/submission.ts:16`).
+**2 — Put the code in its own transient union, not the persisted vocabulary.**
+`submissionFailureCodes` (`packages/shared/src/submission.ts:16`) is the **D2
+persisted** submit-failure vocabulary written onto events; this code is a
+transient HTTP result and is never persisted. Widen
+`SubmissionCommitError['code']` to admit a small transient union alongside
+`SubmissionFailureCode`. `COMMIT_ERROR_DEFINITIONS` (`api-errors.ts:18`) is a
+`Record` over that type, so the compiler will demand the mapping — do not work
+around it.
 
-That enum is the **persisted** submit-failure vocabulary (D2) and this code is
-never written onto an event, so it is a slightly awkward home. It is the cheap
-one: `SubmissionCommitError['code']` is `SubmissionFailureCode`, so a code
-outside that union needs the error type widened and its `Record` in
-`api-errors.ts:18` re-formed. **If you prefer the separate transient union,
-rule and record it with what it costs** — either is acceptable, but say which
-and why.
+This choice also removes an i18n string nobody would ever see: **only**
+`submission.error.submitContended` is then required, and **not**
+`detail.submitFailure.*`, because `apps/web/test/vocabulary.test.ts:59-60`
+enumerates the persisted enum only. **Verify that yourself** — if the transient
+union turns out to cost more than the unused string, rule the other way and
+record it, adding *both* keys.
 
-**3 — Map it** in `COMMIT_ERROR_DEFINITIONS` to `SERVICE_UNAVAILABLE`, following
-`QUEUE_UNAVAILABLE` at `api-errors.ts:31`, with messageKey
-`submission.error.submitInProgress`.
+**3 — Map it** to `SERVICE_UNAVAILABLE`, following `QUEUE_UNAVAILABLE`
+(`api-errors.ts:31`), messageKey `submission.error.submitContended`.
 
-**4 — Add both i18n strings**, and there are two, not one:
+**4 — Add the Vietnamese string** in the `submission.error` block beside
+`queueUnavailable` (`apps/web/src/i18n.ts:682`), whose tone is the precedent. It
+must say the submission is busy and retrying is right — **not** that a submit is
+running. Rule #10.
 
-- `submission.error.submitInProgress` in the `submission.error` block, beside
-  `queueUnavailable` (`apps/web/src/i18n.ts:682`), whose tone is the precedent.
-- `detail.submitFailure.SUBMIT_IN_PROGRESS`, because
-  `apps/web/test/vocabulary.test.ts:59-60` enumerates every code in the schema
-  and fails on a missing label. **Adding the code without this makes
-  `pnpm -F web test` red.**
-
-Both must tell the user two true things: the submission is being processed, and
-trying again is the right move. Rule #10 — no string outside i18n.
-
-## The tests: three, and the second is the one that keeps the others honest
+## The tests: three, and the second is the control
 
 **1 — The contended ordering.** Cherry-picked from `c91418f`. Its current red is
-an **uncaught rejection** that accepts any exception, so replacing it is not
-optional: assert **exactly** `SUBMIT_IN_PROGRESS`. Keep the barrier, the winner
+an **uncaught rejection that accepts any exception**, so replacing it is not
+optional: assert **exactly** `SUBMIT_CONTENDED`. Keep the barrier, the winner
 assertions, the event-identity check and the timing diagnostics untouched.
 
-**2 — The uncontended ordering, reaching the helper.** The obvious version of
-this test is useless: if the winner commits before the second call starts, the
-second call returns `REPLAYED` from the **early lookup at `:495`** and never
-reaches `replayProcessingClaim` at all — so an implementation that always threw
-the new code would pass it. The test must get past that early lookup with the
-event still absent, pause immediately **before** the loser's CAS, let the winner
-commit, then resume: the loser reaches the helper, sees the now-visible matching
-event, and returns `REPLAYED`. **If you cannot construct that ordering, stop and
-say so** — without it this round has no control.
+**2 — The uncontended ordering, reaching the helper.** The obvious version is
+useless: if the winner commits first, the second call returns `REPLAYED` from
+the early lookup at `:495` and never reaches the helper, so an implementation
+that always threw the new code would pass. The test must get past `:495` with
+the event still absent, pause **before** the loser's CAS, let the winner commit,
+then resume — so the loser reaches the helper and sees the now-visible matching
+event and returns `REPLAYED`. A review judged this constructible by adding a
+`beforeCompareAndSet` hook to `c91418f`'s existing proxy. **If you cannot build
+it, stop and say so** — without it this round has no control.
 
-**3 — The foreign-tenant token still answers `CONFLICT`.** Use the existing
-cross-tenant collision this file was built for (`:12-16`), and make it reach the
-**helper**, not the inline copy at `:591-604`. This is the fixture with something
-to hide: tenant B owns the token and holds different figures, and a wrong answer
-would tell tenant A to retry against it.
+**3 — The foreign-tenant token still answers `CONFLICT`.** Use the cross-tenant
+collision this file was built for (`:12-16`), reaching the **helper**, not the
+inline copy. Record which caller the test reached; do not claim it covers
+`:879` and `:896` behaviourally when it does not.
 
 All three in the default `pnpm -F api test` run and green at handback.
 
-## The delivery leg — add it
+## The delivery leg
 
-v1 said this path could not be proved through a real cluster. That was asserted,
-not tried, and the review supplied a recipe built on an existing knob
-(`SUBMIT_MAX_CONCURRENT_RECALCULATIONS`, `packages/shared/src/index.ts:107`,
-wired at `app.module.ts:119`). Take it as a starting point, not as gospel:
+This is the only thing that proves the HTTP status, the response body, the
+controller assembly and the ingress path; the unit tests prove only which
+exception the service throws.
 
-- set the limiter to `1` through the existing upgrade helper;
-- hold an uncommitted insert of the chosen `submission_event.event_id`;
-- start the winner through the ingress — it takes the limiter slot, claims
-  `PROCESSING`, then blocks on its idempotent event insert;
-- confirm that wait in `pg_stat_activity`, then send the loser with the same key;
-- assert **HTTP 503** and body code `SUBMIT_IN_PROGRESS` exactly;
-- roll back the holder, prove the winner succeeds, and prove exactly one
+- `upgrade_submit_timeout 15000 1` — **both** arguments
+  (`delivery-test.sh:3300-3302`). **Not `1 1`**, the shape at `:991`: a 1 ms
+  submit timeout routes the winner into its own `claimAfterTimeout` before the
+  loser arrives and destroys the ordering. Restore `15000 4` afterwards and
+  prove it restored.
+- Hold an uncommitted insert of the chosen `submission_event.event_id`, and
+  **prove that insert completed before starting the winner**.
+- Start the winner through the ingress: it takes the limiter slot, claims
+  `PROCESSING`, then blocks on its idempotent event insert. **Observe that wait
+  in `pg_stat_activity`** — do not infer it from timing.
+- Send the loser with the same key; assert **HTTP 503** and body code
+  `SUBMIT_CONTENDED`, exactly.
+- Roll back the holder, prove the winner succeeds, and prove exactly one
   matching event remains.
 
-**This leg is what proves the HTTP status, the response body, the controller
-assembly and the ingress path** — the unit tests prove only which exception the
-service throws. **If you cannot make it deterministic, stop and report what you
-tried**; a flaky leg in the delivery test is worse than none, and that stop is a
-legitimate outcome that I will act on rather than push back.
+**The negative is a fixture, not a broken assertion.** Feed the response
+validator a recorded **old** `409` / `CONFLICT` body and require it to reject
+that fixture. "Break the assertion and watch it fail" shows only that a false
+assertion fails; it does not show the leg reached the intended branch.
+
+**If you cannot make this deterministic, stop and report what you tried.** A
+flaky leg in the delivery test is worse than none, and that stop is a legitimate
+outcome I will act on rather than push back.
 
 ## What must not become possible
 
-- **Watched red, three ways, all pasted.** Revert the change and show test 1
-  failing with the old behaviour. Make the new branch unconditional and show
-  test 2 or test 3 going red. Break the delivery leg's assertion and show it red.
-- **`:879` and `:896` unchanged.** Prove it, do not assert it: they are covered
-  by test 3 and by whatever exercises `processDraft`.
+- **Three watched-reds, all pasted**: revert the change and show test 1 failing
+  with the old behaviour; make the new branch unconditional and show test 2 or 3
+  red; run the delivery validator against the old-`409` fixture and show it
+  rejected.
+- **`:879` and `:896` unchanged** — proved by unchanged source plus both helper
+  arms exercised, not asserted.
 - **No assertion weakened, no timeout widened, no test skipped.** The two 250 ms
-  windows and the fixture timings stay exactly as they are — this round changes
+  windows and the fixture timings stay exactly as they are; this round changes
   what the code *concludes*, never how long it waits.
 - **The early check at `:495` does not change.**
 
 ## Acceptance — machine-readable block first
 
-Terminal fields are terminal; evidence goes in the fields named `_EVIDENCE`.
-**`F63_OUTCOME = PASS` only when** every `PASS | FAIL | NOT_RUN` field below
-reads `PASS`, `F63_ASSERTIONS_WEAKENED = NONE`, and
-`F63_ERRORS_IN_API_TEST = 0`. Any required `NOT_RUN` makes it `INCOMPLETE`.
-Anything else is `FAIL`.
+**`F63_OUTCOME = PASS` only when every field below whose values are
+`PASS | FAIL | NOT_RUN` or `YES | NO | NOT_RUN` reads `PASS` or `YES`,
+`F63_ISOLATION_OBSERVED = READ COMMITTED`, `F63_ASSERTIONS_WEAKENED = NONE`,
+`F63_ERRORS_IN_API_TEST = 0`, and `F63_DELIVERY_CLUSTER_RUNS >= 1`.** Any
+required `NOT_RUN` makes it `INCOMPLETE`. Anything else is `FAIL`. Evidence goes
+in the `_EVIDENCE` fields and never in a terminal one.
 
 ```
 F63_OUTCOME                     = PASS | INCOMPLETE | FAIL
-F63_AFFECTED_CALLER_CONFIRMED   = YES | NO | NOT_RUN     # NO is a stop
-F63_HELPER_UNCHANGED            = YES | NO               # NO is a stop
-F63_ISOLATION_OBSERVED          = <the level you read from the session>
-F63_CODE_NAME                   = SUBMIT_IN_PROGRESS | <other, with the ruling>
-F63_CODE_HOME                   = shared failure union | separate transient union, with the ruling
+F63_AFFECTED_CALLER_CONFIRMED   = YES | NO | NOT_RUN
+F63_HELPER_UNCHANGED            = YES | NO | NOT_RUN
+F63_HELPER_UNCHANGED_EVIDENCE   = <how you proved it>
+F63_ISOLATION_OBSERVED          = <the level read from the session>
+F63_CODE_NAME                   = SUBMIT_CONTENDED | <other, with the ruling>
+F63_CODE_HOME                   = transient union | persisted union, with the ruling
 F63_HTTP_STATUS                 = <status, and the precedent followed>
 F63_TEST_CONTENDED              = PASS | FAIL | NOT_RUN
-F63_TEST_UNCONTENDED_VIA_HELPER = PASS | FAIL | NOT_RUN  # NOT_RUN is a stop
+F63_TEST_UNCONTENDED_VIA_HELPER = PASS | FAIL | NOT_RUN
 F63_TEST_FOREIGN_TENANT         = PASS | FAIL | NOT_RUN
+F63_RED_1_REVERTED_SOURCE       = PASS | FAIL | NOT_RUN
+F63_RED_2_UNCONDITIONAL_BRANCH  = PASS | FAIL | NOT_RUN
+F63_RED_3_OLD_409_FIXTURE       = PASS | FAIL | NOT_RUN
+F63_WATCHED_RED_EVIDENCE        = <output for all three>
 F63_DELIVERY_LEG                = PASS | FAIL | NOT_RUN
-F63_WATCHED_RED_EVIDENCE        = <output for all three reds>
-F63_I18N_KEYS                   = <both keys and both strings>
+F63_DELIVERY_SETTINGS           = <the exact upgrade_submit_timeout arguments, both ways>
+F63_DELIVERY_SETTINGS_RESTORED  = YES | NO | NOT_RUN
+F63_DELIVERY_WAIT_OBSERVED      = YES | NO | NOT_RUN
+F63_DELIVERY_CLEANUP            = YES | NO | NOT_RUN
+F63_DELIVERY_CLUSTER_RUNS       = <count; must be at least 1>
+F63_I18N_KEYS                   = <every key you added, and its string>
 F63_WEB_VOCABULARY_TEST         = PASS | FAIL | NOT_RUN
-F63_ASSERTIONS_WEAKENED         = NONE                   # anything else is a stop
+F63_ASSERTIONS_WEAKENED         = NONE
 F63_ERRORS_IN_API_TEST          = <the Errors count; must be 0>
-F63_DELIVERY_CLUSTER_RUNS       = <count>
 F63_LINT                        = PASS | FAIL | NOT_RUN
 F63_TYPECHECK                   = PASS | FAIL | NOT_RUN
 F63_API_TEST                    = PASS | FAIL | NOT_RUN
@@ -255,18 +294,17 @@ F63_WEB_TEST                    = PASS | FAIL | NOT_RUN
 
 `packages/db/` and any migration · `apps/api/src/data/` · `packages/calc-engine/`
 · consolidation · **the bodies of `replayProcessingClaim` (`:618-637`) and its
-inline twin (`:591-604`)** · the early check at `:495` · **the SPA retrying
-automatically**, which is a product decision the founder has not made and not an
-oversight. `apps/web` is in scope for **the two i18n strings only**; `deploy` for
+inline twin (`:591-604`)** · the early check at `:495` · **the tenant-agnostic
+existence probe** · **the SPA retrying automatically**, a product decision the
+founder has not made. `apps/web` is in scope for **i18n only**; `deploy` for
 **the delivery leg only**.
 
 ## Ask first — stop, do not rule
 
-The residual foreign-token ambiguity is unacceptable and needs a
-tenant-agnostic probe · the uncontended-via-helper ordering cannot be
-constructed · the fix cannot be made without touching
-`replayProcessingClaim`, `apps/api/src/data/`, or a migration · the delivery leg
-cannot be made deterministic.
+The founder decision above turns out to cost more than it says · the
+uncontended-via-helper ordering cannot be constructed · the fix cannot be made
+without touching `replayProcessingClaim`, `apps/api/src/data/`, or a migration ·
+the delivery leg cannot be made deterministic.
 
 For ordinary ambiguity, rule and record it:
 `Ruling: <what I decided> — <why> — <what it costs if I am wrong>`.
@@ -284,7 +322,7 @@ Must print `v22.18.0`, in every shell including a background job's. Bring
 PostgreSQL up from **your own worktree**; `docker-compose.yml:9` honours
 `POSTGRES_HOST_PORT`.
 
-The delivery leg needs a cluster. **Helm is now pinned to 3.21.4 and
+The delivery leg needs a cluster. **Helm is pinned to 3.21.4 and
 `delivery-test.sh` refuses any other major** (F62) — install it into a temporary
 directory if your machine runs helm 4. Prefer one owned cluster run; if you run
 the delivery test more than once, check `k3d cluster list` and
@@ -301,8 +339,8 @@ tools/agent/dispose.sh
 
 ## Deliverables
 
-The call-site branch with the helper untouched, the new code with its mapping
-and **both** i18n strings, three tests green in the default run, the delivery
-leg, all three watched-reds pasted, and `founder docs/REPORT-F63.md` —
-machine-readable block first, then the rulings, then **what you could not do**,
-in those words.
+The call-site branch with the helper untouched, the new code in its own union
+with its mapping and i18n string, three tests green in the default run, the
+delivery leg with its settings restored, all three watched-reds pasted, and
+`founder docs/REPORT-F63.md` — machine-readable block first, then the rulings,
+then **what you could not do**, in those words.

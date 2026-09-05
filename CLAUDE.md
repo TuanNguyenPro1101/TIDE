@@ -276,6 +276,21 @@ the agent is. Three ways mine have failed:
   and I reasoned about which resource looked suspicious instead of reading the
   two fields in front of me.** `node_modules` is one `sed -n` away and it is the
   code that will actually run.
+- **Naming a code for what I inferred instead of what the call site can see.**
+  F63 v2 answered `SUBMIT_IN_PROGRESS` when two `compareAndSetState` calls
+  returned `false` and the row still read `DRAFT`. That boolean is returned for
+  **two** different outcomes — zero rows matched
+  (`submission.repository.ts:1587`) and a lock timeout (`:1594`) — so the caller
+  cannot know it timed out; the lock can be held by something that is not a
+  submit at all (`refreshConsolidationInputs` takes `FOR UPDATE` and leaves the
+  row `DRAFT`, `:1492`); and the holder may have rolled back before the final
+  read. **The wanted quantity was "another submit owns this"; the measured one
+  was "two calls failed and the row says DRAFT."** This is the proxy scar in a
+  new place: it applies to the *name and the user-visible message*, not only to
+  fixtures — a code that asserts more than its evidence supports is a false
+  statement the product makes to its own operator. Name the observable
+  condition. And when a helper returns a boolean, ask **how many distinct causes
+  collapse into it** before building an inference on top.
 - **Asserting the negative of a fact the code comments three lines above.**
   F63 v1's central sentence was *"an absent event cannot mean the token belongs
   to someone else."* `submission_event.event_id` is a **global**
