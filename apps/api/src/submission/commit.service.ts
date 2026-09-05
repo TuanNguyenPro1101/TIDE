@@ -35,6 +35,7 @@ import {
   isActorAuthorisedForTransition,
   isActorAuthorisedToOpenRevision,
 } from './action-authorization';
+import { renderedCells, renderedHash } from './approved-render';
 
 export interface CommitResult {
   readonly submissionId: string;
@@ -1111,6 +1112,10 @@ export class SubmissionCommitService {
           session,
           recalculated,
         );
+        // D7-GAP — record what this approval rendered, over every coordinate,
+        // so a figure that moves later is detectable without anyone having
+        // enumerated the write path it moved through.
+        const rendered = renderedCells(materialised.def, engine, session, recalculated);
         await transaction.insertFacts(facts);
         await transaction.insertApproval({
           submissionId,
@@ -1119,6 +1124,7 @@ export class SubmissionCommitService {
           comment: approvalComment,
           onBehalfOf,
           signatureRef,
+          rendered: { hash: renderedHash(rendered), cellCount: rendered.size },
         });
         const event = await transaction.insertSubmissionEvent({
           submissionId,

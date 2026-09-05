@@ -172,6 +172,29 @@ export interface SubmissionReadRepository {
     readonly submission: SubmissionSummaryRecord;
   }): Promise<CellHistoryResponse>;
   getConsolidationState(submissionId: string): Promise<ConsolidationStateRecord | null>;
+  listApprovedRenders(): Promise<readonly ApprovedRenderRecord[]>;
+}
+
+/**
+ * An approved submission and the fingerprint of what it rendered when it was
+ * approved. D7-GAP — the input to drift verification.
+ */
+export interface ApprovedRenderRecord {
+  readonly submissionId: string;
+  readonly tvId: string;
+  readonly entityId: string;
+  readonly periodId: string;
+  readonly scenarioId: string;
+  readonly kind: SubmissionKind;
+  readonly versionNo: number;
+  readonly snapshot: DerivationSnapshotRecord;
+  /**
+   * `null` for an approval written before this column existed, or by any path
+   * other than the product's own approve. Those are unverifiable, which is a
+   * different answer from verified-clean and is reported as such.
+   */
+  readonly renderedHash: string | null;
+  readonly renderedCellCount: number | null;
 }
 
 export interface DerivationSnapshotRecord {
@@ -267,6 +290,11 @@ export interface SubmissionTransactionRepository {
     readonly comment: string | null;
     readonly onBehalfOf: string | null;
     readonly signatureRef: string | null;
+    /**
+     * D7-GAP — the fingerprint of what this approval rendered. Absent for a
+     * non-final step, which approves without rendering anything.
+     */
+    readonly rendered?: { readonly hash: string; readonly cellCount: number };
   }): Promise<void>;
   insertApprovalAudit(input: {
     readonly submissionId: string;

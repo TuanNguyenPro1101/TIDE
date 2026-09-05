@@ -363,6 +363,9 @@ export interface ApprovalTable {
   at: DefaultedTimestamp;
   /** D46 — the director may delegate, and the delegation is recorded, not hidden. */
   on_behalf_of: string | null;
+  /** D7-GAP — sha256 over every cell the approved workbook rendered. */
+  rendered_hash: string | null;
+  rendered_cell_count: number | null;
 }
 
 export interface SubmissionEventTable {

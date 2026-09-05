@@ -347,6 +347,8 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
     throw new Error('Not used by export generation.');
   }
   async getConsolidationState(): Promise<null> { return null; }
+
+  async listApprovedRenders(): Promise<readonly []> { return []; }
 }
 
 const summary: SubmissionSummaryRecord = {

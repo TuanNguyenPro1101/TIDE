@@ -19,6 +19,7 @@ import { periodAggregateSql, periodScopeCte } from './period-rollup';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import type {
+  ApprovedRenderRecord,
   ConsolidationIncludedRecord,
   ConsolidationMissingRecord,
   ConsolidationStateRecord,
@@ -179,6 +180,21 @@ interface WorkflowRouteRow {
   role_code: string;
   sla_hours: number;
   is_final: boolean;
+}
+
+interface ApprovedRenderRow {
+  submission_id: string;
+  tv_id: string;
+  entity_id: string;
+  period_id: string;
+  scenario_id: string;
+  kind: string;
+  version_no: number;
+  snapshot_id: string;
+  fact_watermark: Date;
+  eval_context: unknown;
+  rendered_hash: string | null;
+  rendered_cell_count: number | null;
 }
 
 function evalContext(value: unknown): { readonly today: string } {
@@ -791,6 +807,65 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
 
   async getConsolidationState(submissionId: string): Promise<ConsolidationStateRecord | null> {
     return loadConsolidationState(this.db, this.tenantId, submissionId);
+  }
+
+  /**
+   * Every approved submission with the fingerprint of what it rendered.
+   *
+   * Every approved submission, not the current version of each slot: a
+   * superseded version is still signed, and rule #6 protects it too.
+   *
+   * The approval row is picked by *having* a render first and by time second.
+   * A non-final approval step writes a row with no render, and it must not
+   * mask the final step's fingerprint.
+   */
+  async listApprovedRenders(): Promise<readonly ApprovedRenderRecord[]> {
+    const result = await sql<ApprovedRenderRow>`
+      SELECT s.submission_id,
+             s.tv_id,
+             s.entity_id,
+             s.period_id,
+             s.scenario_id,
+             s.kind,
+             s.version_no,
+             snapshot.snapshot_id,
+             snapshot.fact_watermark,
+             snapshot.eval_context,
+             approved.rendered_hash,
+             approved.rendered_cell_count
+        FROM submission s
+        JOIN derivation_snapshot snapshot
+          ON snapshot.snapshot_id = s.snapshot_id
+         AND snapshot.tenant_id = s.tenant_id
+        LEFT JOIN LATERAL (
+          SELECT approval.rendered_hash, approval.rendered_cell_count
+            FROM approval
+           WHERE approval.submission_id = s.submission_id
+             AND approval.tenant_id = s.tenant_id
+             AND approval.decision = 'APPROVED'
+           ORDER BY (approval.rendered_hash IS NOT NULL) DESC, approval.at DESC
+           LIMIT 1
+        ) approved ON TRUE
+       WHERE s.tenant_id = ${uuid(this.tenantId)}
+         AND s.state = 'APPROVED'
+       ORDER BY s.submission_id
+    `.execute(this.db);
+    return result.rows.map((row) => ({
+      submissionId: row.submission_id,
+      tvId: row.tv_id,
+      entityId: row.entity_id,
+      periodId: row.period_id,
+      scenarioId: row.scenario_id,
+      kind: submissionKindSchema.parse(row.kind),
+      versionNo: row.version_no,
+      snapshot: {
+        snapshotId: row.snapshot_id,
+        factWatermark: row.fact_watermark,
+        evalContext: evalContext(row.eval_context),
+      },
+      renderedHash: row.rendered_hash,
+      renderedCellCount: row.rendered_cell_count,
+    }));
   }
 
   async getSubmissionEvents(submissionId: string): Promise<readonly SubmissionEventRecord[]> {
@@ -1783,15 +1858,17 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
     readonly comment: string | null;
     readonly onBehalfOf: string | null;
     readonly signatureRef: string | null;
+    readonly rendered?: { readonly hash: string; readonly cellCount: number };
   }): Promise<void> {
     await sql`
       INSERT INTO approval (
         approval_id, submission_id, tenant_id, step_no, actor, decision, comment,
-        signature_ref, on_behalf_of
+        signature_ref, on_behalf_of, rendered_hash, rendered_cell_count
       ) VALUES (
         ${uuid(randomUUID())}, ${uuid(input.submissionId)}, ${uuid(this.tenantId)},
         ${input.stepNo}, ${input.actor}, 'APPROVED', ${input.comment},
-        ${input.signatureRef}, ${input.onBehalfOf}
+        ${input.signatureRef}, ${input.onBehalfOf},
+        ${input.rendered?.hash ?? null}, ${input.rendered?.cellCount ?? null}
       )
     `.execute(this.db);
   }
