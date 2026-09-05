@@ -1,6 +1,6 @@
 # BRIEF-F63 — say the submission is busy, because that is all we can see
 
-**Version 3.** Packages: `apps/api`, `packages/shared`, `apps/web` (i18n only),
+**Version 4.** Packages: `apps/api`, `packages/shared`, `apps/web` (i18n only),
 `deploy`.
 Rules that bind: `AGENTS.md` — the **Ask first** list (`submission` state
 machine, authorised by the founder), rule **#10**, the delivery-test rule at
@@ -9,7 +9,7 @@ wrong one is not a fixture."*
 
 ## Revision
 
-This is **v3**, written against `9bfc3ca` on local `main`. **Run
+This is **v4**, written against `9cee08a` on local `main`. **Run
 `git rev-list --count origin/main..HEAD` yourself.**
 
 The reproduction this round must turn green is **not on `main`**: `c91418f` on
@@ -19,7 +19,8 @@ Cherry-pick it onto your branch as your first step.
 Two review rounds returned `NO-GO` — six blockers on v1, four on v2. **All ten
 held against the source.** Between them they refuted this brief's headline
 twice: v1 claimed an absent event proves the token is unused, and v2 claimed a
-failed claim proves a competing submit. Neither is true.
+failed claim proves a competing submit. Neither is true. **v4 is my own
+checklist finding**, not a third review's.
 
 ## Changed from v1
 
@@ -58,6 +59,22 @@ failed claim proves a competing submit. Neither is true.
   shaped `PASS | FAIL | NOT_RUN`.
 - **The new code goes in its own transient union**, not the persisted D2
   vocabulary.
+
+## Changed from v3
+
+- **v3's predicate was still too wide, and it would have swallowed a real
+  conflict inside our own tenant.** v3 said: answer the new code when both CAS
+  attempts failed and the row still reads `DRAFT`. But that state is also
+  reached when the idempotency key belongs to **a different submission in our
+  own tenant** — a case the lookup *can* see and that answers `CONFLICT` today,
+  correctly and usefully. Under v3 the user would have been told to retry a
+  token that is genuinely taken, forever. The predicate now also requires the
+  lookup to return **nothing**.
+- **A fourth test exists because of that.** Tests 1–3 of v3 would all have
+  passed a fix built on v3's wider predicate, so v3 had no fixture that could
+  tell the two apart.
+- **The founder confirmed the residual foreign-token tradeoff** on 2026-09-05.
+  It is recorded as a decision, not as a question.
 
 ## Why this round exists
 
@@ -136,22 +153,37 @@ the source:
 So the honest statement is: **a generic contention answer can delay the
 foreign-token diagnosis, and in ordering 2 replaces it with a different error.**
 
-The founder is asked to confirm this round proceeds on that basis. The
-alternative — a tenant-agnostic existence probe so the code can tell the two
+**The founder confirmed this on 2026-09-05 and the round proceeds on that
+basis** — do not stop to re-ask it. The alternative — a tenant-agnostic existence probe so the code can tell the two
 apart — lives in `apps/api/src/data/`, is a danger zone, and means one tenant's
 request reading another tenant's row. **It is not in this round.** The practical
 trigger for the defect is a user double-clicking their own submit, where the
 token is the same and local; the foreign-token case needs a UUID collision
 across tenants, which is closer to a deliberate act than an accident.
 
-**If the founder rules otherwise, this brief stops and is rewritten.**
-
 ## The work
 
-**1 — Answer at the call site, not in the helper.** In `claimProcessing`, where
-both CAS attempts have failed and `current?.state` is still `DRAFT`
-(`commit.service.ts:541-563`), throw the new code **before** calling
-`replayProcessingClaim`.
+**1 — Answer at the call site, not in the helper, and only on this predicate.**
+
+In `claimProcessing`, after both CAS attempts have failed and `current` has been
+re-read (`commit.service.ts:541-549`), answer the new code **only when both of
+these hold**:
+
+- `current?.state === 'DRAFT'` — the row has not moved, so this is not the
+  `SUBMITTED` replay at `:551`; **and**
+- `getSubmissionEventById(idempotencyKey)` returns **`undefined`** — as far as
+  this tenant can see, the token has not been used.
+
+Otherwise fall through to `replayProcessingClaim` exactly as today.
+
+**The second condition is not optional and it is the reason this is v4.** The
+first alone is also true when the token belongs to **a different submission in
+our own tenant** — an event the lookup *can* see, which answers `CONFLICT` today
+and should keep doing so. Without the lookup, this round would tell a user to
+retry a token that is genuinely taken, and the retry could never succeed.
+
+Doing the lookup at the call site costs one extra `SELECT` on a path that has
+already spent 500 ms, and it keeps `replayProcessingClaim` byte-identical.
 
 **`replayProcessingClaim` (`:618-637`) and its inline twin (`:591-604`) must not
 change at all.** Both keep meaning *absent-or-mismatched ⇒ `CONFLICT`*, which is
@@ -182,7 +214,7 @@ record it, adding *both* keys.
 must say the submission is busy and retrying is right — **not** that a submit is
 running. Rule #10.
 
-## The tests: three, and the second is the control
+## The tests: four, and two of them are controls
 
 **1 — The contended ordering.** Cherry-picked from `c91418f`. Its current red is
 an **uncaught rejection that accepts any exception**, so replacing it is not
@@ -199,12 +231,24 @@ event and returns `REPLAYED`. A review judged this constructible by adding a
 `beforeCompareAndSet` hook to `c91418f`'s existing proxy. **If you cannot build
 it, stop and say so** — without it this round has no control.
 
-**3 — The foreign-tenant token still answers `CONFLICT`.** Use the cross-tenant
-collision this file was built for (`:12-16`), reaching the **helper**, not the
-inline copy. Record which caller the test reached; do not claim it covers
-`:879` and `:896` behaviourally when it does not.
+**3 — The foreign-tenant token still answers `CONFLICT`, on its own path.** Use
+the cross-tenant collision this file was built for (`:12-16`). That fixture does
+**not** contend the row: its CAS succeeds, its event insert loses to tenant B's
+committed row, and the inline copy at `:591-604` answers `CONFLICT`. It must
+stay green **untouched**, which is what proves the inline copy is unaffected.
+Record which caller it reached; do not claim it covers `:879` and `:896`
+behaviourally when it does not.
 
-All three in the default `pnpm -F api test` run and green at handback.
+**4 — An in-tenant token owned by a different submission, while our row is
+contended, still answers `CONFLICT`.** This is the fixture that makes the
+predicate discriminating, and without it tests 1–3 all pass a fix that answers
+the new code on `DRAFT` plus a failed CAS alone. Build the contended ordering of
+test 1, but let the idempotency key already belong to **another submission in
+the same tenant**. The lookup finds it, the fields mismatch, and the answer must
+be `CONFLICT` — never `SUBMIT_CONTENDED`, because retrying that token can never
+succeed.
+
+All four in the default `pnpm -F api test` run and green at handback.
 
 ## The delivery leg
 
@@ -239,8 +283,9 @@ outcome I will act on rather than push back.
 ## What must not become possible
 
 - **Three watched-reds, all pasted**: revert the change and show test 1 failing
-  with the old behaviour; make the new branch unconditional and show test 2 or 3
-  red; run the delivery validator against the old-`409` fixture and show it
+  with the old behaviour; make the new branch fire on `DRAFT` plus a failed CAS
+  alone, without the lookup, and show test 4 red — then drop the state check and
+  show test 2 red; run the delivery validator against the old-`409` fixture and show it
   rejected.
 - **`:879` and `:896` unchanged** — proved by unchanged source plus both helper
   arms exercised, not asserted.
@@ -270,6 +315,7 @@ F63_HTTP_STATUS                 = <status, and the precedent followed>
 F63_TEST_CONTENDED              = PASS | FAIL | NOT_RUN
 F63_TEST_UNCONTENDED_VIA_HELPER = PASS | FAIL | NOT_RUN
 F63_TEST_FOREIGN_TENANT         = PASS | FAIL | NOT_RUN
+F63_TEST_INTENANT_MISMATCH      = PASS | FAIL | NOT_RUN
 F63_RED_1_REVERTED_SOURCE       = PASS | FAIL | NOT_RUN
 F63_RED_2_UNCONDITIONAL_BRANCH  = PASS | FAIL | NOT_RUN
 F63_RED_3_OLD_409_FIXTURE       = PASS | FAIL | NOT_RUN
@@ -340,7 +386,7 @@ tools/agent/dispose.sh
 ## Deliverables
 
 The call-site branch with the helper untouched, the new code in its own union
-with its mapping and i18n string, three tests green in the default run, the
+with its mapping and i18n string, four tests green in the default run, the
 delivery leg with its settings restored, all three watched-reds pasted, and
 `founder docs/REPORT-F63.md` — machine-readable block first, then the rulings,
 then **what you could not do**, in those words.
