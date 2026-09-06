@@ -18,7 +18,8 @@
     "seed": "tsx src/seed.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "migrate:down": "tsx src/cli.ts down"
+    "migrate:down": "tsx src/cli.ts down",
+    "verify-audit-chain": "tsx src/verify-audit-chain.ts"
   },
   "dependencies": {
     "kysely": "^0.27.6",

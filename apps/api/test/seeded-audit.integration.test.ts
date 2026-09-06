@@ -23,7 +23,7 @@ interface AuditRow {
 
 async function auditRows(testDatabase: TestDatabase): Promise<AuditRow[]> {
   const { rows } = await sql<AuditRow>`
-    SELECT tenant_id::text, at::text AS at_text, actor, action, object_type, object_id,
+    SELECT tenant_id::text, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at_text, actor, action, object_type, object_id,
            payload::text AS payload_text, payload_hash, prev_hash, entry_hash
       FROM audit_log
      WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}

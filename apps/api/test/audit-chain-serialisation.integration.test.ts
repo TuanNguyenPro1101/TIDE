@@ -73,7 +73,7 @@ describe('D13 — concurrent audit inserts are serialised into one chain', () =>
       prev_hash: string;
       entry_hash: string;
     }>`
-      SELECT seq::text, actor, at::text AS at_text, tenant_id::text, action, object_type,
+      SELECT seq::text, actor, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at_text, tenant_id::text, action, object_type,
              object_id, payload::text AS payload_text, payload_hash, prev_hash, entry_hash
         FROM audit_log
        WHERE action = 'F66_CHAIN_PROBE'

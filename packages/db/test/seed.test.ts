@@ -577,7 +577,7 @@ describe('deterministic demo seed', () => {
       prev_hash: string;
       entry_hash: string;
     }>(
-      `SELECT tenant_id::text, at::text AS at_text, actor, action, object_type, object_id,
+      `SELECT tenant_id::text, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at_text, actor, action, object_type, object_id,
               payload::text AS payload_text, payload_hash, prev_hash, entry_hash
          FROM audit_log ORDER BY seq`,
     );
