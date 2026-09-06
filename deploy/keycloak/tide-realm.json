@@ -5,6 +5,7 @@
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
   "rememberMe": false,
+  "accessTokenLifespan": 300,
   "roles": {
     "client": {
       "tide-api": [

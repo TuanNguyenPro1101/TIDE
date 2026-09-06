@@ -4996,6 +4996,229 @@ report_token_ages() {
   token_age_line unit_c_token "${unit_c_token:-}"
 }
 
+# F69 — the 305 s ceiling rested on a default nobody had written down.
+#
+# `deploy/keycloak/tide-realm.json` declared no lifespan at all, so 300 s was
+# whatever Keycloak 26.3.3 happens to default to: a base-image bump changes the
+# number in silence and nothing goes red, while four rounds of token failures
+# have already been diagnosed against it. The realm now declares it, and this
+# leg proves three things agree — the committed declaration, what the running
+# realm actually issues, and the ceiling this script reports against.
+#
+# The second is the one that matters: declaring a value proves the file, not
+# the realm. Only a minted token proves the realm honoured it.
+prove_token_lifespan_declared() {
+  local token="$1"
+  local declared=""
+  local tolerance=""
+  local observed=""
+
+  declared="$(node -e "
+    const realm = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    process.stdout.write(String(realm.accessTokenLifespan ?? ''));
+  " "$REPOSITORY_ROOT/deploy/keycloak/tide-realm.json")"
+  if [ -z "$declared" ]; then
+    echo '[delivery-test] F69 the realm declares no accessTokenLifespan; 305 s rests on a Keycloak default' >&2
+    return 1
+  fi
+
+  tolerance="$(node -e "
+    const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+    const match = /const CLOCK_TOLERANCE_SECONDS = (\d+);/u.exec(source);
+    process.stdout.write(match ? match[1] : '');
+  " "$REPOSITORY_ROOT/apps/api/src/http/keycloak-context.middleware.ts")"
+  if [ -z "$tolerance" ]; then
+    echo '[delivery-test] F69 could not read CLOCK_TOLERANCE_SECONDS from the API source' >&2
+    return 1
+  fi
+
+  observed="$(printf '%s' "$token" | node -e "
+    let input = '';
+    process.stdin.on('data', (chunk) => input += chunk).on('end', () => {
+      const payload = JSON.parse(Buffer.from(input.trim().split('.')[1], 'base64url').toString('utf8'));
+      process.stdout.write(String(payload.exp - payload.iat));
+    });
+  ")"
+  if [ "$observed" != "$declared" ]; then
+    echo "[delivery-test] F69 the realm issues ${observed}s tokens but declares ${declared}s" >&2
+    return 1
+  fi
+  if [ "$((declared + tolerance))" -ne "$TOKEN_CEILING_SECONDS" ]; then
+    echo "[delivery-test] F69 ceiling drifted: declared=${declared}s tolerance=${tolerance}s but TOKEN_CEILING_SECONDS=${TOKEN_CEILING_SECONDS}" >&2
+    return 1
+  fi
+  echo "[delivery-test] F69 token lifespan declared=${declared}s issued=${observed}s tolerance=${tolerance}s ceiling=${TOKEN_CEILING_SECONDS}s"
+}
+
+# F70 — two endpoints had zero references in this script.
+#
+# `GET /administration` is the whole administration tab and `GET
+# /submissions/:id/events` is the audit timeline the founder reads when a
+# figure is questioned. Both had run only on a laptop, and `AGENTS.md` is blunt
+# about what that means: four rounds shipped green and undeployable because a
+# new path had never run anywhere else.
+#
+# Both assert the **body**, not the status. nginx answers a missing static file
+# with `index.html` and a 200, and a route that silently returns an empty
+# projection also answers 200 — a status code cannot tell those from working.
+prove_administration() {
+  local token="$1"
+  local response_file="$TMP_DIR/administration.body"
+  local error_file="$TMP_DIR/administration.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/administration" 2>"$error_file")"; then
+    echo '[delivery-test] F70 administration request could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] F70 administration returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    const shape = ['entities', 'hierarchyVersions', 'users', 'periods', 'workingCalendar'];
+    for (const key of shape) {
+      if (!Array.isArray(response[key])) {
+        console.error('[delivery-test] F70 administration response has no ' + key + ' array');
+        process.exit(1);
+      }
+    }
+    // Four demo entities and seven demo users are seeded. An empty projection
+    // answers 200 just as happily as a working one.
+    if (response.entities.length < 4 || response.users.length < 7 || response.periods.length < 1) {
+      console.error('[delivery-test] F70 administration returned an empty projection: '
+        + JSON.stringify(shape.map((key) => key + '=' + response[key].length)));
+      process.exit(1);
+    }
+    process.stdout.write('[delivery-test] F70 administration through ingress: '
+      + shape.map((key) => key + '=' + response[key].length).join(' ') + '\n');
+  " "$response_file"
+}
+
+prove_submission_events() {
+  local token="$1"
+  local submission_id="$2"
+  local response_file="$TMP_DIR/submission-events.body"
+  local error_file="$TMP_DIR/submission-events.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${submission_id}/events" 2>"$error_file")"; then
+    echo '[delivery-test] F70 submission events request could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] F70 submission events returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    if (response.submissionId !== process.argv[2]) {
+      console.error('[delivery-test] F70 submission events answered for ' + response.submissionId);
+      process.exit(1);
+    }
+    const states = (response.events ?? []).map((event) => event.toState);
+    // This submission has been through the whole cycle by now, so the timeline
+    // must show it. An empty array is the failure this leg exists to catch.
+    if (!states.includes('SUBMITTED') || !states.includes('APPROVED')) {
+      console.error('[delivery-test] F70 submission events timeline is missing the cycle: ' + JSON.stringify(states));
+      process.exit(1);
+    }
+    process.stdout.write('[delivery-test] F70 submission events through ingress: ' + states.length
+      + ' events ending ' + states[states.length - 1] + '\n');
+  " "$response_file" "$submission_id"
+}
+
+# F70, second half — the route-coverage guard found two more the grep had not.
+#
+# `GET /submissions` is the list the user lands on and `GET /issuances/periods`
+# fills the period picker above it. Neither had ever run in a cluster, and
+# neither is obscure: between them they are the first screen of the product.
+# Covering them rather than exempting them is the whole reason the guard
+# enumerates from the controllers instead of from a list somebody maintains.
+prove_submission_list() {
+  local token="$1"
+  local response_file="$TMP_DIR/submission-list.body"
+  local error_file="$TMP_DIR/submission-list.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions" 2>"$error_file")"; then
+    echo '[delivery-test] F70 submission list request could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] F70 submission list returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    if (!Array.isArray(response.items) || response.items.length === 0) {
+      console.error('[delivery-test] F70 submission list returned no rows');
+      process.exit(1);
+    }
+    if (typeof response.total !== 'number' || response.total < response.items.length) {
+      console.error('[delivery-test] F70 submission list total is not consistent with its page: '
+        + JSON.stringify({ total: response.total, items: response.items.length }));
+      process.exit(1);
+    }
+    process.stdout.write('[delivery-test] F70 submission list through ingress: items='
+      + response.items.length + ' total=' + response.total + '\n');
+  " "$response_file"
+}
+
+prove_issuance_periods() {
+  local token="$1"
+  local response_file="$TMP_DIR/issuance-periods.body"
+  local error_file="$TMP_DIR/issuance-periods.error"
+  local status=""
+
+  if ! status="$(curl --silent --show-error \
+    --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${token}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances/periods" 2>"$error_file")"; then
+    echo '[delivery-test] F70 issuance periods request could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '200' ]; then
+    echo "[delivery-test] F70 issuance periods returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    if (!Array.isArray(response.periods) || response.periods.length === 0) {
+      console.error('[delivery-test] F70 issuance periods returned an empty picker');
+      process.exit(1);
+    }
+    process.stdout.write('[delivery-test] F70 issuance periods through ingress: '
+      + response.periods.length + ' issued period(s)\n');
+  " "$response_file"
+}
+
 f61_prove_d65_detail() {
   local token="$1"
   local submission_id="$2"
@@ -7662,6 +7885,8 @@ prove_period_cycle() {
   # refusal proof on a separate seeded submission so a blank DERIVED cell is
   # still refused at approval rather than being made approvable as zero.
   prove_cell_history "$unit_a_token" "$unit_a_submission_id"
+  # F70 — the timeline of a submission that has actually been through the cycle.
+  prove_submission_events "$unit_a_token" "$unit_a_submission_id"
   prove_noncomputing_approval "$parent_token"
 }
 
@@ -8589,6 +8814,7 @@ if [ -z "$ACCESS_TOKEN" ]; then
   echo "[delivery-test] direct grant returned an empty bearer token" >&2
   exit 1
 fi
+prove_token_lifespan_declared "$ACCESS_TOKEN"
 prove_me "$ACCESS_TOKEN" UNIT_C 'Đơn vị C'
 echo "[delivery-test] step 5/7: prove template publish through ingress"
 # The first publish keeps the existing supplied-file proof. The generated
@@ -8633,6 +8859,9 @@ prove_export XLSX 504b unit-c-demo
 # run in the cluster has not been delivered.
 prove_export PDF 2550 unit-c-demo
 prove_dev_headers_rejected
+prove_administration "$PUBLISH_TOKEN"
+prove_submission_list "$PUBLISH_TOKEN"
+prove_issuance_periods "$PUBLISH_TOKEN"
 prove_f61_token_guard "$F61_D65_CONSOLIDATED_SUBMISSION_ID"
 # D7-GAP — runs here because it needs what the steps above created: a PUBLISHED
 # template version with bindings, and an APPROVED consolidated submission with

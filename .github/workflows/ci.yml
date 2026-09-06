@@ -117,6 +117,10 @@ jobs:
         timeout-minutes: 5
         run: pnpm deployment-surface-check && pnpm deployment-surface-check:test
 
+      - name: Check every API route has run in a cluster
+        timeout-minutes: 5
+        run: pnpm route-coverage-check && pnpm route-coverage-check:test
+
       - name: Check migration symmetry
         run: pnpm migration-check
 

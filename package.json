@@ -23,7 +23,9 @@
     "brief-check": "node tools/brief-check.mjs",
     "brief-check:test": "node tools/brief-check-tests/check-brief-version-identity.mjs",
     "deployment-surface-check": "node tools/deployment-surface-check.mjs",
-    "deployment-surface-check:test": "node tools/deployment-surface-check-tests/check-deployment-surface.mjs"
+    "deployment-surface-check:test": "node tools/deployment-surface-check-tests/check-deployment-surface.mjs",
+    "route-coverage-check": "node tools/route-coverage-check.mjs",
+    "route-coverage-check:test": "node tools/route-coverage-tests/check-route-coverage.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "^8.33.1",
