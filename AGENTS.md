@@ -490,6 +490,15 @@ ignored, so a rule belongs in CI wherever it can be expressed there.
 | `route-coverage-check` — every route enumerated **from the controllers**, each required to appear in `deploy/delivery-test.sh`, with a committed exemptions file | *"Adding a path means adding its proof here"*, which was prose until an audit counted the greps and found the whole administration tab and the audit timeline had never run in a cluster. The guard then found two more nobody had named — `GET /submissions` and `GET /issuances/periods`, which between them are the first screen of the product. **Enumerate from the source; a guard that reads a hand-written list tests the list.** A stale exemption fails too: left behind after its route is renamed it exempts nothing and hides the next gap |
 | `container-licences` — Dockerfile inventory in `validate`, image package/asset inventory in `images` | Every Dockerfile, base image and install is declared; sorted OS package baselines and non-`node_modules` font/binary assets are compared, with adjacent licence/copyright files required. Human licence classification remains open |
 
+**A run that stops early must not be able to report success.** The delivery
+script printed `completed and cleaned up` and exited 0 after two of seven
+steps: its parse broke part-way — bash reads a script incrementally, so editing
+the file while it runs does exactly that — and the EXIT trap saw `$?` still
+zero. The verdict is now a marker set by nothing but the script's last line,
+because *absence of a failure* is not the same fact as *reached the end*. Two
+rules fall out of it: **never edit a file a running process is reading**, and
+**a guard's success path needs a positive witness, not a silent one.**
+
 **A guard that depends on the environment must say so when it fails.** Four
 separate 401s in the delivery test were diagnosed by hand the same way — decode
 the token, subtract, compare with the 305 s ceiling (300 s of realm lifespan
