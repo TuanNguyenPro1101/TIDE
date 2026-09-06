@@ -153,4 +153,25 @@ runNegative(
   /Helm pod-template hash did not change when the configured value changed/u,
 );
 
-console.log('F51 deployment-surface fixtures passed: five wiring negatives and checksum rollout control watched red/restored.');
+// F67 — the guard enumerated `envFrom:` and called it the environment.
+// Kubernetes gives a container's own `env:` precedence, so one literal entry
+// shadows the ConfigMap value every other negative in this file proves was
+// mounted, and all of them stay green. The auditor's example is reproduced
+// exactly: a schema key the chart already routes through envFrom, set again as
+// a literal, doubling the pool the operator provisioned for.
+runNegative(
+  'container-env-shadows-envfrom',
+  ({ chartPath }) => {
+    const path = join(chartPath, 'templates', 'api-deployment.yaml');
+    const source = readFileSync(path, 'utf8');
+    const anchor = '          envFrom:\n';
+    assert.ok(source.includes(anchor), 'fixture chart has no API envFrom block');
+    writeFileSync(path, source.replace(
+      anchor,
+      '          env:\n            - name: EXPORT_QUEUE_MAX_CONNECTIONS\n              value: "99"\n' + anchor,
+    ));
+  },
+  /sets EXPORT_QUEUE_MAX_CONNECTIONS in env:, which overrides the ConfigMap/u,
+);
+
+console.log('F51 deployment-surface fixtures passed: six wiring negatives, a container-env override, and the checksum rollout control watched red/restored.');

@@ -227,10 +227,38 @@ function apiEnvFromNames(deployment) {
   return names;
 }
 
+/**
+ * F67 — the names the API container sets **literally**, which win over envFrom.
+ *
+ * `apiEnvFromNames` above enumerates the ConfigMaps and Secrets mounted with
+ * `envFrom:`, and every assertion in this guard is about whether a schema key
+ * reaches one of those. Kubernetes gives `env:` precedence over `envFrom`, so a
+ * single literal entry shadows the value the guard just proved was mounted and
+ * every existing negative stays green. The guard read the source and called it
+ * the environment.
+ *
+ * This reads the *other* half. It is deliberately a list of names rather than a
+ * merge: the claim being defended is "the mounted value is what the process
+ * sees", and a name appearing here is enough to make that claim false.
+ */
+function apiContainerEnvNames(deployment) {
+  const names = new Set();
+  const envIndex = deployment.lines.findIndex((line) => indentation(line) === 10 && line.trim() === 'env:');
+  if (envIndex === -1) return names;
+  for (let index = envIndex + 1; index < deployment.lines.length; index += 1) {
+    const line = deployment.lines[index];
+    if (line.trim() !== '' && indentation(line) <= 10) break;
+    const nameMatch = line.match(/^            - name:\s*(.+)$/u);
+    if (nameMatch) names.add(scalarValue(nameMatch[1]));
+  }
+  return names;
+}
+
 function assertRenderedHelmSurface(resources, sentinels) {
   const deployment = resources.find((resource) => resource.kind === 'Deployment' && resource.name?.endsWith('-api'));
   if (!deployment) fail('Helm render has no API Deployment to inspect');
   const mounted = apiEnvFromNames(deployment);
+  const literal = apiContainerEnvNames(deployment);
 
   for (const [key, mapping] of Object.entries(HELM_MAPPING)) {
     const sentinel = sentinels.get(key);
@@ -244,7 +272,11 @@ function assertRenderedHelmSurface(resources, sentinels) {
     if (!mounted.has(`${mapping.resource}:${target.name}`)) {
       fail(`Helm object ${target.name} containing ${key} is not mounted by the API envFrom`);
     }
+    if (literal.has(key)) {
+      fail(`Helm API container sets ${key} in env:, which overrides the ${mapping.resource} this guard just proved was mounted`);
+    }
   }
+  console.log(`F51_API_CONTAINER_LITERAL_ENV=${literal.size}`);
 }
 
 function podTemplateHash(resources) {
