@@ -6,7 +6,8 @@ lại.
 
 **Cái gì đổi:** một audit đối kháng chỉ ra **rule #6 chưa từng được thi hành**,
 và ba ngày sau đó đóng lại toàn bộ chỗ hở nó tìm ra cộng với chín mục kỹ thuật
-khác. Bảng này ngắn hơn hẳn bản trước vì **mục 2 gần như trống**.
+khác. Bảng này ngắn hơn hẳn bản trước vì **mục 2 trống**: không còn việc kỹ thuật nào
+không chờ founder.
 
 **Trạng thái mã nguồn — 2026-09-06, sau khi push và đọc CI.** `origin/main` ở
 **`47efe31`**, run `34031106350` **xanh cả bốn job**. Một commit tài liệu chưa
@@ -43,12 +44,14 @@ Không có vòng kỹ thuật nào đang chạy, không worktree nào mở ngoà
 
 ## 2. Việc kỹ thuật có thể bắt đầu ngay — không chờ ai
 
-**Chỉ còn một mục.** Đây là lần đầu bảng này ở trạng thái đó.
+**Trống.** Không có mục nào, và đây là lần đầu bảng này ở trạng thái đó.
+
+`D13-ANCHOR` — mục cuối cùng từng nằm ở đây — đã chuyển sang mục 4 với điều
+kiện mở lại, sau khi CTO đo lại và thấy lý do làm nó **không đứng vững lúc
+này**. `B4.10` bên dưới chờ tên người, không chờ code.
 
 | ID | Việc | Kích thước | Chi tiết |
 |---|---|---|---|
-| **D13-ANCHOR** | `audit_anchor` chưa từng có một dòng nào | Một vòng nhỏ · `packages/db` **danger zone** | Bảng niêm phong định kỳ có từ `0007` và **không ai ghi vào**. Nghĩa là kiểm toàn vẹn phải replay từ hàng 1: ở quy mô pilot, *"kiểm chuỗi"* thành nút bấm không ai dám bấm, tức bằng không có. **Không nên làm trước khi có verifier** — và giờ đã có (`47efe31`), nên làm được. Cần chốt: niêm phong theo lịch nào, `root_hash` là hash của cái gì (hash cuối của khoảng, hay hash của dãy hash), và ai ký nó. Đây là mục **cuối cùng** của D13 |
-
 | **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | Một template thứ ba publish được, có binding thật, và C3 nộp được nhiều template trong một wave | **Chặn B1.2, và là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`, `packages/db/src/seed.ts:914` và `:929`). Không phải việc hiệu năng — phần đó đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template nên không thể đo "18 thực thể × 3–5 biểu mẫu". **Cần B5.1/B5.3 trước** để biết biểu mẫu nào là thật; đừng bịa biểu mẫu thứ ba |
 
 ---
@@ -152,6 +155,51 @@ phải giải `period_offset`, `entity_scope` và cây tổ chức **trên mỗi
 fact**. Ghi thành luật kèm lý do trong `packages/db/AGENTS.md`. **Đừng mở lại
 nếu không có bằng chứng mới.**
 
+**`D13-ANCHOR` — hoãn có điều kiện, 2026-09-06.** `audit_anchor` có từ `0007`
+và **chưa từng có một dòng nào**; không chỗ nào trong repo ghi vào nó. CTO rà
+lại để mô tả cho founder quyết, và ba thứ tìm được nói rằng **không nên làm lúc
+này**:
+
+- **Làm nửa vời tệ hơn không làm.** Anchor chỉ có giá trị khi nó **rời khỏi
+  database**. Nằm cùng chỗ với thứ nó niêm phong, do cùng role ghi được, nó chỉ
+  là một dòng nữa để sửa — nhưng nó **trông** như một control toàn vẹn. Đúng
+  hình của `derivation_snapshot`: trông như đã ghim nội dung trong khi chỉ ghim
+  định danh, và cả D7-GAP sinh ra từ đó.
+- **Làm cho đúng cần câu trả lời chưa có.** Đích đến, ai giữ, ai ký — đó là
+  **O12**, đang mở. Chọn bừa một đích đến là quyết định của PTSC, không phải của
+  CTO.
+- **Lý do ghi trong `0007` không đúng với quy mô này.** Comment nói *"at tens of
+  millions of rows"*. Đo lại: **ba** hành động ghi `audit_log`
+  (`SUBMISSION_APPROVED`, `TEMPLATE_PUBLISHED`, `OPENING_BALANCE_LOADED`); kể cả
+  tính theo ý định 18 đơn vị × 5 biểu mẫu × 12 tháng thì cỡ **một nghìn dòng mỗi
+  năm**, và một lần delivery test đầy đủ tạo ra **16 dòng**. Replay từ hàng 1 là
+  mili giây. Anchor **không** giải quyết vấn đề chi phí ở đây — vấn đề đó không
+  tồn tại. Nó chỉ chống được kẻ có **quyền owner** viết lại toàn bộ chuỗi.
+
+**Ba chi tiết kỹ thuật phải giữ lại, để người sau không tìm lại từ đầu:**
+
+1. `tide_app` đang có đủ `SELECT, INSERT, UPDATE, DELETE` trên `audit_anchor`
+   (`0008:34`); **`0024` bỏ sót bảng này**. Vòng nào viết anchor thật thì phải
+   kèm `REVOKE UPDATE, DELETE, TRUNCATE`, đúng tiền lệ `0024`. Làm ngay bây giờ
+   mua rất ít — bảng có 0 dòng và không ai ghi vào.
+2. `seq_from`/`seq_to` neo khoảng vào đúng cột mà D13-FIX (2) vừa chứng minh là
+   **người ghi kiểm soát được**. Một anchor mô tả khoảng bằng `seq` thừa hưởng
+   nguyên lỗ vừa vá. Nếu làm thì biên khoảng phải là **hash**
+   (`from_entry_hash`/`to_entry_hash`), `seq_*` giữ lại chỉ để người đọc.
+3. `root_hash` thực chất chỉ cần là `entry_hash` của hàng cuối khoảng: chuỗi
+   hash **đã** là một cam kết cho mọi hàng phía trước, nên hash-của-chuỗi-nối
+   không mạnh hơn. Merkle chỉ đáng nếu có ngày phải chứng minh **một** bản ghi
+   rời mà không đưa cả chuỗi — và yêu cầu đó nằm trong **O12**.
+
+**Điều kiện mở lại:** O12 có câu trả lời, **hoặc** pilot mở và có dữ liệu đã ký
+thật. Cái nào đến trước.
+
+**Phần còn lại của D13 đã đủ dùng và không chờ mục này:** preimage không phụ
+thuộc phiên ghi (`0028`), verifier đi theo liên kết chạy bằng một lệnh, một chân
+SQL độc lập kiểm chuỗi trong cluster mỗi lần CI, advisory lock có nhân chứng.
+Đó là bốn thứ người ta thực sự dùng khi có nghi vấn; anchor là lớp cuối, không
+phải lớp đầu.
+
 **Tách job delivery làm hai: không cần.** Phép đo cho thấy bốn chân mới của
 vòng F66–F70 chỉ tốn ~16 giây; bước nhảy thật là cấu trúc, và F73 đã lấy lại
 gần 5 phút bằng một thay đổi nhỏ hơn nhiều.
@@ -168,8 +216,8 @@ hai fixture gốc của auditor. Không xoá cho tới khi founder xác nhận k
 
 ## 5. Đường găng
 
-**Đường găng nằm hoàn toàn ở phía founder, và giờ rõ hơn bản trước.** Mục 2 chỉ
-còn một việc kỹ thuật (`D13-ANCHOR`) và nó không chặn pilot. Mọi thứ khác chờ:
+**Đường găng nằm hoàn toàn ở phía founder, và giờ rõ hơn bản trước.** Mục 2
+không còn việc kỹ thuật nào. Mọi thứ còn lại chờ:
 
 1. **B3.5** — môi trường dev/test. Blocker đơn lẻ lớn nhất; không có nó thì
    không có số x86, không có số x86 thì không ai ký cam kết hiệu năng.
@@ -183,9 +231,10 @@ còn một việc kỹ thuật (`D13-ANCHOR`) và nó không chặn pilot. Mọi
 ## 6. Thứ tự CTO đề nghị
 
 1. **Founder trả lời B3.5 và B5.1/B5.3** — hai cái này mở khoá nhiều nhất.
-2. **D13-ANCHOR** — mục kỹ thuật cuối cùng còn mở, và nó cần founder chốt ba
-   điều (lịch niêm phong, `root_hash` là hash của cái gì, ai ký).
-3. **B4.10** ngay khi có tên biểu mẫu thật.
+2. **B4.10** ngay khi có tên biểu mẫu thật.
+3. **Không mở thêm vòng kỹ thuật nào.** `D13-ANCHOR` là mục cuối cùng từng ở
+   mục 2, và nó đã hoãn có điều kiện — cố nhét thêm một vòng nữa lúc này là
+   làm việc để trông như đang làm việc.
 
 ---
 
