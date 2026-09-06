@@ -1,5 +1,8 @@
 # TODO và phụ thuộc — 2026-09-02
 
+> **Thay bởi `TODO-DEPENDENCIES-2026-09-06.md`.** Giữ lại làm bản ghi lịch sử;
+> đừng sửa và đừng đọc bản này để biết trạng thái hiện tại.
+
 Thay cho `TODO-DEPENDENCIES-2026-08-31.md`, giữ bản cũ làm bản ghi lịch sử.
 **Bản này thay tại chỗ bản sáng nay cùng ngày**, sau khi B2.8 được đo lại và
 F56 bị rút.

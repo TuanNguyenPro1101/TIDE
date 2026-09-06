@@ -33,7 +33,7 @@ first**, and pilot code must not quietly turn either PoC into an acceptance
 fixture.
 
 Gate 1 and Gate 2 are closed; D65 is merged. **Sequence, owners and blockers live
-in `founder docs/TODO-DEPENDENCIES-2026-09-02.md`** — maintain them there.
+in `founder docs/TODO-DEPENDENCIES-2026-09-06.md`** — maintain them there.
 
 **Rule #6 became a control on 2026-09-05, and the rules are in
 `packages/db/AGENTS.md`, not here.** What that file does not carry: an
