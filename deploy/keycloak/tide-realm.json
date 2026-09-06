@@ -46,6 +46,36 @@
       ]
     },
     {
+      "description": "F73 — mints the already-expired token the delivery test's aged-token negative needs, so the realm-wide accessTokenLifespan that F69 pins stays at 300.",
+      "clientId": "tide-api-shortlived",
+      "name": "tide-api-shortlived",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "clientAuthenticatorType": "none",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "10"
+      },
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins"],
+      "protocolMappers": [
+        {
+          "name": "tide-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "tide-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "tide-web",
       "name": "tide-web",
       "enabled": true,

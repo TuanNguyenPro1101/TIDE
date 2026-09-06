@@ -236,4 +236,34 @@ const allTokens = runFixture(
 assert.match(allTokens.output, /F65 parent_token age=4\d\ds .*PAST THE CEILING/u, allTokens.output);
 assert.match(allTokens.output, /F65 unit_b_token age=\d+s/u, allTokens.output);
 
-console.log('delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, refresh failure, and an expired token naming itself.');
+// The verdict marker. A run whose parse failed after two of seven steps
+// reached the EXIT trap with a zero status and printed "completed and cleaned
+// up"; `AGENTS.md` had said that line was the script's verdict, and it was
+// not. The marker is what makes it one, so deleting it must not be quiet.
+//
+// This is a structural assertion and says so: it proves the marker is
+// initialised, set exactly once, set on the script's last line, and read by
+// the trap. The behavioural proof is a full run, which needs a cluster.
+{
+  const script = readFileSync(join(repositoryRoot, 'deploy', 'delivery-test.sh'), 'utf8');
+  const lines = script.trimEnd().split('\n');
+  const assignments = lines.filter((line) => /^DELIVERY_TEST_REACHED_THE_END=/u.test(line));
+  assert.deepEqual(
+    assignments,
+    ['DELIVERY_TEST_REACHED_THE_END=0', 'DELIVERY_TEST_REACHED_THE_END=1'],
+    'the delivery script must initialise the completion marker and set it exactly once',
+  );
+  assert.equal(
+    lines[lines.length - 1],
+    'DELIVERY_TEST_REACHED_THE_END=1',
+    'the completion marker must be the last line, or a run can stop short and still claim it finished',
+  );
+  assert.match(
+    script,
+    /if \[ "\$status" -eq 0 \] && \[ "\$DELIVERY_TEST_REACHED_THE_END" -ne 1 \]/u,
+    'cleanup must refuse a zero exit from a run that never reached the end',
+  );
+  console.log('WATCHED_STRUCTURE delivery-test completion marker');
+}
+
+console.log('delivery-test fixtures distinguish export poll and file-GET failures, one-refresh recovery, refresh failure, an expired token naming itself, and a run that stopped short.');

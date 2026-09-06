@@ -2,6 +2,10 @@
 
 set -Eeuo pipefail
 
+# Set to 1 by the final line of this script, and read by the EXIT trap. See
+# the comment in cleanup() for the run that made this necessary.
+DELIVERY_TEST_REACHED_THE_END=0
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
@@ -3548,6 +3552,19 @@ cleanup() {
   fi
 
   rm -rf "$TMP_DIR"
+  # `AGENTS.md` said the final line is this script's verdict. It was not.
+  # A run whose *parse* failed part-way — bash reads a script incrementally, so
+  # editing the file while it runs does exactly that — reached this trap with
+  # `$?` still 0 and printed "completed and cleaned up" after two of seven
+  # steps. Exit 0, cluster torn down, nothing red.
+  #
+  # A verdict has to be set by reaching the end, not by the absence of a
+  # failure. Nothing but the last line of the script sets this marker.
+  if [ "$status" -eq 0 ] && [ "$DELIVERY_TEST_REACHED_THE_END" -ne 1 ]; then
+    echo '[delivery-test] STOPPED BEFORE THE END with a zero status — the run proved nothing' >&2
+    echo '[delivery-test] the usual cause is the script being edited while it ran' >&2
+    status=1
+  fi
   if [ "$status" -eq 0 ]; then
     echo "[delivery-test] completed and cleaned up"
   else
@@ -3789,14 +3806,19 @@ assert_runtime_config() {
 
 fetch_token_for_user() {
   local username="$1"
-  local response_file="$TMP_DIR/token-${username}.json"
-  local error_file="$TMP_DIR/token-${username}.error"
+  # F73 — every caller but the aged-token negative wants the normal client.
+  # That one wants a token that is already expired, which is a different
+  # requirement from a token that expires after 300 seconds, and the realm
+  # gives it its own client rather than moving the number F69 pins.
+  local client="${2:-tide-api}"
+  local response_file="$TMP_DIR/token-${username}-${client}.json"
+  local error_file="$TMP_DIR/token-${username}-${client}.error"
   local status=""
 
   if ! status="$(curl_keycloak \
     --request POST \
     --header 'content-type: application/x-www-form-urlencoded' \
-    --data-urlencode 'client_id=tide-api' \
+    --data-urlencode "client_id=${client}" \
     --data-urlencode 'grant_type=password' \
     --data-urlencode "username=${username}" \
     --data-urlencode 'password=tide-demo-password' \
@@ -5219,6 +5241,68 @@ prove_issuance_periods() {
   " "$response_file"
 }
 
+# D13 — the deployed audit chain, verified by following its links.
+#
+# `audit_log.seq` is BIGSERIAL and the application role holds INSERT on the
+# table and USAGE on the sequence, so a verifier that walks `ORDER BY seq`
+# walks in an order the writer chose. The chain is a linked list, so this walks
+# it as one: a recursive CTE from the single head, and a separate count of
+# entries claiming the same predecessor, which is what a concurrent insert
+# produces if the advisory lock in `0007` ever goes missing.
+#
+# Written in SQL rather than calling the `@tide/db` verifier because there is
+# no Node in the database pod, and because a second, independent expression of
+# the same property is worth more here than a shared one: the tool proves what
+# an operator can check, this proves what the cluster actually holds.
+prove_audit_chain_links() {
+  local result=""
+  local total=""
+  local reached=""
+  local forks=""
+  local heads=""
+
+  result="$(kubectl exec --namespace "$NAMESPACE" deployment/postgresql \
+    --request-timeout=30s -- env PGPASSWORD=tide_dev_password \
+      psql --host=127.0.0.1 --username=tide --dbname=tide \
+        --tuples-only --no-align --field-separator='|' --set=ON_ERROR_STOP=1 --command="
+    WITH RECURSIVE walk AS (
+      SELECT entry_hash FROM audit_log WHERE prev_hash = ''
+      UNION ALL
+      SELECT successor.entry_hash
+        FROM audit_log successor
+        JOIN walk ON successor.prev_hash = walk.entry_hash
+    )
+    SELECT (SELECT count(*) FROM audit_log),
+           (SELECT count(*) FROM walk),
+           (SELECT count(*) FROM (
+              SELECT prev_hash FROM audit_log WHERE prev_hash <> ''
+               GROUP BY prev_hash HAVING count(*) > 1) forked),
+           (SELECT count(*) FROM audit_log WHERE prev_hash = '');
+  ")"
+  total="$(printf '%s' "$result" | cut -d'|' -f1)"
+  reached="$(printf '%s' "$result" | cut -d'|' -f2)"
+  forks="$(printf '%s' "$result" | cut -d'|' -f3)"
+  heads="$(printf '%s' "$result" | cut -d'|' -f4)"
+
+  if [ "${total:-0}" -lt 1 ]; then
+    echo '[delivery-test] D13 audit chain is empty; the run wrote no audit entries' >&2
+    return 1
+  fi
+  if [ "$heads" != '1' ]; then
+    echo "[delivery-test] D13 audit chain has ${heads} heads, expected exactly one" >&2
+    return 1
+  fi
+  if [ "$forks" != '0' ]; then
+    echo "[delivery-test] D13 audit chain has ${forks} forked predecessor(s)" >&2
+    return 1
+  fi
+  if [ "$total" != "$reached" ]; then
+    echo "[delivery-test] D13 audit chain: ${reached} of ${total} entries reachable from the head" >&2
+    return 1
+  fi
+  echo "[delivery-test] D13 audit chain linked: entries=${total} reachable=${reached} heads=1 forks=0"
+}
+
 f61_prove_d65_detail() {
   local token="$1"
   local submission_id="$2"
@@ -5261,6 +5345,8 @@ prove_f61_token_guard() {
   local dedicated_iat=""
   local dedicated_exp=""
   local dedicated_lifespan=""
+  local short_lifespan=""
+  local aged_wait=""
   local invalid_token=""
   local invalid_claims=""
   local invalid_audience=""
@@ -5305,23 +5391,46 @@ prove_f61_token_guard() {
   fi
   echo "[delivery-test] F61_INVALID_CREDENTIAL_FAILS=YES audience=${invalid_audience} HTTP 401 code=${error_code}"
 
-  if ! dedicated_token="$(fetch_token_for_user parent-demo)"; then
+  # F73 — the short-lived client, and its lifespan read from the committed
+  # realm rather than repeated here. What this negative has to establish is
+  # that the deployed API refuses a genuinely expired token through the
+  # ingress; how long the *normal* token lives is proved without waiting at
+  # all by prove_token_lifespan_declared. Holding those two in one assertion
+  # is what cost the delivery job 5m10s.
+  short_lifespan="$(node -e "
+    const realm = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
+    const client = realm.clients.find((candidate) => candidate.clientId === 'tide-api-shortlived');
+    process.stdout.write(String(client?.attributes?.['access.token.lifespan'] ?? ''));
+  " "$REPOSITORY_ROOT/deploy/keycloak/tide-realm.json")"
+  if [ -z "$short_lifespan" ] || [ "$short_lifespan" -lt 1 ] || [ "$short_lifespan" -ge 300 ]; then
+    echo "[delivery-test] F73 tide-api-shortlived declares no usable access.token.lifespan: '${short_lifespan}'" >&2
+    return 1
+  fi
+  if ! dedicated_token="$(fetch_token_for_user parent-demo tide-api-shortlived)"; then
     return 1
   fi
   dedicated_claims="$(token_claims "$dedicated_token")"
-  if ! F61_TOKEN_CLAIMS="$dedicated_claims" node -e '
+  # The realm honouring the client override is the whole premise. If Keycloak
+  # ignored it the token would live 300 s, the wait below would be far too
+  # short, and the negative would pass for the wrong reason — reporting a
+  # rejection that never happened. So this refuses rather than adapts.
+  if ! F61_TOKEN_CLAIMS="$dedicated_claims" F73_LIFESPAN="$short_lifespan" node -e '
     const claims = JSON.parse(process.env.F61_TOKEN_CLAIMS);
-    if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.exp - claims.iat !== 300) process.exit(1);
+    const expected = Number(process.env.F73_LIFESPAN);
+    if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.exp - claims.iat !== expected) process.exit(1);
   '; then
-    echo "[delivery-test] F61 dedicated token did not have the confirmed 300-second lifespan: ${dedicated_claims}" >&2
+    echo "[delivery-test] F73 short-lived client did not issue a ${short_lifespan}-second token: ${dedicated_claims}" >&2
     return 1
   fi
   dedicated_iat="$(F61_TOKEN_CLAIMS="$dedicated_claims" node -e 'process.stdout.write(String(JSON.parse(process.env.F61_TOKEN_CLAIMS).iat));')"
   dedicated_exp="$(F61_TOKEN_CLAIMS="$dedicated_claims" node -e 'process.stdout.write(String(JSON.parse(process.env.F61_TOKEN_CLAIMS).exp));')"
   dedicated_lifespan=$((dedicated_exp - dedicated_iat))
   echo "[delivery-test] F61_TOKEN_IAT_EXP=iat=${dedicated_iat} exp=${dedicated_exp} exp-iat=${dedicated_lifespan}"
-  echo '[delivery-test] F61 aged-token negative waiting 310s past expiry plus the API 5s clock tolerance'
-  sleep 310
+  # Expiry plus the API's clock tolerance plus a five-second margin, derived
+  # from the two numbers rather than written down again.
+  aged_wait=$((short_lifespan + TOKEN_CEILING_SECONDS - 300 + 5))
+  echo "[delivery-test] F61 aged-token negative waiting ${aged_wait}s past a ${short_lifespan}s token plus the API clock tolerance"
+  sleep "$aged_wait"
 
   if ! status="$(curl --silent --show-error \
     --connect-timeout 2 --max-time 20 \
@@ -5338,7 +5447,7 @@ prove_f61_token_guard() {
     cat "$response_file" >&2
     return 1
   fi
-  echo "[delivery-test] F61_TOKEN_NEGATIVE_RED=aged token exp=${dedicated_exp} after 310s: HTTP ${status} code=${error_code} body=$(tr -d '\n' < "$response_file")"
+  echo "[delivery-test] F61_TOKEN_NEGATIVE_RED=aged token lifespan=${short_lifespan}s exp=${dedicated_exp} after ${aged_wait}s: HTTP ${status} code=${error_code} body=$(tr -d '\n' < "$response_file")"
 
   if ! mint_parent_token_at_boundary f61-aged-token; then
     return 1
@@ -8859,6 +8968,7 @@ prove_export XLSX 504b unit-c-demo
 # run in the cluster has not been delivered.
 prove_export PDF 2550 unit-c-demo
 prove_dev_headers_rejected
+prove_audit_chain_links
 prove_administration "$PUBLISH_TOKEN"
 prove_submission_list "$PUBLISH_TOKEN"
 prove_issuance_periods "$PUBLISH_TOKEN"
@@ -8878,3 +8988,4 @@ prove_readiness_rejects_web_fallback
 
 echo "[delivery-test] step 7/7: teardown is registered and will run on exit"
 echo "[delivery-test] F51 worker timing diagnostic: ${F51_WORKER_TIMING_WITNESS}"
+DELIVERY_TEST_REACHED_THE_END=1
