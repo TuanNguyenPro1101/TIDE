@@ -169,7 +169,7 @@ dev M4. Xa ngưỡng 2–3 s của D28, nên D28 **không phải xem lại**. Co
 
 **Phát sinh, đã xử lý:** `-- down` của mọi migration trước đó **chưa từng được chạy** — đã thêm `rollbackMigrations`, giờ CI rollback cả 9 rồi apply lại. `@univerjs-pro/*` khai báo **không có giấy phép**, mà `licence-check` chỉ bắt copyleft có tên — `dep-check` nay chặn theo tiền tố scope.
 
-**Nợ mang sang:** seed chưa ghi dòng `audit_log` nào (demo có dấu vết kiểm toán trống) · **O26** — TCT có được ép hồ sơ đã duyệt làm lại v2 không.
+**Nợ mang sang:** seed chưa ghi dòng `audit_log` nào (demo có dấu vết kiểm toán trống) — **đã trả**: seed ghi dòng `audit_log` từ `seed.ts:767`, và từ 2026-09-06 chuỗi có công cụ kiểm (`pnpm -F @tide/db verify-audit-chain`) · **O26** — TCT có được ép hồ sơ đã duyệt làm lại v2 không.
 
 ---
 

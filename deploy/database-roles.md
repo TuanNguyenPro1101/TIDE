@@ -67,7 +67,14 @@ an owner credential it has stopped being a control.
 
 ## How many connections a pod opens — what to size `max_connections` for
 
-Each API pod holds **three independent connection pools**, one per client:
+Each API pod holds **three independent connection pools**, one per client. The
+number is per *client*, not per queue: the export client hosts three queues —
+`tide-export-xlsx`, `tide-export-retention` and, since 2026-09-05, the nightly
+`tide-render-drift` verification — and they share its pool. **A background job
+that rides an existing client costs nothing here; one that opens its own pg-boss
+client changes this table and the number PTSC provisions against.** That is the
+reason the render-drift job was put on the export client rather than given its
+own.
 
 | Pool | Config key | Chart default |
 |---|---|---|

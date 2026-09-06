@@ -56,6 +56,34 @@ member of `tide_app`, and `tide_app` is revoked `UPDATE`/`DELETE`/`TRUNCATE` on
 product's safety rails and they stay on; the owner is the deliberate exception,
 used under this procedure and no other way.
 
+**The owner is an exception to the grants, and not to the triggers.** Since
+2026-09-05 four write paths are refused by triggers rather than by privilege,
+and a trigger does not care which role you are:
+
+| Refused | Condition |
+|---|---|
+| `cell_binding`, `platform_call` | the row's `template_version` is not `DRAFT` (`0026`) |
+| `consolidation_input` | the consolidated `submission` is `APPROVED` (`0026`) |
+| `submission_cell_value` | the submission is not `DRAFT` or `RETURNED` (`0027`) |
+
+Running into one of these as the owner is the control working, not a
+misconfiguration. There is a way past — `ALTER TABLE ... DISABLE TRIGGER` is
+DDL only the owner can perform — and using it is **a decision, not a step in
+this procedure**: it needs its own written approval, in the ticket, before the
+session starts, and it belongs in the transcript beside the change. If a
+request appears to need one of these writes, treat that as a signal that the
+request is a product change rather than a correction.
+
+**And `fact_value` has a rule the loader now enforces:** an opening-balance
+entry dated at or behind the watermark of an approved submission for the same
+entity, at that period or a later one, is refused. The equivalent write by hand
+is not refused — it is **detected**: approval records a fingerprint of every
+cell it rendered (`0025`) and a nightly job recomputes and compares. A manual
+fact written behind a signed watermark will therefore appear in the next
+morning's `render_drift_detected` log line, naming the submission. That is
+intended. Do not treat the alarm as a false positive; either the change was
+approved and the report says so, or it was not.
+
 ```bash
 docker compose exec -T postgres psql -U tide -d tide -v ON_ERROR_STOP=1
 ```
@@ -176,11 +204,16 @@ a transaction ending in `ROLLBACK`:
 - **`ON_ERROR_STOP=1` stops the script before the audit insert** when a guard
   raises.
 
-The formula that recomputed, which the B2.6 Part 2 verifier must implement:
+The formula that recomputed. It is implemented in
+`packages/db/src/audit-chain.ts`, and `at` has been session-independent since
+`0028` — a row written before that migration does not reproduce under this
+form, and the verifier reports it as unreproducible rather than as forged:
 
 ```
-entry_hash   = sha256(prev_hash |'|' tenant_id |'|' at |'|' actor |'|' action
-                      |'|' object_type |'|' object_id |'|' payload_hash)
+entry_hash   = sha256(prev_hash |'|' tenant_id
+                      |'|' to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                      |'|' actor |'|' action |'|' object_type |'|' object_id
+                      |'|' payload_hash)
 payload_hash = sha256(payload::text)
 ```
 
@@ -188,13 +221,23 @@ payload_hash = sha256(payload::text)
 
 - It does not make a change **detectable from the data**. `audit_log` is the
   whole record.
-- It does not **verify** that `audit_log` is intact, and the same owner
-  credential that makes a correction can also rewrite the chain. Nothing in the
-  repository reads `entry_hash`, and `audit_anchor` — created in `0007` precisely
-  so verification need not replay from row 1 — has never had a row written. That
-  is B2.6 Part 2. **Until it exists this procedure produces a record that is
-  chained but unchecked**, and that gap is the reason the verifier is a pilot
-  blocker rather than a nice-to-have.
+- It does not **prevent** the same owner credential from rewriting the chain
+  afterwards. What changed on 2026-09-06 is that the chain can now be *checked*:
+  `pnpm -F @tide/db verify-audit-chain` walks it by its links rather than by
+  `seq` — `seq` is `BIGSERIAL`, so a writer chooses where a row lands in a
+  sequence-ordered walk — and reports a missing predecessor, a fork, an
+  unreachable entry, more than one head, and any disagreement between the link
+  order and `seq`. **Run it before the session and again after**, and keep both
+  outputs with the ticket: that pair is what turns "chained" into "checked".
+  `0028` also made the entry preimage independent of the writing session's
+  `DateStyle` and `TimeZone`, so a hash recomputed later actually reproduces —
+  before it, an honest row written under different settings and a forged one
+  were the same observation.
+- It does not defend against an owner who rewrites the **whole** chain
+  consistently, because every anchor would be rewritten with it. `audit_anchor`
+  has still never had a row; that is deferred with its conditions in
+  `founder docs/TODO-DEPENDENCIES-2026-09-06.md` §4, and the short reason is
+  that an anchor is only worth anything once it leaves this database.
 
 ## 10. Who does what
 

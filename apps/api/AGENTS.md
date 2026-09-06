@@ -43,6 +43,13 @@ everything else is reviewed at the interface level.
   a write per cell, per keystroke.
 - **Export goes through the queue** (D18). Never synchronously inside a request
   handler — it works at Phase 1 scale and times out at Phase 3.
+- **The export pg-boss client hosts three queues, and only one is an export:**
+  `tide-export-xlsx`, the nightly `tide-export-retention`, and since 2026-09-05
+  the nightly `tide-render-drift` verification (D7-GAP). Background work rides
+  that client on purpose — a second client is a second connection pool, and the
+  per-pod budget is a number PTSC provisions against
+  (`deploy/database-roles.md`). **Opening a new pg-boss client is a deployment
+  change, not an implementation detail.**
 - Configuration comes from **environment variables only**, validated with zod
   at boot. No local config files, no defaults that differ between environments.
 - Logs are **JSON to stdout**. No file logging, no SaaS agent.

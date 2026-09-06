@@ -42,11 +42,20 @@ and never content. Four write paths are now refused at the database and one is
 left detect-only on purpose, with the measurement behind that choice written
 into the package file. Read it before proposing a fifth trigger.
 
-**The delivery job's margin is the thing to watch, not its colour.** Recent
-green runs: 12m29s, 14m39s, 14m57s, 17m57s, **21m44s** against a 30-minute
-ceiling. It grew 21% on 2026-09-05 alone, and the run before D65 growing longer
-is what pushed `parent_token` past the 305 s token ceiling and turned CI red on
-an innocent commit. Every round that adds a proof spends this budget.
+**D13 is repaired except its last piece.** The chain preimage no longer depends
+on the writing session (`0028`), and `pnpm -F @tide/db verify-audit-chain`
+walks it by links rather than by `seq`, which the writer controls. What is left
+is `audit_anchor` — never written, deferred with its conditions in the todo,
+and worth nothing until it leaves the database.
+
+**The delivery job's margin is the thing to watch, not its colour**, and the
+obvious reading of it was wrong. Green runs: 12m29s, 14m39s, 14m57s, 17m57s,
+21m44s, 22m00s, **17m06s** against a 30-minute ceiling. The 22m00s run added
+*four* new legs for sixteen seconds, so "every round that adds a proof spends
+the budget" is false — the growth was structural, and F73 gave back 4m54s by
+uncoupling one assertion. What did cost a red CI on an innocent commit was the
+margin itself: the run ahead of D65 growing longer pushed `parent_token` past
+the 305 s token ceiling. Watch the number; do not infer its cause.
 
 **Phạm vi đã ký là Tổng công ty + 03 đơn vị** (`PTSC-Dinh-vi-Pham-vi-GD1.md`
 §4.3), 3–5 biểu mẫu, ≥2 kỳ thật. 18 đơn vị là ý định của founder, **chưa phải

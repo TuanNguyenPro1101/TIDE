@@ -359,6 +359,28 @@ Say what the round may **not** touch, and say that a defect found in a danger
 zone is to be **reported, not fixed** — a danger-zone patch folded into a test
 round is drift wearing a green tick.
 
+- **Proposing a fix without checking that the mechanism closes the hole.** The
+  todo said D13's writer-controlled `seq` would be fixed by switching to
+  `GENERATED ALWAYS AS IDENTITY`. It would not: PostgreSQL allows
+  `OVERRIDING SYSTEM VALUE` to anyone who may insert at all, so the change
+  makes the accidental case impossible and the deliberate one *explicit*, which
+  is not the same as closed. I had written that recommendation into a document
+  the founder reads, from the shape of the defect rather than from the
+  mechanism. **A fix is a claim about a mechanism — check the mechanism, not
+  the shape.** The cheaper answer was there once I did: the chain is already a
+  linked list, so verifying it as one removes the writer's control with no
+  schema change at all.
+
+- **Two days of this line came from measuring instead of arguing, and the three
+  times it mattered are worth naming.** A trigger to close S1 turned twenty
+  existing fixtures red starting with the seed; four new delivery legs cost
+  sixteen seconds rather than the minutes I had told the founder to expect; and
+  a Keycloak client attribute I was about to prove with a twenty-minute
+  delivery run failed in twenty seconds of `docker compose`. **When a claim can
+  be measured for less than the cost of being wrong about it, measure it
+  first** — and when a measurement contradicts something I already wrote down,
+  correct the written thing rather than the measurement.
+
 ### Run my own review checklist against my own brief, before it goes out
 
 *The scar, 2026-08-23:* two Codex reviews found **eight** faults in two versions

@@ -110,7 +110,23 @@ The suite never writes to the development database. CI runs it against a
   it.
 - `audit_log` is hash-chained, and `UPDATE`/`DELETE` are revoked from the
   application role in a migration (D13). Proving immutability technically is
-  the point; a promise is not a control.
+  the point; a promise is not a control — and until 2026-09-06 the chain could
+  not actually be proved, in two independent ways:
+  - **The preimage must not depend on the writing session.** `0007` hashed
+    `NEW.at::text`, which renders through `DateStyle` and `TimeZone`, and
+    nothing anywhere pins either; `0028` renders through
+    `to_char(at AT TIME ZONE 'UTC', ...)`. Rows written before it do not
+    reproduce and their links still verify. **Never put a
+    session-dependent expression in a hash preimage.**
+  - **Verify by the links, never by `seq`.** `seq` is `BIGSERIAL`, and
+    switching it to `GENERATED ALWAYS AS IDENTITY` would *not* close that:
+    PostgreSQL allows `OVERRIDING SYSTEM VALUE` to anyone who may insert. The
+    chain is a linked list — `packages/db/src/audit-chain.ts` walks it as one
+    and reports forks, orphans, missing predecessors and any disagreement
+    between link order and `seq`, which is itself the signal that a `seq` was
+    written by hand.
+  `audit_anchor` has still never held a row, and an anchor is worth nothing
+  until it leaves this database — deferred with its conditions in the todo.
 - **D7 pins identifiers, so rule #6 needs more than D7.** `tv_id` and
   `fact_watermark` say *which* template version and *which* moment; neither
   says what those resolved to, and every table the resolver walks in between
