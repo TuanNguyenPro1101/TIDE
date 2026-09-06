@@ -59,8 +59,16 @@ export interface SubmissionTransitionAuthorization {
   readonly roleCode: string;
 }
 
-type TransientSubmissionCommitCode = 'SUBMIT_CONTENDED';
-type SubmissionCommitCode = SubmissionFailureCode | TransientSubmissionCommitCode;
+/**
+ * Codes the API answers with but never records against a submission.
+ *
+ * Renamed from `TransientSubmissionCommitCode` when F68 added the second one:
+ * `SUBMIT_ALREADY_CLAIMED` is not transient — retrying will reach the same
+ * answer — and a union whose name says otherwise is the kind of small false
+ * statement that later gets reasoned from.
+ */
+type UnpersistedSubmissionCommitCode = 'SUBMIT_CONTENDED' | 'SUBMIT_ALREADY_CLAIMED';
+type SubmissionCommitCode = SubmissionFailureCode | UnpersistedSubmissionCommitCode;
 
 export class SubmissionCommitError extends Error {
   constructor(
@@ -580,6 +588,7 @@ export class SubmissionCommitService {
             actor,
             submissionComment,
             idempotencyKey,
+            'STATE_CLAIM',
           );
         }
       }
@@ -629,12 +638,30 @@ export class SubmissionCommitService {
     });
   }
 
+  /**
+   * F68 — one refusal, two observable conditions, and the message asserted the
+   * one it could not see.
+   *
+   * A caller arriving after another submit has committed loses the state claim
+   * with a token that has **never been used**, and was told "the submit token
+   * is already used for a different tenant or submission". Its key was fine;
+   * the submission was taken. Same shape as F63: a code named for what was
+   * inferred rather than for what the call site can observe.
+   *
+   * The two are separable without any new information. A token conflict is
+   * reached only when the primary key actually collided, which proves the token
+   * exists even when a tenant-scoped lookup cannot see it (`event_id` is a
+   * global PK). A lost state claim proves nothing about the token at all — so
+   * when the lookup also returns nothing, the only true statement left is about
+   * the submission.
+   */
   private async replayProcessingClaim(
     transaction: SubmissionTransactionRepository,
     submission: SubmissionRecord,
     actor: SubmissionActor,
     submissionComment: string | null,
     idempotencyKey: string,
+    lostBy: 'STATE_CLAIM' | 'TOKEN_CONFLICT',
   ): Promise<SubmissionClaimResult> {
     const conflicted = await transaction.getSubmissionEventById(idempotencyKey);
     if (
@@ -645,6 +672,13 @@ export class SubmissionCommitService {
       || conflicted.event.actor !== actor.userId
       || conflicted.event.comment !== submissionComment
     ) {
+      if (lostBy === 'STATE_CLAIM' && conflicted === undefined) {
+        throw new SubmissionCommitError(
+          'SUBMIT_ALREADY_CLAIMED',
+          'Another submit already claimed this submission.',
+          { submissionId: submission.submissionId, state: submission.state },
+        );
+      }
       throw new SubmissionCommitError(
         'CONFLICT',
         'The submit token is already used for a different tenant or submission.',
@@ -896,6 +930,7 @@ export class SubmissionCommitService {
           actor,
           submissionComment,
           idempotencyKey,
+          'STATE_CLAIM',
         )).result;
       }
       const claimEvent = await transaction.insertIdempotentSubmissionEvent({
@@ -913,6 +948,7 @@ export class SubmissionCommitService {
           actor,
           submissionComment,
           idempotencyKey,
+          'TOKEN_CONFLICT',
         )).result;
       }
       if (!await transaction.compareAndSetState({

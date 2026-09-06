@@ -428,6 +428,80 @@ describe('submission idempotency tenant boundary', () => {
     `.execute(testDatabase.database);
   });
 
+  // F68 — the same barrier as the test above, with one difference that changes
+  // the whole answer: the two submits carry **different** tokens. The loser's
+  // key has never been used, and it was being told "the submit token is
+  // already used for a different tenant or submission". Its key was fine; the
+  // submission was taken.
+  it('tells a loser holding an unused token that the submission was claimed, not its token', async () => {
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    let releaseLoserCas!: () => void;
+    const loserCasBarrier = new Promise<void>((resolve) => { releaseLoserCas = resolve; });
+    let resolveBeforeCas!: () => void;
+    const beforeCas = new Promise<void>((resolve) => { resolveBeforeCas = resolve; });
+    let loserCasPaused = false;
+    const loserRepository = instrumentRepository(repository, {
+      beforeCompareAndSet: async (input) => {
+        if (loserCasPaused || input.lockTimeoutMs !== 250) return;
+        loserCasPaused = true;
+        resolveBeforeCas();
+        await loserCasBarrier;
+      },
+    });
+    const engineIsNeverLoaded = () => { throw new Error('The F68 control must not load the workbook.'); };
+    const loserService = new SubmissionCommitService(
+      loserRepository, new InMemoryWorkbookFileStore(), engineIsNeverLoaded,
+    );
+    const winnerService = new SubmissionCommitService(
+      repository, new InMemoryWorkbookFileStore(), engineIsNeverLoaded,
+    );
+
+    const loserToken = randomUUID();
+    const winnerToken = randomUUID();
+    const loser = loserService.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      loserToken,
+    );
+
+    await beforeCas;
+    const winnerResult = await winnerService.claimProcessing(
+      SEED_IDS.submissions.unitA,
+      { userId: 'tenant-a-actor', entityId: SEED_IDS.unitA },
+      undefined,
+      winnerToken,
+    );
+    expect(winnerResult.kind).toBe('CLAIMED');
+
+    releaseLoserCas();
+    try {
+      await expect(loser).rejects.toMatchObject({
+        code: 'SUBMIT_ALREADY_CLAIMED',
+        params: { submissionId: SEED_IDS.submissions.unitA, state: 'PROCESSING' },
+      });
+
+      // The claim the old message made, checked rather than assumed: the
+      // loser's token is not in the table at all, in any tenant.
+      const { rows: [used] } = await sql<{ count: string }>`
+        SELECT count(*)::text AS count FROM submission_event WHERE event_id = ${loserToken}::uuid
+      `.execute(testDatabase.database);
+      expect(used?.count).toBe('0');
+    } finally {
+      // Restored even when the assertion fails. This file shares one database
+      // across its tests, and the first draft left unit A in PROCESSING on a
+      // red run — which timed out the *next* test and turned one finding into
+      // two failures, the second of them innocent.
+      await sql`DELETE FROM submission_event WHERE event_id = ${winnerToken}::uuid`.execute(testDatabase.database);
+      await sql`
+        UPDATE submission
+           SET state = 'DRAFT', submitted_at = NULL
+         WHERE submission_id = ${SEED_IDS.submissions.unitA}::uuid
+           AND tenant_id = ${SEED_IDS.tenant}::uuid
+      `.execute(testDatabase.database);
+    }
+  });
+
   it('keeps an in-tenant token mismatch as CONFLICT while the row is contended', async () => {
     const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
     const mismatchedToken = randomUUID();

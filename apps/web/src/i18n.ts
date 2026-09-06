@@ -681,6 +681,7 @@ export const resources = {
           minCashCommentRequired: 'Cần nhập nhận xét giải trình cho các tháng dưới định mức: {{periods}}.',
           queueUnavailable: 'Hàng đợi xử lý hồ sơ tạm thời không khả dụng. Vui lòng thử lại sau.',
           submitContended: 'Hồ sơ đang bận do có thao tác đồng thời. Vui lòng thử lại.',
+          submitAlreadyClaimed: 'Một lần gửi duyệt khác đã chiếm hồ sơ này. Hãy tải lại để xem trạng thái mới nhất.',
           workerLost: 'Tác vụ xử lý đã biến mất khỏi hàng đợi; hồ sơ đã được trả về bản nháp để bạn nộp lại.',
           consolidationNotReady: 'Hồ sơ hợp nhất chưa có đủ bộ hồ sơ đơn vị hiện hành đã phê duyệt.',
           calendarUnavailable: 'Lịch làm việc chưa đủ dữ liệu để tính hạn xử lý.',

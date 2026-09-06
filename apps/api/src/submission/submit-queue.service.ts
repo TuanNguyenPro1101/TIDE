@@ -464,7 +464,13 @@ export class SubmissionSubmitQueueService implements SubmissionSubmitQueue {
           'SubmitQueue',
         );
         if (error instanceof SubmissionCommitError) {
-          if (error.code === 'SUBMIT_CONTENDED') throw error;
+          // Neither of these may be recovered to DRAFT. SUBMIT_CONTENDED means
+          // the row was still busy; SUBMIT_ALREADY_CLAIMED means somebody else
+          // owns it now, and returning *their* submission to DRAFT is a worse
+          // outcome than the failed job. Both are also outside the persisted
+          // failure vocabulary, which is what makes this a typecheck error
+          // rather than a silent write.
+          if (error.code === 'SUBMIT_CONTENDED' || error.code === 'SUBMIT_ALREADY_CLAIMED') throw error;
           const recovered = await this.processor.recover(job.data, error.code);
           this.logger.warn(
             {
