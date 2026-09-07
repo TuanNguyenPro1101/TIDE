@@ -139,6 +139,17 @@ The suite never writes to the development database. CI runs it against a
     blanket `REVOKE` on `consolidation_input` breaks the product:
     `refreshConsolidationInputs` deletes and re-inserts the whole pin set, and
     it is the only way that set is ever built.
+    **Both of `0026`'s triggers check one direction only, and that is an open
+    defect — `D7-GAP-2`.** Their `ELSE` branch carries INSERT *and* UPDATE and
+    reads `NEW`, so they see where a row is going and never where it came from:
+    `UPDATE cell_binding SET tv_id = '<a DRAFT tv>'` lifts a binding out of a
+    published version's set, and the same shape lifts a D6 pin out of an
+    approved consolidation. Neither is refused. `0027` below gets this right
+    with a `UNION ALL` of `OLD` and `NEW` — **copy that block, do not invent a
+    third shape** — and no probe in the delivery test or the suite drives an
+    UPDATE that changes those two columns. Reported, not fixed, on 2026-09-07:
+    this file is a danger zone and the founder decides. `rendered_hash` below
+    detects the result overnight, which is why this is late, not blind.
   - **`submission_cell_value` is writable only while its submission is DRAFT or
     RETURNED** (`0027`) — `isSubmissionCellEditable`, moved out of application
     code. The resolver reads the overlay whatever the state

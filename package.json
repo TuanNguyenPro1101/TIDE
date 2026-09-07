@@ -25,7 +25,8 @@
     "deployment-surface-check": "node tools/deployment-surface-check.mjs",
     "deployment-surface-check:test": "node tools/deployment-surface-check-tests/check-deployment-surface.mjs",
     "route-coverage-check": "node tools/route-coverage-check.mjs",
-    "route-coverage-check:test": "node tools/route-coverage-tests/check-route-coverage.mjs"
+    "route-coverage-check:test": "node tools/route-coverage-tests/check-route-coverage.mjs",
+    "stray-processes:test": "node tools/stray-processes-tests/check-stray-processes.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "^8.33.1",

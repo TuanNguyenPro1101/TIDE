@@ -128,6 +128,14 @@ jobs:
         timeout-minutes: 5
         run: pnpm route-coverage-check && pnpm route-coverage-check:test
 
+      # The disposal guard both `dispose.sh` and `worktree.sh done` depend on.
+      # It had no committed fixture and nothing ran it, which is how it spent
+      # an unknown stretch exiting 1 in silence whenever a process vanished
+      # between its two samples.
+      - name: Check the stray-process guard
+        timeout-minutes: 5
+        run: pnpm stray-processes:test
+
       - name: Check migration symmetry
         run: pnpm migration-check
 

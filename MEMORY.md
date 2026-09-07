@@ -42,6 +42,14 @@ and never content. Four write paths are now refused at the database and one is
 left detect-only on purpose, with the measurement behind that choice written
 into the package file. Read it before proposing a fifth trigger.
 
+**Two of those four refuse in one direction only, and that is open, not fixed.**
+`0026`'s triggers read `NEW` on an UPDATE and never `OLD`, so a row can be moved
+*out* from under a PUBLISHED template version or an APPROVED consolidation
+without being refused — `0027`, one migration later, does check both sides and
+says why. Found by the 2026-09-07 audit round, filed as `D7-GAP-2`, left to the
+founder because it is `packages/db/`. The nightly `rendered_hash` catches it a
+day later, so this is late detection, not blindness.
+
 **D13 is repaired except its last piece.** The chain preimage no longer depends
 on the writing session (`0028`), and `pnpm -F @tide/db verify-audit-chain`
 walks it by links rather than by `seq`, which the writer controls. What is left

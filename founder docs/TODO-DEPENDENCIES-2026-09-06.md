@@ -7,12 +7,13 @@ lại.
 **Cái gì đổi:** một audit đối kháng chỉ ra **rule #6 chưa từng được thi hành**,
 và ba ngày sau đó đóng lại toàn bộ chỗ hở nó tìm ra cộng với chín mục kỹ thuật
 khác. Mục 2 trống được một ngày; vòng rà soát tám agent ngày **2026-09-07** mở
-lại nó với đúng một mục (`D7-GAP-2`, danger zone) và đóng năm mục khác tại chỗ.
+lại nó với đúng một mục — `D7-GAP-2`, danger zone, founder xếp vào backlog 2b —
+và đóng sáu mục khác tại chỗ.
 
 **Trạng thái mã nguồn — 2026-09-07.** `origin/main` vẫn ở **`47efe31`**, run
 `34031106350` **xanh cả bốn job**. **Năm commit chưa push**: bốn commit tài liệu
-(`7fabbfb`, `5402200`, `7afe239`, `90e1799`) và `f5a86c9` — năm bản vá của vòng
-rà soát. Các con số delivery bên dưới đo tại `47efe31` và chưa đo lại sau đó.
+(`7fabbfb`, `5402200`, `7afe239`, `90e1799`) và ba commit của vòng rà soát
+2026-09-07. Các con số delivery bên dưới đo tại `47efe31`, chưa đo lại sau đó.
 
 ```
 validate                  10m28s
@@ -45,19 +46,26 @@ Không có vòng kỹ thuật nào đang chạy, không worktree nào mở ngoà
 
 ## 2. Việc kỹ thuật có thể bắt đầu ngay — không chờ ai
 
-Mục này đã trống một ngày. Vòng rà soát tám agent ngày **2026-09-07** mở lại
-nó với **một** mục, và đóng năm mục khác ngay trong vòng đó (`f5a86c9`).
+**Trống.** Vòng rà soát tám agent ngày **2026-09-07** đóng sáu mục tại chỗ và
+mở đúng một mục, `D7-GAP-2` — founder đã xếp nó vào **backlog 2b**, làm sau.
 
-| ID | Việc | Kích thước | Chi tiết |
-|---|---|---|---|
-| **D7-GAP-2** | `0026` chỉ kiểm nơi hàng **đi tới**, không kiểm nơi nó **rời khỏi** | Một vòng nhỏ | **Danger zone — `packages/db/`, báo chứ không tự sửa.** Nhánh `ELSE` của cả hai trigger gánh chung INSERT và UPDATE, và chỉ đọc `NEW`. `UPDATE cell_binding SET tv_id = '<một tv DRAFT>'` gỡ một binding **ra khỏi** tập của template đã publish — tập mà một submission đã duyệt render từ đó — và không bị từ chối. Cùng lỗi trên `consolidation_input`: đổi `consolidated_submission_id` để gỡ một pin D6 khỏi consolidation đã APPROVED. **Bản vá có tiền lệ ngay trong repo:** `0027`, viết sau đúng một migration, dùng `UNION ALL` của `OLD` và `NEW`, và comment của nó nói thẳng lý do. Không probe nào — delivery test lẫn integration test — thử hướng "chuyển đi"; grep `SET tv_id` trả về rỗng. Hash ban đêm (`approval.rendered_hash`) **bắt được**, nên đây là chậm một ngày chứ không phải vĩnh viễn không thấy |
-
-`D13-ANCHOR` vẫn ở mục 4 với điều kiện mở lại. `B4.10` bên dưới chờ tên người,
-không chờ code.
+`D13-ANCHOR` vẫn ở mục 4 với điều kiện mở lại. `B4.10` dưới đây chờ tên người,
+không chờ code, nên nó không thực sự thuộc mục này.
 
 | ID | Việc | Kích thước | Chi tiết |
 |---|---|---|---|
 | **B4.10** | Biểu mẫu thật thứ ba | Vài vòng | Một template thứ ba publish được, có binding thật, và C3 nộp được nhiều template trong một wave | **Chặn B1.2, và là blocker kỹ thuật duy nhất còn lại.** Phạm vi nói 3–5 biểu mẫu; hiện có hai (`CASHFLOW_DEMO`, `DEBT_PLAN`, `packages/db/src/seed.ts:914` và `:929`). Không phải việc hiệu năng — phần đó đã trả lời — mà là *hình dạng dữ liệu*: C3 hiện chỉ nộp một template nên không thể đo "18 thực thể × 3–5 biểu mẫu". **Cần B5.1/B5.3 trước** để biết biểu mẫu nào là thật; đừng bịa biểu mẫu thứ ba |
+
+---
+
+## 2b. Backlog kỹ thuật — sẽ làm, chưa xếp lịch
+
+Khác mục 4: mục 4 là *đã cân nhắc và quyết định **không** làm*. Mục này là
+**sẽ làm**, chỉ chưa xếp vào lịch nào.
+
+| ID | Việc | Kích thước | Chi tiết |
+|---|---|---|---|
+| **D7-GAP-2** | `0026` chỉ kiểm nơi hàng **đi tới**, không kiểm nơi nó **rời khỏi** | Một vòng nhỏ | **Danger zone — `packages/db/`, báo chứ không tự sửa.** Nhánh `ELSE` của cả hai trigger gánh chung INSERT và UPDATE, và chỉ đọc `NEW`. `UPDATE cell_binding SET tv_id = '<một tv DRAFT>'` gỡ một binding **ra khỏi** tập của template đã publish — tập mà một submission đã duyệt render từ đó — và không bị từ chối. Cùng lỗi trên `consolidation_input`: đổi `consolidated_submission_id` để gỡ một pin D6 khỏi consolidation đã APPROVED. **Bản vá có tiền lệ ngay trong repo:** `0027`, viết sau đúng một migration, dùng `UNION ALL` của `OLD` và `NEW`, và comment của nó nói thẳng lý do. Không probe nào — delivery test lẫn integration test — thử hướng "chuyển đi"; grep `SET tv_id` trả về rỗng. Hash ban đêm (`approval.rendered_hash`) **bắt được**, nên đây là chậm một ngày chứ không phải vĩnh viễn không thấy |
 
 ---
 
@@ -170,6 +178,29 @@ cuộc đua đó. Script thoát 1, im lặng, không danh sách. Cả hai nơi g
 non-zero thành "có stray", nên `worktree.sh done` **từ chối thu hồi worktree
 vì những tiến trình không tồn tại**. Một lần chạy là lộ, một `bash -x` là
 định vị được dòng.
+
+### Việc thứ sáu, tìm ra khi kiểm chính bản vá của vòng này
+
+`stray-processes.sh` **không có fixture nào đã commit**, trong khi `AGENTS.md`
+mô tả nó *"with a watched-red fixture"* và chốt ở dòng 515 rằng **"Every row
+above has one."** Cả hai câu đều sai với hàng này: thứ từng được xem đỏ là một
+stray cắm tay trong vòng F64, không phải fixture; và **không có gì chạy script
+này** — không package script, không bước CI.
+
+Đó chính là guard vừa hoá ra đang hỏng, và nó hỏng bao lâu thì không ai biết
+được, vì không có gì chạy nó. Cả `dispose.sh` lẫn `worktree.sh done` đều dựa
+vào nó, tức **mọi vòng đều dựa vào nó**.
+
+Đã đóng: bốn case ở `tools/stray-processes-tests/`, nối vào `validate`. Case
+`vanished-pid` dùng `lsof` giả để cuộc đua thành tất định, và **đỏ trên bản
+script trước `f5a86c9`**, xanh trên bản sau — biến `TIDE_STRAY_PROCESSES_SCRIPT`
+để bất kỳ ai cũng kiểm lại được câu đó thay vì phải tin.
+
+**Bản nháp đầu của fixture này mù, và CTO tự bắt được.** macOS `mkdtemp` trả
+`/var/folders/...` còn script resolve thành `/private/var/folders/...`, nên
+`awk` không khớp đường dẫn nào, thân vòng lặp không chạy, và `vanished-pid`
+xanh trên **cả** bản hỏng lẫn bản đã sửa — một fixture không chạm tới dòng code
+nào nó nêu tên. Phát hiện khi chạy control chứ không phải khi đọc lại.
 
 ### Mục còn để ngỏ — một dòng mỗi cái, chưa đáng một vòng
 
