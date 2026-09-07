@@ -11,9 +11,9 @@ lại nó với đúng một mục — `D7-GAP-2`, danger zone, founder xếp v�
 và đóng sáu mục khác tại chỗ.
 
 **Trạng thái mã nguồn — 2026-09-07.** `origin/main` vẫn ở **`47efe31`**, run
-`34031106350` **xanh cả bốn job**. **Năm commit chưa push**: bốn commit tài liệu
+`34031106350` **xanh cả bốn job**. **Bảy commit chưa push**: bốn commit tài liệu
 (`7fabbfb`, `5402200`, `7afe239`, `90e1799`) và ba commit của vòng rà soát
-2026-09-07. Các con số delivery bên dưới đo tại `47efe31`, chưa đo lại sau đó.
+2026-09-07 (`f5a86c9`, `3f62bb7`, `63cd896`). Các con số delivery bên dưới đo tại `47efe31`, chưa đo lại sau đó.
 
 ```
 validate                  10m28s
@@ -310,9 +310,11 @@ không còn việc kỹ thuật nào. Mọi thứ còn lại chờ:
 
 1. **Founder trả lời B3.5 và B5.1/B5.3** — hai cái này mở khoá nhiều nhất.
 2. **B4.10** ngay khi có tên biểu mẫu thật.
-3. **Không mở thêm vòng kỹ thuật nào.** `D13-ANCHOR` là mục cuối cùng từng ở
-   mục 2, và nó đã hoãn có điều kiện — cố nhét thêm một vòng nữa lúc này là
-   làm việc để trông như đang làm việc.
+3. **`D7-GAP-2`** khi founder xếp lịch — một vòng nhỏ, bản vá đã có tiền lệ
+   trong `0027`, và nó là thứ duy nhất trong backlog kỹ thuật.
+4. **Không tự mở thêm vòng nào ngoài ba mục trên.** Vòng rà soát 2026-09-07 đã
+   soi tám lớp điểm mù và mười mục nó để ngỏ đều có lý do viết sẵn ở 3e — cố
+   nhét thêm một vòng lúc này là làm việc để trông như đang làm việc.
 
 ---
 
@@ -320,5 +322,5 @@ không còn việc kỹ thuật nào. Mọi thứ còn lại chờ:
 
 | ID | Việc | Trạng thái | Chi tiết |
 |---|---|---|---|
-| **B2.6** | Thủ tục can thiệp tay + kiểm chứng vết | **Phần 1 xong · Phần 2 xong 2026-09-06** | Runbook đã viết lại chỉ còn route A (`deploy/manual-intervention-runbook.md`). Phần 2 — công cụ kiểm chuỗi `audit_log` — **đã có**: `pnpm -F @tide/db verify-audit-chain` đi theo liên kết, cộng một chân SQL độc lập trong delivery test. Còn `audit_anchor` (mục 2) trước khi gọi là đủ ở quy mô pilot |
+| **B2.6** | Thủ tục can thiệp tay + kiểm chứng vết | **Phần 1 xong · Phần 2 xong 2026-09-06** | Runbook đã viết lại chỉ còn route A (`deploy/manual-intervention-runbook.md`). Phần 2 — công cụ kiểm chuỗi `audit_log` — **đã có**: `pnpm -F @tide/db verify-audit-chain` đi theo liên kết, cộng một chân SQL độc lập trong delivery test. Còn `audit_anchor` — bảng niêm phong vẫn cho `tide_app` `UPDATE`/`DELETE`, xem 3e — trước khi gọi là đủ ở quy mô pilot |
 | **B2.8** | Submit bị load-shed đọc là `PROCESSING` trong lúc chưa vào hàng đợi | **Hoãn, đã đo** | Lỗi có giới hạn, tự lành trong ~3 phút, và nhìn thấy được. Đóng thật = claim-and-enqueue nguyên tử — `packages/db` + state machine `submission`, **Ask first**. Lý lẽ đầy đủ ở `PLAN-PoC-Pilot.md` §B2 |
