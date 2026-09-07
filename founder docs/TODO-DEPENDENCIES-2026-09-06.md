@@ -6,12 +6,13 @@ lại.
 
 **Cái gì đổi:** một audit đối kháng chỉ ra **rule #6 chưa từng được thi hành**,
 và ba ngày sau đó đóng lại toàn bộ chỗ hở nó tìm ra cộng với chín mục kỹ thuật
-khác. Bảng này ngắn hơn hẳn bản trước vì **mục 2 trống**: không còn việc kỹ thuật nào
-không chờ founder.
+khác. Mục 2 trống được một ngày; vòng rà soát tám agent ngày **2026-09-07** mở
+lại nó với đúng một mục (`D7-GAP-2`, danger zone) và đóng năm mục khác tại chỗ.
 
-**Trạng thái mã nguồn — 2026-09-06, sau khi push và đọc CI.** `origin/main` ở
-**`47efe31`**, run `34031106350` **xanh cả bốn job**. Một commit tài liệu chưa
-push (`7fabbfb`).
+**Trạng thái mã nguồn — 2026-09-07.** `origin/main` vẫn ở **`47efe31`**, run
+`34031106350` **xanh cả bốn job**. **Năm commit chưa push**: bốn commit tài liệu
+(`7fabbfb`, `5402200`, `7afe239`, `90e1799`) và `f5a86c9` — năm bản vá của vòng
+rà soát. Các con số delivery bên dưới đo tại `47efe31` và chưa đo lại sau đó.
 
 ```
 validate                  10m28s
@@ -44,11 +45,15 @@ Không có vòng kỹ thuật nào đang chạy, không worktree nào mở ngoà
 
 ## 2. Việc kỹ thuật có thể bắt đầu ngay — không chờ ai
 
-**Trống.** Không có mục nào, và đây là lần đầu bảng này ở trạng thái đó.
+Mục này đã trống một ngày. Vòng rà soát tám agent ngày **2026-09-07** mở lại
+nó với **một** mục, và đóng năm mục khác ngay trong vòng đó (`f5a86c9`).
 
-`D13-ANCHOR` — mục cuối cùng từng nằm ở đây — đã chuyển sang mục 4 với điều
-kiện mở lại, sau khi CTO đo lại và thấy lý do làm nó **không đứng vững lúc
-này**. `B4.10` bên dưới chờ tên người, không chờ code.
+| ID | Việc | Kích thước | Chi tiết |
+|---|---|---|---|
+| **D7-GAP-2** | `0026` chỉ kiểm nơi hàng **đi tới**, không kiểm nơi nó **rời khỏi** | Một vòng nhỏ | **Danger zone — `packages/db/`, báo chứ không tự sửa.** Nhánh `ELSE` của cả hai trigger gánh chung INSERT và UPDATE, và chỉ đọc `NEW`. `UPDATE cell_binding SET tv_id = '<một tv DRAFT>'` gỡ một binding **ra khỏi** tập của template đã publish — tập mà một submission đã duyệt render từ đó — và không bị từ chối. Cùng lỗi trên `consolidation_input`: đổi `consolidated_submission_id` để gỡ một pin D6 khỏi consolidation đã APPROVED. **Bản vá có tiền lệ ngay trong repo:** `0027`, viết sau đúng một migration, dùng `UNION ALL` của `OLD` và `NEW`, và comment của nó nói thẳng lý do. Không probe nào — delivery test lẫn integration test — thử hướng "chuyển đi"; grep `SET tv_id` trả về rỗng. Hash ban đêm (`approval.rendered_hash`) **bắt được**, nên đây là chậm một ngày chứ không phải vĩnh viễn không thấy |
+
+`D13-ANCHOR` vẫn ở mục 4 với điều kiện mở lại. `B4.10` bên dưới chờ tên người,
+không chờ code.
 
 | ID | Việc | Kích thước | Chi tiết |
 |---|---|---|---|
@@ -138,6 +143,48 @@ nếu thiếu nó, và có fixture cấu trúc giữ marker khỏi bị xoá l�
 mới trong `AGENTS.md`: **không bao giờ sửa file mà một tiến trình đang đọc**, và
 **đường thành công của guard cần một nhân chứng khẳng định, không phải sự vắng
 mặt của lỗi**.
+
+---
+
+## 3e. Vòng rà soát tám agent — 2026-09-07
+
+Tám agent Sonnet read-only, mỗi con một lớp điểm mù: guard mù, fixture mù,
+ranh giới tenant, schema, docs sai, công cụ không chạy, lỗi bị nuốt, giả định
+môi trường. Năm mục ngoài danger zone đã đóng ở `f5a86c9`; mục thứ sáu là
+`D7-GAP-2` ở mục 2.
+
+**Ba report bị CTO bác sau khi tự mở file kiểm** — cả ba đều thuộc một hình
+dạng: agent khẳng định một cơ chế mà nó chưa mở ra đọc.
+
+| Agent nói | Cơ chế thật |
+|---|---|
+| Submit lọt không cần giải trình thiếu hụt tiền mặt | Server trả **422 `MIN_CASH_COMMENT_REQUIRED`**, chứng minh qua ingress, có watched-red ghi tại chỗ |
+| Chuỗi audit nhận hash bịa | Trigger `BEFORE INSERT` **ghi đè** `prev_hash`, `payload_hash`, `entry_hash` bằng `:=`; muốn bịa phải có quyền owner |
+| Thiếu helm guard làm hỏng surface check | Đo thật: `F51_SURFACE_GUARD=PASS` dưới helm 4.2.3, và nó **hỏng đóng** |
+
+**Và một khuyết tật không agent nào thấy, vì cả tám đều đọc file chứ không
+chạy nó.** `stray-processes.sh` chết vì chính `set -euo pipefail` của nó: `ps`
+trả non-zero cho một pid đã biến mất giữa hai lần lấy mẫu, và điều đó làm
+**phép gán** thất bại — đúng một dòng trước cái kiểm tra viết ra cho chính
+cuộc đua đó. Script thoát 1, im lặng, không danh sách. Cả hai nơi gọi đọc
+non-zero thành "có stray", nên `worktree.sh done` **từ chối thu hồi worktree
+vì những tiến trình không tồn tại**. Một lần chạy là lộ, một `bash -x` là
+định vị được dòng.
+
+### Mục còn để ngỏ — một dòng mỗi cái, chưa đáng một vòng
+
+| Mục | Vì sao chưa làm |
+|---|---|
+| FK trần trên `consolidation_input` / `submission_cell_value` | Tham chiếu `submission (submission_id)` không kèm `tenant_id`, trong khi `submission` **có sẵn** `UNIQUE (submission_id, tenant_id)` và `cell_binding` thì dùng composite. Hàng lệch tenant lọt FK, rồi lookup tenant-scoped của trigger trượt và `IF parent_state = 'APPROVED'` gặp NULL → **fail open**. App luôn tra theo cặp nên chưa khai thác được qua sản phẩm. Danger zone |
+| `audit_anchor` còn `UPDATE`/`DELETE` cho `tide_app` | `0024` thu hồi cho `approval`/`submission_event`/`derivation_snapshot` mà bỏ sót nó. Bảng đang rỗng nên vô hại **hôm nay** — nhưng nó là bảng niêm phong của D13, và `D13-ANCHOR` mới hoãn chứ chưa huỷ. Buộc hai mục này với nhau |
+| `schema.test.ts` chỉ thấy `relkind IN ('r','p')` | Không thấy view, sequence, function; và chỉ kiểm SELECT. `fact_current` / `fact_cell` là **view**, được grant tường minh ở `0008:51` — grant mà chính bài test này không bảo vệ được. **Hai agent độc lập cùng chỉ ra** |
+| kubectl không pin, không kiểm ở bất kỳ đâu | Server k3s pin chính xác `v1.31.14-k3s1`; client trên máy là `v1.36.1` — **năm minor**, ngoài chính sách skew ±1. Chạy được hôm nay; không có gì báo động khi thôi đúng |
+| Nhánh build ARM64 không có CI nào đi qua | `docker buildx imagetools create` chỉ chạy khi `DOCKER_ARCH=aarch64`, tức chỉ trên máy founder. Không đe doạ production (amd64) — đe doạ vòng "verify tại chỗ trước khi merge". `buildx` cũng không nằm trong `require_command` |
+| `deployment-surface-check.mjs` gọi `helm` không có version guard | `delivery-test.sh` ngay cạnh có `require_helm_major`. Đo rồi: hôm nay PASS dưới helm 4, và hỏng theo hướng **đóng** |
+| Fixture `0027` chỉ lái `UNDER_REVIEW` và `APPROVED` | Trigger là **một biểu thức boolean**, không phải nhánh theo state, nên `PROCESSING` đi cùng đường code. Delivery test đi trọn chu kỳ có submit và xanh, nên hướng nguy hiểm đã đóng bằng đo đạc |
+| Hai route ghi có kiểm quyền chỉ nằm trong repository | `refreshConsolidationInputs` và `patchDraftCells` — kiểm tra có và đúng, nhưng ở call site không có tín hiệu nào cho biết hàm đó đang gánh ranh giới tenant. Hàm đầu DELETE rồi re-INSERT cả tập pin, tức *sẽ* bị sờ vào |
+| Submit không có toast riêng khi flush hỏng | Rejection nổi tự do, `apps/web/src` không có handler `unhandledrejection`. `saveError` **có** hiện (`GridWorkspace.tsx:500`, `role="alert"`), nên là UX chứ không phải mất tín hiệu |
+| Ba denylist/exception theo tên | `dep-check` chặn theo tên chính xác (`drizzle-orm` lọt), `licence-check` có ngoại lệ không kèm version, `no-hardcoded-display-strings` thua một tầng biến trung gian |
 
 ---
 
