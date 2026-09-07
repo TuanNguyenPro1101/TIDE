@@ -30,11 +30,30 @@ fi
 project=$(basename "$repo_root" | tr '[:upper:]' '[:lower:]')
 
 echo "disposing of compose project $project"
+
+# Everything below reports what actually happened. Until 2026-09-07 the two
+# docker calls here ended in `|| true` and were followed by unconditional
+# success messages, so a failed teardown told the operator the volumes and
+# images were gone while they were still on disk — the exact 40 GB leak this
+# script exists to prevent, wearing this script's own reassurance.
+#
+# Dropping `|| true` is safe on the ordinary path: `docker compose down` with
+# nothing up exits 0 and only warns ("No resource found to remove"), measured
+# on 2026-09-07. `docker rmi` on an image that is gone exits 1, which is the
+# case the old line was swallowing.
+disposal_failed=0
+
 # `--rmi local` removes only images with no custom tag — the api and web
 # services, which declare `build:` and no `image:`. Postgres, Keycloak and MinIO
 # name their images and are left alone.
-docker compose --project-directory "$repo_root" --project-name "$project" \
-	down --volumes --rmi local >/dev/null 2>&1 || true
+if compose_output=$(docker compose --project-directory "$repo_root" --project-name "$project" \
+	down --volumes --rmi local 2>&1); then
+	echo "took down compose project $project (volumes and built images included)"
+else
+	disposal_failed=1
+	echo "FAILED to take down compose project $project — its volumes are still on disk" >&2
+	echo "$compose_output" >&2
+fi
 
 # `down --rmi local` only removes an image when it is tearing down a container
 # for the service that owns it. A service built with `docker compose build <svc>`
@@ -48,8 +67,20 @@ docker compose --project-directory "$repo_root" --project-name "$project" \
 built=$(docker images --filter "reference=${project}-*" --format '{{.ID}}' | sort -u)
 if [[ -n $built ]]; then
 	# shellcheck disable=SC2086
-	docker rmi $built >/dev/null 2>&1 || true
-	echo "removed $(wc -w <<<"$built" | tr -d ' ') built image(s) for $project"
+	if ! rmi_output=$(docker rmi $built 2>&1); then
+		disposal_failed=1
+		echo "FAILED to remove built image(s) for $project" >&2
+		echo "$rmi_output" >&2
+	fi
+	# Count what is gone, not what we asked to go. The old line printed the
+	# size of the list assembled *before* the attempt, so it reported images
+	# removed whether or not `docker rmi` had succeeded.
+	remaining=$(docker images --filter "reference=${project}-*" --format '{{.ID}}' | sort -u | wc -w | tr -d ' ')
+	echo "removed $(( $(wc -w <<<"$built" | tr -d ' ') - remaining )) built image(s) for $project"
+	if [[ $remaining -gt 0 ]]; then
+		disposal_failed=1
+		echo "$remaining built image(s) for $project are still on disk" >&2
+	fi
 fi
 
 # Untagged images are unreferenced by definition, so this is the safe prune.
@@ -71,6 +102,15 @@ echo
 if ! "$(dirname "$0")/stray-processes.sh" "$repo_root"; then
 	echo
 	echo "compose disposal completed, but the machine is NOT as you found it." >&2
+	exit 1
+fi
+
+# A stray-process check that passes is not a clean disposal on its own. The
+# docker half has to have worked too, and saying so is the whole point.
+if [[ $disposal_failed -ne 0 ]]; then
+	echo
+	echo "no stray processes, but docker disposal FAILED above — the machine is" >&2
+	echo "NOT as you found it. Clear the compose project and images by hand." >&2
 	exit 1
 fi
 

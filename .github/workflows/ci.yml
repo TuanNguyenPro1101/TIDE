@@ -10,6 +10,13 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    # A hang must read as a failure, not as slowness. Round 20's web entrypoint
+    # ran a server instead of the check and sat twenty-five minutes looking
+    # like a slow build; `gate1` and `delivery` were given a bound then and
+    # these two were not. Recent runs take 10m28s-11m01s, so 30 leaves roughly
+    # 3x of headroom — wide enough that a slow runner is not a red build, tight
+    # enough that a stall is named within the hour.
+    timeout-minutes: 30
     # packages/db verifies the schema against a real PostgreSQL. Constraints,
     # grants and the audit trigger only exist once a server has accepted them,
     # so there is no useful way to check them without one.
@@ -185,6 +192,10 @@ jobs:
 
   images:
     runs-on: ubuntu-24.04
+    # Same reason as `validate`. This job builds both containers and runs the
+    # smoke test — the exact leg that hung for twenty-five minutes. Recent runs
+    # take 1m47s-1m51s; 20 is ten times that, and still bounds the stall.
+    timeout-minutes: 20
     needs: validate
     steps:
       - name: Check out source

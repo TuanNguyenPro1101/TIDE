@@ -18,7 +18,21 @@ const DIRECTORY = process.env.BRIEF_LANGUAGE_CHECK_DIRECTORY ?? 'founder docs';
 // PROMPT-* files are handoff artefacts too: the same five models execute from
 // them, so the English rule applies identically and a Vietnamese prompt would
 // reproduce the J13/J14 failure with nothing catching it.
-const HANDOFF = /^(BRIEF-|UAT-E2E-|CODEX-|PROMPT-).*\.md$/;
+//
+// **That fix was a prefix, and a prefix was the wrong shape.** This pattern was
+// anchored at the start of the name until 2026-09-07, so
+// `AUDIT-PROMPT-CODEX.md` — a prompt for Codex, by name and by content — was
+// invisible purely because `AUDIT-` came first. `AGENTS.md` already records
+// PROMPT-* escaping this same anchor until 2026-08-31; that round added one
+// literal prefix rather than changing the mechanism, and the blind spot
+// reappeared in the next naming convention. So the token is matched wherever it
+// sits in the name, on hyphen boundaries.
+//
+// A REPORT-* is deliberately outside the set. The rule is about documents an
+// agent *executes from*; a session report is written by an agent afterwards and
+// nobody runs it. Sweeping reports in would widen CLAUDE.md's rule rather than
+// enforce it — that is the founder's call, not this tool's.
+const HANDOFF = /^(?!REPORT-).*(^|-)(BRIEF|PROMPT|CODEX|UAT-E2E)(-|\.).*\.md$/;
 const THRESHOLD = 0.4;
 const VIETNAMESE = /[ăâđêôơưĂÂĐÊÔƠƯáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/u;
 

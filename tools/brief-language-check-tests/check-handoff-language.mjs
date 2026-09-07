@@ -18,6 +18,17 @@ const CASES = [
     contains: 'PROMPT-FIXTURE.md',
     why: 'a PROMPT-* handoff written in Vietnamese — the J13/J14 shape, now inside a prompt',
   },
+  {
+    // The same Vietnamese prompt under a name the anchored pattern could not
+    // see. `founder docs/AUDIT-PROMPT-CODEX.md` is the real instance: a prompt
+    // for Codex, unchecked for as long as it has existed, purely because
+    // `AUDIT-` preceded `PROMPT-`. Watched green before the pattern changed —
+    // which is the whole finding — and red after.
+    directory: 'tools/brief-language-check-fixtures/unanchored',
+    expect: 1,
+    contains: 'AUDIT-PROMPT-FIXTURE.md',
+    why: 'a Vietnamese prompt whose handoff token is not at the start of the name',
+  },
 ];
 
 let failed = 0;
@@ -43,4 +54,4 @@ for (const testCase of CASES) {
 }
 
 if (failed > 0) process.exit(1);
-console.log(`\nBrief language check fixtures passed: ${CASES.length} cases, 1 watched red.`);
+console.log(`\nBrief language check fixtures passed: ${CASES.length} cases, 2 watched red.`);

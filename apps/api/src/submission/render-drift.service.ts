@@ -196,13 +196,35 @@ export class RenderDriftVerifier implements RenderDriftVerification {
   async verifyAllTenants(): Promise<readonly TenantRenderDriftReport[]> {
     const tenantIds = await this.repositoryFactory.listTenantIds();
     const reports: TenantRenderDriftReport[] = [];
+    const failed: string[] = [];
 
     for (const tenantId of tenantIds) {
-      const report = await new RenderDriftService(
-        this.repositoryFactory.forTenant(tenantId),
-        this.fileStore,
-        this.engineFactory,
-      ).verify();
+      // One tenant's failure is not the others' verdict. Until 2026-09-07 this
+      // loop had no per-tenant boundary, so a single throw abandoned every
+      // tenant after it in iteration order — and because the summary below is
+      // written *after* a successful verify, those tenants left no line at all.
+      // The night's log then read as a short, clean run. A verification that
+      // cannot speak for a submission says so loudly; one that never reached a
+      // tenant has to say that too.
+      let report: RenderDriftReport;
+      try {
+        report = await new RenderDriftService(
+          this.repositoryFactory.forTenant(tenantId),
+          this.fileStore,
+          this.engineFactory,
+        ).verify();
+      } catch (error) {
+        failed.push(tenantId);
+        this.logger.error(
+          {
+            event: 'render_drift_tenant_failed',
+            tenantId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'RenderDrift',
+        );
+        continue;
+      }
       reports.push({ tenantId, ...report });
 
       const summary = {
@@ -238,6 +260,18 @@ export class RenderDriftVerifier implements RenderDriftVerification {
       } else {
         this.logger.log(summary, 'RenderDrift');
       }
+    }
+
+    // Drift is not a job failure — the comment above says why, and it still
+    // holds. A tenant this control could not verify at all is a different
+    // fact: the control did not run, and a transient database or file-store
+    // error is exactly what a retry is for. Every tenant has had its turn by
+    // the time this throws, so the retry is the only thing that repeats.
+    if (failed.length > 0) {
+      throw new Error(
+        `Render drift verification failed for ${failed.length} of ${tenantIds.length} tenant(s): `
+        + `${failed.join(', ')}. The tenants not named here were verified; see the log lines above.`,
+      );
     }
 
     return reports;

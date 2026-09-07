@@ -71,7 +71,17 @@ while read -r candidate; do
 	# lsof and ps are two samples of a moving system: a process that exits
 	# between them has no command line, and reporting a blank row would be a
 	# finding nobody can act on.
-	command_line=$(ps -o command= -p "$candidate" 2>/dev/null | cut -c1-100)
+	#
+	# `|| true` is load-bearing, and its absence was a defect until 2026-09-07.
+	# `ps` exits non-zero for a pid that is gone; under this script's own
+	# `set -euo pipefail` that made the *assignment* fail, so the script died
+	# here — one line before the check written to handle exactly this race, and
+	# without printing anything. Both callers read a non-zero exit as "strays
+	# found": `dispose.sh` announced the machine was not as you found it and
+	# listed nothing, and `worktree.sh done` refused to retire the worktree,
+	# telling the operator to stop processes that no longer existed. Found by
+	# running the script, not by reading it — the trace ended on this line.
+	command_line=$(ps -o command= -p "$candidate" 2>/dev/null | cut -c1-100 || true)
 	[[ -n $command_line ]] || continue
 	if [[ $found -eq 0 ]]; then
 		echo "stray processes still rooted in $target:"

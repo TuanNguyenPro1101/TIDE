@@ -81,4 +81,22 @@ runNegative(
   /Exemptions for routes that no longer exist/u,
 );
 
-console.log('F70 route-coverage fixtures passed: an unexercised route and a stale exemption watched red.');
+// The method is half the route. This guard collected bare paths until
+// 2026-09-07, so a verb that never ran was covered by any other verb at the
+// same path — the defect it exists to catch, one level down. Turning every
+// POST into a GET leaves every *path* in the script untouched, which is
+// precisely why the old comparison stayed green on it.
+runNegative(
+  'verb-never-exercised',
+  ({ scriptPath }) => {
+    const source = readFileSync(scriptPath, 'utf8');
+    assert.ok(source.includes('--request POST'), 'fixture script issues no POST');
+    writeFileSync(scriptPath, source.replaceAll('--request POST', '--request GET'));
+  },
+  /POST \/issuances/u,
+);
+
+console.log(
+  'F70 route-coverage fixtures passed: an unexercised route, a stale exemption '
+  + 'and an unexercised verb watched red.',
+);

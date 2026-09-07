@@ -452,6 +452,24 @@ my own third reading finds nothing my first two missed.
 - **Open the app.** Two of the three findings in round 0.1 were invisible to a
   green suite: a February form whose opening balance was blank, and a
   reconciliation row printing minus the entire carried balance.
+- **An audit that only reads finds only what reading can find.** Eight agents
+  swept this repo on 2026-09-07 — guards, fixtures, boundaries, schema, docs,
+  wiring, error paths, environment — and between them opened nearly every file
+  that mattered. The sharpest defect of the day was not in any report:
+  `stray-processes.sh` died on its own `set -euo pipefail` whenever a process
+  exited between its two samples, exiting 1 with no output, so `worktree.sh
+  done` refused to retire worktrees over processes that did not exist. It took
+  one run to surface and a `bash -x` to locate. **Reading tells you what the
+  code says; running tells you what it does** — and a race is invisible to the
+  first. Budget at least one execution per audited surface, and prefer the
+  surface a human actually invokes.
+- **Three of eight agent findings overstated their severity, each in the same
+  shape: a mechanism the agent had not opened.** A submit "bypass" the server
+  refuses with a 422; a forged audit hash the `BEFORE INSERT` trigger
+  overwrites; a broken helm parse that a one-command measurement showed
+  passing. Handing those on unchecked would have cost a round each. **Verify
+  the mechanism named in a finding before repeating the finding** — it is the
+  same rule as writing a brief, pointed the other way.
 - **Do not blame your own change for a red gate until you have measured before
   and after on the same machine.** CI went red on my commit and I diagnosed it
   from one timing run per side on a laptop that was also building containers,

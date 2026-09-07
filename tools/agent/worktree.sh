@@ -112,9 +112,26 @@ done)
 		# `<project>-<service>` — the api and web services, which declare
 		# `build:` and no `image:`. Postgres, Keycloak and MinIO carry a custom
 		# tag and are left alone.
-		docker compose --project-directory "$path" --project-name "$project" \
-			down --volumes --rmi local >/dev/null 2>&1 || true
-		echo "took down compose project $project (volumes and built images included)"
+		# The status is checked, and the message says what happened. Until
+		# 2026-09-07 this discarded it and printed the success line
+		# unconditionally, then removed the worktree anyway — so a failed
+		# teardown left this round's postgres and minio volumes on disk while
+		# telling the operator they were gone, and the directory that names
+		# the compose project went with it. That is the orphaned-volume leak
+		# the block exists to prevent, announced as a cleanup.
+		#
+		# A docker failure still must not block removal — the comment above
+		# says why — so this reports and continues rather than exiting.
+		if compose_output=$(docker compose --project-directory "$path" --project-name "$project" \
+			down --volumes --rmi local 2>&1); then
+			echo "took down compose project $project (volumes and built images included)"
+		else
+			echo "WARNING: could not take down compose project $project" >&2
+			echo "$compose_output" >&2
+			echo "Its volumes and built images are still on disk, and after this removal" >&2
+			echo "no directory names that project. Clear it with:" >&2
+			echo "  docker compose --project-name $project down --volumes --rmi local" >&2
+		fi
 	fi
 
 	git worktree remove "$path"

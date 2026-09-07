@@ -92,32 +92,55 @@ function declaredRoutes() {
 }
 
 /**
- * Every `/api/...` URL the delivery script builds, flattened the same way.
- * Shell interpolations become `:p`, which is what makes a script URL
+ * Every `METHOD /api/...` pair the delivery script builds, flattened the same
+ * way. Shell interpolations become `:p`, which is what makes a script URL
  * comparable with a controller's path parameter.
+ *
+ * **The method is half the route, and this guard used to throw it away.** It
+ * collected bare paths, and the comparison below stripped the verb off the
+ * declared side to match — so any verb at a path marked *every* verb at that
+ * path exercised, and a new `DELETE /submissions/:p` would have read as
+ * covered by the existing `GET`. That is this guard's own defect class, one
+ * level down: it enumerated from the source and then compared on a projection
+ * of it.
+ *
+ * A curl invocation is the unit, because the verb and the URL sit on different
+ * lines of one backslash-continued command — `--request POST` near the top,
+ * the URL last. Reading line by line cannot pair them. An invocation with no
+ * `--request` is a GET, which is curl's own default.
  */
-function exercisedPaths() {
-  const script = readFileSync(deliveryScript, 'utf8');
-  const paths = new Set();
-  for (const match of script.matchAll(/\/api(\/[^"'\s\\)]*)/gu)) {
-    paths.add(normalise(match[1]));
+function exercisedRoutes() {
+  const lines = readFileSync(deliveryScript, 'utf8').split('\n');
+  const routes = new Set();
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!/\bcurl\b/u.test(lines[index])) continue;
+    let invocation = lines[index];
+    let last = index;
+    while (/\\\s*$/u.test(lines[last]) && last + 1 < lines.length) {
+      last += 1;
+      invocation += `\n${lines[last]}`;
+    }
+    const method = /--request\s+([A-Z]+)/u.exec(invocation)?.[1] ?? 'GET';
+    for (const match of invocation.matchAll(/\/api(\/[^"'\s\\)]*)/gu)) {
+      routes.add(`${method} ${normalise(match[1])}`);
+    }
+    index = last;
   }
   // `/readyz` and `/healthz` are also probed through the ingress without the
   // `/api` prefix in some legs; take those too rather than exempting them.
-  for (const match of script.matchAll(/["'/](healthz|readyz)\b/gu)) {
-    paths.add(`/${match[1]}`);
+  for (const match of readFileSync(deliveryScript, 'utf8').matchAll(/["'/](healthz|readyz)\b/gu)) {
+    routes.add(`GET /${match[1]}`);
   }
-  return paths;
+  return routes;
 }
 
 const exemptions = JSON.parse(readFileSync(exemptionsPath, 'utf8'));
 const routes = declaredRoutes();
-const exercised = exercisedPaths();
+const exercised = exercisedRoutes();
 const missing = [];
 
 for (const [key, file] of routes) {
-  const route = key.slice(key.indexOf(' ') + 1);
-  if (exercised.has(route)) continue;
+  if (exercised.has(key)) continue;
   const reason = exemptions[key];
   if (typeof reason === 'string' && reason.trim() !== '') continue;
   missing.push(`${key}  (${file})`);
