@@ -1,11 +1,22 @@
-# Kịch bản QA end-to-end — PoC, phiên bản 4
+# Kịch bản QA end-to-end — PoC, phiên bản 4.1
 
-**2026-09-08.** Thay cho `QA-E2E-POC3.md`. Bản đó đã được đi bộ **hai lượt**
-(ghi trong `UAT.md`) và **không lượt nào tìm ra lỗi sản phẩm** — mọi thứ hỏng
-đều là lỗi của kịch bản. Bản này giữ nguyên phần đã chứng minh được, sửa bốn
-chỗ hai lượt đó vấp phải, và thêm những gì đổi từ `poc-demo-3`.
+**2026-09-08, bản 4.1.** Thay cho `QA-E2E-POC3.md`.
 
-**Kịch bản này chưa được đi bộ lần nào.** Đó là việc của vòng QA này.
+**Bản 4.0 đã được đi bộ một lượt** (ghi trong `UAT.md`, mục *QA E2E PoC 4*).
+Lượt đó **không tìm ra lỗi sản phẩm nào** — mọi luồng đi được, mọi cổng từ chối
+đạt, và `B9` giữ đúng số. Nó tìm ra **hai lỗi của kịch bản**, cả hai do bản 4.0
+viết lại `poc-demo-3` mà làm hỏng:
+
+| Lỗi | Sửa ở |
+|---|---|
+| Bảo duyệt cả ba đơn vị trước luồng C, khiến **`C1` không thể đạt tới** | Mục 4, `C1`/`C2` |
+| Ghi cứng `B35 = 1.000.000.000` trong khi chính kịch bản bảo nhập 1 tỷ cho **cả ba** đơn vị — tổng đúng là **3 tỷ** | Mục 4, phần `C5` |
+
+Bản 4.1 sửa cả hai, cộng ba chỗ nhỏ hơn cùng lượt đó phơi ra (đếm số dòng, hai
+nửa của `D1`/`D2`, và cách đạt `E6`/`E7`).
+
+**Bản 4.1 chưa được đi bộ.** Phần đã được lượt 4.0 chứng minh thì ghi rõ ở phụ
+lục cuối file.
 
 ---
 
@@ -81,9 +92,13 @@ Tên hiển thị của ba người lập là `F58 Preparer …` — nghe như t
 
 1. **Dùng đúng địa chỉ script in ra.** Trên macOS `localhost` và `127.0.0.1` là
    hai địa chỉ khác nhau, và một server cũ còn sống có thể trả lời địa chỉ kia.
-2. **Mở cửa sổ trình duyệt rộng — tối thiểu 1440 × 900.** Lượt hai chạy ở
-   viewport hẹp (`690 × 835` CSS px) và lần gõ số đầu tiên **nối thêm vào giá
-   trị cũ thay vì thay thế nó**, sinh ra một con số dị dạng. Xem 7.1.
+2. **Mở cửa sổ trình duyệt càng rộng càng tốt — mong muốn 1440 × 900.** Lượt
+   2026-09-04 chạy ở `690 × 835` CSS px và lần gõ số đầu tiên **nối thêm vào
+   giá trị cũ thay vì thay thế nó**, sinh ra một con số dị dạng.
+   **Không đạt được kích thước đó cũng không sao — ghi lại kích thước thật.**
+   Lượt 2026-09-08 chỉ có `1470 × 835` vì runtime không cho cao hơn, ghi rõ ra,
+   và mọi bước vẫn đạt. **Nhưng thao tác chọn-toàn-bộ-ô ở 7.1 vẫn bắt buộc** —
+   ở lượt đó nó vẫn cần, kể cả với bề ngang gấp đôi.
 3. **Nếu `demo-up.sh` từ chối khởi động vì lịch làm việc**, đó là hành vi đúng:
    `working_calendar` kết thúc `2026-12-31`, và bịa ngày lễ 2027 tệ hơn là
    không chạy. Báo lại, đừng tự sửa.
@@ -101,7 +116,7 @@ lý do.** Đó là kết quả tốt, không phải thất bại.
 
 **Nếu công cụ của bạn không lưu được ảnh ra file** — một số runtime chỉ hiện ảnh
 inline — thì **nói thẳng điều đó một lần ở đầu báo cáo** rồi mô tả bằng chữ. Đừng
-ghi ảnh inline như thể là file. Cả hai lượt trước đều làm đúng điều này.
+ghi ảnh inline như thể là file. Cả ba lượt trước đều làm đúng điều này.
 
 Ghi cả **những gì bạn thử mà bị từ chối** — phần lớn giá trị nằm ở các bước từ
 chối, mục 6.
@@ -113,9 +128,15 @@ chối, mục 6.
 Đăng nhập **`unit-a-preparer-demo`**, kỳ **`2026-03`**, biểu mẫu **`Dòng tiền
 Demo`**.
 
-> **Danh sách hồ sơ của Đơn vị A có 5 dòng, trong đó có một dòng kỳ `2026-01`.**
-> Dòng đó là seed của kỳ trước, tồn tại để kỳ `2026-03` có số dư đầu kỳ mang
-> sang. **Đừng mở, đừng nộp nó.** Sự có mặt của nó không phải lỗi.
+> **Danh sách của mỗi đơn vị có thêm một hoặc hai dòng kỳ cũ** — `2026-01`, và
+> riêng Đơn vị C còn có `2026-02`. Chúng là seed của kỳ trước, tồn tại để kỳ
+> `2026-03` có số dư đầu kỳ mang sang. **Đừng mở, đừng nộp chúng.** Sự có mặt
+> của chúng không phải lỗi.
+>
+> **Đừng đếm số dòng làm điều kiện đạt.** Lượt QA 2026-09-08 thấy Đơn vị A và B
+> mỗi bên 5 dòng, Đơn vị C 6 dòng, và Đơn vị A lên 6 sau khi phiên bản 2 tồn
+> tại. Con số đúng phụ thuộc đơn vị nào và bạn đang ở bước nào; **điều kiện đạt
+> là "chỉ có hồ sơ của đơn vị mình"**, không phải một con số.
 
 | Bước | Việc | Kết quả phải thấy |
 |---|---|---|
@@ -133,9 +154,14 @@ Demo`**.
 | A7 | Nhận xử lý → Phê duyệt | Hồ sơ thành **`Đã phê duyệt`**, bản ghi phê duyệt mang tên **Trần Thị Bình** |
 | A8 | Tìm nút mở bản sửa | **Không có.** Người duyệt của đơn vị cũng không mở được bản sửa |
 
-**Lặp toàn bộ luồng A cho Đơn vị B và Đơn vị C** bằng
-`unit-b-preparer-demo`/`unit-b-demo` và `unit-c-preparer-demo`/`unit-c-demo`.
-Cả ba đơn vị phải ở **`Đã phê duyệt`, phiên bản 1** trước khi sang luồng C.
+> **DỪNG Ở ĐÂY. Chỉ duyệt Đơn vị A.** Đơn vị B và C được duyệt ở **bước C2**,
+> không phải bây giờ.
+>
+> Bản v4 đầu tiên bảo duyệt cả ba trước khi sang luồng C, và điều đó làm
+> **C1 không thể đạt tới** — muốn thấy trạng thái "thiếu đơn vị con" thì phải
+> còn đơn vị con chưa duyệt. Lượt QA 2026-09-08 vấp đúng chỗ này và ghi
+> `KHÔNG CHỤP ĐƯỢC`, đúng cách. Bản `poc-demo-3` vốn đã đúng; em làm hỏng khi
+> viết lại.
 
 ---
 
@@ -145,25 +171,46 @@ Cả ba đơn vị phải ở **`Đã phê duyệt`, phiên bản 1** trước k
 
 | Bước | Việc | Kết quả phải thấy |
 |---|---|---|
-| C1 | Mở hồ sơ hợp nhất **khi chưa đủ ba đơn vị con được duyệt** | Nêu rõ thiếu bao nhiêu trên tổng (ví dụ `1/3`), liệt kê đơn vị nào còn thiếu, và **không mở đường gửi duyệt** |
-| C2 | Sau khi cả ba đơn vị đã duyệt, bấm **refresh** để ghim | Hiện `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt`, kèm `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`. **Ghi lại cả ba — phải là `v1`** |
+| C1 | Mở hồ sơ hợp nhất **khi mới chỉ Đơn vị A được duyệt** | Hiện **`1/3`** đã phê duyệt, liệt kê Đơn vị B và C còn là bản nháp, và **không mở đường gửi duyệt** |
+| C2 | **Bây giờ mới** duyệt Đơn vị B và Đơn vị C — chạy trọn luồng A cho từng đơn vị bằng `unit-b-preparer-demo`/`unit-b-demo` và `unit-c-preparer-demo`/`unit-c-demo`, **cùng nhập `1.000.000.000` vào `B7`**. Quay lại hồ sơ hợp nhất và bấm **refresh** để ghim | Hiện `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt`, kèm `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`. **Ghi lại cả ba — phải là `v1`** |
 | C3 | Gửi duyệt → nhận xử lý → phê duyệt | Đi được, báo cáo đạt đủ số đơn vị |
 | C4 | Mở **`Kế hoạch vay – trả nợ`** (`DEBT_PLAN`) cùng kỳ | Các dòng đọc từ dòng tiền **đã có số** (lượt trước: `B4 = 5.110.998.990`, `B5 = 5.000.001.013`, `B6 = 0`), do được duyệt ở trên. Con số cụ thể phụ thuộc số bạn nhập ở A2 |
 | C5 | **Làm sau khi xong luồng B.** Quay lại hồ sơ hợp nhất **đã duyệt** ở C3 | Xem bảng dưới |
 
-### C5 — đọc đúng ô, đây là chỗ lượt trước suýt đọc nhầm
+### C5 — đọc đúng ô, và tự tính ra con số thay vì chép
 
-**Nhân chứng của C5 là ô `B35`, dòng `Thu từ khách hàng · đơn vị con`** — binding
-`CHILDREN`, tức số cộng lên từ các đơn vị con. **Không phải `B7`**, vốn là ô đầu
-vào của chính đơn vị.
+**Nhân chứng của C5 là ô `B35`, dòng `Thu từ khách hàng · đơn vị con`.** Không
+phải `B7`. Hai ô này **cùng một chỉ tiêu** `cashReceipts`, chỉ khác phạm vi:
 
-| Phải thấy |
+| Ô | Phạm vi | Nghĩa |
+|---|---|---|
+| `B7` | `SELF` | Số **đơn vị đang mở tự nhập** |
+| `B35` | `CHILDREN` | **Tổng cộng lên từ các đơn vị con đã được ghim** |
+
+**Vì `B35` là một tổng, giá trị của nó phụ thuộc vào bạn đã nhập gì cho từng đơn
+vị.** Theo đúng kịch bản này — A, B, C mỗi đơn vị `1.000.000.000` ở `B7` — thì:
+
+```
+B35 = 1.000.000.000 × 3 = 3.000.000.000 VND
+```
+
+| Phải thấy sau khi Đơn vị A phiên bản 2 (`2.000.000.000`) đã được duyệt |
 |---|
-| `B35` vẫn giữ **`1.000.000.000 VND`** — con số của Đơn vị A **phiên bản 1** |
+| `B35` **vẫn là `3.000.000.000 VND`**, tức tổng của ba phiên bản **v1** đã ghim |
+| **Không phải `4.000.000.000`** — nếu nó thành 4 tỷ nghĩa là bản đã ký đã hút số mới của v2 vào, và **đó là lỗi nghiêm trọng nhất hệ thống này có thể có** |
 | Danh sách ghim vẫn là `UNIT_A · phiên bản 1`, kèm ghi chú **`đã có phiên bản mới hơn`** |
-| Trong khi đó Đơn vị A phiên bản 2 đang mang `2.000.000.000` |
+| Panel `Nguồn hình thành số liệu` của `B35` liệt kê **ba thành phần, mỗi thành phần 1 tỷ** |
 
-C5 chứng minh **báo cáo đã ký không tự đổi sau lưng người ký**.
+C5 chứng minh **báo cáo đã ký không tự đổi sau lưng người ký**. Phép so đúng là
+**3 tỷ so với 4 tỷ**, không phải so với một con số ghi cứng.
+
+> **Bản v4 đầu tiên ghi `1.000.000.000` ở đây, và sai.** Con số đó chép từ lượt
+> đi bộ 2026-09-04, nơi **chỉ Đơn vị A** được nhập 1 tỷ còn B và C nộp nguyên
+> bản nháp — nên tổng đúng là 1 tỷ *trong điều kiện đó*. Kịch bản này lại bảo
+> nhập 1 tỷ cho **cả ba**, tức tự mâu thuẫn với con số nó khẳng định. Lượt QA
+> 2026-09-08 bắt được và ghi `FAIL — brief witness mismatch`; **đó là kết luận
+> đúng, và lỗi là của kịch bản, không phải của sản phẩm.** Một phép đo chép lại
+> mà không kèm điều kiện sinh ra nó là một ý kiến.
 
 > **Vì sao thứ tự C trước B, và lượt một đã vấp đúng chỗ đó:** hợp nhất phải được
 > **ghim và duyệt khi Đơn vị A còn ở `v1`**. Nếu luồng B chạy trước, bản hợp nhất
@@ -214,11 +261,27 @@ Xong B9 thì **quay lại làm C5**.
 
 | Bước | Việc | Kết quả phải thấy |
 |---|---|---|
-| D1 | Trên một hồ sơ đã duyệt, xuất **Excel** | Tải được, mở được bằng Excel/WPS, số khớp màn hình |
-| D2 | Xuất **PDF** | Tải được, mở được, số khớp |
+| D1 | Trên một hồ sơ đã duyệt, xuất **Excel** | Màn hình báo `Đã tạo tệp.`, bản ghi export ở `DONE`, object có trong MinIO — **và mở được bằng Excel/WPS với số khớp màn hình**. Xem ghi chú dưới bảng |
+| D2 | Xuất **PDF** | Như trên, mở bằng Preview/WPS |
 | D3 | Bấm một ô tính toán, mở **`Nguồn hình thành số liệu`** | Liệt kê các thành phần tạo nên số đó. Lưu ý 7.3 |
 | D4 | Mở **`Báo cáo`** bằng `parent-demo` | Bảng **Thanh khoản toàn Tổng công ty**, **phân biệt "chưa báo cáo" với số 0** |
-| D5 | Đổi bộ lọc sang kỳ còn lại | Bảng đổi theo |
+| D5 | Đổi bộ lọc sang kỳ còn lại | Bảng đổi theo. Lượt trước: đổi sang `Tháng 10/2026` thì tiêu đề thành 10/2026–3/2027 và trạng thái về `0 / 4`, cả bốn dòng `Chưa báo cáo` |
+
+**D1 và D2 có hai nửa, và nửa thứ hai là nửa dễ bỏ.** `DONE` + object trong
+MinIO chứng minh **đường xuất chạy**; nó **không** chứng minh tệp mở được và số
+đúng — một tệp hỏng vẫn `DONE` và vẫn có object. Lượt QA 2026-09-08 làm được
+nửa đầu, không làm được nửa sau, và **ghi đúng là `KHÔNG CHỤP ĐƯỢC`** thay vì
+báo `PASS`. Đó là cách xử lý đúng.
+
+Nếu runtime của bạn không mở được tệp: tải object ra đĩa, rồi ghi rõ **"nửa
+ứng dụng-mở chưa kiểm"** kèm lý do. Đừng ghi `PASS` cho cả bước. Nếu mở được,
+đối chiếu **ít nhất ô `B7`** giữa tệp và màn hình.
+
+**Muốn đạt E6 và E7 thì dùng kỳ còn lại.** Sau khi tháng 3 đã duyệt xong, hai
+trạng thái đó không còn tồn tại ở kỳ đó nữa. Lượt trước lấy chúng ở kỳ tháng 10:
+hợp nhất tháng 10 hiện `Tạm tính · 0/3 đơn vị đã phê duyệt` và không có đường
+gửi duyệt (E6); gửi bản nháp tháng 10 rỗng thì bị đòi giải trình cho cả sáu
+tháng (E7).
 
 ---
 
@@ -323,9 +386,11 @@ request**, không phải quyền bị từ chối. Hai thứ đó **không** đ�
    thước cửa sổ là một ý kiến.
 4. **Mọi thứ bất thường**, kể cả khi bạn nghĩ mình thao tác sai. Một bước gây
    bối rối là một phát hiện.
-5. **Ba con số để đối chiếu chéo**, ghi riêng: `B7` phiên bản 1 sau khi phiên
-   bản 2 đã duyệt (B9), `B35` của hồ sơ hợp nhất sau luồng B (C5), và ba phiên
-   bản con được ghim (C2).
+5. **Ba con số để đối chiếu chéo**, ghi riêng:
+   - `B7` của **phiên bản 1** sau khi phiên bản 2 đã duyệt — phải là `1.000.000.000` (B9)
+   - `B35` của hồ sơ hợp nhất sau luồng B — phải là **`3.000.000.000`**, và
+     **không được là `4.000.000.000`** (C5)
+   - Ba phiên bản con được ghim — phải là `v1` cả ba (C2)
 
 **Đừng sửa gì trong lúc chạy.** Nếu một bước chặn cả luồng, ghi lại và đi tiếp
 những luồng còn chạy được.
@@ -367,12 +432,21 @@ Nói rõ để người đọc biết cái gì là **đo hôm nay** và cái gì
 | Hai thông báo mới ở 7.5 | `apps/web/src/i18n.ts`, và diff `ae52a83..af1e63a` cho thấy đó là **thay đổi trên màn hình duy nhất** giữa hai bản |
 | Lệnh lấy token ở mục 9 | Chạy thật, trả token cho cả bảy tài khoản |
 
-| Thừa kế từ lượt đi bộ 2026-09-04 | Ghi ở |
+| Đã chứng minh bằng lượt đi bộ bản 4.0, ngày 2026-09-08 | Ghi ở |
 |---|---|
-| Toàn bộ luồng A/B/C/D/E đi được, và B9 + C5 giữ đúng số | `UAT.md`, mục *poc-demo-3 second walk* |
-| Bốn mục "đã biết và đúng" ở phần 8 | Cùng mục trên |
+| Toàn bộ A/B/C/D/E đi được trên `ae52a83`; **không có lỗi sản phẩm nào** | `UAT.md`, mục *QA E2E PoC 4* |
+| `B9` — phiên bản 1 giữ `1.000.000.000` sau khi v2 duyệt, đối chiếu cả bằng SQL | Cùng mục |
+| `E2` đạt **403 `UNAUTHORISED`** đúng cách: gọi ở `Đã nộp` được `409` trước, rồi gọi lại ở `Đang xử lý` mới ra `403` | Cùng mục |
+| Export XLSX và PDF đều `DONE`, object có trong MinIO — **nửa mở-bằng-ứng-dụng chưa kiểm** | Cùng mục |
+| `E6`/`E7` đạt được ở kỳ tháng 10 | Cùng mục |
+| Bốn mục "đã biết và đúng" ở phần 8 | Lượt 2026-09-04, mục *poc-demo-3 second walk* |
 | Các con số `DEBT_PLAN` ở C4 | Cùng mục trên |
 
-**Chưa ai đi bộ bản 4 này.** Phần thừa kế là bằng chứng của một bản khác chỉ hơn
-kém hai chuỗi thông báo — hợp lý để dựa vào, **không phải** thay thế cho việc đi
-bộ lượt này.
+| Chưa ai đi bộ | |
+|---|---|
+| `C1` ở trạng thái `1/3` | Bản 4.0 làm nó không đạt tới được; bản 4.1 vừa sửa thứ tự |
+| `C5` với kỳ vọng `3.000.000.000` viết đúng | Bản 4.0 ghi sai thành 1 tỷ; QA tự tính ra 3 tỷ và bác lại |
+| Nửa mở-bằng-ứng-dụng của `D1`/`D2` | Chưa lượt nào làm |
+
+**Ba dòng cuối là việc của lượt tới.** Phần trên chúng là bằng chứng thật, đã đo,
+trên `ae52a83` — không phải lời hứa.

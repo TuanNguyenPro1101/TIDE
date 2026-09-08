@@ -1120,3 +1120,146 @@ network, and named volumes were removed; the QA worktree was removed; ports
 `node.*apps/api` process remained; no k3d cluster or registry remained. No
 source code was changed. The only intentional repository change is this
 appended UAT section.
+
+## QA E2E PoC 4 — exact `poc-demo-3` walk
+
+**Run date:** 2026-09-08. **Required SHA:** `ae52a83`; actual worktree SHA:
+`ae52a83934d347c3fbe65a448250401e35752845`. **Runtime:** Node `v22.18.0`
+(the demo preflight and the selected shell both printed this). **Browser:**
+Codex Browser on the Chrome extension tab, URL `http://localhost:8080/`.
+The measured browser viewport was `1470 × 835` CSS px, device pixel ratio 2;
+the height is below the scenario's recommended `1440 × 900` because this
+Codex Browser surface could not provide a 900px-high window. The run therefore
+records the actual size rather than claiming the recommended viewport.
+Derived demo period was `2026-10`.
+
+Codex Browser emitted screenshots inline but could not save them as files in
+this run. That limitation is stated once here; every image witness below is
+therefore named `<step>-not-captured` and the text is the actual observation.
+No source code or workbook file was changed. The only data changes are the
+ordinary QA actions described below.
+
+### A — two roles inside each unit
+
+| Step | Result | What was observed |
+|---|---|---|
+| A1 — UNIT_A | PASS | `unit-a-preparer-demo` showed `F58 Preparer Alpha`, `Đơn vị A / UNIT_A`, `Người lập đơn vị`. The list contained five rows, including the seeded January row, which was not opened. Witness: `A1-not-captured`. |
+| A2 — UNIT_A | PASS | March `CASHFLOW_DEMO` was editable. After entering `1.000.000.000` into B7, the visible value was correct and the below-minimum warning reduced to April–August. Select-all before typing was required. Witness: `A2-not-captured`. |
+| A3 — UNIT_A | PASS | `Gửi duyệt` required a comment and named April–August. The entered explanation was accepted and the state became `Đã nộp`. Witness: `A3-not-captured`. |
+| A4 — UNIT_A | PASS | The preparer had no approval action; the action panel said `Không có bước xử lý khả dụng với vai trò hiện tại.` Witness: `A4-not-captured`. |
+| A5 — UNIT_A | PASS | The preparer had no return path. Witness: `A5-not-captured`. |
+| A6 — UNIT_A | PASS | `unit-a-demo` saw `Nhận xử lý`, then `Phê duyệt`. Witness: `A6-not-captured`. |
+| A7 — UNIT_A | PASS | The dossier became `Đã phê duyệt`; the approval record named `Trần Thị Bình`, version 1. Witness: `A7-not-captured`. |
+| A8 — UNIT_A | PASS | The Unit A approver had no revision action. Witness: `A8-not-captured`. |
+| A1–A8 — UNIT_B | PASS | The preparer list had five rows; the seeded January returned row was not opened. B7 was set to `1.000.000.000`; the submit explanation named July–August; `unit-b-demo` received and approved version 1 as `Lê Văn Cường`; no revision action was present. Witnesses: `A-UNIT_B-1-not-captured` through `A-UNIT_B-8-not-captured`. |
+| A1–A8 — UNIT_C | PASS | The preparer list had six rows; seeded January/February rows were not opened. B7 was set to `1.000.000.000`; no explanation was required for this unit; `unit-c-demo` received and approved version 1 as `Phạm Thị Dung`; no revision action was present. Witnesses: `A-UNIT_C-1-not-captured` through `A-UNIT_C-8-not-captured`. |
+
+### C — consolidation before revision
+
+| Step | Result | What was observed |
+|---|---|---|
+| C1 | KHÔNG CHỤP ĐƯỢC | The requested `1/3` pre-approval state was no longer reachable: the scenario requires completing the A flow for A, B and C before entering C, so all three were already approved. Before refresh, the actual parent screen showed `3/3` approved, no pins, and `Cần làm mới dữ liệu hợp nhất`. This is a scenario-order contradiction, not a product failure; no rollback or extra version was created. Witness: `C1-not-captured`. |
+| C2 | PASS | Refresh showed `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt` and exactly `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`. Witness: `C2-not-captured`. |
+| C3 | PASS | Parent submitted with the required explanation, received and approved the consolidated March dossier. The approval record named `Nguyễn Văn An`; the three v1 pins remained visible. Witness: `C3-not-captured`. |
+| C4 | PASS | The Unit A March `DEBT_PLAN` showed linked values B4 `5.110.998.990`, B5 `5.000.001.013`, B6 `0`. An initial navigation to the consolidated DEBT_PLAN was corrected by returning to the list and opening Unit A; no product state was changed. Witness: `C4-not-captured`. |
+| C5 | FAIL — brief witness mismatch | After Unit A v2 was approved with B7 `2.000.000.000`, the signed consolidated report still showed the pinned child set A/B/C v1 and the `CHILDREN` cell B35 (`Thu từ khách hàng · đơn vị con`) as `3.000.000.000 VND`, not the brief's stated `1.000.000.000 VND`. The source panel listed three live `1.000.000.000` inputs, one for each pinned child. The immutability property itself held: v2's 2bn was not included, so the pinned result stayed 3bn rather than becoming 4bn. This is a specification/fixture inconsistency to resolve, not evidence that the signed report changed. Witness: `C5-not-captured`. |
+
+The C5 cross-check came from read-only SQL as well as the browser: Unit A v1,
+Unit B v1 and Unit C v1 were the three `consolidation_input` rows; their B7
+values were 1bn each. Unit A v2 was current with B7 2bn.
+
+### B — revise an approved unit dossier
+
+| Step | Result | What was observed |
+|---|---|---|
+| B1 | PASS | Parent saw `Tạo bản sửa mới` on approved Unit A v1. Witness: `B1-not-captured`. |
+| B2 | PASS | Confirming with an empty reason was refused with `Vui lòng nhập lý do mở phiên bản mới.` Witness: `B2-not-captured`. |
+| B3 | PASS | The valid reason opened version 2 as `Bản nháp`, owned by `Đơn vị A`; the screen said it was opened from approved v1. Parent could view but not edit the grid. Witness: `B3-not-captured`. |
+| B4 | PASS | v2 retained the v1 due date `09/03/2026`; opening time was `12:06 08/09/2026`. Because the due date is past, the old-period dossier reads overdue as specified. Witness: `B4-not-captured`. |
+| B5 | PASS | History showed `Mở phiên bản 2 từ phiên bản 1 đã phê duyệt` and the exact reason `Cập nhật dự báo thu khách hàng theo kế hoạch mới.` Witness: `B5-not-captured`. |
+| B6 | PASS | `unit-a-preparer-demo` saw an editable v2 grid with B7 prefilled as `1.000.000.000`. Witness: `B6-not-captured`. |
+| B7 | PASS | B7 was replaced with `2.000.000.000`; after the queued cell save completed, the dossier was submitted as v2. Witness: `B7-not-captured`. |
+| B8 | PASS | `unit-a-demo` received and approved v2; the approval record named `Trần Thị Bình`, version 2. Witness: `B8-not-captured`. |
+| B9 | PASS | Returning to v1 showed `Đã phê duyệt`, read-only, no action, and B7 still `1.000.000.000`. Read-only SQL confirmed v1 B7 `1000000000` and v2 B7 `2000000000`. Witness: `B9-not-captured`. |
+
+### D — exports, sources and report
+
+| Step | Result | What was observed |
+|---|---|---|
+| D1 | KHÔNG CHỤP ĐƯỢC — application-open witness | The real export path completed XLSX with a `DONE` export row and MinIO object `f691a6e2-0904-4cba-ad71-05958aadf71e.xlsx` (10 KiB). The browser showed `Đã tạo tệp.` This run did not open the object in Excel/WPS, so it does not claim the application-open and visual-number witness. |
+| D2 | KHÔNG CHỤP ĐƯỢC — application-open witness | The real export path completed PDF with a `DONE` export row and MinIO object `29beeac0-edc0-4f49-83f4-82b64fa65dd3.pdf` (17 KiB). The browser showed `Đã tạo tệp.` This run did not open the object in Preview/WPS, so it does not claim the application-open and visual-number witness. |
+| D3 | PASS | Selecting B35 opened `Nguồn hình thành số liệu`; it showed B35 `3.000.000.000 VND` and three 1bn input components. Witness: `D3-not-captured`. |
+| D4 | PASS | Parent `Báo cáo` showed `Thanh khoản toàn Tổng công ty`, `3 / 4` reported, numeric approved unit rows, and `Chưa báo cáo` for the parent row; zero and missing were visibly distinct. Witness: `D4-not-captured`. |
+| D5 | PASS | Switching the report filter to `Tháng 10/2026` changed the headers to October 2026–March 2027 and the report status to `0 / 4`, with all four rows `Chưa báo cáo`. Witness: `D5-not-captured`. |
+
+### E — refusal paths
+
+| Step | Result | What was observed |
+|---|---|---|
+| E1 | PASS | The Unit A approver's list contained six UNIT_A dossiers only; no Unit B dossier was visible. Witness: `E1-not-captured`. |
+| E2 | PASS | The first direct call while the dossier was still `Đã nộp` returned the expected state-machine control `409 ILLEGAL_TRANSITION`; after the Unit A approver moved it to `Đang xử lý`, the same direct preparer-token POST to `/api/submissions/c2268289-a7ad-446b-9558-d5512511499a/approve` returned `HTTP 403` with `{"error":{"code":"UNAUTHORISED",...}}`. This is the correct role-gate witness. Witness: `E2-not-captured`; the actual curl output is recorded below. |
+| E3 | PASS | Unit A approver opened its own approved v2 and had no revision button or available action. Witness: `E3-not-captured`. |
+| E4 | PASS | In the parent revision flow, the parent could open v2 but the grid was `Chỉ xem`; the parent did not receive an edit path. Witness: `E4-not-captured` (the parent v2 view from B3). |
+| E5 | PASS | Unit A v1 remained approved and had no revision action after v2 existed. Witness: `E5-not-captured` (the B9 view). |
+| E6 | PASS | The October consolidated draft showed `Tạm tính · 0/3 đơn vị đã phê duyệt`, listed A/B/C as drafts, and offered no send-for-approval action. Witness: `E6-not-captured`. |
+| E7 | PASS | Sending the empty October Unit A draft without a comment opened the required explanation guard and named all six October 2026–March 2027 months. Witness: `E7-not-captured`. |
+
+### Receipts and cross-check numbers
+
+The direct E2 control output was:
+
+```text
+{"error":{"code":"ILLEGAL_TRANSITION","messageKey":"submission.error.illegalTransition","params":{}}}
+HTTP_STATUS:409
+
+{"error":{"code":"UNAUTHORISED","messageKey":"submission.error.unauthorised","params":{}}}
+HTTP_STATUS:403
+```
+
+The export database/MinIO receipts were:
+
+```text
+XLSX  DONE  f691a6e2-0904-4cba-ad71-05958aadf71e.xlsx  10 KiB
+PDF   DONE  29beeac0-edc0-4f49-83f4-82b64fa65dd3.pdf  17 KiB
+```
+
+Cross-check numbers requested by the scenario:
+
+- B9: Unit A v1 B7 remained `1.000.000.000`; Unit A v2 B7 was
+  `2.000.000.000`.
+- C5: consolidated B35 was `3.000.000.000 VND`, with three pinned v1 inputs;
+  the brief's 1bn witness is inconsistent with its own `CHILDREN` aggregation
+  and the three 1bn unit inputs.
+- C2: pinned child versions were exactly `UNIT_A v1`, `UNIT_B v1`, `UNIT_C v1`.
+
+### Anomalies and cleanup
+
+1. C1's requested `1/3` witness was unreachable after following the scenario's
+   required order of approving all three units before C. It is recorded as
+   `KHÔNG CHỤP ĐƯỢC`, not as a fabricated PASS.
+2. C5's expected 1bn value is not compatible with a three-child `CHILDREN`
+   sum. The observed 3bn value is the pinned v1 sum and correctly excludes the
+   current 2bn v2 input; the scenario needs a founder ruling on the numeric
+   witness.
+3. The first E2 call deliberately recorded the `Đã nộp` control (409) before
+   the approval-valid `Đang xử lý` call (403). This avoids confusing a state
+   machine refusal with a role refusal.
+4. The browser viewport height was 835px, below the recommended 900px. The
+   actual viewport is recorded above; no result is silently presented as a
+   1440×900 run.
+
+Teardown completed after `./tools/demo-down.sh`: the QA worktree was removed;
+`git worktree list` showed only the primary checkout and the unrelated
+`TIDE-audit-integrity` worktree; `tools/agent/stray-processes.sh
+/Users/zik/TIDE-qa-poc4` reported no processes; `docker compose ls --all`
+reported no projects; no containers remained; ports 5432, 8080, 8081 and 9000
+were free; and `k3d cluster list` / `k3d registry list` showed no clusters or
+registries. One anonymous Docker volume named
+`e7b66fe6f22c3f9f1d5be78d2b2473a818159012fa2adecc0a646205f05f4482` was
+present before this run (created 2026-08-20), had no Compose label, and was
+left untouched because it was not owned by this QA run.
+
+**What could not be done:** durable screenshot files for any step, opening the
+generated XLSX/PDF in Excel/WPS/Preview, and the scenario's unreachable C1
+`1/3` witness. The C5 numeric witness also requires founder resolution because
+the observed value contradicts the brief's stated expected number.
