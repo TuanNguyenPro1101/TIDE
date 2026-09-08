@@ -1,4 +1,4 @@
-# Kịch bản QA end-to-end — PoC, phiên bản 4.1
+# Kịch bản QA end-to-end — PoC, phiên bản 4.2
 
 **2026-09-08, bản 4.1.** Thay cho `QA-E2E-POC3.md`.
 
@@ -7,16 +7,24 @@ Lượt đó **không tìm ra lỗi sản phẩm nào** — mọi luồng đi đ
 đạt, và `B9` giữ đúng số. Nó tìm ra **hai lỗi của kịch bản**, cả hai do bản 4.0
 viết lại `poc-demo-3` mà làm hỏng:
 
-| Lỗi | Sửa ở |
-|---|---|
-| Bảo duyệt cả ba đơn vị trước luồng C, khiến **`C1` không thể đạt tới** | Mục 4, `C1`/`C2` |
-| Ghi cứng `B35 = 1.000.000.000` trong khi chính kịch bản bảo nhập 1 tỷ cho **cả ba** đơn vị — tổng đúng là **3 tỷ** | Mục 4, phần `C5` |
+| Lỗi | Bản nào bắt | Sửa ở |
+|---|---|---|
+| Bảo duyệt cả ba đơn vị trước luồng C, khiến **`C1` không thể đạt tới** | 4.0 | Mục 4, `C1`/`C2` |
+| Ghi cứng `B35 = 1.000.000.000` trong khi chính kịch bản bảo nhập 1 tỷ cho **cả ba** đơn vị — tổng đúng là **3 tỷ** | 4.0 | Mục 4, phần `C5` |
+| Gọi tên `B7` làm ô đối chiếu khi xuất tệp, **không nói hồ sơ nào** — trên hồ sơ hợp nhất `B7` rỗng, nên phép so là rỗng-với-rỗng | 4.1 | Mục 6 |
 
 Bản 4.1 sửa cả hai, cộng ba chỗ nhỏ hơn cùng lượt đó phơi ra (đếm số dòng, hai
 nửa của `D1`/`D2`, và cách đạt `E6`/`E7`).
 
-**Bản 4.1 chưa được đi bộ.** Phần đã được lượt 4.0 chứng minh thì ghi rõ ở phụ
-lục cuối file.
+**Bản 4.1 đã được đi bộ ngày 2026-09-08** (`UAT.md`, mục *QA E2E PoC 4.1*) và
+**không tìm ra lỗi sản phẩm nào**. Ba việc vòng đó sinh ra để làm đều đạt: `C1`
+ở `1/3`, `C5` giữ `3.000.000.000` chứ không thành 4 tỷ, và nửa mở-bằng-ứng-dụng
+của `D1`/`D2` lần đầu được làm bằng WPS.
+
+**Bản 4.2 sửa thêm một lỗi nữa của kịch bản** mà lượt đó phơi ra: ô đối chiếu
+khi xuất tệp **phụ thuộc loại hồ sơ**, và prompt cũ gọi tên `B7` cho một hồ sơ
+hợp nhất — nơi `B7` rỗng. Xem mục 6. Cộng một mẫu lệnh `approve` kèm body, vì
+hai lượt liên tiếp đã vấp `400` ở đó.
 
 ---
 
@@ -269,13 +277,27 @@ Xong B9 thì **quay lại làm C5**.
 
 **D1 và D2 có hai nửa, và nửa thứ hai là nửa dễ bỏ.** `DONE` + object trong
 MinIO chứng minh **đường xuất chạy**; nó **không** chứng minh tệp mở được và số
-đúng — một tệp hỏng vẫn `DONE` và vẫn có object. Lượt QA 2026-09-08 làm được
-nửa đầu, không làm được nửa sau, và **ghi đúng là `KHÔNG CHỤP ĐƯỢC`** thay vì
-báo `PASS`. Đó là cách xử lý đúng.
+đúng — một tệp hỏng vẫn `DONE` và vẫn có object.
+
+**Ô đối chiếu phải là ô ĐANG CÓ SỐ, và nó khác nhau theo loại hồ sơ:**
+
+| Xuất hồ sơ | Đối chiếu ô | Vì sao |
+|---|---|---|
+| **Đơn vị** (UNIT_A…) | **`B7`** | Ô `SELF`, chính đơn vị nhập — có số |
+| **Hợp nhất** | **`B35`** | Ô `CHILDREN`. **`B7` của hồ sơ hợp nhất rỗng** vì cấp mẹ không tự nhập gì |
+
+> **Lượt 2026-09-08 xuất hồ sơ hợp nhất rồi đối chiếu `B7`, tức so ô rỗng với ô
+> rỗng.** QA ghi đúng sự việc và tự nêu điểm yếu này trong ruling của họ — nhưng
+> **phép so đó không phân biệt được gì**: một bản xuất mất sạch số liệu cũng
+> cho ra ô rỗng y hệt và vẫn "khớp". Prompt gọi tên `B7` mà không nói hồ sơ nào;
+> đó là lỗi của prompt. Bảng trên có để không lặp lại.
+>
+> Cùng lượt đó, **PDF thì có nhân chứng thật**: nó hiện `B35` là
+> `VND 3,000,000,000`, khớp màn hình. Đó mới là hình dạng một phép đối chiếu cần
+> có.
 
 Nếu runtime của bạn không mở được tệp: tải object ra đĩa, rồi ghi rõ **"nửa
-ứng dụng-mở chưa kiểm"** kèm lý do. Đừng ghi `PASS` cho cả bước. Nếu mở được,
-đối chiếu **ít nhất ô `B7`** giữa tệp và màn hình.
+ứng dụng-mở chưa kiểm"** kèm lý do. Đừng ghi `PASS` cho cả bước.
 
 **Muốn đạt E6 và E7 thì dùng kỳ còn lại.** Sau khi tháng 3 đã duyệt xong, hai
 trạng thái đó không còn tồn tại ở kỳ đó nữa. Lượt trước lấy chúng ở kỳ tháng 10:
@@ -371,6 +393,21 @@ Kiểm nhanh danh tính:
 curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/me
 ```
 
+**Lệnh `approve` đòi `submissionId` trong BODY, không chỉ ở path.** Thiếu nó thì
+nhận `400` validation — **đó là lỗi người gọi, không phải bằng chứng về quyền**.
+Hai lượt QA liên tiếp đã vấp đúng chỗ này. Dùng nguyên mẫu dưới đây:
+
+```bash
+curl -s -o /dev/stdout -w '\nHTTP_STATUS:%{http_code}\n' \
+  -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  --data "{\"submissionId\":\"$SUBMISSION_ID\"}" \
+  "http://localhost:8080/api/submissions/$SUBMISSION_ID/approve"
+```
+
+Hợp đồng đầy đủ ở `packages/shared/src/api-contract.ts:467`.
+
 Nếu **`REQUEST_CONTEXT_INVALID`** xuất hiện thì **token chưa được gắn vào
 request**, không phải quyền bị từ chối. Hai thứ đó **không** được ghi lẫn nhau.
 
@@ -442,11 +479,17 @@ Nói rõ để người đọc biết cái gì là **đo hôm nay** và cái gì
 | Bốn mục "đã biết và đúng" ở phần 8 | Lượt 2026-09-04, mục *poc-demo-3 second walk* |
 | Các con số `DEBT_PLAN` ở C4 | Cùng mục trên |
 
+| Đã chứng minh bằng lượt đi bộ bản 4.1, ngày 2026-09-08 | Ghi ở |
+|---|---|
+| `C1` ở `1/3`: `Tạm tính · 1/3 đơn vị đã phê duyệt`, B và C là bản nháp, không có đường gửi duyệt | `UAT.md`, mục *QA E2E PoC 4.1* |
+| `C5`: `B35` = `3.000.000.000` sau khi v2 duyệt, **không thành 4 tỷ**, panel nguồn có ba thành phần 1 tỷ | Cùng mục |
+| `D1`/`D2` mở thật bằng WPS; PDF hiện `B35` = `VND 3,000,000,000` khớp màn hình | Cùng mục |
+| `E7` đạt bằng bản nháp tháng 10 của Đơn vị B, vì Đơn vị A phải giữ `Đang xử lý` cho E2 | Cùng mục |
+
 | Chưa ai đi bộ | |
 |---|---|
-| `C1` ở trạng thái `1/3` | Bản 4.0 làm nó không đạt tới được; bản 4.1 vừa sửa thứ tự |
-| `C5` với kỳ vọng `3.000.000.000` viết đúng | Bản 4.0 ghi sai thành 1 tỷ; QA tự tính ra 3 tỷ và bác lại |
-| Nửa mở-bằng-ứng-dụng của `D1`/`D2` | Chưa lượt nào làm |
+| Đối chiếu **`B35` trong tệp XLSX** của hồ sơ hợp nhất | Lượt 4.1 đối chiếu `B7` — ô rỗng — nên nửa XLSX chưa có nhân chứng phân biệt được. PDF thì có |
+| Ảnh chứng lưu thành file | Cả ba lượt đều chỉ có ảnh inline |
 
-**Ba dòng cuối là việc của lượt tới.** Phần trên chúng là bằng chứng thật, đã đo,
-trên `ae52a83` — không phải lời hứa.
+**Hai dòng cuối là việc của lượt tới.** Phần trên chúng là bằng chứng thật, đã
+đo, trên `ae52a83` — không phải lời hứa.

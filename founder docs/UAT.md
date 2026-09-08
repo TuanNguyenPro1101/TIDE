@@ -1263,3 +1263,161 @@ left untouched because it was not owned by this QA run.
 generated XLSX/PDF in Excel/WPS/Preview, and the scenario's unreachable C1
 `1/3` witness. The C5 numeric witness also requires founder resolution because
 the observed value contradicts the brief's stated expected number.
+
+## QA E2E PoC 4.1 — exact `poc-demo-3` walk
+
+**Run date:** 2026-09-08. **Required revision:** `poc-demo-3`; actual worktree
+SHA: `ae52a83934d347c3fbe65a448250401e35752845`. **Runtime:** Node
+`v22.18.0` in the demo preflight and in the selected QA shells. **Browser:**
+Codex Browser on the Chrome extension tab, URL `http://localhost:8080/`.
+The measured browser viewport was `1470 × 835` CSS px, device pixel ratio 2;
+the runtime could not provide the recommended 900px height. WPS Office was
+used for the required application-open checks on the downloaded XLSX and PDF.
+The derived period was `2026-10`.
+
+Codex Browser and WPS emitted screenshots inline but did not provide durable
+image files in this run. That limitation is stated once here; every witness
+below is therefore named `<step>-not-captured` and the prose is the actual
+observation. No source file was changed. The only product data changes were
+the QA workflow actions recorded below, and they were removed with the QA
+database volume at teardown.
+
+### A — two roles inside Unit A
+
+| Step | Result | What was observed |
+|---|---|---|
+| A1 | PASS | `unit-a-preparer-demo` showed `F58 Preparer Alpha`, `Đơn vị A / UNIT_A`, and `Người lập đơn vị`. The list showed five Unit A dossiers; the seeded January dossier was not opened. Witness: `A1-not-captured`. |
+| A2 | PASS | March `CASHFLOW_DEMO` was editable. B7 (`Thu từ khách hàng`) was replaced with `1.000.000.000`; the visible warning then covered April–August. The whole-cell replacement action was used before typing. Witness: `A2-not-captured`. |
+| A3 | PASS | `Gửi duyệt` required an explanation for April–August. The explanation was accepted and the dossier became `Đã nộp`. Witness: `A3-not-captured`. |
+| A4 | PASS | The preparer had no approval button; the action panel said `Không có bước xử lý khả dụng với vai trò hiện tại.` Witness: `A4-not-captured`. |
+| A5 | PASS | The preparer had no return path. Witness: `A5-not-captured`. |
+| A6 | PASS | `unit-a-demo` opened the submitted dossier and saw `Nhận xử lý`; after receiving it, `Phê duyệt` appeared. The first receive click completed without needing a repeat. Witness: `A6-not-captured`. |
+| A7 | PASS | The dossier became `Đã phê duyệt`, version 1, and the approval record named `Trần Thị Bình`. Witness: `A7-not-captured`. |
+| A8 | PASS | The Unit A approver had no `Tạo bản sửa mới` action. Witness: `A8-not-captured`. |
+
+The v4.1 stop was obeyed here: only Unit A was approved before C1. Unit B
+and Unit C were not touched until C2.
+
+### C — consolidation before revision
+
+| Step | Result | What was observed |
+|---|---|---|
+| C1 | PASS | Parent opened March consolidation with `Tạm tính · 1/3 đơn vị đã phê duyệt`. `UNIT_A · Đã phê duyệt` was listed; `UNIT_B · Bản nháp` and `UNIT_C · Bản nháp` were listed as missing. There was no send-for-approval path. Witness: `C1-not-captured`. |
+| C2 | PASS | After the complete Unit B flow, B7 was `1.000.000.000` and the dossier was approved by `Lê Văn Cường`; after the complete Unit C flow, B7 was `1.000.000.000`, no explanation was required, and the dossier was approved by `Phạm Thị Dung`. Parent refresh then showed `Đã pin 3/3 đơn vị · Sẵn sàng gửi duyệt`, with exactly `UNIT_A · phiên bản 1`, `UNIT_B · phiên bản 1`, `UNIT_C · phiên bản 1`. Witnesses: `C2-not-captured`, `C2-UNIT_B-not-captured`, `C2-UNIT_C-not-captured`. |
+| C3 | PASS | Parent submitted the consolidated March dossier with the required explanation, received it, and approved it. The approval record named `Nguyễn Văn An`; all three pinned children remained v1. Witness: `C3-not-captured`. |
+| C4 | PASS | Unit A's March `DEBT_PLAN` was opened in read-only mode. B4 showed `5.110.998.990`, B5 `5.000.001.013`, and B6 `0`. Witness: `C4-not-captured`. |
+| C5 | PASS | After Unit A v2 was approved, the consolidated dossier still showed the pinned v1 set, including `UNIT_A · phiên bản 1 · đã có phiên bản mới hơn`. Selecting B35 showed `3.000.000.000 VND`; the source panel listed three inputs of `1.000.000.000`. It did not become 4bn. Witness: `C5-not-captured`. |
+
+### B — revise the approved Unit A dossier
+
+| Step | Result | What was observed |
+|---|---|---|
+| B1 | PASS | Parent saw `Tạo bản sửa mới` on approved Unit A v1. Witness: `B1-not-captured`. |
+| B2 | PASS | Confirming an empty reason was refused with `Vui lòng nhập lý do mở phiên bản mới.` Witness: `B2-not-captured`. |
+| B3 | PASS | The valid reason `Cập nhật dự báo thu khách hàng theo kế hoạch mới.` created Unit A version 2 in `Bản nháp`; the page said it was opened from approved v1. Parent could not edit the grid. Witness: `B3-not-captured`. |
+| B4 | PASS | Version 2 retained due date `09/03/2026` and showed opening time `13:29 08/09/2026`. The old-period dossier read as overdue, as specified. Witness: `B4-not-captured`. |
+| B5 | PASS | History showed `Mở phiên bản 2 từ phiên bản 1 đã phê duyệt` and the exact reason entered in B3. Witness: `B5-not-captured`. |
+| B6 | PASS | `unit-a-preparer-demo` saw an editable version 2 grid with B7 prefilled as `1.000.000.000`. Witness: `B6-not-captured`. |
+| B7 | PASS | B7 was whole-cell replaced with `2.000.000.000`; after the queued save completed, the dossier became `Đã nộp` as version 2. Witness: `B7-not-captured`. |
+| B8 | PASS | `unit-a-demo` received and approved version 2. The approval record named `Trần Thị Bình`. Witness: `B8-not-captured`. |
+| B9 | PASS | Returning to version 1 showed `Đã phê duyệt`, read-only, no action, and B7 still `1.000.000.000`. Witness: `B9-not-captured`. |
+
+### D — exports, sources and report
+
+| Step | Result | What was observed |
+|---|---|---|
+| D1 | PASS | On the approved consolidated March dossier, the browser showed `Đã tạo tệp.` The export row was `DONE` and MinIO contained `bc1fd360-a0a3-4978-a4a8-4b841b07ed5d.xlsx` (10 KiB). The object was downloaded and opened in WPS Sheets. The browser's consolidated B7 was empty with source total `—`; the opened XLSX B7 was empty as well. Witness: `D1-not-captured`. |
+| D2 | PASS | The browser showed `Đã tạo tệp.` for PDF; the export row was `DONE` and MinIO contained `a2ea5d68-334d-489e-b46d-067557d364b5.pdf` (17 KiB). The object was downloaded and opened in WPS PDF. The PDF rendered the empty B7 as a dash, matching the browser's empty value, and rendered the consolidated B35 as `VND 3,000,000,000`. Witness: `D2-not-captured`. |
+| D3 | PASS | Selecting B35 opened `Nguồn hình thành số liệu`; it showed total `3.000.000.000 VND` and three 1bn input components. Witness: `D3-not-captured`. |
+| D4 | PASS | Parent `Báo cáo` showed `Thanh khoản toàn Tổng công ty`, `3 / 4` reported, numeric approved-unit values, and `Chưa báo cáo` for the parent row. Zero values and missing values were distinct. Witness: `D4-not-captured`. |
+| D5 | PASS | Changing the filter to `Tháng 10/2026` changed the headers to October 2026–March 2027, changed the count to `0 / 4`, and showed `Chưa báo cáo` for all four units. Witness: `D5-not-captured`. |
+
+### E — refusal paths
+
+| Step | Result | What was observed |
+|---|---|---|
+| E1 | PASS | The Unit A approver's list contained only UNIT_A dossiers (six rows after v2 existed); no Unit B dossier was visible or openable. Witness: `E1-not-captured`. |
+| E2 | PASS | A fresh Unit A October dossier was submitted, then received so it was `Đang xử lý`. A direct call using the Unit A preparer token returned the role refusal below. Witness: `E2-not-captured`. |
+| E3 | PASS | Unit A approver opened its own approved version 2 and had no revision action. Witness: `E3-not-captured`. |
+| E4 | PASS | Parent could open the revision but the grid was `Chỉ xem`; there was no path for the parent to edit the numbers. Witness: `E4-not-captured`. |
+| E5 | PASS | Unit A version 1 remained approved and had no revision action after version 2 existed. Witness: `E5-not-captured`. |
+| E6 | PASS | Parent opened October consolidation and saw `Tạm tính · 0/3 đơn vị đã phê duyệt`; there was no send-for-approval path. At this point Unit A was `Đang xử lý` because it was the E2 fixture, while B and C remained drafts. Witness: `E6-not-captured`. |
+| E7 | PASS | On the untouched Unit B October draft, the blank explanation confirmation was refused with `Vui lòng nhập nhận xét giải trình trước khi gửi duyệt.` The dossier remained `Bản nháp`. Witness: `E7-not-captured`. |
+
+The actual corrected E2 response was:
+
+```text
+{"error":{"code":"UNAUTHORISED","messageKey":"submission.error.unauthorised","params":{}}}
+HTTP_STATUS:403
+```
+
+### Receipts and cross-check numbers
+
+The export receipts were:
+
+```text
+XLSX  DONE  bc1fd360-a0a3-4978-a4a8-4b841b07ed5d.xlsx  10 KiB
+PDF   DONE  a2ea5d68-334d-489e-b46d-067557d364b5.pdf  17 KiB
+```
+
+The three requested cross-checks are:
+
+- **B9:** Unit A v1 B7 stayed `1.000.000.000`; Unit A v2 B7 was
+  `2.000.000.000`.
+- **C5:** Consolidated B35 after flow B was `3.000.000.000 VND`, not
+  `4.000.000.000`; its source panel contained three 1bn inputs.
+- **C2:** The pinned child versions were exactly `UNIT_A v1`, `UNIT_B v1`,
+  and `UNIT_C v1`.
+
+### Rulings, anomalies and cleanup
+
+1. **Ruling: use `poc-demo-3` as the revision.** — The v4.1 brief explicitly
+   permits it and names `ae52a83`; this keeps the walk on the specified remote
+   target. — If a reviewer required the unpushed internal main instead, this
+   would be a target mismatch, not a product result.
+2. **Ruling: export the approved consolidated dossier for D1/D2.** — It is an
+   approved dossier and provides one consistent comparison for B7, B35 and the
+   pinned report. Its B7 is intentionally empty, so the XLSX blank and PDF dash
+   were compared with the browser's empty B7 rather than inventing a numeric
+   witness. — If the founder intended a unit dossier specifically, the export
+   path is still proven but a numeric B7 comparison would need a second export.
+3. **Ruling: use Unit B's untouched October draft for E7.** — Unit A's October
+   dossier had to remain under review to make E2 measure the role gate; Unit B
+   exercises the same explanation guard without altering approved data. — If
+   E7 was intended to use the same Unit A record, only the fixture identity
+   differs; the refusal is the same.
+4. **Anomaly: one diagnostic shell initially printed Node `v24.15.0`** because
+   that shell omitted the required `fnm` selection. It was immediately rerun
+   with `fnm use 22.18.0` and printed `v22.18.0`; the demo preflight also
+   printed `v22.18.0`. No application build or acceptance observation used
+   the wrong-node shell.
+5. **Anomaly: the first direct E2 curl omitted the contract-required
+   `submissionId` body and returned validation `400`.** The corrected call with
+   the same path id in the JSON body returned the recorded `403 UNAUTHORISED`.
+   This was a test-driver mistake, not a product result.
+6. B7 replacement required whole-cell selection. The first click on the Unit A
+   revision occurred while its queued cell save was still pending; after the
+   save completed, the normal submit action became available and the flow
+   completed. No duplicate state or data defect was observed.
+7. No 7.5 race message was encountered naturally. That condition was not
+   manufactured because the script says it is not a reliable manual action.
+
+Teardown completed with `./tools/demo-down.sh`; it removed only the QA Compose
+project's `tide-qa-poc4_postgres-data` and `tide-qa-poc4_minio-data` volumes.
+The QA worktree was removed. `tools/agent/stray-processes.sh
+/Users/zik/TIDE-qa-poc4` reported no processes. `docker compose ls --all`
+returned `[]`; `docker ps` showed no containers; no `tide-qa-poc4` volume
+remained; ports 5432, 8080, 8081 and 9000 were free; and `k3d cluster list`
+and `k3d registry list` showed no entries. WPS and the two temporary downloaded
+copies used for the application-open check were also closed/removed.
+
+One unrelated anonymous Docker volume remained:
+`e7b66fe6f22c3f9f1d5be78d2b2473a818159012fa2adecc0a646205f05f4482`, created
+`2026-08-20T06:38:48Z`, with only the anonymous-volume label. It was not made
+by this run and was left untouched.
+
+**What could not be done:** durable per-step screenshot files. The browser and
+WPS witnesses were displayed inline only; all step rows are explicitly marked
+`-not-captured`. All scripted browser flows, the WPS application-open checks,
+the corrected C1/C5 witnesses, and the refusal paths were reached. No product
+defect was observed.
