@@ -10,20 +10,29 @@ khác. Mục 2 trống được một ngày; vòng rà soát tám agent ngày **
 lại nó với đúng một mục — `D7-GAP-2`, danger zone, founder xếp vào backlog 2b —
 và đóng sáu mục khác tại chỗ.
 
-**Trạng thái mã nguồn — 2026-09-07.** `origin/main` vẫn ở **`47efe31`**, run
-`34031106350` **xanh cả bốn job**. **Bảy commit chưa push**: bốn commit tài liệu
-(`7fabbfb`, `5402200`, `7afe239`, `90e1799`) và ba commit của vòng rà soát
-2026-09-07 (`f5a86c9`, `3f62bb7`, `63cd896`). Các con số delivery bên dưới đo tại `47efe31`, chưa đo lại sau đó.
+**Trạng thái mã nguồn — 2026-09-08, sau khi push và đọc CI.** `origin/main` ở
+**`f9aff77`**, run `34198507905` **xanh cả bốn job**, **0 commit chưa push**,
+cây làm việc sạch.
+
+Cả ba guard thêm trong vòng rà soát đều được xác nhận **có chạy** trên runner,
+không phải xanh vì bị bỏ qua: `ok vanished-pid` (bốn case stray-process),
+`WATCHED_RED verb-never-exercised` (route-coverage giữ HTTP method), và
+`ok … unanchored` (brief-language bỏ anchor).
 
 ```
-validate                  10m28s
-images                     1m50s
-Gate 1 fixture + browser    6m31s
-Kubernetes delivery path   17m06s   ← 22m00s trước F73
+validate                  10m32s   trần 30 (mới)   biên 19m28s
+images                     2m02s   trần 20 (mới)   biên 17m58s
+Gate 1 fixture + browser   6m33s   trần 30         biên 23m27s
+Kubernetes delivery path  14m13s   trần 30         biên 15m47s
 ```
 
-**Biên delivery job: ~12,9 phút** trên trần `timeout-minutes: 30`. Trước F73 là
-~8 phút, và biên đó **đã** làm CI đỏ một lần trên một commit vô tội.
+`validate` và `images` **trước đây không có trần nào** — thêm ở `f5a86c9`, và
+lần chạy này xác nhận chúng không cắt nhầm. Bước fixture stray-process mới tốn
+**~4 giây** (10m28s → 10m32s).
+
+**Delivery xuống 14m13s từ 17m06s, và không ai được ghi công cho việc đó.** Đợt
+commit này không đụng chân delivery nào, và một lần đo mỗi bên không tách được
+cải thiện thật khỏi dao động runner. Giữ qua vài lần chạy nữa thì mới ghi.
 
 Không có vòng kỹ thuật nào đang chạy, không worktree nào mở ngoài
 `TIDE-audit-integrity` (giữ lại có chủ đích, xem mục 4), cluster/registry sạch.

@@ -30,16 +30,17 @@ hai lượt liên tiếp đã vấp `400` ở đó.
 
 ## 0. Chạy trên bản nào
 
-Kịch bản được soạn và đối chiếu với **`main` nội bộ tại `af1e63a`** ngày
-2026-09-08, trên stack demo dựng thật từ commit đó.
+Kịch bản được soạn và đối chiếu với `main` tại `af1e63a` ngày 2026-09-08, trên
+stack demo dựng thật từ commit đó. **`main` nay đã push và ở `f9aff77`**, CI run
+`34198507905` xanh cả bốn job.
 
-> **Cần founder xác nhận trước khi giao QA.** `af1e63a` **chưa push**. QA không
-> checkout được một commit chưa có trên remote. Hai đường:
+> **Chạy trên bản nào là quyết định của founder.**
 >
-> - **Founder push rồi tag `poc-demo-4`** — QA chạy đúng bản mới nhất.
-> - **Hoặc QA chạy `poc-demo-3` (`ae52a83`)** — vẫn hợp lệ: giữa hai bản, phần
->   nhìn thấy trên màn hình chỉ khác **đúng hai chuỗi thông báo lỗi** (mục 7.5).
->   Mọi thay đổi còn lại nằm dưới tầng giao diện.
+> - **`poc-demo-3` (`ae52a83`)** — hai lượt QA gần nhất đều chạy trên bản này và
+>   đều sạch. Giữa nó và `main` hiện tại, phần **nhìn thấy trên màn hình chỉ
+>   khác đúng hai chuỗi thông báo lỗi** (mục 7.5); mọi thay đổi còn lại nằm dưới
+>   tầng giao diện.
+> - **Hoặc tag một bản mới từ `f9aff77`** nếu muốn đóng băng bản demo mới nhất.
 
 ```bash
 git worktree add ../TIDE-qa-poc4 <tag hoặc SHA founder chỉ định>
