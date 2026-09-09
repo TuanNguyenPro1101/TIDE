@@ -1,0 +1,375 @@
+# Thiết kế — Báo cáo Mục tiêu (Ban ATCL), biểu mẫu pilot đầu tiên
+
+**Ngày:** 2026-09-09 · **Trạng thái:** đã thống nhất với founder qua 4 vòng trao đổi ngày 2026-09-09
+**Đo đạc nguồn:** `founder docs/BIEU-MAU-MUC-TIEU-ATCL-2026-09-09.md`
+**Tiền lệ được viện dẫn:** `apps/api/src/demo/publish.ts` · `apps/api/src/reports/liquidity-report.controller.ts` ·
+`packages/db/migrations/0004_record_store.sql` · `0019_indicator_component_registry.sql` · `0025_approved_render_hash.sql`
+
+Tài liệu này là **thiết kế**, không phải brief. Mỗi round có brief tiếng Anh riêng theo
+`brief-language-check`; tài liệu này tiếng Việt theo `AGENTS.md` (*"Rationale docs stay Vietnamese"*).
+
+---
+
+## 0. Phạm vi và điều kiện đã chốt
+
+| Câu | Quyết định của founder, 2026-09-09 |
+|---|---|
+| Biểu mẫu ATCL so với pilot dòng tiền | **Đi trước** |
+| PTSC có biết đây là cụm nghiệp vụ khác (danh mục dùng lại 0%) | Có, chấp nhận |
+| Quy mô pilot | **Cả 27 đầu mối** (10 Ban + 16 đơn vị + TCT) |
+| Kỳ báo cáo | Quý, số của quý = **số của tháng cuối quý**. Hôm nay đó là phép chọn cột trong báo cáo §5; khi C8 tới và kết quả thành số thì nó là `indicator.agg_method = 'LAST'`, đã có trong schema từ `0013` |
+| Một mã mục tiêu mang nhiều chỉ số | **Có** |
+| Sổ đăng ký | **Đăng ký lại mỗi năm** |
+| Ban chức năng | `entity_type = 'BRANCH'` |
+| Phương án kiến trúc | **C — lai**: sổ đăng ký ở record store, kết quả đi qua lớp lưới |
+| Sổ đăng ký có bước duyệt | **Có** |
+| Gán kiểu cho kết quả (C8) · tự đánh giá đạt/không đạt (C9) | Chưa cần, tương lai sẽ có |
+| Danh mục tình trạng | Giữ nguyên 6 giá trị |
+| Đính kèm minh chứng | Văn xuôi, không phải file |
+| Mức ép nối lên mục tiêu cấp 4 TCT (D15) | **Cảnh báo** cho năm pilot |
+
+**Mâu thuẫn đã nêu và founder đã quyết:** `PTSC-Dinh-vi-Pham-vi-GD1.md` §2.2 xếp *"KPI, OKR của các
+Ban chức năng khác"* vào Giai đoạn 3, và §4 định nghĩa nghiệm thu Giai đoạn 1 bằng kịch bản dòng
+tiền. Quyết định đi trước với ATCL **làm sai lệch §4**; tài liệu định vị cần được viết lại trước khi
+ký, và đó là việc của founder, không nằm trong phạm vi kỹ thuật của thiết kế này.
+
+**Mâu thuẫn thứ hai đã nêu và founder đã quyết:** `ENGINEERING-DECISIONS.md` **D37** nói phòng ban là
+*chiều*, không bao giờ là dòng trong `entity`. Quyết định `BRANCH` đi ngược D37. Lý do D37 đưa ra là
+*"`ownership_pct` và `hierarchy_version` vô nghĩa với một dự án"* — với một Ban của công ty mẹ,
+`ownership_pct = 100 / method = FULL` có nghĩa, và biểu mẫu này không hợp nhất tài chính. **Cần một
+quyết định mới trong `ENGINEERING-DECISIONS.md` định nghĩa `BRANCH`** — giá trị này đã nằm trong
+CHECK của `entity` từ `0002` nhưng **chưa có quyết định nào định nghĩa nó**. Không viết quyết định đó
+thì `BRANCH` là một giá trị ai muốn hiểu sao cũng được.
+
+---
+
+## 1. Mô hình dữ liệu
+
+### 1.1 Sổ đăng ký — `collection` tên `objective`
+
+Mỗi **(mục tiêu × chỉ số)** là một `record`:
+
+| Thành phần | Giá trị |
+|---|---|
+| `entity_id` | Ban (`BRANCH`) hoặc Đơn vị (`MEMBER_UNIT`) hoặc TCT (`PARENT`) |
+| `period_id` | kỳ grain `YEAR`, ví dụ `2026` |
+| `dim_tuple_id` | `{objective: <mã>, measure: <mã chỉ số>}` — **`arity = 2`** |
+| `business_key` | `'<mã mục tiêu>:<mã chỉ số>'`, ví dụ `TC-GS-01:DOANH_THU` |
+
+`collection_field`:
+
+| `code` | `data_type` | Ghi chú |
+|---|---|---|
+| `objective_code` | `TEXT` | `TC-GS-01`. Bản sao đọc được của thành phần `objective` trong tuple |
+| `owner_department` | `TEXT` | Ban đầu mối |
+| `level_1` / `level_2` / `level_3` | `MEMBER` → ba `dimension` tương ứng | Nguồn dropdown |
+| `tct_objective_link` | `TEXT`, cho phép rỗng | Mục tiêu cấp 4 TCT |
+| `detail` | `TEXT` | Chi tiết cấp BCN/ĐV |
+| `target_text` | `TEXT` | Chỉ tiêu, văn xuôi. C8/C9 sẽ bổ sung `target_op`/`target_num`/`target_unit` sau |
+
+**Vì sao mục tiêu và chỉ số nằm trong `dim_tuple`, không phải trong một trường thường.**
+Vì đó là **danh tính của dòng**, và danh tính phải giống nhau ở cả hai phía. Biểu mẫu kết quả có N
+dòng dùng chung một indicator `OBJ_RESULT`; nếu tuple không phân biệt chúng thì 20 mục tiêu của một
+đơn vị cùng ghi vào một toạ độ `(indicator, entity, period)` và chỉ còn lại một. D43 nói đúng việc
+này: *"Lập luận quyết định là DANH TÍNH, không phải tính toàn vẹn"* — toạ độ phải so sánh và đánh chỉ
+mục được, và `dim_tuple_member` có khoá ngoại thật tới `dimension_member`.
+
+Hệ quả: cần hai `dimension` mới — `objective` (member là mã mục tiêu) và `objective_measure`. Member
+của `objective` được tạo khi sổ đăng ký được **duyệt**, không phải khi đơn vị gõ. Mã lặp lại qua các
+năm không sao: `record.period_id` (grain `YEAR`) và `fact_value.period_id` (grain `MONTH`) đã phân
+biệt chúng.
+
+**Đã cân nhắc và loại — `component_key`.** `0019` nói rõ `fact_cell` **cộng** các component sống của
+một indicator. Hai mục tiêu không phải hai thành phần của một con số; cộng chúng là sai.
+
+**Đã cân nhắc và hoãn — `measure` như một trường `MEMBER` song song.** Resolver `AGG` lọc chiều qua
+`collection_field` có `data_type = 'MEMBER'` rồi join `record_value.value_member`
+(`binding.repository.ts:910-935`); nó **không đọc `record.dim_tuple_id`** bao giờ. Nên một biểu mẫu
+tương lai muốn `AGG` theo chỉ số sẽ cần trường `MEMBER` song song với tuple. Pilot không dùng `AGG`,
+nên không xây bây giờ — ghi lại để lần sau không ai phải tìm lại.
+
+**Vì sao mã chỉ số là từ vựng đã đăng ký chứ không phải chữ tự do.** `0019` đã học bài này ở phía
+fact: một `component_key` phải là từ vựng đã đăng ký, *"vì hai cách viết của một thành phần không làm
+mất một con số — chúng nhân đôi nó."* `dimension_member` có `UNIQUE (dimension_id, code)`; ATCL khai
+báo danh mục chỉ số, đơn vị chỉ được chọn.
+
+### 1.2 Thay đổi schema thứ nhất — `record.business_key`
+
+`record` hôm nay không có ràng buộc duy nhất nào trên toạ độ. Ràng buộc hiển nhiên —
+`UNIQUE (tenant_id, collection_id, entity_id, period_id, dim_tuple_id)` — **sai**: `AGG` tồn tại để
+cộng **nhiều** record ở cùng một toạ độ (`0004`, ví dụ `planned_disbursement`), nên một unique index
+toàn cục sẽ cấm đúng hình dạng mà record store được dựng lên để phục vụ.
+
+Tính duy nhất là thuộc tính của **từng collection**, không phải của bảng. Ba cách diễn đạt điều đó:
+
+| Cách | Kết luận |
+|---|---|
+| Partial index theo `collection_id` literal | **Loại** — phải nhét UUID dữ liệu vào migration, và UUID sinh bởi `gen_random_uuid()` khác nhau mỗi lần cài |
+| Cờ trong `collection.config`, chặn ở repository | **Loại** — D43: *"chặn ở tầng truy cập dữ liệu là lời hứa, khoá ngoại là biện pháp"*. Seed, script di trú và round sau không đi qua repository |
+| **`business_key` + partial unique index** | **Chọn** |
+
+```sql
+-- up
+ALTER TABLE record ADD COLUMN business_key TEXT;
+
+CREATE UNIQUE INDEX record_business_key_uq
+  ON record (tenant_id, collection_id, entity_id, period_id, business_key)
+  WHERE business_key IS NOT NULL;
+
+-- down
+DROP INDEX record_business_key_uq;
+ALTER TABLE record DROP COLUMN business_key;
+```
+
+Collection nào cần tính duy nhất thì đặt khoá; collection nào là danh sách (`planned_disbursement`)
+để `NULL` và index không đụng tới.
+
+**Giá của việc không làm:** đúng lỗi đang có trong file Excel, có quy trình bọc quanh — 47/493 mã ở
+Q1 và 60/442 mã ở Q2 hiện tồn tại ở nhiều khối rời nhau. Một mục tiêu đăng ký hai lần ⇒ biểu mẫu kết
+quả sinh hai dòng giống hệt ⇒ báo cáo hai lần cho một mục tiêu, không ai nhìn ra.
+
+### 1.3 Thay đổi schema thứ hai — `indicator.value_type` nhận kiểu phi số
+
+`indicator.value_type` hiện là `CHECK (value_type IN ('MONEY','RATIO','QUANTITY','COUNT'))` — bốn giá
+trị đều là số. Biểu mẫu mục tiêu có 9 ô nhập mỗi dòng và **nhiều nhất 3 ô là số**.
+
+Hai luật hiện hành cộng lại cấm ô chữ, và **kho lưu không phải chỗ vướng**:
+
+- `binding.service.ts:862` — `editableNow = Boolean(binding && …)`. Ô không có binding thì
+  `locked: true`; người dùng không gõ vào được.
+- `commit.service.ts:191` — `numericValue()` ném `VALUE_INVALID` với bất cứ thứ gì không phải số hữu
+  hạn, và mọi binding `WRITE`/`INPUT` đi qua nó lúc duyệt.
+
+Nới CHECK thêm `'TEXT'`, `'DATE'`, `'MEMBER'`, và ở đường duyệt: binding có indicator phi số **không
+ghi vào `fact_value`** và **không gọi `numericValue`**.
+
+**Ô định tính vẫn bất biến như ô số, không cần cơ chế mới.** `0025` nói rõ `rendered_hash` là hash
+trên *"every cell the approved workbook rendered"* — trên **ô**, không phải trên fact. Trigger `0026`
+/`0027` khoá `submission_cell_value` sau khi hết `DRAFT`, và bộ dò trôi số hằng đêm phủ luôn.
+
+**Hai điều phải cấm:**
+
+- `agg_method` của indicator phi số **phải** là `'NONE'`. Rule #4 bắt trường này phải có; `'NONE'` là
+  câu trả lời trung thực, khác hẳn "để trống". Ép bằng CHECK trên `indicator`.
+- Indicator phi số **không được** bind với `entity_scope` khác `'SELF'` — `CHILDREN` trên ô chữ nghĩa
+  là cộng chữ. CHECK không làm được vì chéo bảng ⇒ **validator lúc publish**, ghi `template_issue`
+  severity `ERROR`.
+
+**Đã bác bỏ:** mã hoá 6 giá trị tình trạng thành số 1–6 rồi hiển thị bằng định dạng. Bản Excel xuất
+ra sẽ ghi `3` chứ không ghi `Đạt`; người đọc tài chính không kiểm được; phạm D29.
+
+### 1.4 Thay đổi thứ ba — trục band `dimTupleId`
+
+`publishBindingBandAxisSchema` (`api-contract.ts:132-148`) là hợp rời rạc của đúng ba trường:
+`periodOffset`, `currencyCode`, `indicatorId`. `bands.ts:136-152` lấy `dimTupleId` thẳng từ band,
+không bao giờ từ trục.
+
+Theo §1.1, N dòng của biểu mẫu kết quả dùng **cùng một indicator** (`OBJ_RESULT`) và phân biệt nhau
+bằng `dim_tuple`. Không có trục `dimTupleId` thì band không diễn đạt được điều đó và bộ sinh phải
+phát ra N band một dòng — mất hẳn lý do band tồn tại. Thêm: một nhánh trong hợp rời rạc, một nhánh
+trong vòng lặp gán. `packages/shared` là hợp đồng API ⇒ đi kèm fixture.
+
+---
+
+## 2. Vòng đời một năm
+
+```
+YEAR 2026 ─ phát hành BIỂU MẪU ĐĂNG KÝ (1 template dùng chung, 27 hồ sơ)
+          │ đơn vị điền → người duyệt đơn vị duyệt
+          │ chuyên viên ATCL soát → trưởng ban ATCL duyệt
+          ▼ khi duyệt cuối: chiếu các dòng vào collection `objective`
+    ┌─────┴──────┬────────────┬────────────┐
+   Q1           Q2           Q3           Q4
+   └─ mỗi quý: SINH template kết quả riêng cho từng đầu mối từ sổ đã duyệt,
+      phát hành 27 hồ sơ, đơn vị nhập, duyệt hai cấp như trên
+```
+
+Bước duyệt hai cấp là **máy trạng thái đang chạy** (`DRAFT · SUBMITTED · UNDER_REVIEW · RETURNED ·
+APPROVED · CANCELLED`), không sửa một dòng. Đây là toàn bộ lý do chọn phương án C.
+
+### 2.1 Hai template, khác nhau ở một điểm
+
+| | Biểu mẫu đăng ký | Biểu mẫu kết quả |
+|---|---|---|
+| Kỳ | `YEAR 2026` | `QUARTER 2026-Q1` |
+| Số template | **một, dùng chung 27 đầu mối** | **sinh riêng từng đầu mối** |
+| Dòng | **100 dòng trống** (chốt trước; nhiều nhất hiện nay 73). Chạm trần là `template_issue` `ERROR`, không cắt lặng lẽ | cố định = sổ đã duyệt của đầu mối đó |
+| Cột | cấp 1/2/3 (`MEMBER`) · link cấp 4 · mã · chỉ số (`MEMBER`) · chi tiết · chỉ tiêu | 3 tháng × (kết quả, tình trạng) + mốc + giải trình + minh chứng |
+
+Biểu mẫu đăng ký **không cần sinh** vì dòng của nó vốn trống. Dòng thừa để rỗng:
+`commit.service.ts:375` bỏ qua ô `INPUT` rỗng.
+
+### 2.2 Hai hệ quả vận hành
+
+**Phụ thuộc trình tự.** Không duyệt xong sổ thì không sinh được biểu mẫu kết quả. ATCL duyệt sổ muộn
+hơn 31/3 thì Q1 không phát hành được. **Rủi ro vận hành thật**, cần ATCL chốt hạn.
+
+**Thêm mục tiêu giữa năm** ⇒ hồ sơ đăng ký bổ sung → duyệt → **có hiệu lực từ quý kế tiếp**. Quý đang
+mở không đổi dòng giữa chừng vì nó đã phát hành và có thể đã có người nhập.
+
+---
+
+## 3. Bộ sinh template kết quả
+
+Đầu vào: sổ đăng ký **đã duyệt** của một đầu mối cho năm đó. Đầu ra: một `PublishWorkbookDocument`
+đúng kiểu `publish.ts` đang dựng, đẩy qua `template-publish` hiện có.
+
+Mỗi cột nhập là **một band**, trục ROW chạy trên danh sách mục tiêu của đầu mối đó:
+
+```
+band "kết quả"        ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
+band "tình trạng"     ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
+band "mốc hoàn thành" ROW: dimTupleId × N
+band "giải trình"     ROW: dimTupleId × N
+band "minh chứng"     ROW: dimTupleId × N
+```
+
+**Số band cố định là 5**, không phụ thuộc số mục tiêu. Đơn vị 14 mục tiêu và đơn vị 73 mục tiêu dùng
+chung một mô tả, chỉ khác độ dài `values`.
+
+Các cột tra cứu (mã, cấp 1, chi tiết cấp 4, chỉ tiêu) là **ô chữ tĩnh không binding** — bộ sinh ghi
+thẳng nội dung từ sổ. Không binding ⇒ `locked: true`, đúng ý đồ: đó là những cột mà hướng dẫn của
+ATCL viết hoa *"TUYỆT ĐỐI KHÔNG GÕ ĐÈ"* và Excel không ép được. Việc này cũng xoá hẳn 13.800 ô
+`XLOOKUP` — cũng chính là 47 ô `#NAME?` và cũng chính là thứ vỡ trên WPS/Excel 2019.
+
+**Bộ sinh phải từ chối:**
+
+- Sổ đăng ký chưa `APPROVED` → từ chối. Không có đường tắt "sinh tạm".
+- Số dòng sinh ra ≠ số record đọc vào → dừng.
+- Đầu mối có **0 mục tiêu** đã duyệt → từ chối, nêu tên đầu mối. Phát hành một biểu mẫu rỗng thành
+  công là đúng lớp lỗi *"một run dừng sớm không được phép báo thành công"*.
+- Mã chỉ số không có trong `dimension_member` → từ chối.
+
+**Cái giá chưa đo:** `template_version` sẽ có 27 bản mỗi quý, 108 bản mỗi năm, mỗi bản một bộ binding.
+Thời gian publish và ảnh hưởng lên truy vấn qua `cell_binding` **cần `B3.5`** để đo trên hạ tầng
+giống production. Số đo trên laptop ARM64 không dùng để cam kết.
+
+---
+
+## 4. Sổ đăng ký — không có màn hình mới
+
+Sổ đăng ký mở bằng đúng màn hình `SubmissionDetail` đang chạy. Không có React nào mới. Nó chạy được
+nhờ đúng thay đổi ở §1.3: ô `MEMBER` trỏ vào một `dimension` ⇒ web dựng dropdown từ member của chiều
+đó. **Một cơ chế, hai chỗ dùng** — dropdown cấp 1/2/3 và mã chỉ số ở biểu mẫu đăng ký, dropdown tình
+trạng ở biểu mẫu kết quả. Đây cũng là thứ tài liệu hướng dẫn của ATCL hứa mà file Excel không có (5
+defined name đang `#REF!`).
+
+### 4.1 Sổ là hình chiếu, không phải bản sao thứ hai
+
+> **Hồ sơ đăng ký đã duyệt là nguồn sự thật. `objective` collection là hình chiếu của nó, ghi một lần
+> lúc duyệt cuối, không bao giờ sửa.**
+
+Quan hệ một chiều, cùng hình dạng với `submission_cell_value → fact_value`: `fact_value` cũng là bản
+sao thứ hai của những gì nằm trong ô, và dự án chấp nhận vì fact truy vấn được còn ô thì không.
+
+Mỗi bên bù đúng chỗ bên kia thiếu: `business_key` cho hình chiếu tính duy nhất mà ô không thể có; hồ
+sơ cho sổ tính bất biến mà record không có (`record_value` không bị REVOKE, sửa được).
+
+Phép ghi hình chiếu nằm trong `commit.service.ts`, cùng transaction với phép ghi fact — **vùng nguy
+hiểm**.
+
+### 4.2 Validator lúc nộp sổ
+
+| Luật | Mã lỗi | Hành vi |
+|---|---|---|
+| Dòng điền dở | `REGISTRATION_ROW_INCOMPLETE` | 422, chặn |
+| Mã trùng trong cùng hồ sơ | `OBJECTIVE_CODE_DUPLICATE` | 422, chặn |
+| Mã sai cú pháp `[Cấp1]-[Đơn vị]-[STT]` | `OBJECTIVE_CODE_MALFORMED` | 422, chặn |
+| Chưa nối lên mục tiêu cấp 4 TCT | `OBJECTIVE_TCT_LINK_MISSING` | **cảnh báo**, không chặn |
+
+Mức cuối là quyết định của founder cho năm pilot: hiện 402/811 mục tiêu không nối được, chặn cứng
+ngay ngày đầu thì 402 mục tiêu không đăng ký được. Siết thành chặn là đổi severity, không phải viết lại.
+
+---
+
+## 5. Báo cáo tổng hợp
+
+`GET /reports/objectives?period=2026-Q1`, sao chép khuôn `liquidity-report.controller.ts`: một cặp
+zod request/response trong `packages/shared`, một service, một repository.
+
+Nội dung, đọc từ **các hồ sơ đã duyệt** của quý: đếm mục tiêu theo 6 tình trạng theo đầu mối và toàn
+TCT · **tỷ lệ nối lên mục tiêu cấp 4 TCT** (hôm nay 49,6%) · danh sách `Không đạt`/`Chưa đánh giá`
+kèm giải trình · đầu mối chưa nộp hoặc chưa duyệt.
+
+**Cách ly, kể cả con số tổng.** `AGENTS.md`: *"khi một phản hồi mang một số tổng bên cạnh một danh
+sách đã giới hạn phạm vi, hãy giới hạn cả số tổng — một tổng trên N chỉ cách các dòng nó tóm tắt đúng
+N−1 phép trừ."* Đơn vị thấy tổng của riêng mình; ATCL và TCT thấy toàn bộ.
+
+**Một màn hình mới, và chỉ một.** `apps/web/src/features/reports` đã có; màn hình báo cáo mục tiêu
+theo đúng khuôn màn hình báo cáo thanh khoản. Đây là React mới **duy nhất** của cả thiết kế — §4 nói
+sổ đăng ký không cần màn hình mới, và điều đó vẫn đúng.
+
+**Không đụng lớp hợp nhất.** Báo cáo này đọc hồ sơ đã duyệt và đếm; không cộng fact cùng toạ độ,
+không tạo `consolidation_input`, không chạm `entity_scope='CHILDREN'`.
+
+---
+
+## 6. Kiểm thử
+
+Cột thứ ba là cột quyết định. Fixture không trả lời được nó thì chưa phải fixture.
+
+| # | Chứng minh | Câu trả lời sai vẫn lọt, nếu chỉ có thế | Đối chứng bắt buộc |
+|---|---|---|---|
+| 1 | Ô định tính duyệt được và không sinh dòng `fact_value` | Bản cài **vứt luôn** ô chữ — `fact_value` cũng bằng 0, xanh y hệt | Đọc lại workbook đã duyệt và tìm thấy đúng chuỗi đó; `rendered_cell_count` bao gồm nó |
+| 2 | `business_key` trùng bị database từ chối | Unique index **toàn cục** trên toạ độ cũng đỏ đúng chỗ này — và nó phá `AGG` | Nửa còn lại: hai record y hệt với `business_key = NULL` phải **được nhận** |
+| 3 | Bộ sinh sinh đúng dòng cho đơn vị 20 mục tiêu | Bộ sinh lấy 20 mục tiêu đầu của **đơn vị khác** — vẫn 20 dòng | Hai đơn vị có tập mục tiêu **khác nhau**; khẳng định nội dung từng dòng, không phải số lượng |
+| 4 | Ô `MEMBER` từ chối giá trị ngoài danh mục | Bản cài từ chối **mọi** giá trị | Ca âm dùng `'Chưa đạt'` — giá trị có thật trong file Excel mà không có trong danh mục. Ca dương dùng `'Đạt'`, phải xanh |
+| 5 | Sổ chưa duyệt thì không phát hành kết quả được | Phát hành hỏng vì lý do khác cũng đỏ | Đối chứng: cùng dữ liệu, sổ đã `APPROVED` → phát hành thành công |
+| 6 | Báo cáo §5 lấy **cột tháng thứ ba** làm số của quý | Ba tháng cùng giá trị thì mọi cách chọn đều ra một kết quả | Ba giá trị phân biệt và tổng khác cả ba: `10 / 20 / 30` → lấy tháng cuối = 30, tháng đầu = 10, trung bình = 20, tổng = 60. Bốn cách chọn, bốn số |
+| 7 | Đơn vị không đọc được mục tiêu đơn vị khác | Đơn vị kia **không có mục tiêu nào** thì xanh vì lý do sai | Hai đơn vị đều có mục tiêu, số liệu khác nhau, hỏi với tư cách một trong hai. **Giới hạn cả số tổng của báo cáo §5** |
+| 8 | Indicator phi số không bind được `entity_scope='CHILDREN'` | — | Watched-red trên `template_issue` severity `ERROR` lúc publish |
+| 9 | Ô định tính đã duyệt là bất biến | Trigger `0027` đã có; fixture cũ vẫn xanh mà không chứng minh gì mới | `UPDATE` thẳng vào ô `value_type='TEXT'` của hồ sơ `APPROVED`, **bằng credential mà Secret triển khai mang**, đòi đúng lời của trigger |
+
+**Bốn chân mới trong `deploy/delivery-test.sh`** — bắt buộc, vì `route-coverage-check` liệt kê route
+từ controller và đòi mỗi route có mặt ở đó:
+
+1. Phát hành biểu mẫu đăng ký
+2. Sinh + phát hành biểu mẫu kết quả
+3. `GET /reports/objectives` qua ingress
+4. Một ô định tính đi trọn vòng nhập → duyệt → **xuất Excel và chuỗi chữ đó có mặt trong file tải về**
+
+Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đường ống.
+
+---
+
+## 7. Thứ tự round
+
+| Round | Nội dung | Vùng nguy hiểm |
+|---|---|---|
+| **1** | Nới `indicator.value_type` (+`agg_method='NONE'` CHECK) · commit bỏ qua binding phi số · validator `MEMBER` | **có** — migration + đường duyệt |
+| **2** | `record.business_key` + partial unique index | **có** — migration |
+| **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
+| **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
+| **5** | Bộ sinh template kết quả | không |
+| **6** | `GET /reports/objectives` + 4 chân delivery test | không |
+
+Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc
+từng dòng. Mỗi round một brief tiếng Anh riêng, một worktree riêng, agent không bao giờ merge.
+
+---
+
+## 8. Việc còn mở — không phải của kỹ thuật
+
+1. **Di trú Q1/Q2 lịch sử: chưa quyết có làm hay không.** `TC-GS-01` có **4 chuỗi số** trong Q1
+   (`7,42→50,43` · `−6,66→−13,62` · `61,17→176,47` · `−2,80→1,04`). "Một mã mang nhiều chỉ số" giải
+   thích được **hai**; hai chuỗi còn lại nằm ở khối dòng khác (r325–330 so với r226–231) với lời giải
+   trình khác — có thể là bản nộp lại, có thể là pháp nhân khác. **ATCL phải trả lời trước khi di trú
+   bất cứ dòng nào.** Thiết kế trên chịu được N chỉ số, nên việc này không chặn xây dựng.
+2. **Hạn ATCL chốt sổ đăng ký hằng năm** — §2.2, rủi ro vận hành.
+3. **Quyết định định nghĩa `BRANCH`** trong `ENGINEERING-DECISIONS.md` — §0.
+4. **Viết lại §4 của `PTSC-Dinh-vi-Pham-vi-GD1.md`** — §0.
+5. **`B3.5`** — không có hạ tầng giống production thì không có số hiệu năng cam kết được (§3).
+
+## 9. Bốn khiếm khuyết nên báo lại ATCL, độc lập với dự án
+
+1. **47 ô `#NAME?` ở sheet Q2 là minh chứng đã mất trên màn hình.** Người dùng gõ nội dung bắt đầu
+   bằng dấu `-`; Excel đọc dấu đó là công thức. Nội dung còn trong trường formula của file nhưng Excel
+   hiện `#NAME?` và mọi bản xuất đều mất nó. Ô: `K37`, `L37`, `L40`, `L52` và 43 ô nữa.
+2. **Dropdown mà tài liệu hướng dẫn hứa thì không tồn tại.** Sheet đăng ký chỉ có một data validation
+   (`E7:F817`). Năm defined name đang `#REF!`: `List_Level1`, `List_Level2_All`, `List_Level3_All`,
+   `List_TaskGroups`, `Ma_Congviec`.
+3. **File đòi Excel 2021/365.** 13.800 ô dùng `_xlfn.XLOOKUP`; trên WPS hoặc Excel 2019 mọi cột xám
+   trả `#NAME?`.
+4. **`NB-NCPT-10` được báo cáo mà chưa từng đăng ký** (3 dòng ở Q1, cột tra cứu rỗng), và **6 mã có
+   đoạn giữa lệch cột đơn vị**: `NB-KHDT-11`→`MARINE`, `NB-KHDT-12`→`GS`, `NB-KHDT-13`→`MIENTRUNG`,
+   `NB-KHDT-18`→`GS`, `NB-KHDT-19`→`MC`, `NB-KHDT-20`→`POS`.
