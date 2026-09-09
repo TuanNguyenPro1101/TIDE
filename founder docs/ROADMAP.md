@@ -1,9 +1,22 @@
 # ROADMAP — TIDE, Phase 1
 
-**Version 0.3** · Companion to `/AGENTS.md` (the normative rules) and `ENGINEERING-DECISIONS.md` (v0.10)
+**Version 0.4** · Companion to `/AGENTS.md` (the normative rules) and `ENGINEERING-DECISIONS.md` (v0.10)
 
 Timeline is expressed in **weeks relative to project start (T+0)**, matching the milestones agreed with the client. Two pre-development weeks come first and are not part of the client timeline.
 
+> **What changed in v0.4 (2026-09-09).** The founder moved the **pilot business process**. The
+> first process to go live is now the **quarterly objective report owned by Ban ATCL**, ahead of the
+> monthly cash-flow forecast, across **all 27 reporting units** rather than a parent plus three
+> pilots. Design: `SPEC-MUC-TIEU-ATCL-2026-09-09.md`; measurement behind it:
+> `BIEU-MAU-MUC-TIEU-ATCL-2026-09-09.md`. Three consequences, stated rather than smoothed over:
+> **(a)** Principle 5 below no longer holds as written — the 12-step cash-flow scenario is not the
+> definition of done for the first live process; it stays the definition of done for the cash-flow
+> cluster, which is now second. **(b)** §4 of `PTSC-Dinh-vi-Pham-vi-GD1.md` describes an acceptance
+> scenario the pilot will not run first, and that document is client-facing, so the founder owns its
+> rewording. **(c)** Dates are **not** adjusted here. M4's content changes, its schedule cannot be
+> set while `F-DATE` and `B3.5` are open, and inventing a date to make the plan look complete is the
+> failure this roadmap's own principle 3 exists to prevent.
+>
 > **What changed in v0.3.** Ban TCKT supplied the cash-flow workbooks that were missing from the original 95-file corpus. Direct survey of them (`ENGINEERING-DECISIONS.md` §3.9) moved the engine risk: the pilot cluster uses **six functions**, none of which are `OFFSET`/`ROW`/`IFNA`, and its most important data-pulling mechanism is `GETPIVOTDATA` — a function we have committed **not** to support. Gate 1 is re-stratified accordingly, a gate is added at the end of M1, and M1/M2 are rebalanced.
 
 ---
@@ -14,7 +27,7 @@ Timeline is expressed in **weeks relative to project start (T+0)**, matching the
 2. **Prove the delivery path with an empty app.** If `build → registry → helm install → reachable` works in week 1 with nothing in it, it will work in week 12 with everything in it.
 3. **Gates are binary.** Each gate has a pre-committed pass condition. Do not renegotiate a threshold after seeing the result.
 4. **A threshold binds to a defined population.** Re-aiming a gate at the right population is legitimate; lowering the bar is not. Every gate below names what it measures over.
-5. **The 12-step scenario is the definition of done.** Anything not in it is out of Phase 1. See `PTSC-Kich-ban-minh-hoa-Uoc-tinh-dong-tien.md`.
+5. **Each cluster has one scenario that is its definition of done.** For the **cash-flow cluster** that is the 12-step scenario in `PTSC-Kich-ban-minh-hoa-Uoc-tinh-dong-tien.md`. For the **objective-report cluster**, now first, it is §2 of `SPEC-MUC-TIEU-ATCL-2026-09-09.md`. Anything in neither is out of Phase 1. *(Amended 2026-09-09; before that this principle named only the 12-step scenario.)*
 6. **Core data layer is reviewed line by line.** Everything else is reviewed at the interface level.
 
 ---

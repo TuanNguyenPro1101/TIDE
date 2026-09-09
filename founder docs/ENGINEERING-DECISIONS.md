@@ -1012,3 +1012,53 @@ và nó là lý do đối tượng đơn sẽ quay lại khi quy mô lớn hơn.
 duyệt hồ sơ đơn vị, chỉ nhận xử lý và trả lại · ràng buộc CHECK cho
 `app_user.role_code` — cột vẫn là `TEXT` tự do, và siết nó là một migration
 riêng, được báo cáo chứ không sửa lén trong F58.
+
+---
+
+### D69 — `BRANCH` là một đơn vị báo cáo bên trong công ty mẹ, và nó **không** mở lại D37
+
+**Founder chốt ngày 2026-09-09. Bổ sung D37. Thực hiện ở round 1 của
+`SPEC-MUC-TIEU-ATCL-2026-09-09.md`.**
+
+Biểu mẫu Báo cáo Mục tiêu của Ban ATCL phát tới **27 đầu mối**, trong đó **10 là
+Ban chức năng của chính công ty mẹ** — ATCL, CN, KHDT, KTSX, NCPT, PC, QTNL, TM,
+TCKT, VP. Mỗi Ban nộp hồ sơ riêng, có người duyệt riêng, và không được đọc mục
+tiêu của Ban khác. Đó là hành vi của một **đơn vị báo cáo**, không phải của một
+nhãn phân loại.
+
+D37 nói: *"Dự án / phòng ban khi cần sẽ là **chiều trong dimension registry
+(D1)**, **không bao giờ là dòng trong bảng `entity`**."* Đọc thẳng thì quyết định
+hôm nay đi ngược nó.
+
+**Quyết định.** `entity_type = 'BRANCH'` nghĩa là: **một đơn vị báo cáo nằm trong
+pháp nhân công ty mẹ, nộp hồ sơ và được duyệt như một đơn vị thành viên, nhưng
+không phải một pháp nhân riêng.** Giá trị này đã nằm trong CHECK của `entity` từ
+`0002` mà **chưa có quyết định nào định nghĩa** — đây là định nghĩa đó.
+
+Ràng buộc đi kèm, không thương lượng:
+
+1. `entity_edge` của một `BRANCH` **luôn** là `ownership_pct = 100`,
+   `method = 'FULL'`, cha là `PARENT`. Ép bằng CHECK ở migration của round 1.
+2. `BRANCH` **không tham gia hợp nhất tài chính**. Không có `consolidation_input`
+   nào trỏ vào một `BRANCH`. Cụm dòng tiền không đổi một dòng nào.
+3. Phân rã **dự án** vẫn ngoài phạm vi, vẫn là chiều, và D37 vẫn nguyên vẹn về
+   điểm đó.
+
+**Vì sao đây là bổ sung chứ không phải phá luật.** Lý do D37 nêu ra không phải
+"phòng ban không được nộp báo cáo" mà là: *"nhét dự án vào `entity` để nó
+roll-up được là lối tắt hấp dẫn và nó phá D2: `ownership_pct` và
+`hierarchy_version` **vô nghĩa** với một dự án."* Với một Ban của công ty mẹ,
+`ownership_pct = 100 / FULL` **có nghĩa** và đúng theo nghĩa đen. Và ràng buộc 2
+xoá hẳn cái động cơ mà D37 sợ: `BRANCH` vào `entity` **không phải** để nó
+roll-up.
+
+**Cái giá, ghi ra vì nó có thật.** `entity` giờ mang hai loại vật khác nhau —
+pháp nhân và bộ phận — và một truy vấn viết cẩu thả sẽ trộn chúng. Đó là lý do
+ràng buộc 2 là CHECK và fixture, không phải một dòng văn xuôi. Fixture bắt buộc:
+tạo `consolidation_input` trỏ vào một `BRANCH` phải **đỏ**.
+
+**Cái này không quyết:**
+- Ban có cây nội bộ (phòng trong Ban) — vẫn ngoài phạm vi, và khi cần vẫn là chiều.
+- `BRANCH` có xuất hiện trong biểu mẫu dòng tiền không — **không**, và không có
+  round nào được thêm mà không quay lại quyết định này.
+- Số 10 Ban là số của PTSC hôm nay; nó là dữ liệu, không phải hằng số trong mã.

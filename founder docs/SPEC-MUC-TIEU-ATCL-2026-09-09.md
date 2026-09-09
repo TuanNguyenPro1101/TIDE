@@ -27,19 +27,24 @@ Tài liệu này là **thiết kế**, không phải brief. Mỗi round có brie
 | Danh mục tình trạng | Giữ nguyên 6 giá trị |
 | Đính kèm minh chứng | Văn xuôi, không phải file |
 | Mức ép nối lên mục tiêu cấp 4 TCT (D15) | **Cảnh báo** cho năm pilot |
+| Hạn ATCL chốt sổ đăng ký hằng năm | **31/3** |
+| Di trú Q1/Q2 lịch sử | **Best guess theo quy tắc §8.1, ATCL kiểm lại qua báo cáo đối chiếu** |
 
 **Mâu thuẫn đã nêu và founder đã quyết:** `PTSC-Dinh-vi-Pham-vi-GD1.md` §2.2 xếp *"KPI, OKR của các
 Ban chức năng khác"* vào Giai đoạn 3, và §4 định nghĩa nghiệm thu Giai đoạn 1 bằng kịch bản dòng
-tiền. Quyết định đi trước với ATCL **làm sai lệch §4**; tài liệu định vị cần được viết lại trước khi
-ký, và đó là việc của founder, không nằm trong phạm vi kỹ thuật của thiết kế này.
+tiền. Quyết định đi trước với ATCL **làm sai lệch §4**. `ROADMAP.md` đã cập nhật lên **v0.4**
+(2026-09-09) và nguyên tắc 5 của nó được sửa: mỗi cụm nghiệp vụ có kịch bản nghiệm thu riêng. Còn
+`PTSC-Dinh-vi-Pham-vi-GD1.md` là **tài liệu khách hàng đọc**, nên câu chữ trong đó do founder viết,
+không phải việc kỹ thuật của thiết kế này. Xem §8.2 mục 4.
 
 **Mâu thuẫn thứ hai đã nêu và founder đã quyết:** `ENGINEERING-DECISIONS.md` **D37** nói phòng ban là
 *chiều*, không bao giờ là dòng trong `entity`. Quyết định `BRANCH` đi ngược D37. Lý do D37 đưa ra là
 *"`ownership_pct` và `hierarchy_version` vô nghĩa với một dự án"* — với một Ban của công ty mẹ,
-`ownership_pct = 100 / method = FULL` có nghĩa, và biểu mẫu này không hợp nhất tài chính. **Cần một
-quyết định mới trong `ENGINEERING-DECISIONS.md` định nghĩa `BRANCH`** — giá trị này đã nằm trong
-CHECK của `entity` từ `0002` nhưng **chưa có quyết định nào định nghĩa nó**. Không viết quyết định đó
-thì `BRANCH` là một giá trị ai muốn hiểu sao cũng được.
+`ownership_pct = 100 / method = FULL` có nghĩa, và biểu mẫu này không hợp nhất tài chính. Giá trị
+`BRANCH` đã nằm trong CHECK của `entity` từ `0002` mà chưa có quyết định nào định nghĩa nó — **đã
+viết: `ENGINEERING-DECISIONS.md` D69** (2026-09-09), kèm ba ràng buộc bắt buộc:
+`ownership_pct = 100 / FULL` ép bằng CHECK · **không `consolidation_input` nào được trỏ vào một
+`BRANCH`**, có fixture bắt phải đỏ · phân rã dự án vẫn là chiều, D37 nguyên vẹn về điểm đó.
 
 ---
 
@@ -202,7 +207,8 @@ Biểu mẫu đăng ký **không cần sinh** vì dòng của nó vốn trống.
 ### 2.2 Hai hệ quả vận hành
 
 **Phụ thuộc trình tự.** Không duyệt xong sổ thì không sinh được biểu mẫu kết quả. ATCL duyệt sổ muộn
-hơn 31/3 thì Q1 không phát hành được. **Rủi ro vận hành thật**, cần ATCL chốt hạn.
+hơn **31/3** thì Q1 không phát hành được. Founder chốt hạn 31/3 ngày 2026-09-09; ATCL cần được
+thông báo con số này.
 
 **Thêm mục tiêu giữa năm** ⇒ hồ sơ đăng ký bổ sung → duyệt → **có hiệu lực từ quý kế tiếp**. Quý đang
 mở không đổi dòng giữa chừng vì nó đã phát hành và có thể đã có người nhập.
@@ -350,15 +356,68 @@ từng dòng. Mỗi round một brief tiếng Anh riêng, một worktree riêng,
 
 ## 8. Việc còn mở — không phải của kỹ thuật
 
-1. **Di trú Q1/Q2 lịch sử: chưa quyết có làm hay không.** `TC-GS-01` có **4 chuỗi số** trong Q1
-   (`7,42→50,43` · `−6,66→−13,62` · `61,17→176,47` · `−2,80→1,04`). "Một mã mang nhiều chỉ số" giải
-   thích được **hai**; hai chuỗi còn lại nằm ở khối dòng khác (r325–330 so với r226–231) với lời giải
-   trình khác — có thể là bản nộp lại, có thể là pháp nhân khác. **ATCL phải trả lời trước khi di trú
-   bất cứ dòng nào.** Thiết kế trên chịu được N chỉ số, nên việc này không chặn xây dựng.
-2. **Hạn ATCL chốt sổ đăng ký hằng năm** — §2.2, rủi ro vận hành.
-3. **Quyết định định nghĩa `BRANCH`** trong `ENGINEERING-DECISIONS.md` — §0.
-4. **Viết lại §4 của `PTSC-Dinh-vi-Pham-vi-GD1.md`** — §0.
-5. **`B3.5`** — không có hạ tầng giống production thì không có số hiệu năng cam kết được (§3).
+### 8.1 Di trú Q1/Q2 — founder chốt "best guess, ATCL kiểm lại sau" (2026-09-09)
+
+**Quy mô, đo trước khi đề xuất quy tắc:** không phải vài dòng lẻ.
+
+| | Mã đa khối | Dòng bị ảnh hưởng |
+|---|---|---|
+| Q1 | 47/493 | **278/1.335 = 20,8%** |
+| Q2 | 60/442 | **414/1.425 = 29,1%** |
+
+**Hai nguyên nhân khác nhau, và số liệu tách chúng rất rõ.** Tỷ lệ mã đa khối
+trong tổng số mã của từng đầu mối bị ảnh hưởng:
+
+| Đầu mối | Q1 | | Đầu mối | Q2 |
+|---|---|---|---|---|
+| PVSB | **78,6%** (22/28) | | POS | **100,0%** (55/55) |
+| GS | **64,7%** (22/34) | | MC | 5,6% (2/36) |
+| SUPPLYBASE | 3,4% (1/29) | | THANHHOA | 5,6% (2/36) |
+| TCKT | 3,1% (1/32) | | PETROHOTEL | 3,3% (1/30) |
+| QUANGNGAI | 2,9% (1/34) | | | |
+
+Hai quần thể, cách nhau một khoảng ~59 điểm: **65–100%** và **3–6%**. Không có gì
+ở giữa. POS ở 100% — **mọi** mã của đầu mối đó đều lặp — chỉ có thể là **một lần
+nộp lại nguyên tệp**. Còn một mã lẻ trong 30–36 mã thì không phải nộp lại; đó là
+**một mục tiêu thật sự mang nhiều chỉ số**.
+
+**Quy tắc di trú.** Ngưỡng đặt ở **50%**, và nói thẳng là ngưỡng này chọn **sau**
+khi nhìn số — nhưng nó nằm giữa một khoảng trống 59 điểm nên mọi ngưỡng từ 10%
+đến 60% đều cho cùng một kết quả. Đây đúng hình dạng đã dùng cho ngưỡng 40% của
+`brief-language-check`, nằm trong khoảng trống 70 điểm.
+
+- **≥ 50% mã của một (đầu mối, quý) là đa khối → phân loại "nộp lại".** Giữ
+  **khối cuối cùng**, bỏ các khối trước. Ở `TC-GS-01`, khối sau (r325–330) mang
+  `Đạt` trong khi khối trước mang `Đang thực hiện` — một bản nộp lại nâng trạng
+  thái, nên khối sau là bản sửa.
+- **< 50% → phân loại "nhiều chỉ số".** Đăng ký N chỉ số cho mã đó, đặt tên tạm
+  `CHI_SO_1..N`, **chờ ATCL đặt tên thật**.
+
+**Điều kiện để "ATCL kiểm lại sau" có nghĩa gì đó.** Một best guess âm thầm chọn
+một trong hai con số thì ATCL không có gì để kiểm — họ sẽ phải phân tích lại từ
+đầu file Excel. Nên bộ di trú **bắt buộc** phát ra một **báo cáo đối chiếu** liệt
+kê: mọi dòng bị bỏ kèm số dòng gốc trong file, mọi mã được phân loại "nhiều chỉ
+số" kèm N chuỗi số của nó, và tổng số dòng vào ra hai bên phải khớp. Không có báo
+cáo đó thì không chạy di trú.
+
+**Di trú là round riêng, chạy sau round 6**, và nó không được chạm dữ liệu đã
+duyệt của kỳ đang chạy.
+
+### 8.2 Còn mở
+
+1. **Hạn ATCL chốt sổ đăng ký hằng năm: 31/3** — founder đồng ý ngày 2026-09-09.
+   Muộn hơn thì Q1 không phát hành được (§2.2). ATCL cần được thông báo con số này.
+2. ~~Quyết định định nghĩa `BRANCH`~~ — **xong**: `ENGINEERING-DECISIONS.md` **D69**
+   (2026-09-09), kèm ba ràng buộc và một fixture bắt buộc.
+3. ~~Điều chỉnh kế hoạch~~ — **xong**: `ROADMAP.md` **v0.4** (2026-09-09). Nguyên
+   tắc 5 được sửa cho đúng: mỗi cụm nghiệp vụ có kịch bản nghiệm thu riêng.
+   **Ngày tháng không chỉnh** — nội dung M4 đổi, nhưng lịch không đặt được khi
+   `F-DATE` và `B3.5` còn treo.
+4. **Viết lại §4 của `PTSC-Dinh-vi-Pham-vi-GD1.md`** — **founder tự viết**. Đây là
+   tài liệu khách hàng đọc; câu chữ trong đó là cam kết phạm vi, không phải ghi
+   chú kỹ thuật.
+5. **`B3.5`** — không có hạ tầng giống production thì không có số hiệu năng cam
+   kết được (§3).
 
 ## 9. Bốn khiếm khuyết nên báo lại ATCL, độc lập với dự án
 
