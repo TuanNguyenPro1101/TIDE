@@ -41,6 +41,12 @@ const IDS = {
   textIndicator: '00000000-0000-4000-8000-000000000013',
   memberIndicator: '00000000-0000-4000-8000-000000000014',
   memberDimension: '00000000-0000-4000-8000-000000000015',
+  // A second MEMBER indicator on a second dimension. The register form has four
+  // member columns over more than one dimension, so a fixture with one
+  // dimension cannot tell a correct lookup from one that hands every MEMBER
+  // indicator the first dimension's codes.
+  memberIndicatorB: '00000000-0000-4000-8000-000000000016',
+  memberDimensionB: '00000000-0000-4000-8000-000000000017',
   // Distinct from IDS.tuple, so a publish that quietly used the band's own
   // tuple instead of the axis values is visible.
   tupleRowA: '00000000-0000-4000-8000-000000000021',
@@ -153,6 +159,15 @@ const indicators: readonly IndicatorRecord[] = [
     valueType: 'MEMBER',
     dimensionId: IDS.memberDimension,
   },
+  {
+    indicatorId: IDS.memberIndicatorB,
+    code: 'INDICATOR_MEMBER_B',
+    parentId: null,
+    aggMethod: 'NONE',
+    inputMode: 'INPUT_ONLY',
+    valueType: 'MEMBER',
+    dimensionId: IDS.memberDimensionB,
+  },
 ];
 
 class CountingRepository implements BindingRepository {
@@ -195,8 +210,13 @@ class CountingRepository implements BindingRepository {
     dimensionMembers: 0,
   };
 
-  /** Codes returned for any dimension asked for, in this fixed order. */
-  dimensionCatalogue: readonly string[] = [];
+  /**
+   * Codes per dimension, in the order the catalogue would return them. Keyed by
+   * dimension on purpose: a double that answers the same codes for every
+   * dimension cannot tell a correct per-dimension lookup from one that hands
+   * every MEMBER indicator the first dimension's list.
+   */
+  dimensionCatalogue: ReadonlyMap<string, readonly string[]> = new Map();
 
   async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
     return callback(this);
@@ -224,7 +244,8 @@ class CountingRepository implements BindingRepository {
     dimensionIds: readonly string[],
   ): Promise<readonly { dimensionId: string; code: string }[]> {
     this.queryCounts.dimensionMembers += 1;
-    return dimensionIds.flatMap((dimensionId) => this.dimensionCatalogue.map((code) => ({ dimensionId, code })));
+    return dimensionIds.flatMap((dimensionId) => (this.dimensionCatalogue.get(dimensionId) ?? [])
+      .map((code) => ({ dimensionId, code })));
   }
 
   async getBindings(): Promise<readonly BindingRecord[]> {
@@ -725,7 +746,14 @@ describe('BindingService', () => {
   // MEMBER cells of one indicator costs one dimension lookup, not one per cell.
   it('attaches a MEMBER cell its dimension catalogue in a single batched lookup', async () => {
     const repository = new CountingRepository();
-    repository.dimensionCatalogue = ['DONE', 'WIP', 'BLOCKED'];
+    // Two dimensions with disjoint codes. Disjoint is the point: with one
+    // dimension, an implementation that hands every MEMBER indicator the first
+    // dimension's codes is indistinguishable from a correct one — and the
+    // register form has four member columns over more than one dimension.
+    repository.dimensionCatalogue = new Map([
+      [IDS.memberDimension, ['DONE', 'WIP', 'BLOCKED']],
+      [IDS.memberDimensionB, ['FINANCE', 'CUSTOMER']],
+    ]);
     const base = repository.bindings[0]!;
     repository.bindings = [
       { ...base, cellRef: 'B10', bindingId: IDS.readBinding, indicatorId: IDS.indicator,
@@ -734,11 +762,14 @@ describe('BindingService', () => {
         direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'status', valueType: 'MEMBER' },
       { ...base, cellRef: 'B12', bindingId: IDS.tupleRowA, indicatorId: IDS.memberIndicator,
         direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'status', valueType: 'MEMBER' },
+      { ...base, cellRef: 'B13', bindingId: IDS.tupleRowB, indicatorId: IDS.memberIndicatorB,
+        direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'status', valueType: 'MEMBER' },
     ];
     const wb: WorkbookDef = { sheets: [{ name: 'S1', cells: [
       { addr: address('S1', 9, 1), value: null },
       { addr: address('S1', 10, 1), value: null },
       { addr: address('S1', 11, 1), value: null },
+      { addr: address('S1', 12, 1), value: null },
     ] }] };
     const fileStore = new InMemoryWorkbookFileStore(new Map([['published-s1', wb]]));
     const materialised = await new BindingService(repository, fileStore).materialise(materialiseInput());
@@ -746,11 +777,16 @@ describe('BindingService', () => {
     const numeric = cells.find((cell) => cell.addr.row === 9 && cell.addr.col === 1);
     const member1 = cells.find((cell) => cell.addr.row === 10 && cell.addr.col === 1) as { vocabulary?: readonly string[] };
     const member2 = cells.find((cell) => cell.addr.row === 11 && cell.addr.col === 1) as { vocabulary?: readonly string[] };
+    const otherDimension = cells.find((cell) => cell.addr.row === 12 && cell.addr.col === 1) as { vocabulary?: readonly string[] };
 
     expect(member1.vocabulary).toEqual(['DONE', 'WIP', 'BLOCKED']);
     expect(member2.vocabulary).toEqual(['DONE', 'WIP', 'BLOCKED']);
+    // The cell that decides it: a second MEMBER indicator on a second dimension
+    // gets its OWN codes, not the first dimension's.
+    expect(otherDimension.vocabulary).toEqual(['FINANCE', 'CUSTOMER']);
     // Absent, not undefined-valued — `undefined` and absent differ over the wire.
     expect(Object.hasOwn(numeric as object, 'vocabulary')).toBe(false);
+    // Still one lookup, now across two dimensions.
     expect(repository.queryCounts.dimensionMembers).toBe(1);
   });
 
