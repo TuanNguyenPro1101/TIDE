@@ -137,6 +137,14 @@ export const SEED_IDS = {
     cashFundingNeed: '00000000-0000-4000-8000-000000000518',
     debtDrawdown: '00000000-0000-4000-8000-000000000519',
     debtClosing: '00000000-0000-4000-8000-000000000520',
+    objectiveCode: '00000000-0000-4000-8000-000000000521',
+    objectiveLevel1: '00000000-0000-4000-8000-000000000522',
+    objectiveLevel2: '00000000-0000-4000-8000-000000000523',
+    objectiveLevel3: '00000000-0000-4000-8000-000000000524',
+    objectiveTctLink: '00000000-0000-4000-8000-000000000525',
+    objectiveMeasure: '00000000-0000-4000-8000-000000000526',
+    objectiveDetail: '00000000-0000-4000-8000-000000000527',
+    objectiveTarget: '00000000-0000-4000-8000-000000000528',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
@@ -974,6 +982,34 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashFundingNeed,
         SEED_IDS.indicators.debtDrawdown,
         SEED_IDS.indicators.debtClosing,
+      ],
+    );
+    await client.query(
+      `INSERT INTO indicator (
+         indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, dimension_id
+       ) VALUES
+         ($1, $2, 'OBJ_CODE', 'Objective code', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($3, $2, 'OBJ_LEVEL_1', 'Objective level 1', 'NONE', 'INPUT_ONLY', 'MEMBER', $4),
+         ($5, $2, 'OBJ_LEVEL_2', 'Objective level 2', 'NONE', 'INPUT_ONLY', 'MEMBER', $6),
+         ($7, $2, 'OBJ_LEVEL_3', 'Objective level 3', 'NONE', 'INPUT_ONLY', 'MEMBER', $8),
+         ($9, $2, 'OBJ_TCT_LINK', 'TCT objective link', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($10, $2, 'OBJ_MEASURE', 'Objective measure', 'NONE', 'INPUT_ONLY', 'MEMBER', $11),
+         ($12, $2, 'OBJ_DETAIL', 'Objective detail', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($13, $2, 'OBJ_TARGET', 'Objective target', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
+      [
+        SEED_IDS.indicators.objectiveCode,
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.objectiveLevel1,
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.indicators.objectiveLevel2,
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.indicators.objectiveLevel3,
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.indicators.objectiveTctLink,
+        SEED_IDS.indicators.objectiveMeasure,
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.indicators.objectiveDetail,
+        SEED_IDS.indicators.objectiveTarget,
       ],
     );
     await client.query(
