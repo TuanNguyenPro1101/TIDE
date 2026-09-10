@@ -5,6 +5,17 @@ were answered as proposed and are now decisions **D43**, **D44** and **D45** in
 `founder docs/ENGINEERING-DECISIONS.md`. Changing anything below is an
 **Ask first** item, not a refactor.
 
+**Amended 2026-09-10, founder-authorised.** Two rows changed for the objective
+register — `record.business_key` and `indicator.value_type` gaining `'TEXT'`.
+The business design is `founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`, agreed
+with the founder across four rounds on 2026-09-09; this file is the table-level
+approval that `AGENTS.md`'s **Ask first** rule requires before a migration may be
+written, and it is recorded here rather than assumed. `indicator.dimension_id`
+and `value_type = 'MEMBER'` are **deliberately not approved yet**: nothing in the
+repository can read a dimension's members into a form today, so approving the
+column before the round that uses it would put an unusable shape in the schema.
+A brief review found that gap; it did not find itself.
+
 The schema lives in `migrations/0002`–`0008`, one file per layer plus a grants
 file. `test/schema.test.ts` verifies it against a real PostgreSQL — including
 that the revocations actually refuse writes, which was confirmed by removing
@@ -121,7 +132,7 @@ never a foreign key (D34).
 | `hierarchy_version` | `hv_id` PK, `code`, `status`, `valid_from`, `valid_to` | |
 | `entity_edge` | (`hv_id`, `child_entity_id`) PK, `parent_entity_id`, `ownership_pct`, `method` | The org tree, per version |
 | `period` | `period_id` PK, `grain`, `start_date`, `end_date`, `fiscal_year`, `is_closed`, `parent_period_id` | `grain ∈ DAY, MONTH, QUARTER, YEAR` (D15) |
-| `indicator` | `indicator_id` PK, `code`, `name`, `parent_id`, `agg_method` **NOT NULL**, `input_mode`, `value_type`, `unit`, `sign_convention` | `parent_id` set ⇒ system-computed, template may only READ (D9) |
+| `indicator` | `indicator_id` PK, `code`, `name`, `parent_id`, `agg_method` **NOT NULL**, `input_mode`, `value_type`, `unit`, `sign_convention` | `parent_id` set ⇒ system-computed, template may only READ (D9). `value_type` gains `'TEXT'` (approved 2026-09-10, `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §1.3): a qualitative indicator must be `agg_method = 'NONE'` and `input_mode = 'INPUT_ONLY'`, and never becomes a `fact_value` row. `'MEMBER'` and `indicator.dimension_id` are **not approved yet** — they arrive with the vocabulary round that owns their validator and their dropdown |
 | `scenario` | `scenario_id` PK, `kind`, `version_no` | `kind ∈ PLAN, ACTUAL, FORECAST` |
 | `currency` | `code` PK, `minor_unit`, `name` | |
 | `fx_rate` | (`from_ccy`, `to_ccy`, `period_id`, `rate_scenario`) PK, `rate`, `source` | D25 |
@@ -158,7 +169,7 @@ never a single stored number.
 |---|---|---|
 | `collection` | `collection_id` PK, `code`, `name`, `config` | `code` is `AGG`'s first argument. Admin configuration, no UI in Phase 1 (D12) |
 | `collection_field` | `field_id` PK, `collection_id`, `code`, `data_type`, `dimension_id`, `is_derived`, `expression` | `code` is `AGG`'s second argument. `Giá trị × Xác suất` is a derived field here, never an expression inside the call |
-| `record` | `record_id` PK, `collection_id`, `entity_id`, `period_id`, `dim_tuple_id`, `ingest_batch_id` | |
+| `record` | `record_id` PK, `collection_id`, `entity_id`, `period_id`, `dim_tuple_id`, `ingest_batch_id`, `business_key` | `business_key` NULL = a list (`AGG` sums many records at one coordinate); NOT NULL = a register, unique per `(tenant, collection, entity, period, business_key)`. Approved 2026-09-10 for the objective register, `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §1.2 |
 | `record_value` | (`record_id`, `field_id`) PK, `value_num`, `value_text`, `value_date`, `currency_code` | |
 | `ingest_batch` | `batch_id` PK, `source_kind`, `source_ref`, `file_id`, `checksum`, `row_count`, `loaded_by`, `loaded_at` | `source_kind ∈ FILE, DP_SYNC`. Every file enters here (D33, D35) |
 
