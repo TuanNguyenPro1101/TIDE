@@ -1,6 +1,6 @@
 # BRIEF-M2 — a collection may declare that its records are a register, not a list
 
-**Version 1.** Packages: `packages/db` (**danger zone**).
+**Version 2.** Packages: `packages/db` (**danger zone**).
 Rules that bind: `AGENTS.md` — the **Ask first** list (core data model), the
 danger-zone rule for `packages/db/`, *"every guard ships with a negative fixture
 that has been watched to fail"*, and *"is the decoy distinguishable?"*
@@ -9,22 +9,58 @@ Also binding: `packages/db/AGENTS.md` — hand-written numbered SQL, `-- up` and
 
 ## Revision
 
-This is **v1**, written against `a2ff145` on local `main`, the same revision as
-`BRIEF-M1`. **Run `git rev-list --count origin/main..HEAD` yourself.**
+This is **v2**, written against `e3f0fde` on local `main`, the same revision as
+`BRIEF-M1` v2. **Run `git rev-list --count origin/main..HEAD` yourself.**
 
-**M2 does not depend on M1** — different tables, no shared code. It may run in
-parallel in its own worktree, or after. It must not be folded into M1: two
-danger-zone migrations in one review is exactly the thing the danger-zone rule
-exists to prevent.
+A brief review returned **NO-GO on v1** with four findings against this brief,
+and all four held.
+
+**M2 runs after M1, never beside it.** v1 said the two were independent because
+they touch different tables. They are not independent in *execution*: both edit
+`packages/db/test/schema.test.ts`, both bind host port 5432
+(`docker-compose.yml:9`), and the db suite uses the fixed database `tide_test`
+and the cluster-global role `tide_app`
+(`packages/db/test/support/database.ts:11,39`). A second concurrent round either
+cannot bind the port or drops the first round's database and role underneath it.
+Start this round from a local `main` that already carries M1.
+
+They still must not be **folded into one round**: two danger-zone migrations in
+one review is what the danger-zone rule exists to prevent.
+
+**ERD approval, which v1 lacked.** `packages/db/AGENTS.md` puts *any new column*
+on the Ask-first list and says the ERD is approved before it is implemented.
+`packages/db/ERD.md` now carries `record.business_key`, dated 2026-09-10 and
+founder-authorised. Read that row before writing the migration.
 
 Design this round implements: `founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`
 §1.2. Read it before starting.
 
+## Changed from v1
+
+- **The deliberate break in Step 6 was inert.** v1 said to drop only the
+  `WHERE business_key IS NOT NULL` clause. That leaves `business_key` inside the
+  unique key, and PostgreSQL permits many NULLs in a unique index, so case 2
+  stayed green and the mutation never constructed the candidate the round exists
+  to reject. v2 replaces the index with the **coordinate-only** form instead.
+- **The fixture proved one scope instance, not the index's scope.** Every v1 case
+  used one tenant, collection, entity, period and tuple, so a partial
+  `UNIQUE (business_key)` alone — or one missing entity or period — passed
+  everything. That matters directly: the same objective key must be reusable by
+  27 entities and registered again every year. v2 adds four same-key inserts that
+  must all succeed.
+- **"May run in parallel with M1" was false**, see above.
+- **Acceptance is now fail-closed** (`M2_OUTCOME`), and the out-of-scope list no
+  longer forbids the round's own fixtures.
+- v1 called `record_agg_scope_idx` and `record_dim_tuple_idx` its "only indexes".
+  `record_id UUID PRIMARY KEY` also creates `record_pkey`. The substantive claim
+  — **no uniqueness on the coordinate** — is unchanged and correct.
+
 ## Why this round exists, and why the obvious constraint is wrong
 
-`record` has **no unique constraint of any kind** on its coordinate. Its only
-indexes are `record_agg_scope_idx` and `record_dim_tuple_idx`
-(`0004_record_store.sql:101-102`), both non-unique. So the objective register
+`record` has **no uniqueness of any kind on its coordinate**. `record_pkey`
+covers the surrogate `record_id`; the two explicit secondary indexes,
+`record_agg_scope_idx` and `record_dim_tuple_idx` (`0004_record_store.sql:101-102`),
+are non-unique. So the objective register
 would readmit the exact defect measured in Ban ATCL's own workbook: 47 of 493
 codes in Q1 and 60 of 442 in Q2 appear more than once, and a duplicated
 registration produces two identical rows on a form where nobody can tell them
@@ -111,8 +147,26 @@ describe('M2 — a collection may declare its records a register', () => {
   it('allows the same key under a different measure', async () => {
     await expect(insertRecord('TC-GS-01:LOI_NHUAN')).resolves.toBeDefined();
   });
+
+  // The scope cases. Without these, a partial UNIQUE (business_key) on its own —
+  // or one that omits entity, or period, or collection — passes everything
+  // above. The design requires the same objective key to be reusable by 27
+  // reporting units and registered again every year, so each of these four must
+  // succeed with the byte-identical key.
+  it('allows the same key for another entity, period, collection and tenant', async () => {
+    const KEY = 'TC-GS-01:DOANH_THU';
+    await expect(insertRecordAt({ entityId: otherEntityId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({ periodId: nextYearId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({ collectionId: otherCollectionId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({ tenantId: otherTenantId, businessKey: KEY })).resolves.toBeDefined();
+  });
 });
 ```
+
+`insertRecordAt` is `insertRecord` with one coordinate overridden. Create the
+second entity (`'U2'`), the `YEAR '2027'` period, a second collection
+(`'objective_other'`) and a second tenant in this `describe`'s own `beforeAll`, so
+no other test in the file changes what it runs against.
 
 `seeded.yearId` and `seeded.tupleId` come from the `seed()` helper at the top of
 `schema.test.ts` (the `YEAR '2026'` period at line 42 and the empty tuple at line
@@ -182,12 +236,28 @@ reports symmetry; the rollback in the suite applies the `-- down` cleanly.
   `apps/api/test/approved-write-paths.integration.test.ts:30-34` — inserts the
   duplicate, and requires the same `record_business_key_uq` failure.
 
-- [ ] **Step 6 — break it on purpose and watch case 2 go red.** Temporarily
-  change the index to the global form (drop the `WHERE` clause), re-run, and
-  confirm **case 2 fails while case 1 still passes**. Then restore the partial
-  form. **Paste both runs into the report.** This is the observation the round
-  exists to produce: it is the only evidence that the fixture can tell the
-  correct index from the plausible wrong one.
+- [ ] **Step 6 — build the actual wrong candidate and watch case 2 go red.**
+  Dropping only the `WHERE` clause **does not work** and v1 was wrong to ask for
+  it: `business_key` stays in the key, and PostgreSQL permits many NULLs in a
+  unique index, so case 2 stays green. Replace the index with the **coordinate-only**
+  form — the one this round exists to reject:
+
+```sql
+DROP INDEX record_business_key_uq;
+CREATE UNIQUE INDEX record_business_key_uq
+  ON record (tenant_id, collection_id, entity_id, period_id);
+```
+
+  Re-run. **Case 2 must fail while case 1 still passes.** Then restore the
+  specified index and confirm case 2 is green again. **Paste both runs.** This is
+  the observation the round exists to produce — it is the only evidence the
+  fixture can tell the correct index from the plausible wrong one.
+
+- [ ] **Step 6b — build the too-narrow candidate too.** Replace the index with
+  `ON record (tenant_id, business_key) WHERE business_key IS NOT NULL` and re-run.
+  **The scope case must fail.** Restore, confirm green, paste. Step 6 catches an
+  index that is too broad; this catches one that is too narrow, and the two
+  failures are what pin the column list.
 
 - [ ] **Step 7 — commit.**
 
@@ -198,14 +268,20 @@ git commit -m "feat(db): a collection may declare its records a register, not a 
 
 ## Acceptance — machine-readable block first
 
+Run every gate **again after the last edit**, not once per step.
+
 ```
+M2_OUTCOME=PASS|FAIL|BLOCKED     # PASS only when every field below is PASS or a
+                                 # pasted witness; BLOCKED if you stopped
 M2_MIGRATION=PASS|FAIL           # pnpm -F @tide/db test, full suite, up and down
 M2_MIGRATION_CHECK=PASS|FAIL     # pnpm migration-check
-M2_TYPECHECK=PASS|FAIL           # pnpm typecheck
-M2_LINT=PASS|FAIL                # pnpm lint
+M2_TYPECHECK=PASS|FAIL           # pnpm typecheck, after the last edit
+M2_LINT=PASS|FAIL                # pnpm lint, after the last edit
 M2_APP_ROLE=PASS|FAIL            # Step 5, refused as tide_app
-M2_WATCHED_RED_GLOBAL=<paste>    # Step 6, case 2 red under the global index
-M2_WATCHED_GREEN_PARTIAL=<paste> # Step 6, case 2 green under the partial index
+M2_SCOPE_CASE=PASS|FAIL          # all four same-key inserts accepted
+M2_RED_TOO_BROAD=<paste>         # Step 6, case 2 red under the coordinate-only index
+M2_RED_TOO_NARROW=<paste>        # Step 6b, scope case red under (tenant, business_key)
+M2_GREEN_RESTORED=<paste>        # both cases green again on the specified index
 M2_NO_RECORD_WRITERS=<paste>     # the grep from "Why this round exists"
 M2_UNPUSHED=<number>             # git rev-list --count origin/main..HEAD
 ```
@@ -213,8 +289,10 @@ M2_UNPUSHED=<number>             # git rev-list --count origin/main..HEAD
 ## Out of scope — do not touch
 
 - `indicator`, `cell_binding`, `commit.service.ts` — that is **round M1**.
-- Any writer of records. Nothing writes them today and nothing should start
-  here; the projection from an approved registration submission is **round M4**.
+- Any **production** writer of records. Nothing writes them today and nothing
+  should start here; the projection from an approved registration submission is
+  **round M4**. The fixture's own inserts are required by this round and are not
+  covered by this line.
 - `collection.config`. Opting in is done by setting `business_key`, not by a flag.
 - `AGG`, the resolver, `binding.repository.ts`.
 - Backfill, data migration, or anything touching `fact_value`.
