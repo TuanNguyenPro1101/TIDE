@@ -14,6 +14,7 @@ import type {
   IndicatorComponentRecord,
   IndicatorRecord,
   MaterialiseInput,
+  MemberValueRef,
   PersistedTemplateIssue,
   PlatformCallRecord,
   PlatformResolution,
@@ -217,7 +218,7 @@ export class PostgresBindingRepository implements BindingRepository {
     }
     const rows = await this.db
       .selectFrom('indicator')
-      .select(['indicator_id', 'code', 'parent_id', 'agg_method', 'input_mode', 'value_type', 'unit'])
+      .select(['indicator_id', 'code', 'parent_id', 'agg_method', 'input_mode', 'value_type', 'unit', 'dimension_id'])
       .where('tenant_id', '=', tenantId)
       .where('indicator_id', 'in', [...indicatorIds])
       .execute();
@@ -230,7 +231,39 @@ export class PostgresBindingRepository implements BindingRepository {
       inputMode: row.input_mode as IndicatorRecord['inputMode'],
       valueType: row.value_type as IndicatorRecord['valueType'],
       unit: row.unit,
+      dimensionId: row.dimension_id,
     }));
+  }
+
+  async findKnownMemberValues(
+    tenantId: string,
+    refs: readonly MemberValueRef[],
+  ): Promise<readonly MemberValueRef[]> {
+    if (refs.length === 0) {
+      return [];
+    }
+    // One batched query: the requested (dimension, code) coordinates are a
+    // VALUES list, and each is kept iff the tenant's vocabulary declares it.
+    // The EXISTS predicates are copied from the AGG member resolution in this
+    // file (the "JOIN dimension_member member ON member.dimension_id = ... AND
+    // member.tenant_id = ... AND member.code = ..." block): dimension, tenant,
+    // code — and no validity filter. dimension_member carries valid_from and
+    // valid_to, but nothing in the repository sets valid_to, so a validity
+    // predicate here would be a branch no fixture in this codebase ever takes.
+    const requested = sql.join(refs.map((ref) => sql`(${ref.dimensionId}::uuid, ${ref.code})`));
+    const rows = await sql<{ dimension_id: string; code: string }>`
+      SELECT req.dimension_id, req.code
+        FROM (VALUES ${requested}) AS req (dimension_id, code)
+       WHERE EXISTS (
+         SELECT 1
+           FROM dimension_member member
+          WHERE member.dimension_id = req.dimension_id
+            AND member.tenant_id = ${tenantId}
+            AND member.code = req.code
+       )
+    `.execute(this.db);
+
+    return rows.rows.map((row) => ({ dimensionId: row.dimension_id, code: row.code }));
   }
 
   async getIndicatorComponents(

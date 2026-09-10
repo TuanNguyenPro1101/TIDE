@@ -108,6 +108,7 @@ const indicators: readonly IndicatorRecord[] = [
     aggMethod: 'FIRST',
     inputMode: 'DERIVED_PLUS_ADJUSTMENT',
     valueType: 'MONEY',
+    dimensionId: null,
   },
   {
     indicatorId: IDS.childIndicator,
@@ -116,6 +117,7 @@ const indicators: readonly IndicatorRecord[] = [
     aggMethod: 'SUM',
     inputMode: 'DERIVED_ONLY',
     valueType: 'RATIO',
+    dimensionId: null,
   },
   {
     indicatorId: IDS.weightedIndicator,
@@ -125,6 +127,7 @@ const indicators: readonly IndicatorRecord[] = [
     inputMode: 'INPUT_ONLY',
     valueType: 'MONEY',
     unit: 'VND',
+    dimensionId: null,
   },
   {
     indicatorId: IDS.textIndicator,
@@ -133,6 +136,7 @@ const indicators: readonly IndicatorRecord[] = [
     aggMethod: 'NONE',
     inputMode: 'INPUT_ONLY',
     valueType: 'TEXT',
+    dimensionId: null,
   },
 ];
 
@@ -193,6 +197,8 @@ class CountingRepository implements BindingRepository {
   }
 
   async getIndicatorComponents(): Promise<readonly []> { return []; }
+
+  async findKnownMemberValues(): Promise<readonly []> { return []; }
 
   async getBindings(): Promise<readonly BindingRecord[]> {
     this.queryCounts.bindings += 1;

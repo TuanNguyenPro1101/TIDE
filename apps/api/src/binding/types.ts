@@ -135,8 +135,16 @@ export interface IndicatorRecord {
   readonly parentId: string | null;
   readonly aggMethod: IndicatorAggMethod;
   readonly inputMode: BindingInputMode;
-  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT';
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT' | 'MEMBER';
   readonly unit?: string | null;
+  /** Set only for a MEMBER indicator — the dimension its vocabulary comes from. */
+  readonly dimensionId: string | null;
+}
+
+/** One (dimension, code) coordinate in the member vocabulary. */
+export interface MemberValueRef {
+  readonly dimensionId: string;
+  readonly code: string;
 }
 
 export interface IndicatorComponentRecord {
@@ -154,7 +162,7 @@ export interface BindingRecord extends BindingDeclaration {
   readonly indicatorCode?: string;
   readonly periodOffset: number;
   readonly entityScope: BindingEntityScope;
-  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT';
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT' | 'MEMBER';
   /** D24 — the currency explicitly named by this binding, if any. */
   readonly currencyCode?: string | null;
   /** Indicator unit remains a display/default hint, not fact identity. */
@@ -242,6 +250,16 @@ export interface BindingRepository {
     tenantId: string,
     indicatorIds: readonly string[],
   ): Promise<readonly IndicatorComponentRecord[]>;
+  /**
+   * Of the given (dimension, code) coordinates, the ones the tenant's member
+   * vocabulary actually declares. One batched query — the objective form has up
+   * to 73 rows x 3 months of status cells, and a query per cell is 219 round
+   * trips per submit.
+   */
+  findKnownMemberValues(
+    tenantId: string,
+    refs: readonly MemberValueRef[],
+  ): Promise<readonly MemberValueRef[]>;
   getBindings(tvId: string, tenantId: string): Promise<readonly BindingRecord[]>;
   getPlatformCalls(tvId: string, tenantId: string): Promise<readonly PlatformCallRecord[]>;
   getSubmissionOverlay(input: {
