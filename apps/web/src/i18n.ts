@@ -680,7 +680,7 @@ export const resources = {
           draftCellInvalid: 'Không thể lưu ô số liệu này.',
           commentRequired: 'Bước trả lại hồ sơ bắt buộc phải có nhận xét.',
           minCashCommentRequired: 'Cần nhập nhận xét giải trình cho các tháng dưới định mức: {{periods}}.',
-          memberValueUnknown: 'Ô {{cell}} chứa giá trị "{{value}}" không thuộc danh mục đã khai báo.',
+          memberValueUnknown: 'Ô {{sheetName}}!{{cellRef}} chứa giá trị "{{value}}" không thuộc danh mục đã khai báo.',
           queueUnavailable: 'Hàng đợi xử lý hồ sơ tạm thời không khả dụng. Vui lòng thử lại sau.',
           submitContended: 'Hồ sơ đang bận do có thao tác đồng thời. Vui lòng thử lại.',
           submitAlreadyClaimed: 'Một lần gửi duyệt khác đã chiếm hồ sơ này. Hãy tải lại để xem trạng thái mới nhất.',
