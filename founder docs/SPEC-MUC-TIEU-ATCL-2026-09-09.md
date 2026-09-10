@@ -148,6 +148,13 @@ Hai luật hiện hành cộng lại cấm ô chữ, và **kho lưu không phả
 Nới CHECK thêm `'TEXT'`, `'DATE'`, `'MEMBER'`, và ở đường duyệt: binding có indicator phi số **không
 ghi vào `fact_value`** và **không gọi `numericValue`**.
 
+**Và một cột nữa, lộ ra khi viết kế hoạch chứ không phải khi thiết kế.** Validator ở dưới phải đối
+chiếu giá trị của một ô `MEMBER` với **danh mục nào**? `indicator` không có cột nào nói điều đó. Cần
+**`indicator.dimension_id`** — nullable, khoá ngoại tới `dimension`, kèm CHECK
+`((value_type = 'MEMBER') = (dimension_id IS NOT NULL))`. Đây là đúng cặp `collection_field` đã có
+sẵn (`0004:30-43`), sao chép chứ không phát minh. Thiếu nó thì validator không có gì để so — lỗ này
+lộ ra lúc viết Task 4 của `BRIEF-M1.md`.
+
 **Ô định tính vẫn bất biến như ô số, không cần cơ chế mới.** `0025` nói rõ `rendered_hash` là hash
 trên *"every cell the approved workbook rendered"* — trên **ô**, không phải trên fact. Trigger `0026`
 /`0027` khoá `submission_cell_value` sau khi hết `DRAFT`, và bộ dò trôi số hằng đêm phủ luôn.
@@ -342,7 +349,7 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 
 | Round | Nội dung | Vùng nguy hiểm |
 |---|---|---|
-| **1** | Nới `indicator.value_type` (+`agg_method='NONE'` CHECK) · commit bỏ qua binding phi số · validator `MEMBER` | **có** — migration + đường duyệt |
+| **1** | Nới `indicator.value_type` · thêm `indicator.dimension_id` · CHECK `agg_method='NONE'` · commit bỏ qua binding phi số · validator `MEMBER` · publish từ chối binding phi số ngoài `SELF` | **có** — migration + đường duyệt |
 | **2** | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
@@ -351,6 +358,11 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 
 Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc
 từng dòng. Mỗi round một brief tiếng Anh riêng, một worktree riêng, agent không bao giờ merge.
+
+**Đã viết (2026-09-10):** `BRIEF-M1.md` + `PROMPT-M1-IMPLEMENT.md` (terra, 5 task) và
+`BRIEF-M2.md` + `PROMPT-M2-IMPLEMENT.md` (luna, 1 task). Brief mang luôn kế hoạch từng bước —
+không có tài liệu kế hoạch thứ hai, vì hai bản mô tả cùng một round là chỗ một luật rẽ đôi.
+M1 và M2 **không phụ thuộc nhau**: khác bảng, không chung mã, chạy song song được ở hai worktree.
 
 ---
 
