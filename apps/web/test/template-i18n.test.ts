@@ -70,6 +70,7 @@ const publishMessageKeys = [
   'inputModeMismatch',
   'multiplePlatformCallsInCell',
   'platformFunctionUnsupported',
+  'qualitativeScopeInvalid',
   'writeDerivedOnly',
   'writeFormulaCell',
   'writeSourceInvalid',

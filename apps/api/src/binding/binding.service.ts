@@ -495,6 +495,18 @@ export class BindingService {
           tvId: input.tvId,
         }));
       }
+      // A qualitative indicator holds a sentence. entity_scope other than SELF
+      // means rolling it up — summing sentences. A CHECK cannot express this
+      // because it is cross-table, so it is refused here at publish.
+      if (!NUMERIC_VALUE_TYPES.has(indicator.valueType) && declaredEntityScope !== 'SELF') {
+        issues.push(issue({
+          code: 'BINDING_QUALITATIVE_SCOPE_INVALID',
+          messageKey: 'binding.publish.qualitativeScopeInvalid',
+          ...location,
+          params: { indicatorId: indicator.indicatorId, entityScope: declaredEntityScope },
+          tvId: input.tvId,
+        }));
+      }
       if (declaration.direction === 'WRITE' && declaration.sourceType !== 'INPUT' && declaration.sourceType !== 'ADJUSTMENT') {
         issues.push(issue({
           code: 'BINDING_WRITE_SOURCE_INVALID',

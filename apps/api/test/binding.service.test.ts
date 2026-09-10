@@ -38,6 +38,7 @@ const IDS = {
   readBinding: '00000000-0000-4000-8000-000000000009',
   adjustmentBinding: '00000000-0000-4000-8000-000000000010',
   weightedIndicator: '00000000-0000-4000-8000-000000000011',
+  textIndicator: '00000000-0000-4000-8000-000000000013',
 } as const;
 
 const evalContext: EvalContext = { today: '2026-01-31' };
@@ -124,6 +125,14 @@ const indicators: readonly IndicatorRecord[] = [
     inputMode: 'INPUT_ONLY',
     valueType: 'MONEY',
     unit: 'VND',
+  },
+  {
+    indicatorId: IDS.textIndicator,
+    code: 'INDICATOR_TEXT',
+    parentId: null,
+    aggMethod: 'NONE',
+    inputMode: 'INPUT_ONLY',
+    valueType: 'TEXT',
   },
 ];
 
@@ -419,6 +428,59 @@ describe('BindingService', () => {
     expect(repository.publishedBindings).toEqual(expect.arrayContaining([
       expect.objectContaining({ cellRef: 'B11', periodOffset: 3 }),
     ]));
+  });
+
+  it('blocks a qualitative binding published outside SELF scope', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await expect(service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [{
+        sheetName: 'S1',
+        cellRef: 'B10',
+        direction: 'WRITE',
+        indicatorId: IDS.textIndicator,
+        dimTupleId: IDS.tuple,
+        entityScope: 'CHILDREN',
+        inputMode: 'INPUT_ONLY',
+        sourceType: 'INPUT',
+        componentKey: 'explanation',
+      }],
+      publishedBy: 'author-1',
+    })).rejects.toBeInstanceOf(PublishValidationError);
+
+    expect(repository.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'BINDING_QUALITATIVE_SCOPE_INVALID', severity: 'ERROR' }),
+    ]));
+  });
+
+  it('allows the same qualitative binding at SELF scope', async () => {
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await service.publish({
+      tvId: IDS.tv,
+      workbook: workbook(),
+      bindings: [{
+        sheetName: 'S1',
+        cellRef: 'B10',
+        direction: 'WRITE',
+        indicatorId: IDS.textIndicator,
+        dimTupleId: IDS.tuple,
+        entityScope: 'SELF',
+        inputMode: 'INPUT_ONLY',
+        sourceType: 'INPUT',
+        componentKey: 'explanation',
+      }],
+      publishedBy: 'author-1',
+    });
+
+    expect(repository.version.status).toBe('PUBLISHED');
+    expect(repository.issues).toHaveLength(0);
   });
 
   it('blocks WEIGHTED at publish before a template can be used', async () => {
