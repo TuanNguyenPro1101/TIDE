@@ -365,6 +365,27 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 |---|---|---|
 | **1** ✅ | `indicator.value_type` nhận `'TEXT'` · hai CHECK (`agg_method='NONE'`, `input_mode='INPUT_ONLY'`) · **thôi gắn `numberFormat` cho ô định tính** · fixture grid chứng minh người gõ được chữ · commit bỏ qua binding định tính · publish từ chối binding định tính ngoài `SELF` | **có** — migration + đường duyệt |
 | **1b** | `'MEMBER'` · `indicator.dimension_id` · repository lộ `dimensionId` · validator từ vựng · catalogue lộ member · dropdown trong grid · i18n · `MEMBER_VALUE_UNKNOWN` | **có** — migration + `apps/api/src/data/` |
+
+**M1b bị chặn bởi một câu Ask first, và spike ngày 2026-09-10 đã trả lời phần đo được của nó.**
+`packages/grid` có mười gói Univer và **không gói nào là data-validation** — dropdown của Univer nằm ở
+`@univerjs/sheets-data-validation` và `-ui`, chưa cài. Kết quả tra registry, không cài gì, không đụng
+lockfile:
+
+| | |
+|---|---|
+| Hai gói đích ở `0.25.1` | **có**, cả hai **Apache-2.0** |
+| Phụ thuộc kéo theo | `protocol` · `data-validation` · `sheets-numfmt` · `sheets-formula-ui` — tất cả `0.25.1`, tất cả Apache-2.0; `icons@1.4.0` là **MIT** |
+| Đã có sẵn trong lockfile | `protocol` và `icons` — **đã là phụ thuộc gián tiếp rồi** |
+| Thực sự mới với cây | **ba** gói: `data-validation`, `sheets-numfmt`, `sheets-formula-ui` |
+| `licence-check` | mọi giấy phép đều nằm trong allowlist |
+| `dep-check` | cấm `@univerjs-pro/*`; đây là `@univerjs/*` |
+| Rule #7 | dropdown sống trong `packages/grid`, một trong hai gói được phép import Univer |
+| Đăng ký plugin | `native-instance.ts:212-214` (headless) và `:452-464` (browser) là một danh sách phẳng `univer.registerPlugin(...)` |
+
+**Chưa đo được, và em không đoán:** plugin có gắn được vào instance mình đang dựng không, và có chạy
+headless trong vitest không. Cái đó cần cài thật — tức là cần founder duyệt trước.
+
+**Quyết định của founder:** (a) thêm ba gói Univer OSS, hay (b) tự render từ vựng không dùng plugin.
 | **2** ✅ | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
