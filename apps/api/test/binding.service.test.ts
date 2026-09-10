@@ -559,6 +559,39 @@ describe('BindingService', () => {
     ]));
   });
 
+  // The seam between this package and packages/grid. The grid proves that a cell
+  // carrying a numberFormat has its text edits reverted; the cases above prove a
+  // numeric binding still gets its format. Neither proves the API withholds the
+  // format from a qualitative binding — and with the guard clause deleted the
+  // whole API suite stayed green, so this is the only assertion standing between
+  // a TEXT cell and a browser that refuses the words typed into it.
+  it('gives a qualitative binding no number format, while its numeric neighbour keeps one', async () => {
+    const repository = new CountingRepository();
+    repository.bindings = repository.bindings.map((binding) => (
+      binding.cellRef === 'B11'
+        ? {
+          ...binding,
+          indicatorId: IDS.textIndicator,
+          valueType: 'TEXT' as const,
+          inputMode: 'INPUT_ONLY' as const,
+          sourceType: 'INPUT' as const,
+          direction: 'WRITE' as const,
+        }
+        : binding
+    ));
+    const fileStore = new InMemoryWorkbookFileStore(new Map([['published-s1', workbook()]]));
+    const materialised = await new BindingService(repository, fileStore).materialise(materialiseInput());
+    const cells = materialised.def.sheets[0]?.cells ?? [];
+
+    const numeric = cells.find((cell) => cell.addr.row === 9 && cell.addr.col === 1);
+    const qualitative = cells.find((cell) => cell.addr.row === 10 && cell.addr.col === 1);
+
+    expect(numeric?.numberFormat).toBe('#,##0');
+    // Absent, not undefined-valued: the grid keys on the property existing.
+    expect(qualitative).toBeDefined();
+    expect(Object.hasOwn(qualitative as object, 'numberFormat')).toBe(false);
+  });
+
   it('pins fact resolution to the required watermark and keeps workbook cache read-only', async () => {
     const repository = new CountingRepository();
     const fileStore = new InMemoryWorkbookFileStore(new Map([
