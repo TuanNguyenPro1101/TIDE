@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 
 import { readAuditChain, verifyAuditChain } from '../src/audit-chain';
-import { rollbackMigrations, runMigrations } from '../src/migrate';
+import { loadMigrations, rollbackMigrations, runMigrations } from '../src/migrate';
 import { resetTestDatabase, testConnectionString, testPool } from './support/database';
 
 const migrationDirectory = path.join(__dirname, '../migrations');
@@ -134,7 +134,14 @@ describe('D13 — the verifier reproduces the hashes PostgreSQL wrote', () => {
   }, 60_000);
 
   it('restores the session-dependent preimage when 0028 is rolled back', async () => {
-    await rollbackMigrations({ connectionString: testConnectionString(), migrationDirectory, steps: 1 });
+    // 0028 is the migration under test. A fixed step count silently retargets
+    // whatever migration is newest once one lands after 0028, so roll back
+    // exactly as far as 0028 — including any later migrations, which are
+    // unrelated to audit_log and re-applied in the finally below.
+    const migrations = await loadMigrations(migrationDirectory);
+    const stepsTo0028 = migrations.length
+      - migrations.findIndex((migration) => migration.version === '0028_audit_preimage_is_session_independent');
+    await rollbackMigrations({ connectionString: testConnectionString(), migrationDirectory, steps: stepsTo0028 });
     try {
       await pool.query(
         `INSERT INTO audit_log (tenant_id, actor, action, object_type, object_id, payload)

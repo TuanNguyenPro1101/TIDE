@@ -3,6 +3,7 @@ import { HorizontalAlign, LocaleType, Univer, UniverInstanceType } from '@univer
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import '@univerjs/sheets/facade';
 import { describe, expect, it } from 'vitest';
+import type { CellValue } from '@tide/calc-engine';
 import { collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
@@ -211,5 +212,62 @@ describe('native grid workbook adapter', () => {
     };
 
     expect(readCellValue(range, false)).toBe('calculated display');
+  });
+
+  // M1 — a qualitative cell reaches the grid with no numberFormat, and the
+  // words a person types survive. The api round suppresses the format
+  // (binding.service.ts NUMERIC_VALUE_TYPES); this proves the grid honours it.
+  const QUALITATIVE_WITNESS = 'Đơn vị đã hoàn thành 3/5 hạng mục';
+
+  it('keeps a typed sentence in a cell that declares no number format', () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [{ addr: { sheet: 'S1', row: 0, col: 1 }, value: null }],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    const range = api.getActiveWorkbook()?.getSheetByName('S1')?.getRange(0, 1);
+    const previous = new Map<string, CellValue>([['S1:0:1', null]]);
+
+    range?.setValue(QUALITATIVE_WITNESS);
+    const changes = collectCellChanges(api, workbookDef, new Map(), previous);
+
+    expect(readCellValue(range, false)).toBe(QUALITATIVE_WITNESS);
+    expect(changes).toEqual([{ addr: { sheet: 'S1', row: 0, col: 1 }, value: QUALITATIVE_WITNESS }]);
+
+    univer.dispose();
+  });
+
+  // The control, and the reason this task exists: with a number format the same
+  // input is reverted. If this case ever goes green, the suppression in the api
+  // round has stopped mattering and the round's whole point is gone.
+  it('reverts the same sentence when the cell declares a number format', () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [{ addr: { sheet: 'S1', row: 0, col: 1 }, value: 0, numberFormat: '@' }],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    const range = api.getActiveWorkbook()?.getSheetByName('S1')?.getRange(0, 1);
+    const numericFormats = new Map([['S1:0:1', '@']]);
+    const previous = new Map<string, CellValue>([['S1:0:1', 0]]);
+
+    range?.setValue(QUALITATIVE_WITNESS);
+    const changes = collectCellChanges(api, workbookDef, numericFormats, previous);
+
+    expect(readCellValue(range, true, '@')).not.toBe(QUALITATIVE_WITNESS);
+    expect(changes).toEqual([]);
+
+    univer.dispose();
   });
 });

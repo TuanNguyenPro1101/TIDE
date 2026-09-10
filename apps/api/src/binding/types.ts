@@ -135,7 +135,7 @@ export interface IndicatorRecord {
   readonly parentId: string | null;
   readonly aggMethod: IndicatorAggMethod;
   readonly inputMode: BindingInputMode;
-  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT';
   readonly unit?: string | null;
 }
 
@@ -154,7 +154,7 @@ export interface BindingRecord extends BindingDeclaration {
   readonly indicatorCode?: string;
   readonly periodOffset: number;
   readonly entityScope: BindingEntityScope;
-  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+  readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT';
   /** D24 — the currency explicitly named by this binding, if any. */
   readonly currencyCode?: string | null;
   /** Indicator unit remains a display/default hint, not fact identity. */
@@ -162,6 +162,15 @@ export interface BindingRecord extends BindingDeclaration {
   /** D52 - the template's standing explanation, when one exists. */
   readonly adjustmentReason?: string | null;
 }
+
+/**
+ * The value types that have a home in fact_value, whose value_num is
+ * NUMERIC(38,9) NOT NULL. Everything else is a qualitative cell: typed by a
+ * person, frozen by the 0027 trigger, covered by 0025's render hash, and never
+ * a fact.
+ */
+export const NUMERIC_VALUE_TYPES: ReadonlySet<BindingRecord['valueType']> =
+  new Set(['MONEY', 'RATIO', 'QUANTITY', 'COUNT']);
 
 export interface PlatformCallRecord {
   readonly callId: string;

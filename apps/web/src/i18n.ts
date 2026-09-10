@@ -744,6 +744,7 @@ export const resources = {
           bandAnchorInvalid: 'Ô neo của dải liên kết không hợp lệ.',
           bandAxisDuplicate: 'Dải liên kết chỉ được thay đổi mỗi thuộc tính một lần.',
           bandOverlap: 'Các dải liên kết chồng lấn tại {{cell}}: {{firstBand}} và {{secondBand}}.',
+          qualitativeScopeInvalid: 'Chỉ tiêu định tính chỉ được liên kết ở phạm vi đơn vị của hồ sơ, không thể tổng hợp lên đơn vị cấp trên hay đơn vị con.',
           aggMethodUnsupported: 'Phương pháp tổng hợp của chỉ tiêu chưa được hỗ trợ.',
           bindingAddressDuplicate: 'Địa chỉ ô bị khai báo nhiều lần.',
           bindingAddressInvalid: 'Địa chỉ ô không hợp lệ.',

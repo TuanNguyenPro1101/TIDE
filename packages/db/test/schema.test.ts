@@ -842,6 +842,33 @@ describe('D50 — a bound cell addresses one component', () => {
   });
 });
 
+describe('M1 — an indicator may be qualitative', () => {
+  const insertIndicator = (code: string, agg: string, mode: string, type: string) => pool.query(
+    `INSERT INTO indicator (tenant_id, code, name, agg_method, input_mode, value_type)
+     VALUES ($1, $2, $2, $3, $4, $5)`,
+    [seeded.tenantId, code, agg, mode, type],
+  );
+
+  it('accepts a TEXT indicator that aggregates nothing and is typed by a person', async () => {
+    await expect(insertIndicator('OBJ_EXPLANATION', 'NONE', 'INPUT_ONLY', 'TEXT')).resolves.toBeDefined();
+  });
+
+  it('refuses a qualitative indicator that claims an aggregation', async () => {
+    await expect(insertIndicator('OBJ_BAD_AGG', 'SUM', 'INPUT_ONLY', 'TEXT'))
+      .rejects.toThrow(/indicator_qualitative_is_not_aggregated/i);
+  });
+
+  it('refuses a qualitative indicator that is not INPUT_ONLY', async () => {
+    await expect(insertIndicator('OBJ_BAD_MODE', 'NONE', 'DERIVED_PLUS_ADJUSTMENT', 'TEXT'))
+      .rejects.toThrow(/indicator_qualitative_is_input_only/i);
+  });
+
+  it('leaves numeric indicators alone', async () => {
+    await expect(insertIndicator('CASH_STILL_FINE', 'SUM', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY'))
+      .resolves.toBeDefined();
+  });
+});
+
 describe('rollback', () => {
   it('rolls every migration back and applies them again', async () => {
     // A `-- down` that has never run is not a rollback. Every migration in

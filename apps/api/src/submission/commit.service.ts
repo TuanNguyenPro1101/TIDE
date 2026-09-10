@@ -18,6 +18,7 @@ import {
 
 import { BindingService } from '../binding/binding.service';
 import { PublishedWorkbookCache } from '../binding/file-store';
+import { NUMERIC_VALUE_TYPES } from '../binding/types';
 import type {
   AdjustmentMaterialisation,
   BindingRecord,
@@ -348,6 +349,20 @@ function factsFromCalculation(
     } else if (binding.direction === 'READ' && binding.sourceType === 'DERIVED') {
       sourceType = 'DERIVED';
     } else {
+      continue;
+    }
+
+    // A qualitative binding carries the unit's own words. fact_value.value_num
+    // is NUMERIC(38,9) NOT NULL, so there is no coordinate for it — and it needs
+    // none: 0027 freezes the cell outside DRAFT/RETURNED and 0025's
+    // rendered_hash covers every cell the approved workbook rendered.
+    //
+    // This skip also bypasses the component-key, period, adjustment-reason and
+    // currency machinery below, which is safe only because
+    // indicator_qualitative_is_input_only forbids a qualitative ADJUSTMENT or
+    // DERIVED binding at the database. If that constraint is ever relaxed, this
+    // early exit becomes wrong.
+    if (!NUMERIC_VALUE_TYPES.has(binding.valueType)) {
       continue;
     }
 
