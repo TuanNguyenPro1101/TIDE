@@ -735,6 +735,37 @@ export class BindingService {
 
     const bindings = await this.repository.getBindings(input.tvId, version.tenantId);
     const calls = await this.repository.getPlatformCalls(input.tvId, version.tenantId);
+
+    // A MEMBER cell offers its dimension's catalogue as a grid dropdown (M1c).
+    // Resolve the dimensions of the MEMBER bindings once, then one batched
+    // listDimensionMembers — never a query per cell, and a hundred-row register
+    // holds a hundred MEMBER cells of the same indicator.
+    const memberIndicatorIds = [...new Set(
+      bindings.filter((binding) => binding.valueType === 'MEMBER').map((binding) => binding.indicatorId),
+    )];
+    const dimensionByMemberIndicator = new Map(
+      (memberIndicatorIds.length === 0
+        ? []
+        : await this.repository.getIndicators(version.tenantId, memberIndicatorIds))
+        .map((indicator) => [indicator.indicatorId, indicator.dimensionId] as const),
+    );
+    const memberDimensionIds = [...new Set(
+      [...dimensionByMemberIndicator.values()].filter((id): id is string => id !== null),
+    )];
+    const codesByDimension = new Map<string, string[]>();
+    for (const member of memberDimensionIds.length === 0
+      ? []
+      : await this.repository.listDimensionMembers(version.tenantId, memberDimensionIds)) {
+      const codes = codesByDimension.get(member.dimensionId) ?? [];
+      codes.push(member.code);
+      codesByDimension.set(member.dimensionId, codes);
+    }
+    const vocabularyByIndicator = new Map<string, readonly string[]>();
+    for (const [indicatorId, dimensionId] of dimensionByMemberIndicator) {
+      const codes = dimensionId === null ? undefined : codesByDimension.get(dimensionId);
+      if (codes !== undefined) vocabularyByIndicator.set(indicatorId, codes);
+    }
+
     const resolution = await this.repository.resolveBindings({
       tenantId: version.tenantId,
       entityId: input.entityId,
@@ -889,6 +920,9 @@ export class BindingService {
           locked: !editableNow,
           ...(binding && cell.numberFormat === undefined && isNumericValueType(binding.valueType)
             ? { numberFormat: NUMBER_FORMATS[binding.valueType] }
+            : {}),
+          ...(binding && vocabularyByIndicator.has(binding.indicatorId)
+            ? { vocabulary: vocabularyByIndicator.get(binding.indicatorId) }
             : {}),
         };
       }),

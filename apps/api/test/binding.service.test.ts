@@ -192,7 +192,11 @@ class CountingRepository implements BindingRepository {
     facts: 0,
     submissionOverlay: 0,
     platformFamilies: 0,
+    dimensionMembers: 0,
   };
+
+  /** Codes returned for any dimension asked for, in this fixed order. */
+  dimensionCatalogue: readonly string[] = [];
 
   async withTransaction<T>(callback: (repository: BindingRepository) => Promise<T>): Promise<T> {
     return callback(this);
@@ -215,7 +219,13 @@ class CountingRepository implements BindingRepository {
 
   async findKnownMemberValues(): Promise<readonly []> { return []; }
 
-  async listDimensionMembers(): Promise<readonly []> { return []; }
+  async listDimensionMembers(
+    _tenantId: string,
+    dimensionIds: readonly string[],
+  ): Promise<readonly { dimensionId: string; code: string }[]> {
+    this.queryCounts.dimensionMembers += 1;
+    return dimensionIds.flatMap((dimensionId) => this.dimensionCatalogue.map((code) => ({ dimensionId, code })));
+  }
 
   async getBindings(): Promise<readonly BindingRecord[]> {
     this.queryCounts.bindings += 1;
@@ -710,6 +720,40 @@ describe('BindingService', () => {
     expect(Object.hasOwn(qualitative as object, 'numberFormat')).toBe(false);
   });
 
+  // M1c — a MEMBER cell carries its dimension's catalogue as `vocabulary`, in
+  // catalogue order; a non-MEMBER cell carries none; and a register with many
+  // MEMBER cells of one indicator costs one dimension lookup, not one per cell.
+  it('attaches a MEMBER cell its dimension catalogue in a single batched lookup', async () => {
+    const repository = new CountingRepository();
+    repository.dimensionCatalogue = ['DONE', 'WIP', 'BLOCKED'];
+    const base = repository.bindings[0]!;
+    repository.bindings = [
+      { ...base, cellRef: 'B10', bindingId: IDS.readBinding, indicatorId: IDS.indicator,
+        direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'amount', valueType: 'MONEY' },
+      { ...base, cellRef: 'B11', bindingId: IDS.adjustmentBinding, indicatorId: IDS.memberIndicator,
+        direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'status', valueType: 'MEMBER' },
+      { ...base, cellRef: 'B12', bindingId: IDS.tupleRowA, indicatorId: IDS.memberIndicator,
+        direction: 'WRITE', sourceType: 'INPUT', inputMode: 'INPUT_ONLY', componentKey: 'status', valueType: 'MEMBER' },
+    ];
+    const wb: WorkbookDef = { sheets: [{ name: 'S1', cells: [
+      { addr: address('S1', 9, 1), value: null },
+      { addr: address('S1', 10, 1), value: null },
+      { addr: address('S1', 11, 1), value: null },
+    ] }] };
+    const fileStore = new InMemoryWorkbookFileStore(new Map([['published-s1', wb]]));
+    const materialised = await new BindingService(repository, fileStore).materialise(materialiseInput());
+    const cells = materialised.def.sheets[0]?.cells ?? [];
+    const numeric = cells.find((cell) => cell.addr.row === 9 && cell.addr.col === 1);
+    const member1 = cells.find((cell) => cell.addr.row === 10 && cell.addr.col === 1) as { vocabulary?: readonly string[] };
+    const member2 = cells.find((cell) => cell.addr.row === 11 && cell.addr.col === 1) as { vocabulary?: readonly string[] };
+
+    expect(member1.vocabulary).toEqual(['DONE', 'WIP', 'BLOCKED']);
+    expect(member2.vocabulary).toEqual(['DONE', 'WIP', 'BLOCKED']);
+    // Absent, not undefined-valued — `undefined` and absent differ over the wire.
+    expect(Object.hasOwn(numeric as object, 'vocabulary')).toBe(false);
+    expect(repository.queryCounts.dimensionMembers).toBe(1);
+  });
+
   it('pins fact resolution to the required watermark and keeps workbook cache read-only', async () => {
     const repository = new CountingRepository();
     const fileStore = new InMemoryWorkbookFileStore(new Map([
@@ -821,6 +865,8 @@ describe('BindingService', () => {
       facts: 1,
       submissionOverlay: 1,
       platformFamilies: 0,
+      // A workbook with no MEMBER binding pays nothing for the vocabulary lookup.
+      dimensionMembers: 0,
     });
   });
 });
