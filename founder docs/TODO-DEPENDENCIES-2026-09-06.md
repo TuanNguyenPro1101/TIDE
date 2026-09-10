@@ -10,7 +10,35 @@ khác. Mục 2 trống được một ngày; vòng rà soát tám agent ngày **
 lại nó với đúng một mục — `D7-GAP-2`, danger zone, founder xếp vào backlog 2b —
 và đóng sáu mục khác tại chỗ.
 
-**Trạng thái mã nguồn — 2026-09-10, sau vòng M1b và M3.** `origin/main` ở
+**Trạng thái mã nguồn — 2026-09-10, sau vòng M1b, M3 và M1c.** `origin/main` ở
+**`370ce48`**, run `34458725446` **xanh cả bốn job**.
+
+```
+validate                  11m04s   trần 30   biên 18m56s   (3a60a7a: 10m50s)
+images                     1m57s   trần 20   biên 18m03s   (3a60a7a:  1m56s)
+Gate 1 fixture + browser   6m32s   trần 30   biên 23m28s   (3a60a7a:  6m25s)
+Kubernetes delivery path  17m13s   trần 30   biên 12m47s   (3a60a7a: 15m19s)
+```
+
+**Delivery tăng ba lần liên tiếp và đây không còn là nhiễu:**
+`14m13s → 15m19s → 17m13s`. Biên đi từ 15m47s xuống **12m47s** — mất ba phút
+headroom trong hai lần chạy, và nó là job mỏng nhất.
+
+**Toàn bộ phần tăng nằm trong đúng một step.** Đo theo step của job:
+`Run end-to-end delivery test` **910s → 1024s** (+114s); `Set up job`,
+`Check out source`, `Install pinned Helm`, `Install pinned k3d` đều không đổi
+(0–4s). Nên nguyên nhân nằm **trong script**, không phải ở khâu dựng runner.
+
+**Chưa quy trách nhiệm.** Giả thuyết hợp lý nhất là M1c thêm ba gói Univer vào
+`packages/grid`, mà web image gói chúng vào bundle — nhưng chưa đo trước-sau
+trên cùng một máy, và đó đúng là vết sẹo đã ghi: *"đừng đổ lỗi cho thay đổi của
+chính mình khi một gate đỏ, cho tới khi đã đo trước và sau trên cùng máy."*
+Phép đo rẻ tiếp theo: cho `delivery-test.sh` in mốc thời gian giữa các pha
+(build image · dựng cluster · push · helm · probe), rồi một lần chạy nữa là biết
+ba phút đi đâu. **Nếu delivery chạm 25m thì dừng thêm chân mới cho tới khi đo
+xong.**
+
+**Trạng thái trước đó — 2026-09-10, sau vòng M1b và M3.** `origin/main` ở
 **`3a60a7a`**, run `34438357667` **xanh cả bốn job** — lần chạy CI đầu tiên
 chạm `0029` và `0030` trong cluster thật và trong image amd64 gốc. Local `main`
 ở `2f98d90` với **14 commit chưa push**; cây làm việc sạch, không worktree kỹ
