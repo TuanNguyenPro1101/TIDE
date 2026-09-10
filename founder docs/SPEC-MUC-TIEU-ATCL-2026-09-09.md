@@ -145,8 +145,9 @@ Hai luật hiện hành cộng lại cấm ô chữ, và **kho lưu không phả
 - `commit.service.ts:191` — `numericValue()` ném `VALUE_INVALID` với bất cứ thứ gì không phải số hữu
   hạn, và mọi binding `WRITE`/`INPUT` đi qua nó lúc duyệt.
 
-Nới CHECK thêm `'TEXT'`, `'DATE'`, `'MEMBER'`, và ở đường duyệt: binding có indicator phi số **không
-ghi vào `fact_value`** và **không gọi `numericValue`**.
+Nới CHECK thêm `'TEXT'`, và ở đường duyệt: binding có indicator định tính **không ghi vào
+`fact_value`** và **không gọi `numericValue`**. (`'MEMBER'` sang M1b, `'DATE'` bỏ — xem ba đính chính
+ngay dưới.)
 
 **Ba đính chính, do vòng review brief tìm ra ngày 2026-09-10.** Review trả `NO-GO` cho cả hai brief
 với **mười một blocker**, và cả mười một đều đứng khi mở file kiểm lại.
