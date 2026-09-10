@@ -363,9 +363,9 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 
 | Round | Nội dung | Vùng nguy hiểm |
 |---|---|---|
-| **1** | `indicator.value_type` nhận `'TEXT'` · hai CHECK (`agg_method='NONE'`, `input_mode='INPUT_ONLY'`) · **thôi gắn `numberFormat` cho ô định tính** · fixture grid chứng minh người gõ được chữ · commit bỏ qua binding định tính · publish từ chối binding định tính ngoài `SELF` | **có** — migration + đường duyệt |
+| **1** ✅ | `indicator.value_type` nhận `'TEXT'` · hai CHECK (`agg_method='NONE'`, `input_mode='INPUT_ONLY'`) · **thôi gắn `numberFormat` cho ô định tính** · fixture grid chứng minh người gõ được chữ · commit bỏ qua binding định tính · publish từ chối binding định tính ngoài `SELF` | **có** — migration + đường duyệt |
 | **1b** | `'MEMBER'` · `indicator.dimension_id` · repository lộ `dimensionId` · validator từ vựng · catalogue lộ member · dropdown trong grid · i18n · `MEMBER_VALUE_UNKNOWN` | **có** — migration + `apps/api/src/data/` |
-| **2** | `record.business_key` + partial unique index | **có** — migration |
+| **2** ✅ | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
 | **5** | Bộ sinh template kết quả | không |
@@ -373,6 +373,16 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 
 Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc
 từng dòng. Mỗi round một brief tiếng Anh riêng, một worktree riêng, agent không bao giờ merge.
+
+**Đã merge vào `main` (2026-09-10).** M1 = `2d47c5b` (6 commit), M2 = `f9a93a5` (1 commit). Mọi gate
+xanh trên máy này sau khi merge: db 97 · api 393 · grid 25 · web 128 · lint · typecheck ·
+migration-check 30 migration.
+
+**Một lỗ em tự tìm ra khi verify, và tự vá — `e8b58d6`.** Chính điểm của round M1 không có guard nào:
+em xoá hẳn `&& isNumericValueType(binding.valueType)` khỏi `binding.service.ts` và **cả 392 test API
+vẫn xanh**. Test grid chứng minh ô có format thì bị hoàn tác; suite API chứng minh ô số vẫn giữ
+format; **không gì chứng minh API không gắn format cho ô định tính** — đúng mối nối `AGENTS.md` cảnh
+báo: hai guard mỗi cái chứng minh một nửa sợi xích. Đã watched red rồi watched green.
 
 **Đã viết (2026-09-10):** `BRIEF-M1.md` **v2**, `BRIEF-M2.md` **v2**, và **một** prompt chung
 `PROMPT-M1-M2-IMPLEMENT.md` — founder giao một model làm tuần tự. Brief mang luôn kế hoạch từng bước;
