@@ -58,6 +58,12 @@ export const materialisedCellSchema = z.object({
   value: materialisedCellValueSchema,
   locked: z.boolean(),
   numberFormat: z.string().optional(),
+  /**
+   * Codes a MEMBER cell accepts, in catalogue order. Derived from the binding's
+   * dimension at materialisation (M1c) — never authored, so `publishCellSchema`
+   * carries no equivalent. The server still refuses an unknown code at submit.
+   */
+  vocabulary: z.array(z.string()).optional(),
   binding: materialisedCellBindingSchema.optional(),
 });
 
