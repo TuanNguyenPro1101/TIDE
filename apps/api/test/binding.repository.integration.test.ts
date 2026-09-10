@@ -746,4 +746,52 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
     const asTenant2 = await repository.findKnownMemberValues(tenant2, [{ dimensionId: dimA, code: 'Đạt' }]);
     expect(asTenant2).toEqual([]);                                                       // right code and dimension, foreign tenant
   }, 60_000);
+
+  it('lists a dimension\'s catalogue for its own tenant only, and batches many dimensions', async () => {
+    const dimA = randomUUID();
+    const dimB = randomUUID();
+    const tenant2 = randomUUID();
+    const dimA2 = randomUUID();
+
+    await sql`
+      INSERT INTO dimension (dimension_id, tenant_id, code, name) VALUES
+        (${dimA}::uuid, ${SEED_IDS.tenant}::uuid, 'm1c_dim_a', 'Dimension A'),
+        (${dimB}::uuid, ${SEED_IDS.tenant}::uuid, 'm1c_dim_b', 'Dimension B')
+    `.execute(database);
+    await sql`INSERT INTO tenant (tenant_id, code, name) VALUES (${tenant2}::uuid, 'M1C_T2', 'Second tenant')`
+      .execute(database);
+    await sql`INSERT INTO dimension (dimension_id, tenant_id, code, name)
+              VALUES (${dimA2}::uuid, ${tenant2}::uuid, 'm1c_dim_a', 'Dimension A for tenant 2')`
+      .execute(database);
+    // tenant2 genuinely holds 'm1c_alpha' under its own dimension, so the
+    // tenant boundary has something to hide ("a subject that has something to
+    // hide"). Codes are ASCII so the catalogue-order assertion is stable
+    // regardless of the database's text collation.
+    await sql`
+      INSERT INTO dimension_member (dimension_id, tenant_id, code, name) VALUES
+        (${dimA}::uuid,  ${SEED_IDS.tenant}::uuid, 'm1c_bravo', 'Bravo'),
+        (${dimA}::uuid,  ${SEED_IDS.tenant}::uuid, 'm1c_alpha', 'Alpha'),
+        (${dimB}::uuid,  ${SEED_IDS.tenant}::uuid, 'm1c_charlie', 'Charlie'),
+        (${dimA2}::uuid, ${tenant2}::uuid,          'm1c_alpha', 'Alpha under tenant 2')
+    `.execute(database);
+
+    // 1 — dimension A's codes, for the seeded tenant, in catalogue order.
+    expect(await repository.listDimensionMembers(SEED_IDS.tenant, [dimA])).toEqual([
+      { dimensionId: dimA, code: 'm1c_alpha' },
+      { dimensionId: dimA, code: 'm1c_bravo' },
+    ]);
+
+    // 2 — asking as the second tenant for dimension A returns nothing, even
+    // though that tenant holds the same code under its own dimension.
+    expect(await repository.listDimensionMembers(tenant2, [dimA])).toEqual([]);
+
+    // 3 — a request naming two dimensions returns both, not one.
+    const both = await repository.listDimensionMembers(SEED_IDS.tenant, [dimA, dimB]);
+    expect(both).toEqual(expect.arrayContaining([
+      { dimensionId: dimA, code: 'm1c_alpha' },
+      { dimensionId: dimA, code: 'm1c_bravo' },
+      { dimensionId: dimB, code: 'm1c_charlie' },
+    ]));
+    expect(both).toHaveLength(3);
+  }, 60_000);
 });

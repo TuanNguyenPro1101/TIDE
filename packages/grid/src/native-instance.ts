@@ -1,19 +1,25 @@
 import { FUniver } from '@univerjs/core/facade';
 import { HorizontalAlign, InterceptorEffectEnum, LocaleType, numfmt, Univer, UniverInstanceType } from '@univerjs/core';
+import { UniverDataValidationPlugin } from '@univerjs/data-validation';
 import viDesign from '@univerjs/design/locale/vi-VN';
 import { UniverDocsPlugin } from '@univerjs/docs';
 import { RichTextEditor, UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import viDocsUi from '@univerjs/docs-ui/locale/vi-VN';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
-import { AFTER_CELL_EDIT, BEFORE_CELL_EDIT, INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
+import { AFTER_CELL_EDIT, BEFORE_CELL_EDIT, deserializeListOptions, INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
 import {
   FormulaCalculationSessionController,
   TriggerCalculationController,
   UniverSheetsFormulaPlugin,
 } from '@univerjs/sheets-formula';
 import '@univerjs/sheets-formula/facade';
-import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, SetScrollRelativeCommand, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import { UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validation';
+import '@univerjs/sheets-data-validation/facade';
+// `@univerjs/sheets-data-validation-ui` is loaded dynamically inside mount: its
+// module body touches Path2D, which is a render-surface API the jsdom test
+// environment does not provide. The model plugins above are headless-safe.
+import { EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, HoverManagerService, SetScrollRelativeCommand, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import viSheetsUi from '@univerjs/sheets-ui/locale/vi-VN';
 import { ComponentManager, UniverUIPlugin } from '@univerjs/ui';
 import viUi from '@univerjs/ui/locale/vi-VN';
@@ -326,6 +332,43 @@ export async function protectLockedCells(api: NativeApi, workbook: WorkbookDef):
   }
 }
 
+interface FDataValidationBuilderLike {
+  requireValueInList(values: string[]): FDataValidationBuilderLike;
+  setAllowBlank(allowBlank: boolean): FDataValidationBuilderLike;
+  setOptions(options: { readonly showErrorMessage?: boolean }): FDataValidationBuilderLike;
+  build(): unknown;
+}
+
+type MemberValidationApi = NativeApi & {
+  newDataValidation(): FDataValidationBuilderLike;
+};
+
+/**
+ * A MEMBER cell offers its catalogue as a Univer list rule. The server is the
+ * control — M1b refuses an unknown code at submit — so this is convenience, not
+ * enforcement. `allowBlank` stays true because M1b skips a blank member cell on
+ * purpose (a unit with 20 objectives leaves 80 rows empty). `showErrorMessage`
+ * is false: `packages/grid` carries no i18n and the localised refusal already
+ * lives on the submit path (rule #10).
+ */
+export async function applyMemberValidations(api: MemberValidationApi, workbook: WorkbookDef): Promise<void> {
+  for (const sheet of workbook.sheets) {
+    const nativeSheet = api.getActiveWorkbook()?.getSheetByName(sheet.name);
+    for (const cell of sheet.cells) {
+      if (cell.vocabulary === undefined) continue;
+      const range = nativeSheet?.getRange(cell.addr.row, cell.addr.col) as
+        (NativeRange & { setDataValidation(rule: unknown): unknown }) | undefined;
+      if (range === undefined) continue;
+      const rule = api.newDataValidation()
+        .requireValueInList([...cell.vocabulary])
+        .setAllowBlank(true)
+        .setOptions({ showErrorMessage: false })
+        .build();
+      range.setDataValidation(rule);
+    }
+  }
+}
+
 export function readCellValue(
   range: { getValue(): unknown; getRawValue(): unknown } | undefined,
   numeric: boolean,
@@ -427,21 +470,25 @@ export function createNativeGridInstance(): GridInstance {
     ) {
       disposed = false;
       calculationSequence = Promise.resolve();
-      await Promise.all([
+      const [, , , , dataValidationUi, dataValidationUiLocale] = await Promise.all([
         import('@univerjs/docs-ui/lib/index.css'),
         import('@univerjs/sheets-ui/lib/index.css'),
         import('@univerjs/sheets/facade'),
         import('@univerjs/ui/lib/index.css'),
+        import('@univerjs/sheets-data-validation-ui'),
+        import('@univerjs/sheets-data-validation-ui/locale/vi-VN'),
       ]);
       if (disposed) {
         return;
       }
+      const { UniverSheetsDataValidationUIPlugin } = dataValidationUi;
       const locales = {
         [LocaleType.VI_VN]: {
           ...viDesign,
           ...viDocsUi,
           ...viUi,
           ...viSheetsUi,
+          ...dataValidationUiLocale.default,
         },
       };
       univer = new Univer({
@@ -467,6 +514,12 @@ export function createNativeGridInstance(): GridInstance {
         footer: false,
         disableAutoFocus: true,
       });
+      // Data-validation: the shared model, the sheets binding, and the UI that
+      // renders the dropdown arrow and list. Registered after the sheets UI
+      // plugin so the cell-dropdown manager it hooks already exists.
+      univer.registerPlugin(UniverDataValidationPlugin);
+      univer.registerPlugin(UniverSheetsDataValidationPlugin);
+      univer.registerPlugin(UniverSheetsDataValidationUIPlugin);
       univer.__getInjector().get(ComponentManager).register(EMBEDDING_FORMULA_EDITOR_COMPONENT_KEY, RichTextEditor);
       univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbook, markedCells) as never);
       univer.__getInjector().get(TriggerCalculationController);
@@ -477,6 +530,10 @@ export function createNativeGridInstance(): GridInstance {
       if (!readOnly) {
         await protectLockedCells(api, workbook);
       }
+      // A MEMBER cell offers its catalogue as a list rule (M1c). Applied to
+      // both read-only and editable grids: the rule is inert without an editor
+      // and the dropdown still reads as "these are the values".
+      await applyMemberValidations(api as never, workbook);
       unitId = api.getActiveWorkbook()?.getId();
       numberFormatInterceptor = installNumberFormatInterceptor(univer);
 
@@ -570,6 +627,25 @@ export function createNativeGridInstance(): GridInstance {
         numericFormats,
       ));
     },
+    async inspectValidation(addr) {
+      const range = nativeApi?.getActiveWorkbook()?.getSheetByName(addr.sheet)?.getRange(addr.row, addr.col) as
+        | (NativeRange & {
+          getDataValidation(): { getCriteriaValues(): [string | undefined, string | undefined, string | undefined] } | null | undefined;
+          getValidatorStatus(): Promise<string[][]>;
+        })
+        | undefined;
+      const rule = range?.getDataValidation();
+      if (range === undefined || rule === null || rule === undefined) {
+        return { criteria: null, status: null };
+      }
+      const statuses = await range.getValidatorStatus();
+      // getCriteriaValues() is [operator, formula1, formula2]; the list lives
+      // in formula1, serialized by @univerjs/sheets' serializeListOptions.
+      return {
+        criteria: deserializeListOptions(rule.getCriteriaValues()[1] ?? ''),
+        status: (statuses[0]?.[0] as 'valid' | 'invalid' | 'validating' | undefined) ?? null,
+      };
+    },
     dispose() {
       disposed = true;
       commandListener?.dispose();
@@ -582,6 +658,16 @@ export function createNativeGridInstance(): GridInstance {
       rawNumericEditInterceptor = undefined;
       numericWriteInterceptor?.();
       numericWriteInterceptor = undefined;
+      // Dispose the hover service before the instance. `sheets-data-validation-ui`
+      // subscribes to `currentCell$` through `debounceTime(100)`, which flushes
+      // its buffered cell on completion; if that lands after `univer.dispose()`
+      // the plugin dereferences a null unit. Completing the subject while the
+      // instance is still alive lets that final callback resolve cleanly.
+      try {
+        univer?.__getInjector().get(HoverManagerService).dispose();
+      } catch {
+        // The hover service is only present when the sheets-ui plugin loaded.
+      }
       univer?.dispose();
       univer = undefined;
       facade = undefined;

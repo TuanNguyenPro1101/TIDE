@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
+import { DataValidationStatus } from '@univerjs/core';
 import { Grid } from '../src/Grid';
 import type { CellAddr } from '@tide/calc-engine';
 import type { CellEdit } from '../src/types';
@@ -337,5 +338,87 @@ it('keeps the detail panel fixed while a real wheel moves the sheet viewport', a
     root.unmount();
     outer.remove();
     style.remove();
+  }
+});
+
+// M1c — a MEMBER cell offers its catalogue. The server is still the control
+// (M1b refuses an unknown code at submit); this is the dropdown on top.
+const STATUSES = ['Đạt', 'Đang thực hiện', 'Không đạt'] as const;
+// A code that is NOT in the list and not a plausible typo of one — the exact
+// value that reached Ban ATCL's Q1 sheet while absent from their catalogue.
+const OFF_LIST = 'Chưa đạt';
+
+it('offers a member cell its catalogue, refuses an off-list value, and shows the dropdown', async () => {
+  await page.viewport(900, 500);
+  const host = document.createElement('div');
+  host.style.width = '900px';
+  host.style.height = '500px';
+  document.body.append(host);
+
+  const target = { sheet: 'S1', row: 9, col: 4 } as const;
+  const plain = { sheet: 'S1', row: 8, col: 4 } as const;
+  const workbook = {
+    sheets: [{
+      name: 'S1',
+      cells: [
+        { addr: plain, value: 'Ghi chú', locked: false },
+        { addr: target, value: null, locked: false, vocabulary: STATUSES },
+      ],
+    }],
+  } as const;
+  const instance = createNativeGridInstance();
+
+  try {
+    await instance.mount(host, workbook, false, () => undefined, undefined, [], target);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    instance.resize();
+    await expect.poll(() => document.querySelector('canvas[id^="univer-sheet-main-canvas"]')).not.toBeNull();
+    const canvas = document.querySelector('canvas[id^="univer-sheet-main-canvas"]');
+    expect(canvas).not.toBeNull();
+    if (!canvas) return;
+
+    // 1 — a rule is present on the cell that declared a vocabulary, and its
+    // criteria values are exactly STATUSES in that order. Without the ordered
+    // check an empty list, or the wrong cell's list, would pass.
+    const applied = await instance.inspectValidation!(target);
+    expect(applied.criteria).toEqual([...STATUSES]);
+
+    // 2 — no rule on a neighbouring cell that declared none. Without this an
+    // implementation that applies one rule to the whole sheet passes.
+    expect((await instance.inspectValidation!(plain)).criteria).toBeNull();
+
+    // 4 — a blank cell reports VALID (allowBlank: true). Checked while the cell
+    // is still genuinely empty, before the off-list edit below.
+    expect(applied.status).toBe(DataValidationStatus.VALID);
+
+    // 3 — typing OFF_LIST into the cell leaves the validator reporting INVALID.
+    // Without this a rule that exists but validates nothing passes — a dropdown
+    // that is only decoration.
+    await userEvent.dblClick(canvas);
+    const editor = document.querySelector('[contenteditable="true"]');
+    expect(editor).not.toBeNull();
+    if (!editor) return;
+    (editor as HTMLElement).focus();
+    const modifier = navigator.platform.startsWith('Mac') ? 'Meta' : 'Control';
+    await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`);
+    await userEvent.type(editor, OFF_LIST);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(async () => (await instance.inspectValidation!(target)).status, { timeout: 5_000 })
+      .toBe(DataValidationStatus.INVALID);
+
+    // 5 — the dropdown is visible to a user. `getValidatorStatus` reporting
+    // INVALID is a statement about the model; this is the arrow the user sees.
+    // Univer surfaces a list rule through its own cell dropdown widget
+    // (`data-u-comp="sheets-dropdown-list"`), populated with the rule's codes.
+    const dropdownVisible = () => {
+      const widget = document.querySelector('[data-u-comp="sheets-dropdown-list"]');
+      return widget !== null && STATUSES.every((code) => (widget.textContent ?? '').includes(code));
+    };
+    expect(dropdownVisible()).toBe(false); // not there until the cell is activated
+    await userEvent.dblClick(canvas);
+    await expect.poll(dropdownVisible, { timeout: 5_000 }).toBe(true);
+  } finally {
+    instance.dispose();
+    host.remove();
   }
 });

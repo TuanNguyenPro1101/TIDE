@@ -260,6 +260,15 @@ export interface BindingRepository {
     tenantId: string,
     refs: readonly MemberValueRef[],
   ): Promise<readonly MemberValueRef[]>;
+  /**
+   * Every code the tenant's vocabulary declares for these dimensions, in
+   * catalogue order. One batched query — a form may hold several MEMBER
+   * indicators and a query per dimension is a round trip per column.
+   */
+  listDimensionMembers(
+    tenantId: string,
+    dimensionIds: readonly string[],
+  ): Promise<readonly MemberValueRef[]>;
   getBindings(tvId: string, tenantId: string): Promise<readonly BindingRecord[]>;
   getPlatformCalls(tvId: string, tenantId: string): Promise<readonly PlatformCallRecord[]>;
   getSubmissionOverlay(input: {

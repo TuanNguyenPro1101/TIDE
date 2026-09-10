@@ -615,4 +615,50 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     expect(cellAt(1)?.value).toBe(25);
     expect(cellAt(2)?.value).toBe('Tháng 04/2026');
   });
+
+  // M1c — the seam both other guards are blind to. serverWorkbook copies each
+  // grid cell field by field; a `vocabulary` the API sends is dropped there in
+  // silence, and the browser fixture (its own workbook) and the API fixture
+  // (its own output) both stay green. The sentinel is one no other fixture in
+  // the repository produces, so a stale or copied cell cannot satisfy this.
+  it('carries a MEMBER cell vocabulary from the API response to the mounted workbook', async () => {
+    const withMember = draftSubmission();
+    const sheet = withMember.workbook.sheets[0]!;
+    const VOCAB = ['M1C_JOIN_SENTINEL_ALPHA', 'M1C_JOIN_SENTINEL_OMEGA'];
+    withMember.workbook.sheets[0] = {
+      ...sheet,
+      cells: [
+        ...sheet.cells,
+        {
+          addr: { sheet: 'Sheet1', row: 40, col: 1 },
+          value: null,
+          locked: false,
+          vocabulary: VOCAB,
+          binding: {
+            indicatorId: '00000000-0000-4000-8000-000000000701',
+            entityScope: 'SELF',
+            periodOffset: 0,
+            sourceType: 'INPUT',
+            componentKey: 'status',
+          },
+        },
+      ],
+    };
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
+          onValidationChange={() => undefined}
+          submission={withMember}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.mountedWorkbook).toBeDefined());
+    const mounted = harness.mountedWorkbook!.sheets[0]!.cells;
+    const memberCell = mounted.find((cell) => cell.addr.row === 40 && cell.addr.col === 1);
+    expect(memberCell?.vocabulary).toEqual(VOCAB);
+  });
 });

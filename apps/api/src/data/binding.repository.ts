@@ -266,6 +266,31 @@ export class PostgresBindingRepository implements BindingRepository {
     return rows.rows.map((row) => ({ dimensionId: row.dimension_id, code: row.code }));
   }
 
+  async listDimensionMembers(
+    tenantId: string,
+    dimensionIds: readonly string[],
+  ): Promise<readonly MemberValueRef[]> {
+    if (dimensionIds.length === 0) {
+      return [];
+    }
+    // One batched query regardless of how many dimensions are asked for. The
+    // predicates are the same three findKnownMemberValues and the AGG member
+    // resolution use — dimension, tenant, and no validity filter, because
+    // nothing in this repository sets dimension_member.valid_to. Ordered by
+    // code: dimension_member has no catalogue-order column, and a stable order
+    // is what the grid dropdown needs.
+    const ids = sql.join(dimensionIds.map((id) => sql`${id}::uuid`));
+    const rows = await sql<{ dimension_id: string; code: string }>`
+      SELECT member.dimension_id, member.code
+        FROM dimension_member member
+       WHERE member.dimension_id IN (${ids})
+         AND member.tenant_id = ${tenantId}
+       ORDER BY member.dimension_id, member.code
+    `.execute(this.db);
+
+    return rows.rows.map((row) => ({ dimensionId: row.dimension_id, code: row.code }));
+  }
+
   async getIndicatorComponents(
     tenantId: string,
     indicatorIds: readonly string[],
