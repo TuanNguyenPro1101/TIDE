@@ -215,6 +215,8 @@ class CountingRepository implements BindingRepository {
 
   async findKnownMemberValues(): Promise<readonly []> { return []; }
 
+  async listDimensionMembers(): Promise<readonly []> { return []; }
+
   async getBindings(): Promise<readonly BindingRecord[]> {
     this.queryCounts.bindings += 1;
     return this.bindings;
