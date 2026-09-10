@@ -39,6 +39,10 @@ const IDS = {
   adjustmentBinding: '00000000-0000-4000-8000-000000000010',
   weightedIndicator: '00000000-0000-4000-8000-000000000011',
   textIndicator: '00000000-0000-4000-8000-000000000013',
+  // Distinct from IDS.tuple, so a publish that quietly used the band's own
+  // tuple instead of the axis values is visible.
+  tupleRowA: '00000000-0000-4000-8000-000000000021',
+  tupleRowB: '00000000-0000-4000-8000-000000000022',
 } as const;
 
 const evalContext: EvalContext = { today: '2026-01-31' };
@@ -481,6 +485,44 @@ describe('BindingService', () => {
 
     expect(repository.version.status).toBe('PUBLISHED');
     expect(repository.issues).toHaveLength(0);
+  });
+
+  it('persists the tuple ids a dimension-tuple band axis produced, in row order', async () => {
+    // The seam. Task 1 proves the contract accepts a dimTupleId axis and Task 2
+    // proves the expander varies it; neither proves publish carries what the
+    // expander produced through to insertBindings. Break Task 2's push back to
+    // band.dimTupleId and this test — not the other two — goes red.
+    const repository = new CountingRepository();
+    repository.version = { ...repository.version, status: 'DRAFT', workbookFileId: null };
+    const service = new BindingService(repository, new InMemoryWorkbookFileStore());
+
+    await service.publish({
+      tvId: IDS.tv,
+      workbook: {
+        def: workbook(),
+        bands: [{
+          sheetName: 'S1',
+          anchorCellRef: 'B10',
+          direction: 'WRITE',
+          indicatorId: IDS.textIndicator,
+          dimTupleId: IDS.tuple,
+          periodOffset: 0,
+          entityScope: 'SELF',
+          inputMode: 'INPUT_ONLY',
+          sourceType: 'INPUT',
+          componentKey: 'result',
+          axes: [{ direction: 'ROW', field: 'dimTupleId', values: [IDS.tupleRowA, IDS.tupleRowB] }],
+        }],
+      },
+      publishedBy: 'author-1',
+    });
+
+    expect(repository.version.status).toBe('PUBLISHED');
+    expect(repository.publishedBindings.map((binding) => [binding.cellRef, binding.dimTupleId]))
+      .toEqual([
+        ['B10', IDS.tupleRowA],
+        ['B11', IDS.tupleRowB],
+      ]);
   });
 
   it('blocks WEIGHTED at publish before a template can be used', async () => {
