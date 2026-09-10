@@ -128,6 +128,7 @@ export interface IndicatorTable {
   value_type: string;
   unit: string | null;
   sign_convention: Generated<string>;
+  dimension_id: string | null;
 }
 
 export interface IndicatorComponentTable {
