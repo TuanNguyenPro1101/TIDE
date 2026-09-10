@@ -140,6 +140,43 @@ export const SEED_IDS = {
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
+  dimensions: {
+    objectiveLevel1: '00000000-0000-4000-8000-000000000721',
+    objectiveLevel2: '00000000-0000-4000-8000-000000000722',
+    objectiveLevel3: '00000000-0000-4000-8000-000000000723',
+    objectiveMeasure: '00000000-0000-4000-8000-000000000724',
+    objectiveStatus: '00000000-0000-4000-8000-000000000725',
+  },
+  dimensionMembers: {
+    objectiveLevel1: [
+      '00000000-0000-4000-8000-000000000731',
+      '00000000-0000-4000-8000-000000000732',
+      '00000000-0000-4000-8000-000000000733',
+    ],
+    objectiveLevel2: [
+      '00000000-0000-4000-8000-000000000734',
+      '00000000-0000-4000-8000-000000000735',
+      '00000000-0000-4000-8000-000000000736',
+    ],
+    objectiveLevel3: [
+      '00000000-0000-4000-8000-000000000737',
+      '00000000-0000-4000-8000-000000000738',
+      '00000000-0000-4000-8000-000000000739',
+    ],
+    objectiveMeasure: [
+      '00000000-0000-4000-8000-000000000740',
+      '00000000-0000-4000-8000-000000000741',
+      '00000000-0000-4000-8000-000000000742',
+    ],
+    objectiveStatus: [
+      '00000000-0000-4000-8000-000000000743',
+      '00000000-0000-4000-8000-000000000744',
+      '00000000-0000-4000-8000-000000000745',
+      '00000000-0000-4000-8000-000000000746',
+      '00000000-0000-4000-8000-000000000747',
+      '00000000-0000-4000-8000-000000000748',
+    ],
+  },
   demoOpeningBalances: {
     parent: '4111000000',
     unitA: '4222000000',
@@ -828,6 +865,70 @@ export async function seedDemo(connectionString: string): Promise<void> {
     );
 
     await insertPeriods(client);
+
+    await client.query(
+      `INSERT INTO dimension (dimension_id, tenant_id, code, name) VALUES
+       ($1, $2, 'objective_level_1', 'Objective level 1'),
+       ($3, $2, 'objective_level_2', 'Objective level 2'),
+       ($4, $2, 'objective_level_3', 'Objective level 3'),
+       ($5, $2, 'objective_measure', 'Objective measure'),
+       ($6, $2, 'objective_status', 'Objective status')`,
+      [
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.tenant,
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.dimensions.objectiveStatus,
+      ],
+    );
+    await client.query(
+      `INSERT INTO dimension_member (member_id, dimension_id, tenant_id, code, name, valid_from) VALUES
+       ($1, $2, $3, 'L1_ALPHA', 'Level 1 Alpha', DATE '2026-01-01'),
+       ($4, $2, $3, 'L1_BETA', 'Level 1 Beta', DATE '2026-01-01'),
+       ($5, $2, $3, 'L1_GAMMA', 'Level 1 Gamma', DATE '2026-01-01'),
+       ($6, $7, $3, 'L2_ALPHA', 'Level 2 Alpha', DATE '2026-01-01'),
+       ($8, $7, $3, 'L2_BETA', 'Level 2 Beta', DATE '2026-01-01'),
+       ($9, $7, $3, 'L2_GAMMA', 'Level 2 Gamma', DATE '2026-01-01'),
+       ($10, $11, $3, 'L3_ALPHA', 'Level 3 Alpha', DATE '2026-01-01'),
+       ($12, $11, $3, 'L3_BETA', 'Level 3 Beta', DATE '2026-01-01'),
+       ($13, $11, $3, 'L3_GAMMA', 'Level 3 Gamma', DATE '2026-01-01'),
+       ($14, $15, $3, 'MEASURE_ALPHA', 'Measure Alpha', DATE '2026-01-01'),
+       ($16, $15, $3, 'MEASURE_BETA', 'Measure Beta', DATE '2026-01-01'),
+       ($17, $15, $3, 'MEASURE_GAMMA', 'Measure Gamma', DATE '2026-01-01'),
+       ($18, $19, $3, 'Đạt', 'Đạt', DATE '2026-01-01'),
+       ($20, $19, $3, 'Chưa đánh giá', 'Chưa đánh giá', DATE '2026-01-01'),
+       ($21, $19, $3, 'Đang thực hiện', 'Đang thực hiện', DATE '2026-01-01'),
+       ($22, $19, $3, 'Không đạt', 'Không đạt', DATE '2026-01-01'),
+       ($23, $19, $3, 'Chưa thực hiện', 'Chưa thực hiện', DATE '2026-01-01'),
+       ($24, $19, $3, 'Đã hoàn thành', 'Đã hoàn thành', DATE '2026-01-01')`,
+      [
+        SEED_IDS.dimensionMembers.objectiveLevel1[0],
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.tenant,
+        SEED_IDS.dimensionMembers.objectiveLevel1[1],
+        SEED_IDS.dimensionMembers.objectiveLevel1[2],
+        SEED_IDS.dimensionMembers.objectiveLevel2[0],
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.dimensionMembers.objectiveLevel2[1],
+        SEED_IDS.dimensionMembers.objectiveLevel2[2],
+        SEED_IDS.dimensionMembers.objectiveLevel3[0],
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.dimensionMembers.objectiveLevel3[1],
+        SEED_IDS.dimensionMembers.objectiveLevel3[2],
+        SEED_IDS.dimensionMembers.objectiveMeasure[0],
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.dimensionMembers.objectiveMeasure[1],
+        SEED_IDS.dimensionMembers.objectiveMeasure[2],
+        SEED_IDS.dimensionMembers.objectiveStatus[0],
+        SEED_IDS.dimensions.objectiveStatus,
+        SEED_IDS.dimensionMembers.objectiveStatus[1],
+        SEED_IDS.dimensionMembers.objectiveStatus[2],
+        SEED_IDS.dimensionMembers.objectiveStatus[3],
+        SEED_IDS.dimensionMembers.objectiveStatus[4],
+        SEED_IDS.dimensionMembers.objectiveStatus[5],
+      ],
+    );
 
     await client.query(
       `INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, unit, sign_convention) VALUES

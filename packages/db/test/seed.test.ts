@@ -343,6 +343,28 @@ describe('deterministic demo seed', () => {
     ]);
   });
 
+  it('seeds the objective register dimensions with exact vocabularies', async () => {
+    const { rows } = await pool.query<{ code: string; member_count: string }>(
+      `SELECT d.code, count(member.member_id)::text AS member_count
+         FROM dimension d
+         LEFT JOIN dimension_member member
+           ON member.dimension_id = d.dimension_id
+          AND member.tenant_id = d.tenant_id
+        WHERE d.tenant_id = $1
+        GROUP BY d.dimension_id, d.code
+        ORDER BY d.code`,
+      [SEED_IDS.tenant],
+    );
+
+    expect(rows).toEqual([
+      { code: 'objective_level_1', member_count: '3' },
+      { code: 'objective_level_2', member_count: '3' },
+      { code: 'objective_level_3', member_count: '3' },
+      { code: 'objective_measure', member_count: '3' },
+      { code: 'objective_status', member_count: '6' },
+    ]);
+  });
+
   it('gives every seeded submission exactly one issuance event', async () => {
     const { rows } = await pool.query<{ submission_id: string; issuance_count: string }>(
       `SELECT s.submission_id::text,
