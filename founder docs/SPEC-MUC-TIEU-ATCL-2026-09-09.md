@@ -388,9 +388,18 @@ headless trong vitest không. Cái đó cần cài thật — tức là cần fo
 
 **Founder chốt (a) ngày 2026-09-10** — ghi thành `ENGINEERING-DECISIONS.md` **D70**, và `ERD.md` duyệt
 `indicator.dimension_id` cùng `'MEMBER'` cùng ngày. M1b tách làm hai: **M1b** là nửa server (schema,
-repository, validator — hai vùng nguy hiểm), **M1c** là dropdown (ba gói Univer, `CellDef`, catalogue —
-không vùng nguy hiểm nào). Tách vì một ô `MEMBER` được server ép đã tốt hơn hẳn workbook hiện tại,
+repository, validator — hai vùng nguy hiểm), **M1c** là dropdown (ba gói Univer, `CellDef`, catalogue).
+Tách vì một ô `MEMBER` được server ép đã tốt hơn hẳn workbook hiện tại,
 nơi dropdown có mà paste đi xuyên qua; dropdown là UX chồng lên, không phải điều kiện để đúng.
+
+**Sửa ngày 2026-09-10 — câu "không vùng nguy hiểm nào" ở trên là sai, và cái sai
+nằm ở spec chứ không ở round.** Lưới chỉ chào được danh mục mà server gửi cho
+nó, mà mọi repository của ứng dụng đều nằm trong `apps/api/src/data/` — đúng một
+vùng nguy hiểm `AGENTS.md` nêu tên. `BRIEF-M1c.md` v1 vì thế có **một** task
+trong vùng nguy hiểm: một `SELECT` lọc theo tenant, không ghi, sao chép nguyên
+tập vị từ của `findKnownMemberValues` mà M1b vừa thêm vào chính file đó. Founder
+đọc từng dòng task đó như mọi thay đổi khác ở đấy; phần còn lại của round thì
+không.
 | **2** ✅ | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
