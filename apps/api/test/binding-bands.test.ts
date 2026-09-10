@@ -13,6 +13,7 @@ const tuple = '00000000-0000-4000-8000-000000000701';
 // used, so every commit passes lint.
 const tupleA = '00000000-0000-4000-8000-000000000702';
 const tupleB = '00000000-0000-4000-8000-000000000703';
+const tupleC = '00000000-0000-4000-8000-000000000704';
 
 function band(overrides: Record<string, unknown> = {}) {
   return publishBindingBandSchema.parse({
@@ -90,5 +91,55 @@ describe('binding bands', () => {
     expect(() => band({
       axes: [{ direction: 'ROW', field: 'dimTupleId', values: ['not-a-uuid'] }],
     })).toThrow();
+  });
+
+  it('varies the dimension tuple down the rows', () => {
+    const expanded = expandBindingBands([band({
+      axes: [{ direction: 'ROW', field: 'dimTupleId', values: [tupleA, tupleB, tupleC] }],
+    })]);
+
+    expect(expanded.issues).toEqual([]);
+    // Assert the exact mapping, never the count. An implementation that ignores
+    // the axis and copies band.dimTupleId into all three produces three bindings
+    // too — and three distinct tuple ids are what tells the two apart.
+    expect(expanded.bindings.map(({ declaration }) => [
+      declaration.cellRef,
+      declaration.dimTupleId,
+    ])).toEqual([
+      ['B2', tupleA],
+      ['B3', tupleB],
+      ['B4', tupleC],
+    ]);
+  });
+
+  it('crosses the tuple axis with a period axis, later axis fastest', () => {
+    const expanded = expandBindingBands([band({
+      axes: [
+        { direction: 'ROW', field: 'dimTupleId', values: [tupleA, tupleB] },
+        { direction: 'COLUMN', field: 'periodOffset', values: [0, 1, 2] },
+      ],
+    })]);
+
+    expect(expanded.issues).toEqual([]);
+    expect(expanded.bindings.map(({ declaration }) => [
+      declaration.cellRef,
+      declaration.dimTupleId,
+      declaration.periodOffset,
+    ])).toEqual([
+      ['B2', tupleA, 0], ['C2', tupleA, 1], ['D2', tupleA, 2],
+      ['B3', tupleB, 0], ['C3', tupleB, 1], ['D3', tupleB, 2],
+    ]);
+  });
+
+  // The control. Without it, an implementation that *required* the axis — or
+  // that overwrote the tuple with the first axis value regardless — passes
+  // everything above. This is the shape every existing band in the repository
+  // uses.
+  it('still takes the tuple from the band when no tuple axis is declared', () => {
+    const expanded = expandBindingBands([band()]);
+
+    expect(expanded.issues).toEqual([]);
+    expect(new Set(expanded.bindings.map(({ declaration }) => declaration.dimTupleId)))
+      .toEqual(new Set([tuple]));
   });
 });

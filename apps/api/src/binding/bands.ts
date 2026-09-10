@@ -136,10 +136,12 @@ function expandOneBand(
       let indicatorId = band.indicatorId;
       let periodOffset = band.periodOffset;
       let currencyCode = band.currencyCode;
+      let dimTupleId = band.dimTupleId;
       for (const current of values) {
         if (current.field === 'indicatorId') indicatorId = current.value as string;
         if (current.field === 'periodOffset') periodOffset = current.value as number;
         if (current.field === 'currencyCode') currencyCode = current.value as string | null;
+        if (current.field === 'dimTupleId') dimTupleId = current.value as string;
       }
       bindings.push({
         bandIndex,
@@ -148,7 +150,7 @@ function expandOneBand(
           cellRef: cellRef(address),
           direction: band.direction,
           indicatorId,
-          dimTupleId: band.dimTupleId,
+          dimTupleId,
           ...(periodOffset === undefined ? {} : { periodOffset }),
           ...(band.entityScope === undefined ? {} : { entityScope: band.entityScope }),
           inputMode: band.inputMode,
