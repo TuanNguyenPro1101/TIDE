@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { Pool, PoolClient } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { loadMigrations, rollbackMigrations, runMigrations } from '../src/migrate';
@@ -79,6 +79,7 @@ async function seed(target: Pool) {
   return {
     tenantId: tenant.tenant_id,
     entityId: entity.entity_id,
+    yearId: year.period_id,
     monthId: month.period_id,
     dayId: day.period_id,
     indicatorId: indicator.indicator_id,
@@ -866,6 +867,178 @@ describe('M1 — an indicator may be qualitative', () => {
   it('leaves numeric indicators alone', async () => {
     await expect(insertIndicator('CASH_STILL_FINE', 'SUM', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY'))
       .resolves.toBeDefined();
+  });
+});
+
+describe('M2 — a collection may declare its records a register', () => {
+  let collectionId: string;
+  let otherEntityId: string;
+  let nextYearId: string;
+  let otherCollectionId: string;
+  let otherTenant: {
+    tenantId: string;
+    collectionId: string;
+    entityId: string;
+    yearId: string;
+    tupleId: string;
+  };
+
+  beforeAll(async () => {
+    const { rows: [collection] } = await pool.query<{ collection_id: string }>(
+      `INSERT INTO collection (tenant_id, code, name) VALUES ($1, 'objective', 'Objective register')
+       RETURNING collection_id`,
+      [seeded.tenantId],
+    );
+    collectionId = collection!.collection_id;
+
+    const { rows: [otherEntity] } = await pool.query<{ entity_id: string }>(
+      `INSERT INTO entity (tenant_id, code, name, entity_type, valid_from)
+       VALUES ($1, 'U2', 'Unit Two', 'MEMBER_UNIT', DATE '2025-01-01') RETURNING entity_id`,
+      [seeded.tenantId],
+    );
+    otherEntityId = otherEntity!.entity_id;
+
+    const { rows: [nextYear] } = await pool.query<{ period_id: string }>(
+      `INSERT INTO period (tenant_id, grain, code, start_date, end_date, fiscal_year)
+       VALUES ($1, 'YEAR', '2027', DATE '2027-01-01', DATE '2027-12-31', 2027) RETURNING period_id`,
+      [seeded.tenantId],
+    );
+    nextYearId = nextYear!.period_id;
+
+    const { rows: [otherCollection] } = await pool.query<{ collection_id: string }>(
+      `INSERT INTO collection (tenant_id, code, name) VALUES ($1, 'objective_other', 'Second register')
+       RETURNING collection_id`,
+      [seeded.tenantId],
+    );
+    otherCollectionId = otherCollection!.collection_id;
+
+    // A full second-tenant graph. Every record FK is composite with tenant_id,
+    // so the cross-tenant leg overrides the whole coordinate, not tenant_id
+    // alone — it still shows the index does not collide across tenants.
+    const { rows: [t2] } = await pool.query<{ tenant_id: string }>(
+      `INSERT INTO tenant (code, name) VALUES ('T_M2_OTHER', 'Second tenant') RETURNING tenant_id`,
+    );
+    const { rows: [t2Entity] } = await pool.query<{ entity_id: string }>(
+      `INSERT INTO entity (tenant_id, code, name, entity_type, valid_from)
+       VALUES ($1, 'U1', 'Second tenant unit', 'MEMBER_UNIT', DATE '2025-01-01') RETURNING entity_id`,
+      [t2!.tenant_id],
+    );
+    const { rows: [t2Year] } = await pool.query<{ period_id: string }>(
+      `INSERT INTO period (tenant_id, grain, code, start_date, end_date, fiscal_year)
+       VALUES ($1, 'YEAR', '2026', DATE '2026-01-01', DATE '2026-12-31', 2026) RETURNING period_id`,
+      [t2!.tenant_id],
+    );
+    const { rows: [t2Tuple] } = await pool.query<{ tuple_id: string }>(
+      `INSERT INTO dim_tuple (tenant_id, signature, arity) VALUES ($1, '', 0) RETURNING tuple_id`,
+      [t2!.tenant_id],
+    );
+    const { rows: [t2Collection] } = await pool.query<{ collection_id: string }>(
+      `INSERT INTO collection (tenant_id, code, name) VALUES ($1, 'objective', 'Second tenant register')
+       RETURNING collection_id`,
+      [t2!.tenant_id],
+    );
+    otherTenant = {
+      tenantId: t2!.tenant_id,
+      collectionId: t2Collection!.collection_id,
+      entityId: t2Entity!.entity_id,
+      yearId: t2Year!.period_id,
+      tupleId: t2Tuple!.tuple_id,
+    };
+  });
+
+  interface RecordCoordinate {
+    tenantId: string;
+    collectionId: string;
+    entityId: string;
+    periodId: string;
+    tupleId: string;
+    businessKey: string | null;
+  }
+
+  const baseCoordinate = (): RecordCoordinate => ({
+    tenantId: seeded.tenantId,
+    collectionId,
+    entityId: seeded.entityId,
+    periodId: seeded.yearId,
+    tupleId: seeded.tupleId,
+    businessKey: null,
+  });
+
+  const insertRecordAt = (
+    overrides: Partial<RecordCoordinate>,
+    executor: Pick<Pool, 'query'> = pool,
+  ) => {
+    const coordinate = { ...baseCoordinate(), ...overrides };
+    return executor.query(
+      `INSERT INTO record (tenant_id, collection_id, entity_id, period_id, dim_tuple_id,
+                           created_by, business_key)
+       VALUES ($1, $2, $3, $4, $5, 'm2-fixture', $6)`,
+      [
+        coordinate.tenantId,
+        coordinate.collectionId,
+        coordinate.entityId,
+        coordinate.periodId,
+        coordinate.tupleId,
+        coordinate.businessKey,
+      ],
+    );
+  };
+
+  const insertRecord = (businessKey: string | null) => insertRecordAt({ businessKey });
+
+  it('refuses a second record at the same key', async () => {
+    await expect(insertRecord('TC-GS-01:DOANH_THU')).resolves.toBeDefined();
+    await expect(insertRecord('TC-GS-01:DOANH_THU')).rejects.toThrow(/record_business_key_uq/i);
+  });
+
+  // The control. AGG sums many records at one coordinate — that is what the
+  // record store is for — so a global unique index on the coordinate would be a
+  // regression wearing a green tick. This case is what tells the two apart.
+  it('still allows many records at one coordinate when no key is declared', async () => {
+    await expect(insertRecord(null)).resolves.toBeDefined();
+    await expect(insertRecord(null)).resolves.toBeDefined();
+  });
+
+  it('allows the same key under a different measure', async () => {
+    await expect(insertRecord('TC-GS-01:LOI_NHUAN')).resolves.toBeDefined();
+  });
+
+  // The scope cases. Without these, a partial UNIQUE (business_key) on its own —
+  // or one that omits entity, or period, or collection — passes everything
+  // above. The design requires the same objective key to be reusable by 27
+  // reporting units and registered again every year, so each of these four must
+  // succeed with the byte-identical key.
+  it('allows the same key for another entity, period, collection and tenant', async () => {
+    const KEY = 'TC-GS-01:DOANH_THU';
+    await expect(insertRecordAt({ entityId: otherEntityId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({ periodId: nextYearId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({ collectionId: otherCollectionId, businessKey: KEY })).resolves.toBeDefined();
+    await expect(insertRecordAt({
+      tenantId: otherTenant.tenantId,
+      collectionId: otherTenant.collectionId,
+      entityId: otherTenant.entityId,
+      periodId: otherTenant.yearId,
+      tupleId: otherTenant.tupleId,
+      businessKey: KEY,
+    })).resolves.toBeDefined();
+  });
+
+  // The index binds every role, but the house rule is that a control is
+  // asserted as tide_app, the credential the deployed Secret carries.
+  it('refuses the duplicate as the application role', async () => {
+    const asApplicationRole = (connectionString: string): string => {
+      const url = new URL(connectionString);
+      url.searchParams.set('options', '-c role=tide_app');
+      return url.toString();
+    };
+    const appPool = new Pool({ connectionString: asApplicationRole(testConnectionString()) });
+    try {
+      await expect(insertRecordAt({ businessKey: 'TC-GS-09:APP_ROLE' }, appPool)).resolves.toBeDefined();
+      await expect(insertRecordAt({ businessKey: 'TC-GS-09:APP_ROLE' }, appPool))
+        .rejects.toThrow(/record_business_key_uq/i);
+    } finally {
+      await appPool.end();
+    }
   });
 });
 
