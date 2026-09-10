@@ -1042,6 +1042,57 @@ describe('M2 — a collection may declare its records a register', () => {
   });
 });
 
+describe('M1b — a MEMBER indicator names its vocabulary', () => {
+  let dimensionId: string;
+
+  beforeAll(async () => {
+    const { rows: [dimension] } = await pool.query<{ dimension_id: string }>(
+      `INSERT INTO dimension (tenant_id, code, name)
+       VALUES ($1, 'objective_status', 'Objective status') RETURNING dimension_id`,
+      [seeded.tenantId],
+    );
+    dimensionId = dimension!.dimension_id;
+  });
+
+  const insert = (code: string, agg: string, mode: string, type: string, dim: string | null) =>
+    pool.query(
+      `INSERT INTO indicator (tenant_id, code, name, agg_method, input_mode, value_type, dimension_id)
+       VALUES ($1, $2, $2, $3, $4, $5, $6)`,
+      [seeded.tenantId, code, agg, mode, type, dim],
+    );
+
+  it('accepts a MEMBER indicator that names its dimension', async () => {
+    await expect(insert('OBJ_STATUS', 'NONE', 'INPUT_ONLY', 'MEMBER', dimensionId)).resolves.toBeDefined();
+  });
+
+  it('refuses a MEMBER indicator with no dimension', async () => {
+    await expect(insert('OBJ_STATUS_NODIM', 'NONE', 'INPUT_ONLY', 'MEMBER', null))
+      .rejects.toThrow(/indicator_member_needs_dimension/i);
+  });
+
+  it('refuses a numeric indicator that claims a dimension', async () => {
+    await expect(insert('CASH_WITH_DIM', 'SUM', 'INPUT_ONLY', 'MONEY', dimensionId))
+      .rejects.toThrow(/indicator_member_needs_dimension/i);
+  });
+
+  it('refuses a MEMBER indicator that claims an aggregation', async () => {
+    await expect(insert('OBJ_STATUS_AGG', 'SUM', 'INPUT_ONLY', 'MEMBER', dimensionId))
+      .rejects.toThrow(/indicator_qualitative_is_not_aggregated/i);
+  });
+
+  it('refuses a MEMBER indicator that is not INPUT_ONLY', async () => {
+    await expect(insert('OBJ_STATUS_MODE', 'NONE', 'DERIVED_PLUS_ADJUSTMENT', 'MEMBER', dimensionId))
+      .rejects.toThrow(/indicator_qualitative_is_input_only/i);
+  });
+
+  // The control that keeps the CHECK rewrite honest: every numeric indicator in
+  // the product is DERIVED_PLUS_ADJUSTMENT or SUM, and none of them may break.
+  it('leaves numeric indicators alone', async () => {
+    await expect(insert('CASH_STILL_FINE_M1B', 'SUM', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', null))
+      .resolves.toBeDefined();
+  });
+});
+
 describe('rollback', () => {
   it('rolls every migration back and applies them again', async () => {
     // A `-- down` that has never run is not a rollback. Every migration in

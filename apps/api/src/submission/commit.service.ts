@@ -22,6 +22,7 @@ import { NUMERIC_VALUE_TYPES } from '../binding/types';
 import type {
   AdjustmentMaterialisation,
   BindingRecord,
+  BindingRepository,
   MaterialisedWorkbook,
 } from '../binding/types';
 import type {
@@ -231,6 +232,61 @@ function assertMinimumCashComment(
     'A submit comment is required when the computed closing balance is below the minimum cash buffer.',
     { periodOffsets: shortfallOffsets },
   );
+}
+
+/**
+ * A MEMBER cell may hold only a code the tenant's vocabulary declares. This is
+ * the control the workbook it replaces does not have — a dropdown exists there
+ * and paste walks straight past it.
+ *
+ * A blank cell is skipped: the registration form is 100 rows and a unit with
+ * 20 objectives leaves 80 empty, exactly as factsFromCalculation skips an
+ * empty INPUT cell. Two batched queries, never one per cell.
+ */
+async function assertMemberValues(
+  bindingRepository: BindingRepository,
+  tenantId: string,
+  materialised: MaterialisedWorkbook,
+  engine: ICalcEngine,
+  session: Parameters<ICalcEngine['getValue']>[0],
+  recalculated: ReadonlyMap<string, CellValue>,
+): Promise<void> {
+  const typed = materialised.bindings.flatMap((binding) => {
+    if (binding.valueType !== 'MEMBER' || binding.direction !== 'WRITE' || binding.sourceType !== 'INPUT') {
+      return [];
+    }
+    const value = calculatedValue(engine, session, recalculated, binding);
+    if (value === null || value === '') {
+      return [];
+    }
+    return [{ binding, code: String(value) }];
+  });
+  if (typed.length === 0) return;
+
+  const dimensionByIndicator = new Map(
+    (await bindingRepository.getIndicators(tenantId, [...new Set(typed.map((cell) => cell.binding.indicatorId))]))
+      .map((indicator) => [indicator.indicatorId, indicator.dimensionId] as const),
+  );
+  const refKey = (dimensionId: string, code: string) => `${dimensionId} ${code}`;
+  const refs = typed.flatMap((cell) => {
+    const dimensionId = dimensionByIndicator.get(cell.binding.indicatorId);
+    return dimensionId ? [{ dimensionId, code: cell.code }] : [];
+  });
+  const known = new Set(
+    (await bindingRepository.findKnownMemberValues(tenantId, refs)).map((ref) => refKey(ref.dimensionId, ref.code)),
+  );
+
+  for (const cell of typed) {
+    const dimensionId = dimensionByIndicator.get(cell.binding.indicatorId);
+    if (dimensionId && known.has(refKey(dimensionId, cell.code))) {
+      continue;
+    }
+    throw new SubmissionCommitError(
+      'MEMBER_VALUE_UNKNOWN',
+      `MEMBER_VALUE_UNKNOWN: ${cell.binding.sheetName}!${cell.binding.cellRef} holds "${cell.code}", which the catalogue does not declare.`,
+      { sheetName: cell.binding.sheetName, cellRef: cell.binding.cellRef, value: cell.code },
+    );
+  }
 }
 
 function assertAdjustmentReasons(materialised: MaterialisedWorkbook): void {
@@ -504,6 +560,14 @@ export class SubmissionCommitService {
         session,
         recalculated,
         submissionComment,
+      );
+      await assertMemberValues(
+        transaction.bindingRepository,
+        submission.tenantId,
+        materialised,
+        engine,
+        session,
+        recalculated,
       );
     } finally {
       if (session) engine.dispose(session);

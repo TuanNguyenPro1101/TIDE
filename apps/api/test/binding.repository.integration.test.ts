@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it, afterAll, beforeAll } from 'vitest';
-import type { KyselyPlugin } from 'kysely';
+import { sql, type KyselyPlugin } from 'kysely';
 import { platformCallKey } from '@tide/calc-engine';
 import { SEED_IDS, type TideDatabase } from '@tide/db';
 
@@ -703,4 +703,47 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
 
     expect(queries).toBe(5);
   });
+
+  it('finds a member value only under its own dimension and its own tenant', async () => {
+    const dimA = randomUUID();
+    const dimB = randomUUID();
+    const tenant2 = randomUUID();
+    const dimA2 = randomUUID();
+
+    await sql`
+      INSERT INTO dimension (dimension_id, tenant_id, code, name) VALUES
+        (${dimA}::uuid, ${SEED_IDS.tenant}::uuid, 'm1b_status_a', 'Status A'),
+        (${dimB}::uuid, ${SEED_IDS.tenant}::uuid, 'm1b_status_b', 'Status B')
+    `.execute(database);
+    await sql`INSERT INTO tenant (tenant_id, code, name) VALUES (${tenant2}::uuid, 'M1B_T2', 'Second tenant')`
+      .execute(database);
+    await sql`INSERT INTO dimension (dimension_id, tenant_id, code, name)
+              VALUES (${dimA2}::uuid, ${tenant2}::uuid, 'm1b_status_a', 'Status A tenant 2')`
+      .execute(database);
+    // dimB deliberately does NOT hold 'Đạt' — case 3 is "right code, wrong
+    // dimension". tenant2 genuinely holds 'Đạt' (under its own dimension), so
+    // case 4 has something to hide, per "an authorisation fixture must use a
+    // subject that has something to hide".
+    await sql`
+      INSERT INTO dimension_member (dimension_id, tenant_id, code, name) VALUES
+        (${dimA}::uuid,  ${SEED_IDS.tenant}::uuid, 'Đạt', 'Đạt'),
+        (${dimB}::uuid,  ${SEED_IDS.tenant}::uuid, 'Không đạt', 'Không đạt'),
+        (${dimA2}::uuid, ${tenant2}::uuid, 'Đạt', 'Đạt under tenant 2')
+    `.execute(database);
+
+    const key = (ref: { dimensionId: string; code: string }) => `${ref.dimensionId} ${ref.code}`;
+
+    const asTenant1 = new Set((await repository.findKnownMemberValues(SEED_IDS.tenant, [
+      { dimensionId: dimA, code: 'Đạt' },
+      { dimensionId: dimA, code: 'Chưa đạt' },
+      { dimensionId: dimB, code: 'Đạt' },
+    ])).map(key));
+
+    expect(asTenant1.has(key({ dimensionId: dimA, code: 'Đạt' }))).toBe(true);          // found
+    expect(asTenant1.has(key({ dimensionId: dimA, code: 'Chưa đạt' }))).toBe(false);    // absent everywhere
+    expect(asTenant1.has(key({ dimensionId: dimB, code: 'Đạt' }))).toBe(false);         // right code, wrong dimension
+
+    const asTenant2 = await repository.findKnownMemberValues(tenant2, [{ dimensionId: dimA, code: 'Đạt' }]);
+    expect(asTenant2).toEqual([]);                                                       // right code and dimension, foreign tenant
+  }, 60_000);
 });
