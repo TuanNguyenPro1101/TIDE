@@ -1062,3 +1062,51 @@ tạo `consolidation_input` trỏ vào một `BRANCH` phải **đỏ**.
 - `BRANCH` có xuất hiện trong biểu mẫu dòng tiền không — **không**, và không có
   round nào được thêm mà không quay lại quyết định này.
 - Số 10 Ban là số của PTSC hôm nay; nó là dữ liệu, không phải hằng số trong mã.
+
+---
+
+### D70 — ba gói `@univerjs/*` cho data validation, và vì sao không tự viết dropdown
+
+**Founder chốt ngày 2026-09-10. Mở khoá round M1b của
+`SPEC-MUC-TIEU-ATCL-2026-09-09.md`.**
+
+Biểu mẫu Báo cáo Mục tiêu có bốn cột chọn từ danh mục: mục tiêu cấp 1/2/3 ở biểu
+mẫu đăng ký, và tình trạng ở biểu mẫu kết quả. `packages/grid` hôm nay có mười
+gói Univer và **không gói nào là data-validation**; dropdown của Univer nằm ở
+`@univerjs/sheets-data-validation` và `-ui`. Thêm gói là **Ask first**.
+
+**Quyết định.** Thêm `@univerjs/sheets-data-validation` và
+`@univerjs/sheets-data-validation-ui`, **ghim đúng `0.25.1`** như mười gói còn
+lại, vào `packages/grid`.
+
+**Số liệu spike ngày 2026-09-10 — tra registry, không cài, không đụng lockfile:**
+
+| | |
+|---|---|
+| Hai gói đích ở `0.25.1` | có, cả hai **Apache-2.0** |
+| Phụ thuộc kéo theo | `protocol`, `data-validation`, `sheets-numfmt`, `sheets-formula-ui` — đều `0.25.1`, đều Apache-2.0; `icons@1.4.0` là **MIT** |
+| Đã nằm sẵn trong lockfile | `protocol` và `icons` — đã là phụ thuộc gián tiếp |
+| **Thực sự mới với cây** | **ba** gói |
+| `licence-check` | mọi giấy phép trong allowlist (Apache-2.0, MIT) |
+| `dep-check` | cấm `@univerjs-pro/*`; đây là `@univerjs/*` |
+| Rule #7 | dropdown sống trong `packages/grid`, một trong hai gói được phép import Univer |
+
+**Vì sao không tự viết.** Một widget tự nuôi bên trong lưới Univer phải tự lo
+định vị theo ô, cuộn, bàn phím, và trạng thái sửa ô — bốn thứ mà chính plugin đã
+làm và đã đi cùng phiên bản engine. Cái giá của (a) là ba tên gói; cái giá của
+(b) là một mặt UI mình sở hữu vĩnh viễn, trong package khó test nhất dự án.
+
+**Cái này khác D63 ở một điểm quan trọng.** D63 phê chuẩn hai gói Univer **sau
+khi chúng đã merge**, và nói rõ đó là ngoại lệ một lần. Đây là duyệt **trước**,
+với số đo trước, và đó là hình dạng đúng — D63 tồn tại để nói rằng hình dạng kia
+thì không.
+
+**Cái này không quyết:** plugin có gắn được vào instance `native-instance.ts`
+đang dựng không, và có chạy headless trong vitest không. **Chưa ai đo** — cần cài
+thật, và round M1c phải trả lời bằng một fixture chứ không bằng lập luận. Nếu nó
+không gắn được, quay lại quyết định này chứ không tự chuyển sang (b) giữa round.
+
+**Cái này cũng không quyết:** `CellDef` (`packages/calc-engine/src/types.ts:108`)
+chưa có trường từ vựng, và `catalogueIndicatorSchema`
+(`packages/shared/src/catalogue.ts:8-19`) chưa lộ `dimensionId` hay member nào.
+Hai chỗ đó là phần việc của M1c, không phải hệ quả tự động của quyết định này.
