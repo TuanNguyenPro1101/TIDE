@@ -115,7 +115,7 @@
 **Interfaces:**
 
 - The publisher exports a stable register template/version identifier and a publish function consistent with the existing demo publishers.
-- The document has one sheet, 800 materialised binding cells, and exactly two bands: one ROW dimTupleId axis with the empty tuple repeated 100 times and one COLUMN indicatorId axis with the eight register indicator IDs.
+- The document has one sheet, 800 materialised binding cells, and exactly one band with two axes: one ROW dimTupleId axis with the empty tuple repeated 100 times and one COLUMN indicatorId axis with the eight register indicator IDs.
 - The materialised result is the contract: every cellRef-indicatorCode pair in the literal 100 by 8 matrix exists once, every cell is editable, each MEMBER column has its own dimension members, and TEXT columns have no vocabulary property.
 
 - [ ] Step 1: Read the existing publish, debt-plan, route, band, and materialisation implementations in the worktree. Confirm the seeded template version is required before publishing and that the route exists before issuance.

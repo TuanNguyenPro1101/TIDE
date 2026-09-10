@@ -195,6 +195,8 @@ export const SEED_IDS = {
   templateVersion: '00000000-0000-4000-8000-000000000802',
   debtTemplate: '00000000-0000-4000-8000-000000000803',
   debtTemplateVersion: '00000000-0000-4000-8000-000000000804',
+  objectiveRegisterTemplate: '00000000-0000-4000-8000-000000000805',
+  objectiveRegisterTemplateVersion: '00000000-0000-4000-8000-000000000806',
   bindings: [
     '00000000-0000-4000-8000-000000000811',
     '00000000-0000-4000-8000-000000000812',
@@ -270,6 +272,7 @@ export const SEED_IDS = {
   approval: '00000000-0000-4000-8000-000000001201',
   workflowRoute: '00000000-0000-4000-8000-000000001301',
   debtWorkflowRoute: '00000000-0000-4000-8000-000000001302',
+  objectiveRegisterWorkflowRoute: '00000000-0000-4000-8000-000000001303',
 } as const;
 
 const SEEDED_AT = '2026-01-31T08:00:00.000Z';
@@ -1102,6 +1105,29 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
        VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
       [SEED_IDS.debtWorkflowRoute, SEED_IDS.tenant, SEED_IDS.debtTemplateVersion],
+    );
+    await client.query(
+      `INSERT INTO template (template_id, tenant_id, code, name)
+       VALUES ($1, $2, 'OBJECTIVE_REGISTER', 'Objective register')`,
+      [SEED_IDS.objectiveRegisterTemplate, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+       VALUES ($1, $2, $3, 1, 'DRAFT', NULL, NULL, NULL)`,
+      [
+        SEED_IDS.objectiveRegisterTemplateVersion,
+        SEED_IDS.objectiveRegisterTemplate,
+        SEED_IDS.tenant,
+      ],
+    );
+    await client.query(
+      `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+       VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
+      [
+        SEED_IDS.objectiveRegisterWorkflowRoute,
+        SEED_IDS.tenant,
+        SEED_IDS.objectiveRegisterTemplateVersion,
+      ],
     );
 
     await client.query(

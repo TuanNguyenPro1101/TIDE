@@ -3,6 +3,7 @@ import { createDatabase } from '@tide/db';
 import { createWorkbookFileStore } from './binding/file-store';
 import { publishDemoWorkbook } from './demo/publish';
 import { publishDebtPlanWorkbook } from './demo/publish-debt-plan';
+import { publishObjectiveRegisterWorkbook } from './demo/publish-objective-register';
 import { loadEnvironment } from './config';
 
 async function main(): Promise<void> {
@@ -21,11 +22,15 @@ async function main(): Promise<void> {
     const fileStore = createWorkbookFileStore(environment);
     const cashflow = await publishDemoWorkbook(database, fileStore);
     const debt = await publishDebtPlanWorkbook(database, fileStore);
+    const objectiveRegister = await publishObjectiveRegisterWorkbook(database, fileStore);
     process.stdout.write(JSON.stringify({
-      event: cashflow.published || debt.published ? 'demo_publish_complete' : 'demo_publish_already_complete',
+      event: cashflow.published || debt.published || objectiveRegister.published
+        ? 'demo_publish_complete'
+        : 'demo_publish_already_complete',
       workbooks: [
         { templateCode: 'CASHFLOW_DEMO', workbookFileId: cashflow.fileId },
         { templateCode: 'DEBT_PLAN', workbookFileId: debt.fileId },
+        { templateCode: 'OBJECTIVE_REGISTER', workbookFileId: objectiveRegister.fileId },
       ],
     }) + '\n');
   } finally {
