@@ -148,16 +148,29 @@ Hai luật hiện hành cộng lại cấm ô chữ, và **kho lưu không phả
 Nới CHECK thêm `'TEXT'`, `'DATE'`, `'MEMBER'`, và ở đường duyệt: binding có indicator phi số **không
 ghi vào `fact_value`** và **không gọi `numericValue`**.
 
-**Và một cột nữa, lộ ra khi viết kế hoạch chứ không phải khi thiết kế.** Validator ở dưới phải đối
-chiếu giá trị của một ô `MEMBER` với **danh mục nào**? `indicator` không có cột nào nói điều đó. Cần
-**`indicator.dimension_id`** — nullable, khoá ngoại tới `dimension`, kèm CHECK
-`((value_type = 'MEMBER') = (dimension_id IS NOT NULL))`. Đây là đúng cặp `collection_field` đã có
-sẵn (`0004:30-43`), sao chép chứ không phát minh. Thiếu nó thì validator không có gì để so — lỗ này
-lộ ra lúc viết Task 4 của `BRIEF-M1.md`.
+**Ba đính chính, do vòng review brief tìm ra ngày 2026-09-10.** Review trả `NO-GO` cho cả hai brief
+với **mười một blocker**, và cả mười một đều đứng khi mở file kiểm lại.
 
-**Ô định tính vẫn bất biến như ô số, không cần cơ chế mới.** `0025` nói rõ `rendered_hash` là hash
-trên *"every cell the approved workbook rendered"* — trên **ô**, không phải trên fact. Trigger `0026`
-/`0027` khoá `submission_cell_value` sau khi hết `DRAFT`, và bộ dò trôi số hằng đêm phủ luôn.
+**(a) `numberFormat` là lời khẳng định "ô này là số", và `packages/grid` tin nó.**
+`binding.service.ts:867` gắn `numberFormat` cho mọi ô có binding; grid lưu mọi ô có format qua
+`numericCellValue` (`native-instance.ts:151`), liệt kê nó vào `numericFormats` (`:483`), và **hoàn tác
+một lần gõ không parse được thành số** (`:376`). Nên **ô định tính không được mang `numberFormat`**,
+kể cả `'@'` — thay vì thêm định dạng, phải **thôi gắn** định dạng. Đây là đính chính nặng nhất: bản
+kế hoạch đầu sẽ ship một bộ test API xanh trên một biểu mẫu không ai gõ chữ vào được, đúng thứ
+`AGENTS.md` gọi là *"một bộ test xanh không phải bằng chứng con người dùng được thứ đó"*. Không tìm
+ra bằng đọc `apps/api`; phải mở `packages/grid`.
+
+**(b) `'MEMBER'` và `indicator.dimension_id` tách thành round riêng — M1b.** Validator `MEMBER` phải
+đối chiếu với danh mục nào? `indicator` không có cột nào nói điều đó, và cả `IndicatorRecord`
+(`types.ts:132-139`) lẫn `getIndicators` (`binding.repository.ts:214-234`) đều không mang nó — nên
+việc này đòi sửa `apps/api/src/data/`, **một vùng nguy hiểm thứ hai**, trong một round mà danh sách
+ngoài phạm vi của chính nó cấm đụng vào. Nặng hơn: hôm nay **không có gì render nổi một dropdown
+member** — `CellDef` không có trường từ vựng (`packages/calc-engine/src/types.ts:108`), catalogue
+không lộ member nào (`packages/shared/src/catalogue.ts:8`) — **và không round nào trong bảng §7 nhận
+phần đó**. M1b nhận trọn: cột, validator, catalogue, dropdown, i18n.
+
+**(c) `'DATE'` bỏ hẳn.** Không có `numberFormat` thì một indicator `DATE` hành xử y hệt `TEXT`; không
+gì trong round phân biệt được hai cái. Một năng lực chưa ai xem nó chạy thì không phải năng lực.
 
 **Hai điều phải cấm:**
 
@@ -349,7 +362,8 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 
 | Round | Nội dung | Vùng nguy hiểm |
 |---|---|---|
-| **1** | Nới `indicator.value_type` · thêm `indicator.dimension_id` · CHECK `agg_method='NONE'` · commit bỏ qua binding phi số · validator `MEMBER` · publish từ chối binding phi số ngoài `SELF` | **có** — migration + đường duyệt |
+| **1** | `indicator.value_type` nhận `'TEXT'` · hai CHECK (`agg_method='NONE'`, `input_mode='INPUT_ONLY'`) · **thôi gắn `numberFormat` cho ô định tính** · fixture grid chứng minh người gõ được chữ · commit bỏ qua binding định tính · publish từ chối binding định tính ngoài `SELF` | **có** — migration + đường duyệt |
+| **1b** | `'MEMBER'` · `indicator.dimension_id` · repository lộ `dimensionId` · validator từ vựng · catalogue lộ member · dropdown trong grid · i18n · `MEMBER_VALUE_UNKNOWN` | **có** — migration + `apps/api/src/data/` |
 | **2** | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
@@ -359,10 +373,21 @@ Chân 4 là chân duy nhất chứng minh chữ sống sót qua toàn bộ đư�
 Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc
 từng dòng. Mỗi round một brief tiếng Anh riêng, một worktree riêng, agent không bao giờ merge.
 
-**Đã viết (2026-09-10):** `BRIEF-M1.md` + `PROMPT-M1-IMPLEMENT.md` (terra, 5 task) và
-`BRIEF-M2.md` + `PROMPT-M2-IMPLEMENT.md` (luna, 1 task). Brief mang luôn kế hoạch từng bước —
+**Đã viết (2026-09-10):** `BRIEF-M1.md` **v2**, `BRIEF-M2.md` **v2**, và **một** prompt chung
+`PROMPT-M1-M2-IMPLEMENT.md` — founder giao một model làm tuần tự. Brief mang luôn kế hoạch từng bước;
 không có tài liệu kế hoạch thứ hai, vì hai bản mô tả cùng một round là chỗ một luật rẽ đôi.
-M1 và M2 **không phụ thuộc nhau**: khác bảng, không chung mã, chạy song song được ở hai worktree.
+
+**M1 rồi mới tới M2, không bao giờ song song.** Bản đầu nói hai round độc lập vì khác bảng — đúng về
+SQL và **sai về thực thi**: cả hai sửa `packages/db/test/schema.test.ts`, cả hai chiếm cổng 5432, và
+bộ test db dùng database cố định `tide_test` cùng role toàn cụm `tide_app`
+(`packages/db/test/support/database.ts:11,39`). Round chạy song song sẽ xoá database và role của
+round kia ngay dưới chân nó.
+
+**`packages/db/ERD.md` đã sửa và ghi rõ founder duyệt (2026-09-10)**, trước khi có migration nào.
+`packages/db/AGENTS.md` xếp *bất kỳ cột mới nào* vào Ask first và nói ERD phải được duyệt trước —
+spec nghiệp vụ không thay được chỗ đó, và một implementer làm đúng luật sẽ phải dừng. Cố ý **chưa**
+duyệt `indicator.dimension_id` và `'MEMBER'`: chúng đi cùng M1b, round sở hữu validator và dropdown
+của chúng.
 
 ---
 
