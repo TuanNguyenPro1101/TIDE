@@ -6,6 +6,13 @@ import { expandBindingBands } from '../src/binding/bands';
 const indicatorA = '00000000-0000-4000-8000-000000002101';
 const indicatorB = '00000000-0000-4000-8000-000000002102';
 const tuple = '00000000-0000-4000-8000-000000000701';
+// Distinct tuple ids, distinct from `tuple`. Distinct is the point: an
+// implementation that ignores the axis and copies band.dimTupleId into every
+// row produces the right *number* of bindings, so only distinct ids asserted
+// in row order tell that apart. tupleC lands with Task 2, the first place it is
+// used, so every commit passes lint.
+const tupleA = '00000000-0000-4000-8000-000000000702';
+const tupleB = '00000000-0000-4000-8000-000000000703';
 
 function band(overrides: Record<string, unknown> = {}) {
   return publishBindingBandSchema.parse({
@@ -73,5 +80,15 @@ describe('binding bands', () => {
     });
 
     expect(parsed.success).toBe(false);
+  });
+
+  it('accepts a dimension-tuple axis and rejects a value that is not a tuple id', () => {
+    expect(() => band({
+      axes: [{ direction: 'ROW', field: 'dimTupleId', values: [tupleA, tupleB] }],
+    })).not.toThrow();
+
+    expect(() => band({
+      axes: [{ direction: 'ROW', field: 'dimTupleId', values: ['not-a-uuid'] }],
+    })).toThrow();
   });
 });

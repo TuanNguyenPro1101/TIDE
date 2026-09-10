@@ -145,6 +145,11 @@ export const publishBindingBandAxisSchema = z.discriminatedUnion('field', [
     field: z.literal('indicatorId'),
     values: z.array(z.string().uuid()).min(1),
   }),
+  z.object({
+    direction: publishBindingBandAxisDirectionSchema,
+    field: z.literal('dimTupleId'),
+    values: z.array(z.string().uuid()).min(1),
+  }),
 ]);
 
 export const publishBindingBandSchema = z.object({
