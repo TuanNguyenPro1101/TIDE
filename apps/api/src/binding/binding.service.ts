@@ -25,6 +25,7 @@ import {
 import { expandBindingBands } from './bands';
 import { BindingError } from './binding.errors';
 import { PublishedWorkbookCache } from './file-store';
+import { NUMERIC_VALUE_TYPES } from './types';
 import type {
   AdjustmentMaterialisation,
   BindingDeclaration,
@@ -44,7 +45,17 @@ import type {
   WorkbookFileStore,
 } from './types';
 
-const NUMBER_FORMATS: Readonly<Record<IndicatorRecord['valueType'], string>> = {
+type NumericValueType = 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT';
+
+const isNumericValueType = (valueType: BindingRecord['valueType']): valueType is NumericValueType =>
+  NUMERIC_VALUE_TYPES.has(valueType);
+
+// A number format is a claim that the cell is a number, and packages/grid
+// believes it: native-instance.ts:151 stores any formatted cell through
+// numericCellValue, :483 lists it in numericFormats, and :376 reverts an edit
+// that fails numeric parsing. Giving a qualitative cell a format — even '@' —
+// makes the browser refuse the words this round exists to allow.
+const NUMBER_FORMATS: Readonly<Record<NumericValueType, string>> = {
   MONEY: '#,##0',
   RATIO: '0.00%',
   QUANTITY: '#,##0.00',
@@ -864,7 +875,7 @@ export class BindingService {
         return {
           ...cell,
           locked: !editableNow,
-          ...(binding && cell.numberFormat === undefined
+          ...(binding && cell.numberFormat === undefined && isNumericValueType(binding.valueType)
             ? { numberFormat: NUMBER_FORMATS[binding.valueType] }
             : {}),
         };
