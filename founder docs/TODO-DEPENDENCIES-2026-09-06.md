@@ -10,9 +10,26 @@ khác. Mục 2 trống được một ngày; vòng rà soát tám agent ngày **
 lại nó với đúng một mục — `D7-GAP-2`, danger zone, founder xếp vào backlog 2b —
 và đóng sáu mục khác tại chỗ.
 
-**Trạng thái mã nguồn — 2026-09-08, sau khi push và đọc CI.** `origin/main` ở
-**`f9aff77`**, run `34198507905` **xanh cả bốn job**, **0 commit chưa push**,
-cây làm việc sạch.
+**Trạng thái mã nguồn — 2026-09-10, sau vòng M1b và M3.** `origin/main` ở
+**`3a60a7a`**, run `34438357667` **xanh cả bốn job** — lần chạy CI đầu tiên
+chạm `0029` và `0030` trong cluster thật và trong image amd64 gốc. Local `main`
+ở `2f98d90` với **14 commit chưa push**; cây làm việc sạch, không worktree kỹ
+thuật nào mở ngoài `TIDE-audit-integrity` (giữ lại có chủ đích, xem mục 4).
+
+```
+validate                  10m50s   trần 30   biên 19m10s   (f9aff77: 10m32s)
+images                     1m56s   trần 20   biên 18m04s   (f9aff77:  2m02s)
+Gate 1 fixture + browser   6m25s   trần 30   biên 23m35s   (f9aff77:  6m33s)
+Kubernetes delivery path  15m19s   trần 30   biên 14m41s   (f9aff77: 14m13s)
+```
+
+**Delivery có biên mỏng nhất — 14m41s — và là job duy nhất đi lên (+66s).**
+Không quy cho M1/M2: hai migration `ALTER TABLE … ADD CONSTRAINT` trên bảng
+rỗng không tốn một phút, và chưa đo trước-sau trên cùng máy. Ghi lại để lần
+sau có cái so; theo dõi biên chứ không theo dõi màu.
+
+**Trạng thái trước đó — 2026-09-08.** `origin/main` ở **`f9aff77`**, run
+`34198507905` **xanh cả bốn job**, **0 commit chưa push**, cây làm việc sạch.
 
 Cả ba guard thêm trong vòng rà soát đều được xác nhận **có chạy** trên runner,
 không phải xanh vì bị bỏ qua: `ok vanished-pid` (bốn case stray-process),
