@@ -51,6 +51,16 @@ export interface GridInstance {
   resize(): void;
   /** Read native values without exposing Univer types across the package boundary. */
   readValues(addrs: readonly CellAddr[]): readonly CellValue[];
+  /**
+   * Inspection seam for the member list rule on a cell: the codes it offers
+   * (`null` when the cell carries no rule) and its current validator verdict.
+   * Sibling of `readValues` — pull-only, no Univer type crosses the boundary.
+   * Optional: only the native adapter implements it, for the browser fixture.
+   */
+  inspectValidation?(addr: CellAddr): Promise<{
+    readonly criteria: readonly string[] | null;
+    readonly status: 'valid' | 'invalid' | 'validating' | null;
+  }>;
   dispose(): void;
 }
 

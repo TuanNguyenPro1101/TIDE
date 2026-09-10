@@ -118,6 +118,13 @@ export interface CellDef {
   readonly locked?: boolean;
   /** Excel number-format code, e.g. '#,##0'. Engine-neutral on purpose. */
   readonly numberFormat?: string;
+  /**
+   * Codes this cell accepts, in catalogue order. Derived from a MEMBER
+   * binding's dimension by the API at materialisation; never authored. The
+   * server is the control (it refuses an unknown code at submit) — this is
+   * what the grid offers.
+   */
+  readonly vocabulary?: readonly string[];
 }
 
 export interface SheetDef {

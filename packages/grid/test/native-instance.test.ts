@@ -1,10 +1,13 @@
 import { FUniver } from '@univerjs/core/facade';
-import { HorizontalAlign, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { DataValidationStatus, HorizontalAlign, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { UniverDataValidationPlugin } from '@univerjs/data-validation';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import '@univerjs/sheets/facade';
+import { UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validation';
+import '@univerjs/sheets-data-validation/facade';
 import { describe, expect, it } from 'vitest';
 import type { CellValue } from '@tide/calc-engine';
-import { collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
+import { applyMemberValidations, collectCellChanges, protectLockedCells, readCellValue, toWorkbookData } from '../src/native-instance';
 
 describe('native grid workbook adapter', () => {
   it('parses Vietnamese numeric edits instead of applying JavaScript Number to the rendered text', () => {
@@ -239,6 +242,50 @@ describe('native grid workbook adapter', () => {
 
     expect(readCellValue(range, false)).toBe(QUALITATIVE_WITNESS);
     expect(changes).toEqual([{ addr: { sheet: 'S1', row: 0, col: 1 }, value: QUALITATIVE_WITNESS }]);
+
+    univer.dispose();
+  });
+
+  // M1c Step 7 — the data-validation model runs headless in jsdom (no render
+  // engine, no -ui plugin). This is the part of D70's "does it run in vitest"
+  // that a jsdom fixture can answer: the rule is applied, its codes are
+  // readable back, an off-list value validates INVALID, and a blank is VALID.
+  // The dropdown *arrow* needs the browser fixture (native-entry.browser).
+  const MEMBER_CODES = ['Đạt', 'Đang thực hiện', 'Không đạt'];
+
+  it('applies a member list rule and validates against it without a render surface', async () => {
+    const workbookDef = {
+      sheets: [{
+        name: 'S1',
+        cells: [
+          { addr: { sheet: 'S1', row: 0, col: 0 }, value: null, vocabulary: MEMBER_CODES },
+          { addr: { sheet: 'S1', row: 1, col: 0 }, value: 'plain' },
+        ],
+      }],
+    } as const;
+    const univer = new Univer({ locale: LocaleType.VI_VN, locales: {} });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.registerPlugin(UniverDataValidationPlugin);
+    univer.registerPlugin(UniverSheetsDataValidationPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, toWorkbookData(workbookDef) as never);
+
+    const api = FUniver.newAPI(univer);
+    await applyMemberValidations(api as never, workbookDef);
+
+    const sheet = api.getActiveWorkbook()?.getSheetByName('S1');
+    const memberRange = sheet?.getRange(0, 0) as unknown as {
+      getDataValidation(): { getCriteriaValues(): [string?, string?, string?] } | null;
+      getValidatorStatus(): Promise<string[][]>;
+      setValue(value: string): unknown;
+    };
+    const plainRange = sheet?.getRange(1, 0) as unknown as { getDataValidation(): unknown | null };
+
+    expect(JSON.parse(memberRange.getDataValidation()!.getCriteriaValues()[1] ?? '[]')).toEqual(MEMBER_CODES);
+    expect(plainRange.getDataValidation()).toBeFalsy();
+
+    expect((await memberRange.getValidatorStatus())[0]?.[0]).toBe(DataValidationStatus.VALID); // blank
+    memberRange.setValue('Chưa đạt');
+    expect((await memberRange.getValidatorStatus())[0]?.[0]).toBe(DataValidationStatus.INVALID);
 
     univer.dispose();
   });
