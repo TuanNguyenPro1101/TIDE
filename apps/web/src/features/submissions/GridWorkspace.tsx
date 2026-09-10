@@ -183,6 +183,7 @@ function serverWorkbook(
           : cell.value,
         locked: cell.locked,
         ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
+        ...(cell.vocabulary === undefined ? {} : { vocabulary: cell.vocabulary }),
       }));
       const existing = new Set(cells.map((cell) => `${cell.addr.row}:${cell.addr.col}`));
       for (const [col, label] of headers) {
