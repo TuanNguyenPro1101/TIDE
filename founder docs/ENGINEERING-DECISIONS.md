@@ -1110,3 +1110,43 @@ không gắn được, quay lại quyết định này chứ không tự chuyể
 chưa có trường từ vựng, và `catalogueIndicatorSchema`
 (`packages/shared/src/catalogue.ts:8-19`) chưa lộ `dimensionId` hay member nào.
 Hai chỗ đó là phần việc của M1c, không phải hệ quả tự động của quyết định này.
+
+### D71 — sổ đăng ký thứ hai của cùng đơn vị/năm **nối thêm theo khoá**, và "Ban đầu mối" là một cột
+
+**Founder chốt ngày 2026-09-11, trước khi giao round M4b
+(`BRIEF-M4b.md` v2). Hai quyết định, cùng một round.**
+
+**A — hình chiếu của sổ đăng ký nối thêm theo khoá.** Khi sổ của một đơn vị cho
+một năm được duyệt cuối mà đơn vị đó đã có dòng chiếu cho năm ấy, mỗi cặp
+`(mã, chỉ số)` mới được **thêm vào**, còn **một cặp đã tồn tại thì cả lần duyệt bị
+từ chối** — `OBJECTIVE_REGISTER_KEY_CONFLICT` (409), nêu tên các cặp, không ghi dở
+dòng nào. Phạm vi chiếu `(tenant, collection, entity, period)` được khoá bằng
+advisory lock theo transaction trước khi đọc, vì `withTransaction` là READ
+COMMITTED không khoá gì và "kiểm trước rồi ghi" không có khoá là race.
+
+**Cái giá, nói thẳng: năm pilot không sửa được sổ đã duyệt.**
+`createApprovedSubmissionVersion` chép các dòng sang một bản DRAFT kế tiếp, nên
+lần duyệt của nó lặp lại khoá và bị từ chối. Sửa một lỗi gõ trong sổ đã duyệt không
+có đường đi năm nay.
+
+**Phương án đã cân nhắc và loại — thay thế.** Xoá hình chiếu của đơn vị rồi ghi lại
+thì làm được revision, nhưng (1) phá đăng ký bổ sung giữa năm mà spec §2.2 yêu cầu —
+một sổ bổ sung sẽ xoá sạch mục tiêu gốc; (2) xoá những `record` mà biểu mẫu kết quả
+đã phát hành vẫn trỏ tới qua tuple. Muốn phân biệt revision với bổ sung thì phải biết
+submission nào đã ghi từng record, và `record` không có cột đó — thêm là một
+migration. Nếu năm sau cần sửa sổ đã duyệt, quyết định này mở lại **cùng với** cột
+nguồn đó, không thay nó bằng một luật ở tầng ứng dụng.
+
+**Hôm nay chưa có cơ chế nào phát hành sổ bổ sung** — issuance bỏ qua bộ
+`(template version, entity, period, scenario)` đã tồn tại. "Nối thêm" là chính sách
+sẵn cho ngày có cơ chế đó.
+
+**B — "Ban đầu mối" là cột thứ chín của sổ, chữ tự do, bắt buộc**, chiếu vào field
+`owner_department`. `BRIEF-M4` và `BRIEF-M4b` v1 đều đã bỏ nó với lý lẽ "chủ sở hữu
+chính là đơn vị nộp hồ sơ", và lý lẽ đó sai: sổ đăng ký thật của khách có cột **"Ban
+Đầu mối"** cạnh **"Ban/Đơn vị phối hợp"**, và hướng dẫn của ATCL định nghĩa đoạn giữa
+của mã là *"Mã Ban/Đơn Vị đảm nhận (phối hợp)"* — Ban đầu mối có thể khác đơn vị báo
+cáo dòng đó. Chữ tự do như §1.1 viết; workbook cũng có bảng danh mục Ban/Đơn vị, và
+một dropdown trên đó sẽ tốt hơn, nhưng đó là một dimension chưa ai thiết kế. **Bắt
+buộc** vì mục tiêu nào cũng có Ban đầu mối — nếu ATCL nói được để trống, đó là một
+dòng trong danh sách cột bắt buộc.
