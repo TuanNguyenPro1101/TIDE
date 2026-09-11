@@ -139,6 +139,7 @@ function reconcilerFixture() {
     async createSnapshot() { throw new Error('not used by the reconciler fixture'); },
     async pointSubmissionAtSnapshot() { throw new Error('not used by the reconciler fixture'); },
     async insertFacts() { throw new Error('not used by the reconciler fixture'); },
+    async internObjectiveTuples() { throw new Error('not used by the reconciler fixture'); },
     async insertApproval() { throw new Error('not used by the reconciler fixture'); },
     async insertApprovalAudit() { throw new Error('not used by the reconciler fixture'); },
     async patchDraftCells() { throw new Error('not used by the reconciler fixture'); },

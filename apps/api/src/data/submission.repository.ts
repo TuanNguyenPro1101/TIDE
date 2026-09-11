@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { sql, type Kysely, type Transaction } from 'kysely';
-import type { Database, TideDatabase } from '@tide/db';
+import { tupleSignature, type Database, type TideDatabase } from '@tide/db';
 import {
   cellHistorySourceTypeSchema,
   submissionFailureCodeSchema,
@@ -25,6 +25,8 @@ import type {
   ConsolidationStateRecord,
   DerivationSnapshotRecord,
   FactWrite,
+  InternedObjectiveTuple,
+  ObjectiveTupleSpec,
   DraftCellPatchInput,
   SubmissionRecord,
   SubmissionCellRecord,
@@ -1775,6 +1777,93 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         currency_code, valid_from, created_by, submission_id, snapshot_id, reason
       ) VALUES ${values}
     `.execute(this.db);
+  }
+
+  async internObjectiveTuples(input: readonly ObjectiveTupleSpec[]): Promise<readonly InternedObjectiveTuple[]> {
+    if (input.length === 0) return [];
+
+    const requested = input.map((tuple) => ({
+      ...tupleSignature(tuple.pairs),
+      pairs: tuple.pairs,
+    }));
+    const unique = [...new Map(requested.map((tuple) => [tuple.signature, tuple])).values()];
+    const pairRows = unique.flatMap((tuple) => tuple.pairs);
+    if (pairRows.length > 0) {
+      const values = sql.join(
+        pairRows.map((pair) => sql`(${uuid(pair.dimensionId)}, ${uuid(pair.memberId)})`),
+        sql`,`,
+      );
+      const membership = await sql<{ total: string; valid: string }>`
+        WITH requested(dimension_id, member_id) AS (VALUES ${values})
+        SELECT count(*)::text AS total,
+               count(*) FILTER (WHERE member.dimension_id = requested.dimension_id
+                                  AND member.tenant_id = ${uuid(this.tenantId)}
+                                  AND dimension.tenant_id = ${uuid(this.tenantId)})::text AS valid
+          FROM requested
+          LEFT JOIN dimension_member member ON member.member_id = requested.member_id
+          LEFT JOIN dimension ON dimension.dimension_id = requested.dimension_id
+      `.execute(this.db);
+      const row = membership.rows[0];
+      if (!row || row.total !== row.valid) {
+        throw new SubmissionCommitError(
+          'MEMBER_VALUE_UNKNOWN',
+          'A tuple member is not declared by the tenant dimension.',
+          { tenantId: this.tenantId },
+        );
+      }
+    }
+
+    const tupleValues = sql.join(
+      unique.map((tuple) => sql`(
+        ${uuid(randomUUID())}, ${uuid(this.tenantId)}, ${tuple.signature}, ${tuple.arity}
+      )`),
+      sql`,`,
+    );
+    await sql`
+      INSERT INTO dim_tuple (tuple_id, tenant_id, signature, arity)
+      VALUES ${tupleValues}
+      ON CONFLICT (tenant_id, signature) DO NOTHING
+    `.execute(this.db);
+
+    const signatures = sql.join(unique.map((tuple) => sql`${tuple.signature}`), sql`, `);
+    const tupleRows = await sql<{ tuple_id: string; signature: string; arity: number }>`
+      SELECT tuple_id, signature, arity
+        FROM dim_tuple
+       WHERE tenant_id = ${uuid(this.tenantId)}
+         AND signature IN (${signatures})
+    `.execute(this.db);
+    const tupleBySignature = new Map(tupleRows.rows.map((row) => [row.signature, row]));
+    if (tupleBySignature.size !== unique.length) {
+      throw new Error('The objective tuple was not available after interning.');
+    }
+
+    const memberValues = sql.join(
+      unique.flatMap((tuple) => {
+        const row = tupleBySignature.get(tuple.signature)!;
+        return tuple.pairs.map((pair) => sql`(
+          ${uuid(row.tuple_id)}, ${uuid(pair.dimensionId)}, ${uuid(pair.memberId)}, ${uuid(this.tenantId)}
+        )`);
+      }),
+      sql`,`,
+    );
+    if (unique.some((tuple) => tuple.pairs.length > 0)) {
+      await sql`
+        INSERT INTO dim_tuple_member (tuple_id, dimension_id, member_id, tenant_id)
+        VALUES ${memberValues}
+        ON CONFLICT (tuple_id, dimension_id) DO NOTHING
+      `.execute(this.db);
+    }
+
+    return requested.map((tuple) => {
+      const row = tupleBySignature.get(tuple.signature);
+      if (!row) throw new Error(`Tuple ${tuple.signature} was not interned.`);
+      return {
+        tupleId: row.tuple_id,
+        signature: row.signature,
+        arity: row.arity,
+        pairs: tuple.pairs,
+      };
+    });
   }
 
   async patchDraftCells(input: {

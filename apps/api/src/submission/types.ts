@@ -240,6 +240,23 @@ export interface FactWrite {
   readonly reason: string | null;
 }
 
+export interface ObjectiveTupleSpec {
+  readonly pairs: readonly {
+    readonly dimensionId: string;
+    readonly memberId: string;
+  }[];
+}
+
+export interface InternedObjectiveTuple {
+  readonly tupleId: string;
+  readonly signature: string;
+  readonly arity: number;
+  readonly pairs: readonly {
+    readonly dimensionId: string;
+    readonly memberId: string;
+  }[];
+}
+
 export interface SubmissionTransactionRepository {
   readonly bindingRepository: BindingRepository;
 
@@ -283,6 +300,7 @@ export interface SubmissionTransactionRepository {
     readonly failureCode?: SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord | undefined>;
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
+  internObjectiveTuples(input: readonly ObjectiveTupleSpec[]): Promise<readonly InternedObjectiveTuple[]>;
   insertApproval(input: {
     readonly submissionId: string;
     readonly stepNo: number;
