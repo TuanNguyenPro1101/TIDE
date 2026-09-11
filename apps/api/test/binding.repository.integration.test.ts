@@ -731,7 +731,7 @@ describe('PostgresBindingRepository against seeded PostgreSQL', () => {
         (${dimA2}::uuid, ${tenant2}::uuid, 'Đạt', 'Đạt under tenant 2')
     `.execute(database);
 
-    const key = (ref: { dimensionId: string; code: string }) => `${ref.dimensionId} ${ref.code}`;
+    const key = (ref: { dimensionId: string; code: string }) => `${ref.dimensionId}\u0000${ref.code}`;
 
     const asTenant1 = new Set((await repository.findKnownMemberValues(SEED_IDS.tenant, [
       { dimensionId: dimA, code: 'Đạt' },

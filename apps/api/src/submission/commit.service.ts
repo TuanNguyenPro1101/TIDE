@@ -267,7 +267,7 @@ async function assertMemberValues(
     (await bindingRepository.getIndicators(tenantId, [...new Set(typed.map((cell) => cell.binding.indicatorId))]))
       .map((indicator) => [indicator.indicatorId, indicator.dimensionId] as const),
   );
-  const refKey = (dimensionId: string, code: string) => `${dimensionId} ${code}`;
+  const refKey = (dimensionId: string, code: string) => `${dimensionId}\u0000${code}`;
   const refs = typed.flatMap((cell) => {
     const dimensionId = dimensionByIndicator.get(cell.binding.indicatorId);
     return dimensionId ? [{ dimensionId, code: cell.code }] : [];
