@@ -1,14 +1,17 @@
-Implement `founder docs/BRIEF-M4b.md`, **version 2**. Read the brief in full before
-writing anything — including **Changed from v1**, which records eleven faults a
-review found in v1 — and the two **founder decisions** it assumes. It is the
-specification; this prompt only tells you how to run the round.
+Implement `founder docs/BRIEF-M4b.md`, **version 3** (terra). Read the brief in
+full before writing anything — including **Changed from v2** and **Changed from
+v1**, which record nineteen faults two reviews found in the earlier versions — and
+**D71** in `founder docs/ENGINEERING-DECISIONS.md`, where the founder confirmed the
+two decisions the brief implements. The brief is the specification; this prompt
+only tells you how to run the round.
 
 Work in your own worktree — `tools/agent/worktree.sh new m4b-objective-projection`
 — on your own branch. **Never commit to `main`, never merge, never push.**
 
 Before you start, read `AGENTS.md`, `packages/db/AGENTS.md`, `apps/api/AGENTS.md`,
-**D43** in `founder docs/ENGINEERING-DECISIONS.md`, `packages/db/ERD.md` §L2b, and
-§1.1, §1.2, §2.2 and §4.1 of `founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`.
+**D43** and **D71** in `founder docs/ENGINEERING-DECISIONS.md`,
+`packages/db/ERD.md` §L2b, and §1.1, §1.2, §2.2 and §4.1 of
+`founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`.
 
 ## What this round is
 
@@ -16,10 +19,12 @@ When a unit's registration is finally approved, its rows become records in the
 `objective` collection — the list every later round reads. It is the **first
 product code path that writes a record, a record value, a non-empty tuple, a tuple
 member or a dimension member**. It also gives the register the ninth column it
-should always have had, and corrects the duplicate rule M4 shipped.
+should always have had, corrects the duplicate rule M4 shipped, and refuses to open
+a revision of an approved register.
 
-Six tasks. **Four touch a danger zone** — `packages/db`, `apps/api/src/data/`, and
-the approve path — and every one gets a line-by-line founder review.
+Seven tasks. **Five touch a danger zone or the submission state machine** —
+`packages/db`, `apps/api/src/data/`, the approve path and `revise()` — and every one
+gets a line-by-line founder review.
 
 ## Set the database before anything else
 
@@ -33,40 +38,43 @@ export DATABASE_URL=postgres://tide:tide_dev_password@127.0.0.1:15432/tide
 Export it in **every** shell that runs a suite — without it the tests default to
 5432, another project's server.
 
-## The seven things most likely to go wrong
+## The things most likely to go wrong
 
-**One — a signature literal that cannot see a broken generator.** Use the crossed
-pairs exactly as the brief gives them. v1's pairs sorted the same way whether the
-two id lists were sorted together or apart, so a generator that sorts them apart
-and zips them passed. The literal is written before the function, and it is the
-one test here that is meant to break only on a deliberate decision.
-
-**Two — racing.** Both concurrent fixtures need two real connections started
-together, not two calls in sequence: a select-then-insert interning passes every
-sequential test and throws in production. Open the second pool with `@tide/db`'s
-`createDatabase()`.
-
-**Three — decoys that can be dodged by luck.** The shared code sits in **both**
-level columns of **one** row, and a second tenant holds the same codes. Row 100 is
-filled. If you find a way a wrong lookup still passes, add the case that catches it
+Almost every fault the reviews found was the same one: **a fixture a wrong
+implementation could still pass.** For every fixture you write, name the wrong
+implementation it exists to catch, break the code that way, and watch it go red.
+If you find a way a wrong implementation still passes, add the case that catches it
 and say so.
 
-**Four — a rollback that proves nothing.** Throw from `insertApproval`, which runs
-**after** the projection in the same transaction, and compare exact rows of all
-five tables before and after. Then move the projection outside the transaction on
-purpose and watch the rows survive — that is the only way that case can go red.
+**One — a race that happens to run in order.** Two calls started together may run
+one after the other. The barrier is an **observed lock wait** in `pg_stat_activity`,
+released in a `finally` — the brief's precedent is
+`audit-chain-serialisation.integration.test.ts`. A contender never seen waiting is a
+failed test, not a pass.
 
-**Five — the stale workbook file.** The publish script reads an existing file
-rather than overwriting it. The ninth column needs the file id bumped to `-v2`, or
-one machine publishes against an eight-column file.
+**Two — a decoy two checks refuse.** A case that two predicates both reject cannot
+show either one missing. Build the interner's three membership cases so each has
+exactly one predicate standing between it and acceptance; the approval-level tenant
+decoys need two removals to go red, by design, and the report says which layer
+caught each single removal.
 
-**Six — the same-pair refusal that is already red.** The current validator already
-refuses two rows with one code, so that case only goes red on its new `measure`
-parameter. Assert it.
+**Three — a tenant decoy this tenant can still see through.** A second tenant with
+the same codes under its own dimensions proves nothing. The decoys are rows **this
+tenant lacks and another tenant has**.
 
-**Seven — two founder decisions are assumptions until he confirms them.** Append by
-key, and a required ninth column. If either is overruled before you start, the
-brief will say so in a new version; do not decide them yourself.
+**Four — a rollback that happens before the thing it rolls back.** The injected
+`insertApproval` failure fires only after it has read the projection's keys through
+the same transaction; otherwise it throws a different error.
+
+**Five — the stale store.** Pre-seed the in-memory store with M4's two files. An
+empty store passes whether or not the ids were bumped.
+
+**Six — the column shift.** `OBJ_OWNER` goes in column C, so everything from level 1
+on moves one to the right, in every test that addresses a register cell by letter.
+
+**Seven — a statement counter on the wrong connection.** Zero equals zero. The count
+must be non-zero, equal for 1 row and for 100 rows with 100 distinct codes, and at
+most 12.
 
 ## Rulings, not stalls
 
@@ -77,8 +85,9 @@ report.
 Stop for the brief's **Ask first** list, for any column or table you find you need,
 for any update or delete of an existing record, tuple or member, and for a
 contradiction between the brief and `AGENTS.md`. If the statement budget cannot be
-met — 1-row and 100-row equal, and at most 12 — **stop and report the numbers**
-rather than raising it. A correct stop is the protocol working; say so plainly.
+met — non-zero, 1-row and 100-row equal, and at most 12 — **stop and report the
+numbers** rather than raising it. A correct stop is the protocol working; say so
+plainly.
 
 ## Before you hand back
 

@@ -1124,10 +1124,20 @@ dòng nào. Phạm vi chiếu `(tenant, collection, entity, period)` được kh
 advisory lock theo transaction trước khi đọc, vì `withTransaction` là READ
 COMMITTED không khoá gì và "kiểm trước rồi ghi" không có khoá là race.
 
-**Cái giá, nói thẳng: năm pilot không sửa được sổ đã duyệt.**
-`createApprovedSubmissionVersion` chép các dòng sang một bản DRAFT kế tiếp, nên
-lần duyệt của nó lặp lại khoá và bị từ chối. Sửa một lỗi gõ trong sổ đã duyệt không
-có đường đi năm nay.
+**Cái giá, nói thẳng: năm pilot không sửa được sổ đã duyệt.** `revise()`
+(`commit.service.ts:1370`) **từ chối mở** phiên bản sửa đổi của một sổ đăng ký —
+`OBJECTIVE_REGISTER_REVISION_UNSUPPORTED` (409) — trước khi tạo bản kế tiếp, nên sổ
+đã duyệt vẫn là bản hiện hành. Sửa một lỗi gõ trong sổ đã duyệt không có đường đi
+năm nay.
+
+*Sửa ngày 2026-09-11, sau review vòng hai của `BRIEF-M4b`:* bản đầu của đoạn này
+viết rằng revision tự bị chặn vì lần duyệt của nó lặp lại khoá. Sai: bản kế tiếp là
+`DRAFT` và các ô chép sang **sửa được** (`submission.repository.ts:1451`,
+`patchDraftCells` ở `:1796`), nên đơn vị xoá hoặc đổi hết dòng cũ, nộp toàn khoá mới,
+và lần duyệt **nối thêm** cạnh hình chiếu cũ. Chặn ở cửa chứ không chặn lúc duyệt,
+vì chặn lúc duyệt để lại cho đơn vị một bản sửa đổi mở mãi không duyệt được, và sổ
+đã duyệt thì không còn là bản hiện hành. Quyết định A không đổi — đây là cơ chế làm
+cho câu "không hỗ trợ revision" thành sự thật.
 
 **Phương án đã cân nhắc và loại — thay thế.** Xoá hình chiếu của đơn vị rồi ghi lại
 thì làm được revision, nhưng (1) phá đăng ký bổ sung giữa năm mà spec §2.2 yêu cầu —
@@ -1137,9 +1147,14 @@ submission nào đã ghi từng record, và `record` không có cột đó — t
 migration. Nếu năm sau cần sửa sổ đã duyệt, quyết định này mở lại **cùng với** cột
 nguồn đó, không thay nó bằng một luật ở tầng ứng dụng.
 
-**Hôm nay chưa có cơ chế nào phát hành sổ bổ sung** — issuance bỏ qua bộ
-`(template version, entity, period, scenario)` đã tồn tại. "Nối thêm" là chính sách
-sẵn cho ngày có cơ chế đó.
+**Chưa có cơ chế *được thiết kế* cho sổ bổ sung, nhưng đã có một đường dẫn tới
+sổ thứ hai.** `submission` là duy nhất theo từng phiên bản template
+(`0009_submission_versions_and_consolidation.sql:41`) và issuance nhận phiên bản cần
+phát hành (`issuance.repository.ts:161`), chỉ bỏ qua ô đã có của chính phiên bản đó
+(`:307`), nên phát hành phiên bản thứ hai của template
+sổ đăng ký cho một năm đã có sổ sẽ cho mỗi đơn vị một sổ thứ hai. "Nối thêm theo
+khoá" là thứ đường đó nhận được. (Bản đầu viết "chưa có cơ chế nào" — không chính
+xác.)
 
 **B — "Ban đầu mối" là cột thứ chín của sổ, chữ tự do, bắt buộc**, chiếu vào field
 `owner_department`. `BRIEF-M4` và `BRIEF-M4b` v1 đều đã bỏ nó với lý lẽ "chủ sở hữu
