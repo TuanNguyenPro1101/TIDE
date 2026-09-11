@@ -225,6 +225,54 @@ function issue(input: {
   };
 }
 
+function isFilledQualitativeValue(value: CellValue | undefined): boolean {
+  if (value === undefined || value === null) return false;
+  return typeof value === 'string' ? value.trim().length > 0 : true;
+}
+
+function addObjectiveTctLinkWarnings(
+  bindings: readonly BindingRecord[],
+  inputs: ReadonlyMap<string, CellValue>,
+  issues: TemplateIssue[],
+  tvId: string,
+): void {
+  const rows = new Map<string, {
+    readonly code?: { readonly binding: BindingRecord; readonly key: string };
+    readonly tctLink?: { readonly binding: BindingRecord; readonly key: string };
+  }>();
+  for (const binding of bindings) {
+    if (binding.indicatorCode !== 'OBJ_CODE' && binding.indicatorCode !== 'OBJ_TCT_LINK') continue;
+    const address = bindingAddress(binding);
+    if (!address) continue;
+    const key = cellKey(address);
+    const rowKey = `${address.sheet}\u0000${address.row}`;
+    const current = rows.get(rowKey) ?? {};
+    rows.set(rowKey, binding.indicatorCode === 'OBJ_CODE'
+      ? { ...current, code: { binding, key } }
+      : { ...current, tctLink: { binding, key } });
+  }
+
+  for (const row of rows.values()) {
+    if (!row.code || !row.tctLink) continue;
+    if (!isFilledQualitativeValue(inputs.get(row.code.key)) || isFilledQualitativeValue(inputs.get(row.tctLink.key))) {
+      continue;
+    }
+    const address = bindingAddress(row.tctLink.binding);
+    issues.push(issue({
+      severity: 'WARNING',
+      code: 'OBJECTIVE_TCT_LINK_MISSING',
+      messageKey: 'binding.materialise.objectiveTctLinkMissing',
+      sheetName: row.tctLink.binding.sheetName,
+      cellRef: row.tctLink.binding.cellRef,
+      params: {
+        cell: `${row.tctLink.binding.sheetName}!${row.tctLink.binding.cellRef}`,
+        row: address ? address.row + 1 : null,
+      },
+      tvId,
+    }));
+  }
+}
+
 function persistedIssues(
   tvId: string,
   tenantId: string,
@@ -936,6 +984,8 @@ export class BindingService {
       draftByCell.set(key, draft);
       inputs.set(key, parseDraftValue(draft.rawValue, draft.valueType));
     }
+
+    addObjectiveTctLinkWarnings(bindings, inputs, issues, input.tvId);
 
     const adjustments = bindings
       .filter((binding) => binding.direction === 'WRITE' && binding.sourceType === 'ADJUSTMENT')

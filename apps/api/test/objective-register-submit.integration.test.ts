@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SEED_IDS } from '@tide/db';
 
+import { BindingService } from '../src/binding/binding.service';
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { publishObjectiveRegisterWorkbook } from '../src/demo/publish-objective-register';
+import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { SubmissionCommitService } from '../src/submission/commit.service';
@@ -152,6 +154,45 @@ describe('M4 objective register submit validators', () => {
       row: 2,
       values: { ...BASE_ROW, OBJ_CODE: 'MALFORMED' },
     }])).rejects.toMatchObject({ code: 'OBJECTIVE_CODE_MALFORMED' });
+  }, 120_000);
+
+  it('reports one non-blocking warning for the unlinked filled row and still submits and approves', async () => {
+    fixture = await createFixture();
+    const repository = new PostgresSubmissionRepository(fixture.testDatabase.database, SEED_IDS.tenant);
+    await repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId: fixture!.submissionId,
+      actor: ACTOR,
+      cells: [
+        ...patchCells(2, BASE_ROW),
+        ...patchCells(3, { ...BASE_ROW, OBJ_CODE: 'L1-UNIT-02', OBJ_TCT_LINK: '' }),
+      ],
+    }));
+
+    const materialised = await new BindingService(
+      PostgresBindingRepository.fromDatabase(fixture.testDatabase.database, SEED_IDS.tenant),
+      fixture.fileStore,
+    ).materialise({
+      tvId: SEED_IDS.objectiveRegisterTemplateVersion,
+      entityId: SEED_IDS.unitA,
+      periodId: SEED_IDS.year,
+      scenarioId: SEED_IDS.scenarioPlan,
+      watermark: new Date('2026-02-01T00:00:00.000Z'),
+      evalContext: { today: '2026-02-01' },
+    });
+    const warnings = materialised.issues.filter((issue) => issue.code === 'OBJECTIVE_TCT_LINK_MISSING');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      severity: 'WARNING',
+      sheetName: SHEET,
+      cellRef: 'F3',
+      messageKey: 'binding.materialise.objectiveTctLinkMissing',
+    });
+
+    const service = new SubmissionCommitService(repository, fixture.fileStore, createCalcEngine);
+    await expect(service.submit(fixture.submissionId, ACTOR)).resolves.toBeDefined();
+    await service.transition(fixture.submissionId, ACTOR, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
+    await expect(service.approve(fixture.submissionId, ACTOR, { roleCode: 'UNIT_APPROVER' }))
+      .resolves.toBeDefined();
   }, 120_000);
 
 });

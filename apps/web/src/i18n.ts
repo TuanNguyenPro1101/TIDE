@@ -348,6 +348,7 @@ export const resources = {
         gridReadOnlyDescription: 'Hồ sơ hiện không cho phép chỉnh sửa; biểu mẫu chỉ được mở để xem số liệu.',
         gridEditable: 'Cho phép chỉnh sửa',
         gridReadOnly: 'Chỉ xem',
+        templateIssuesTitle: 'Lưu ý biểu mẫu',
         reasonPanelOpen: 'Mở cột lý do',
         reasonPanelClose: 'Ẩn cột lý do',
         numericInputInvalid: 'Giá trị tại ô {{cell}} không được hiểu là số. Hãy nhập lại theo định dạng tiếng Việt.',
@@ -744,6 +745,7 @@ export const resources = {
           platformFunctionUnknown: 'Không nhận diện được hàm nền tảng.',
           platformValueError: 'Giá trị từ nền tảng không hợp lệ.',
           platformValueMissing: 'Thiếu giá trị từ nền tảng.',
+          objectiveTctLinkMissing: 'Ô {{cell}} chưa nối tới mục tiêu cấp trên.',
         },
         publish: {
           factOwnerCoordinateInvalid: 'Binding ghi số liệu không được trỏ về kỳ trước và phải giữ đúng đơn vị của hồ sơ.',
