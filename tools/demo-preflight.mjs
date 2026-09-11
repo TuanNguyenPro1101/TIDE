@@ -32,7 +32,7 @@ const stackResetContract = process.env.DEMO_PREFLIGHT_RESET_CONTRACT;
 // pg-boss warned at roughly 433 seconds in the acceptance environment. Keep
 // this limit well below that material drift while allowing normal clock jitter.
 export const CLOCK_SKEW_LIMIT_SECONDS = 60;
-const localDatabasePattern = /^postgres(?:ql)?:\/\/tide:[^@]+@(127\.0\.0\.1|localhost):5432\/tide(?:\?.*)?$/;
+const localDatabasePattern = /^postgres(?:ql)?:\/\/tide:[^@]+@(127\.0\.0\.1|localhost):(5432|15432)\/tide(?:\?.*)?$/;
 const databaseUrl = process.env.DATABASE_URL ?? 'postgresql://tide:tide_dev_password@127.0.0.1:5432/tide';
 const workbookDirectory = join(repoRoot, 'var', 'workbooks');
 const exportDirectory = join(repoRoot, 'var', 'exports');
@@ -52,6 +52,7 @@ export function isClockSkewAcceptable(databaseEpoch, hostEpoch, limit = CLOCK_SK
 
 export function isExpectedResetResult(value, demonstrationPeriodCode = value?.periods?.[1]?.code) {
   const periods = value?.periods;
+  const yearPeriod = value?.yearPeriod;
   const entities = value?.expectedEntities;
   const rows = value?.issuedRows;
   const expectedPeriodCodes = ['2026-03', demonstrationPeriodCode];
@@ -59,30 +60,29 @@ export function isExpectedResetResult(value, demonstrationPeriodCode = value?.pe
     value?.event !== 'demo_reset_complete'
     || !Array.isArray(periods)
     || periods.length !== expectedPeriodCodes.length
+    || typeof yearPeriod?.periodId !== 'string'
+    || yearPeriod.code !== '2026'
     || typeof demonstrationPeriodCode !== 'string'
     || demonstrationPeriodCode === '2026-03'
     || JSON.stringify(periods.map((period) => period?.code)) !== JSON.stringify(expectedPeriodCodes)
     || periods.some((period) => typeof period?.periodId !== 'string')
-    || value.issued !== 20
+    || periods.some((period) => period.periodId === yearPeriod.periodId)
+    || value.issued !== 25
     || value.skipped !== 0
     || !Array.isArray(entities)
     || !Array.isArray(rows)
     || entities.length !== 4
-    || rows.length !== 20
+    || rows.length !== 25
   ) return false;
 
   const expectedCodes = ['PARENT', 'UNIT_A', 'UNIT_B', 'UNIT_C'];
   const expectedTemplates = ['CASHFLOW_DEMO', 'DEBT_PLAN'];
+  const expectedAnnualTemplate = 'OBJECTIVE_REGISTER';
   const actualCodes = entities.map((entity) => entity.code).sort();
   if (JSON.stringify(actualCodes) !== JSON.stringify(expectedCodes)) return false;
   const expectedEntityIds = entities.map((entity) => entity.entityId).sort();
   const parentId = entities.find((entity) => entity.code === 'PARENT')?.entityId;
-  return periods.every((period) => expectedTemplates.every((templateCode) => {
-    const templateRows = rows.filter((row) => (
-      row.templateCode === templateCode
-      && row.periodId === period.periodId
-      && row.periodCode === period.code
-    ));
+  const hasExpectedRows = (templateRows) => {
     const unitRows = templateRows.filter((row) => row.kind === 'UNIT');
     const consolidatedRows = templateRows.filter((row) => row.kind === 'CONSOLIDATED');
     const actualUnitIds = unitRows.map((row) => row.entityId).sort();
@@ -91,7 +91,21 @@ export function isExpectedResetResult(value, demonstrationPeriodCode = value?.pe
       && consolidatedRows.length === 1
       && consolidatedRows[0]?.entityId === parentId
       && templateRows.every((row) => row.state === 'DRAFT');
+  };
+  const monthlyRowsValid = periods.every((period) => expectedTemplates.every((templateCode) => {
+    const templateRows = rows.filter((row) => (
+      row.templateCode === templateCode
+      && row.periodId === period.periodId
+      && row.periodCode === period.code
+    ));
+    return hasExpectedRows(templateRows);
   }));
+  const annualRows = rows.filter((row) => (
+    row.templateCode === expectedAnnualTemplate
+    && row.periodId === yearPeriod.periodId
+    && row.periodCode === yearPeriod.code
+  ));
+  return monthlyRowsValid && hasExpectedRows(annualRows);
 }
 
 function isJsonObject(value) {
@@ -329,9 +343,9 @@ async function runStackPreflight() {
   }
   const demonstrationPeriodCode = process.env.DEMO_PERIOD_CODE;
   if (!isExpectedResetResult(resetResult, demonstrationPeriodCode)) {
-    fail('stack preflight contract không đúng 2026-03 + kỳ demo được suy ra / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+    fail('stack preflight contract không đúng 2026-03 + kỳ demo được suy ra + YEAR 2026 / 2 mẫu biểu theo tháng và OBJECTIVE_REGISTER theo năm x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write(`demo-preflight: PASS — issuance contract thật đúng end state 2026-03 + ${resetResult.periods[1].code}, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n`);
+  process.stdout.write(`demo-preflight: PASS — issuance contract thật đúng end state 2026-03 + ${resetResult.periods[1].code} + YEAR ${resetResult.yearPeriod.code}, 25 hồ sơ trên 3 mẫu biểu/kỳ phát hành, tất cả DRAFT\n`);
 
   let oidc;
   try {
@@ -457,9 +471,9 @@ async function runDemoReset() {
 
   const result = parseResetResult(output.join(''));
   if (!isExpectedResetResult(result)) {
-    fail('demo:reset không trả đúng end state 2026-03 + kỳ demo được suy ra / 2 mẫu biểu x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
+    fail('demo:reset không trả đúng end state 2026-03 + kỳ demo được suy ra + YEAR 2026 / 2 mẫu biểu theo tháng và OBJECTIVE_REGISTER theo năm x (4 UNIT + 1 CONSOLIDATED) / DRAFT');
   }
-  process.stdout.write(`demo-preflight: PASS — demo:reset end state 2026-03 + ${result.periods[1].code}, 20 hồ sơ trên 2 mẫu biểu, tất cả DRAFT\n`);
+  process.stdout.write(`demo-preflight: PASS — demo:reset end state 2026-03 + ${result.periods[1].code} + YEAR ${result.yearPeriod.code}, 25 hồ sơ trên 3 mẫu biểu/kỳ phát hành, tất cả DRAFT\n`);
 }
 
 async function main() {

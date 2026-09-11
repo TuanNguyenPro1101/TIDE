@@ -249,7 +249,9 @@ run_step \
    mc rm --force local/tide-workbooks/seed-workbook-cashflow-v2.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-authored-cashflow-v2.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-workbook-debt-plan-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-debt-plan-v1.json >/dev/null 2>&1 || true'
+   mc rm --force local/tide-workbooks/seed-authored-debt-plan-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-workbook-objective-register-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-objective-register-v1.json >/dev/null 2>&1 || true'
 
 run_step \
   'database migrations' \
@@ -344,6 +346,12 @@ if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
         JOIN demo_tenant t ON t.tenant_id = p.tenant_id
         WHERE p.code IN ('2026-03', '${demo_period_code}')
       ), '[]'::json),
+      'yearPeriod', (
+        SELECT json_build_object('period_id', p.period_id, 'code', p.code)
+        FROM period p
+        JOIN demo_tenant t ON t.tenant_id = p.tenant_id
+        WHERE p.code = '2026' AND p.grain = 'YEAR'
+      ),
       'templateVersions', json_build_object(
         'CASHFLOW_DEMO', (
           SELECT json_build_object('tv_id', tv.tv_id)
@@ -360,6 +368,14 @@ if seed_contract=$("${compose[@]}" exec -T postgres psql -qAt -U tide -d tide \
             AND t.tenant_id = tv.tenant_id
           JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
           WHERE t.code = 'DEBT_PLAN' AND tv.version_no = 1
+        ),
+        'OBJECTIVE_REGISTER', (
+          SELECT json_build_object('tv_id', tv.tv_id)
+          FROM template_version tv
+          JOIN template t ON t.template_id = tv.template_id
+            AND t.tenant_id = tv.tenant_id
+          JOIN demo_tenant d ON d.tenant_id = tv.tenant_id
+          WHERE t.code = 'OBJECTIVE_REGISTER' AND tv.version_no = 1
         )
       ),
       'scenario', (
@@ -391,6 +407,7 @@ const issuer = process.env.KEYCLOAK_ISSUER_URL;
 const seed = JSON.parse(process.env.DEMO_RESET_SEED_JSON);
 const entities = seed.entities;
 const periods = seed.periods;
+const yearPeriod = seed.yearPeriod;
 const demonstrationPeriodCode = process.env.DEMO_RESET_DEMO_PERIOD_CODE;
 const templateVersions = seed.templateVersions;
 const scenario = seed.scenario;
@@ -399,10 +416,14 @@ if (
   !seed.tenantId
   || entities.length !== 4
   || periods.length !== 2
+  || !yearPeriod?.period_id
+  || yearPeriod.code !== '2026'
+  || periods.some(({ period_id: periodId }) => periodId === yearPeriod.period_id)
   || !demonstrationPeriodCode
   || JSON.stringify(periods.map(({ code }) => code)) !== JSON.stringify(['2026-03', demonstrationPeriodCode])
   || !templateVersions?.CASHFLOW_DEMO
   || !templateVersions?.DEBT_PLAN
+  || !templateVersions?.OBJECTIVE_REGISTER
   || !scenario
   || !hierarchy
 ) {
@@ -473,9 +494,11 @@ void (async () => {
     issuedRows.push(...(await issue('CASHFLOW_DEMO', period)));
     issuedRows.push(...(await issue('DEBT_PLAN', period)));
   }
+  issuedRows.push(...(await issue('OBJECTIVE_REGISTER', yearPeriod)));
   process.stdout.write(JSON.stringify({
     event: 'demo_reset_complete',
     periods: periods.map(({ period_id: periodId, code }) => ({ periodId, code })),
+    yearPeriod: { periodId: yearPeriod.period_id, code: yearPeriod.code },
     expectedEntities: entities.map(({ entity_id: entityId, code }) => ({ entityId, code })),
     issuedRows,
     issued: issuedRows.length,
