@@ -158,6 +158,7 @@ function materialisedWorkbookResponse(materialised: Awaited<ReturnType<Submissio
           value: materialised.inputs.has(key) ? materialised.inputs.get(key) ?? null : cell.value ?? null,
           locked: cell.locked ?? true,
           ...(cell.numberFormat === undefined ? {} : { numberFormat: cell.numberFormat }),
+          ...(cell.vocabulary === undefined ? {} : { vocabulary: cell.vocabulary }),
           ...(binding === undefined ? {} : {
             binding: {
               indicatorId: binding.indicatorId,

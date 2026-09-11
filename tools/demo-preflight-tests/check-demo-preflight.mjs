@@ -33,6 +33,11 @@ assert.equal(
   'the supported local database URL must pass',
 );
 assert.equal(
+  isLocalDatabaseUrl('postgresql://tide:fixture-password@127.0.0.1:15432/tide'),
+  true,
+  'the supported worktree database URL must pass',
+);
+assert.equal(
   isLocalDatabaseUrl('postgresql://tide:fixture-password@database.example:5432/tide'),
   false,
   'a remote database URL must be refused',
@@ -87,9 +92,11 @@ const cleanPeriods = [
   { periodId: 'period-march', code: '2026-03' },
   { periodId: 'period-derived', code: '2026-08' },
 ];
+const cleanYearPeriod = { periodId: 'period-year', code: '2026' };
 const cleanContract = {
   event: 'demo_reset_complete',
   periods: cleanPeriods,
+  yearPeriod: cleanYearPeriod,
   expectedEntities: [
     { code: 'PARENT', entityId: 'parent-id' },
     { code: 'UNIT_A', entityId: 'unit-a-id' },
@@ -103,9 +110,16 @@ const cleanContract = {
     { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
     { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT', templateCode, periodId: period.periodId, periodCode: period.code },
   ])),
-  issued: 20,
+  issued: 25,
   skipped: 0,
 };
+cleanContract.issuedRows.push(...['OBJECTIVE_REGISTER'].flatMap((templateCode) => [
+  { kind: 'UNIT', entityId: 'parent-id', state: 'DRAFT', templateCode, periodId: cleanYearPeriod.periodId, periodCode: cleanYearPeriod.code },
+  { kind: 'UNIT', entityId: 'unit-a-id', state: 'DRAFT', templateCode, periodId: cleanYearPeriod.periodId, periodCode: cleanYearPeriod.code },
+  { kind: 'UNIT', entityId: 'unit-b-id', state: 'DRAFT', templateCode, periodId: cleanYearPeriod.periodId, periodCode: cleanYearPeriod.code },
+  { kind: 'UNIT', entityId: 'unit-c-id', state: 'DRAFT', templateCode, periodId: cleanYearPeriod.periodId, periodCode: cleanYearPeriod.code },
+  { kind: 'CONSOLIDATED', entityId: 'parent-id', state: 'DRAFT', templateCode, periodId: cleanYearPeriod.periodId, periodCode: cleanYearPeriod.code },
+]));
 
 assert.equal(isExpectedResetResult(cleanContract, '2026-08'), true, 'the exact clean demo end state must pass');
 assert.equal(isExpectedResetResult({
@@ -136,6 +150,11 @@ assert.equal(isExpectedResetResult({
     ? { ...row, templateCode: 'UNEXPECTED_FORM' }
     : row),
 }), false, 'an issuance row from an unexpected template must fail the end-state guard');
+assert.equal(isExpectedResetResult({
+  ...cleanContract,
+  issuedRows: cleanContract.issuedRows.filter((row) => row.templateCode !== 'OBJECTIVE_REGISTER'),
+  issued: 20,
+}), false, 'a contract missing the annual register issuance must fail the end-state guard');
 
 assert.equal(isBuildIdentity('abc1234', 'abc1234'), true);
 assert.equal(isBuildIdentity('unknown', 'abc1234'), false);

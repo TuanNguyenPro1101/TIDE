@@ -20,7 +20,7 @@ import { createTestDatabase, type TestDatabase } from './support/test-database';
 const SHEET = 'SHEET_A';
 const WORKBOOK_FILE_ID = 'm1b-member-workbook';
 const STATUS_INDICATOR_ID = '00000000-0000-4000-8000-0000000009f2';
-const STATUS_DIMENSION_ID = '00000000-0000-4000-8000-0000000009f3';
+const STATUS_DIMENSION_ID = SEED_IDS.dimensions.objectiveStatus;
 const OTHER_DIMENSION_ID = '00000000-0000-4000-8000-0000000009f4';
 
 const ACTOR = { userId: 'm1b-unit-a', entityId: SEED_IDS.unitA } as const;
@@ -64,13 +64,10 @@ async function createFixture(): Promise<Fixture> {
 
   await sql`
     INSERT INTO dimension (dimension_id, tenant_id, code, name) VALUES
-      (${STATUS_DIMENSION_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'objective_status', 'Objective status'),
       (${OTHER_DIMENSION_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'objective_perspective', 'Perspective')
   `.execute(database);
   await sql`
     INSERT INTO dimension_member (dimension_id, tenant_id, code, name) VALUES
-      (${STATUS_DIMENSION_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'Đạt', 'Đạt'),
-      (${STATUS_DIMENSION_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'Đang thực hiện', 'Đang thực hiện'),
       (${OTHER_DIMENSION_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'Tài chính', 'Tài chính')
   `.execute(database);
   await sql`

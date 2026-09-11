@@ -510,6 +510,24 @@ export function SubmissionDetail({
           </section>
         )}
 
+        {submission.issues.length > 0 && (
+          <section className="content-card template-editor__issues" aria-labelledby="submission-issues-heading">
+            <h2 id="submission-issues-heading">{t('detail.templateIssuesTitle')}</h2>
+            <ul>
+              {submission.issues.map((issue, index) => (
+                <li key={issue.issueId ?? `${issue.code}-${issue.sheetName}-${issue.cellRef}-${index}`}>
+                  <strong>{issue.sheetName && issue.cellRef
+                    ? t('templates.issueCell', { sheet: issue.sheetName, cell: issue.cellRef })
+                    : t('templates.issueGlobal')}</strong>
+                  <span>{t(`templates.issue${issue.severity[0]}${issue.severity.slice(1).toLowerCase()}`)}</span>
+                  <code>{issue.code}</code>
+                  <span>{t(issue.messageKey, issue.params)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <div className="detail-tabs" role="tablist" aria-label={t('detail.tabsLabel')}>
           {(['content', 'history'] as const).map((tab) => (
             <button

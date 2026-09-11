@@ -137,9 +137,54 @@ export const SEED_IDS = {
     cashFundingNeed: '00000000-0000-4000-8000-000000000518',
     debtDrawdown: '00000000-0000-4000-8000-000000000519',
     debtClosing: '00000000-0000-4000-8000-000000000520',
+    objectiveCode: '00000000-0000-4000-8000-000000000521',
+    objectiveLevel1: '00000000-0000-4000-8000-000000000522',
+    objectiveLevel2: '00000000-0000-4000-8000-000000000523',
+    objectiveLevel3: '00000000-0000-4000-8000-000000000524',
+    objectiveTctLink: '00000000-0000-4000-8000-000000000525',
+    objectiveMeasure: '00000000-0000-4000-8000-000000000526',
+    objectiveDetail: '00000000-0000-4000-8000-000000000527',
+    objectiveTarget: '00000000-0000-4000-8000-000000000528',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
+  dimensions: {
+    objectiveLevel1: '00000000-0000-4000-8000-000000000721',
+    objectiveLevel2: '00000000-0000-4000-8000-000000000722',
+    objectiveLevel3: '00000000-0000-4000-8000-000000000723',
+    objectiveMeasure: '00000000-0000-4000-8000-000000000724',
+    objectiveStatus: '00000000-0000-4000-8000-000000000725',
+  },
+  dimensionMembers: {
+    objectiveLevel1: [
+      '00000000-0000-4000-8000-000000000731',
+      '00000000-0000-4000-8000-000000000732',
+      '00000000-0000-4000-8000-000000000733',
+    ],
+    objectiveLevel2: [
+      '00000000-0000-4000-8000-000000000734',
+      '00000000-0000-4000-8000-000000000735',
+      '00000000-0000-4000-8000-000000000736',
+    ],
+    objectiveLevel3: [
+      '00000000-0000-4000-8000-000000000737',
+      '00000000-0000-4000-8000-000000000738',
+      '00000000-0000-4000-8000-000000000739',
+    ],
+    objectiveMeasure: [
+      '00000000-0000-4000-8000-000000000740',
+      '00000000-0000-4000-8000-000000000741',
+      '00000000-0000-4000-8000-000000000742',
+    ],
+    objectiveStatus: [
+      '00000000-0000-4000-8000-000000000743',
+      '00000000-0000-4000-8000-000000000744',
+      '00000000-0000-4000-8000-000000000745',
+      '00000000-0000-4000-8000-000000000746',
+      '00000000-0000-4000-8000-000000000747',
+      '00000000-0000-4000-8000-000000000748',
+    ],
+  },
   demoOpeningBalances: {
     parent: '4111000000',
     unitA: '4222000000',
@@ -150,6 +195,8 @@ export const SEED_IDS = {
   templateVersion: '00000000-0000-4000-8000-000000000802',
   debtTemplate: '00000000-0000-4000-8000-000000000803',
   debtTemplateVersion: '00000000-0000-4000-8000-000000000804',
+  objectiveRegisterTemplate: '00000000-0000-4000-8000-000000000805',
+  objectiveRegisterTemplateVersion: '00000000-0000-4000-8000-000000000806',
   bindings: [
     '00000000-0000-4000-8000-000000000811',
     '00000000-0000-4000-8000-000000000812',
@@ -225,6 +272,7 @@ export const SEED_IDS = {
   approval: '00000000-0000-4000-8000-000000001201',
   workflowRoute: '00000000-0000-4000-8000-000000001301',
   debtWorkflowRoute: '00000000-0000-4000-8000-000000001302',
+  objectiveRegisterWorkflowRoute: '00000000-0000-4000-8000-000000001303',
 } as const;
 
 const SEEDED_AT = '2026-01-31T08:00:00.000Z';
@@ -830,6 +878,70 @@ export async function seedDemo(connectionString: string): Promise<void> {
     await insertPeriods(client);
 
     await client.query(
+      `INSERT INTO dimension (dimension_id, tenant_id, code, name) VALUES
+       ($1, $2, 'objective_level_1', 'Objective level 1'),
+       ($3, $2, 'objective_level_2', 'Objective level 2'),
+       ($4, $2, 'objective_level_3', 'Objective level 3'),
+       ($5, $2, 'objective_measure', 'Objective measure'),
+       ($6, $2, 'objective_status', 'Objective status')`,
+      [
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.tenant,
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.dimensions.objectiveStatus,
+      ],
+    );
+    await client.query(
+      `INSERT INTO dimension_member (member_id, dimension_id, tenant_id, code, name, valid_from) VALUES
+       ($1, $2, $3, 'L1_ALPHA', 'Level 1 Alpha', DATE '2026-01-01'),
+       ($4, $2, $3, 'L1_BETA', 'Level 1 Beta', DATE '2026-01-01'),
+       ($5, $2, $3, 'L1_GAMMA', 'Level 1 Gamma', DATE '2026-01-01'),
+       ($6, $7, $3, 'L2_ALPHA', 'Level 2 Alpha', DATE '2026-01-01'),
+       ($8, $7, $3, 'L2_BETA', 'Level 2 Beta', DATE '2026-01-01'),
+       ($9, $7, $3, 'L2_GAMMA', 'Level 2 Gamma', DATE '2026-01-01'),
+       ($10, $11, $3, 'L3_ALPHA', 'Level 3 Alpha', DATE '2026-01-01'),
+       ($12, $11, $3, 'L3_BETA', 'Level 3 Beta', DATE '2026-01-01'),
+       ($13, $11, $3, 'L3_GAMMA', 'Level 3 Gamma', DATE '2026-01-01'),
+       ($14, $15, $3, 'MEASURE_ALPHA', 'Measure Alpha', DATE '2026-01-01'),
+       ($16, $15, $3, 'MEASURE_BETA', 'Measure Beta', DATE '2026-01-01'),
+       ($17, $15, $3, 'MEASURE_GAMMA', 'Measure Gamma', DATE '2026-01-01'),
+       ($18, $19, $3, 'Đạt', 'Đạt', DATE '2026-01-01'),
+       ($20, $19, $3, 'Chưa đánh giá', 'Chưa đánh giá', DATE '2026-01-01'),
+       ($21, $19, $3, 'Đang thực hiện', 'Đang thực hiện', DATE '2026-01-01'),
+       ($22, $19, $3, 'Không đạt', 'Không đạt', DATE '2026-01-01'),
+       ($23, $19, $3, 'Chưa thực hiện', 'Chưa thực hiện', DATE '2026-01-01'),
+       ($24, $19, $3, 'Đã hoàn thành', 'Đã hoàn thành', DATE '2026-01-01')`,
+      [
+        SEED_IDS.dimensionMembers.objectiveLevel1[0],
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.tenant,
+        SEED_IDS.dimensionMembers.objectiveLevel1[1],
+        SEED_IDS.dimensionMembers.objectiveLevel1[2],
+        SEED_IDS.dimensionMembers.objectiveLevel2[0],
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.dimensionMembers.objectiveLevel2[1],
+        SEED_IDS.dimensionMembers.objectiveLevel2[2],
+        SEED_IDS.dimensionMembers.objectiveLevel3[0],
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.dimensionMembers.objectiveLevel3[1],
+        SEED_IDS.dimensionMembers.objectiveLevel3[2],
+        SEED_IDS.dimensionMembers.objectiveMeasure[0],
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.dimensionMembers.objectiveMeasure[1],
+        SEED_IDS.dimensionMembers.objectiveMeasure[2],
+        SEED_IDS.dimensionMembers.objectiveStatus[0],
+        SEED_IDS.dimensions.objectiveStatus,
+        SEED_IDS.dimensionMembers.objectiveStatus[1],
+        SEED_IDS.dimensionMembers.objectiveStatus[2],
+        SEED_IDS.dimensionMembers.objectiveStatus[3],
+        SEED_IDS.dimensionMembers.objectiveStatus[4],
+        SEED_IDS.dimensionMembers.objectiveStatus[5],
+      ],
+    );
+
+    await client.query(
       `INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, unit, sign_convention) VALUES
        ($1, $2, 'CASH_OPENING', 'Số dư tiền đầu kỳ', 'FIRST', 'DERIVED_PLUS_ADJUSTMENT', 'MONEY', 'VND', 'NATURAL'),
        ($3, $2, 'CASH_RECEIPTS', 'Thu từ khách hàng', 'SUM', 'INPUT_ONLY', 'MONEY', 'VND', 'INFLOW_POSITIVE'),
@@ -873,6 +985,34 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.indicators.cashFundingNeed,
         SEED_IDS.indicators.debtDrawdown,
         SEED_IDS.indicators.debtClosing,
+      ],
+    );
+    await client.query(
+      `INSERT INTO indicator (
+         indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, dimension_id
+       ) VALUES
+         ($1, $2, 'OBJ_CODE', 'Mã mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($3, $2, 'OBJ_LEVEL_1', 'Mục tiêu cấp 1', 'NONE', 'INPUT_ONLY', 'MEMBER', $4),
+         ($5, $2, 'OBJ_LEVEL_2', 'Mục tiêu cấp 2', 'NONE', 'INPUT_ONLY', 'MEMBER', $6),
+         ($7, $2, 'OBJ_LEVEL_3', 'Mục tiêu cấp 3', 'NONE', 'INPUT_ONLY', 'MEMBER', $8),
+         ($9, $2, 'OBJ_TCT_LINK', 'Liên kết mục tiêu cấp trên', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($10, $2, 'OBJ_MEASURE', 'Chỉ số đo lường', 'NONE', 'INPUT_ONLY', 'MEMBER', $11),
+         ($12, $2, 'OBJ_DETAIL', 'Chi tiết', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($13, $2, 'OBJ_TARGET', 'Chỉ tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
+      [
+        SEED_IDS.indicators.objectiveCode,
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.objectiveLevel1,
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.indicators.objectiveLevel2,
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.indicators.objectiveLevel3,
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.indicators.objectiveTctLink,
+        SEED_IDS.indicators.objectiveMeasure,
+        SEED_IDS.dimensions.objectiveMeasure,
+        SEED_IDS.indicators.objectiveDetail,
+        SEED_IDS.indicators.objectiveTarget,
       ],
     );
     await client.query(
@@ -965,6 +1105,29 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
        VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
       [SEED_IDS.debtWorkflowRoute, SEED_IDS.tenant, SEED_IDS.debtTemplateVersion],
+    );
+    await client.query(
+      `INSERT INTO template (template_id, tenant_id, code, name)
+       VALUES ($1, $2, 'OBJECTIVE_REGISTER', 'Đăng ký mục tiêu')`,
+      [SEED_IDS.objectiveRegisterTemplate, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO template_version (tv_id, template_id, tenant_id, version_no, status, workbook_file_id, published_at, published_by)
+       VALUES ($1, $2, $3, 1, 'DRAFT', NULL, NULL, NULL)`,
+      [
+        SEED_IDS.objectiveRegisterTemplateVersion,
+        SEED_IDS.objectiveRegisterTemplate,
+        SEED_IDS.tenant,
+      ],
+    );
+    await client.query(
+      `INSERT INTO workflow_route (route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final)
+       VALUES ($1, $2, $3, 1, 'UNIT_APPROVER', 48, TRUE)`,
+      [
+        SEED_IDS.objectiveRegisterWorkflowRoute,
+        SEED_IDS.tenant,
+        SEED_IDS.objectiveRegisterTemplateVersion,
+      ],
     );
 
     await client.query(

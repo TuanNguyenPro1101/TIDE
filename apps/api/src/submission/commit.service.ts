@@ -289,6 +289,104 @@ async function assertMemberValues(
   }
 }
 
+const REGISTRATION_REQUIRED_INDICATORS = [
+  'OBJ_CODE',
+  'OBJ_LEVEL_1',
+  'OBJ_LEVEL_2',
+  'OBJ_LEVEL_3',
+  'OBJ_MEASURE',
+  'OBJ_DETAIL',
+  'OBJ_TARGET',
+] as const;
+const REGISTRATION_INDICATORS = new Set<string>([
+  ...REGISTRATION_REQUIRED_INDICATORS,
+  'OBJ_TCT_LINK',
+]);
+const OBJECTIVE_CODE_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+-\d{2}$/;
+
+type RegistrationIndicatorCode = typeof REGISTRATION_REQUIRED_INDICATORS[number] | 'OBJ_TCT_LINK';
+
+function registrationValue(value: CellValue): string | null {
+  if (value === null) return null;
+  const text = typeof value === 'string' ? value : String(value);
+  return text.trim() === '' ? null : text.trim();
+}
+
+function registrationCellLabel(binding: BindingRecord): string {
+  return `${binding.sheetName}!${binding.cellRef}`;
+}
+
+/** Validate the row-shaped qualitative contract of the annual objective register. */
+function assertObjectiveRegisterValues(
+  materialised: MaterialisedWorkbook,
+  engine: ICalcEngine,
+  session: Parameters<ICalcEngine['getValue']>[0],
+  recalculated: ReadonlyMap<string, CellValue>,
+): void {
+  const rows = new Map<string, Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>>();
+  for (const binding of materialised.bindings) {
+    const indicatorCode = binding.indicatorCode;
+    if (!indicatorCode || !REGISTRATION_INDICATORS.has(indicatorCode)) continue;
+    const address = addressFor(binding);
+    const rowKey = `${address.sheet}\u0000${address.row}`;
+    const row = rows.get(rowKey) ?? new Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>();
+    row.set(indicatorCode as RegistrationIndicatorCode, {
+      binding,
+      value: registrationValue(calculatedValue(engine, session, recalculated, binding)),
+    });
+    rows.set(rowKey, row);
+  }
+
+  const populatedRows = [...rows.values()].filter((row) => (
+    REGISTRATION_REQUIRED_INDICATORS.some((indicator) => row.get(indicator)?.value !== null)
+  ));
+  for (const row of populatedRows) {
+    const missing = REGISTRATION_REQUIRED_INDICATORS.filter((indicator) => row.get(indicator)?.value === null);
+    if (missing.length === 0) continue;
+    const anchor = row.get('OBJ_CODE')?.binding ?? [...row.values()][0]?.binding;
+    if (!anchor) continue;
+    throw new SubmissionCommitError(
+      'REGISTRATION_ROW_INCOMPLETE',
+      'An objective register row is partially filled.',
+      {
+        cell: registrationCellLabel(anchor),
+        row: addressFor(anchor).row + 1,
+        missing: missing.join(', '),
+      },
+    );
+  }
+
+  const firstCodeByValue = new Map<string, BindingRecord>();
+  for (const row of populatedRows) {
+    const codeCell = row.get('OBJ_CODE');
+    const code = codeCell?.value ?? null;
+    if (!codeCell || code === null) continue;
+    const first = firstCodeByValue.get(code);
+    if (first) {
+      throw new SubmissionCommitError(
+        'OBJECTIVE_CODE_DUPLICATE',
+        'An objective register code is used by more than one row.',
+        {
+          cell: registrationCellLabel(codeCell.binding),
+          firstCell: registrationCellLabel(first),
+          value: code,
+        },
+      );
+    }
+    firstCodeByValue.set(code, codeCell.binding);
+    if (!OBJECTIVE_CODE_PATTERN.test(code)) {
+      throw new SubmissionCommitError(
+        'OBJECTIVE_CODE_MALFORMED',
+        'An objective register code has an invalid shape.',
+        {
+          cell: registrationCellLabel(codeCell.binding),
+          value: code,
+        },
+      );
+    }
+  }
+}
+
 function assertAdjustmentReasons(materialised: MaterialisedWorkbook): void {
   for (const adjustment of materialised.adjustments) {
     if (!adjustmentReasonRequired({
@@ -561,6 +659,7 @@ export class SubmissionCommitService {
         recalculated,
         submissionComment,
       );
+      assertObjectiveRegisterValues(materialised, engine, session, recalculated);
       await assertMemberValues(
         transaction.bindingRepository,
         submission.tenantId,

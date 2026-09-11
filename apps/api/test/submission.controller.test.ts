@@ -51,7 +51,12 @@ function application(): Partial<Record<keyof SubmissionApplicationService, unkno
         def: {
           sheets: [{
             name: 'S1',
-            cells: [{ addr: { sheet: 'S1', row: 0, col: 0 }, value: 10, locked: false }],
+            cells: [{
+              addr: { sheet: 'S1', row: 0, col: 0 },
+              value: 10,
+              locked: false,
+              vocabulary: ['M4_CONTROLLER_ALPHA', 'M4_CONTROLLER_OMEGA'],
+            }],
           }],
         },
         bindings: [{
@@ -282,6 +287,8 @@ describe('SubmissionController contract boundary', () => {
       },
     });
     expect(detailResponse.workbook.sheets[0]?.cells[0]?.binding).not.toHaveProperty('description');
+    expect(detailResponse.workbook.sheets[0]?.cells[0]?.vocabulary)
+      .toEqual(['M4_CONTROLLER_ALPHA', 'M4_CONTROLLER_OMEGA']);
     expect(JSON.stringify(detailResponse)).not.toContain('Số liệu nhập');
     await expect(current.events(submissionId)).resolves.toEqual({
       submissionId,

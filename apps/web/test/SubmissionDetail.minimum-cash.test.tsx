@@ -494,4 +494,49 @@ describe('minimum-cash submit comment composer', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử xử lý' }));
     expect(screen.getByText('Mở phiên bản 2 từ phiên bản 1 đã phê duyệt')).toBeTruthy();
   });
+
+  it('renders a materialisation warning with its localised message and cell', () => {
+    const submission = {
+      ...draftSubmission(),
+      issues: [{
+        issueId: null,
+        tvId: null,
+        severity: 'WARNING' as const,
+        code: 'OBJECTIVE_TCT_LINK_MISSING',
+        sheetName: 'REGISTER',
+        cellRef: 'F3',
+        messageKey: 'binding.materialise.objectiveTctLinkMissing',
+        params: { cell: 'REGISTER!F3', row: 3 },
+        detectedAt: null,
+      }],
+    };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SubmissionDetail
+          submission={submission}
+          onBack={() => undefined}
+          onExport={async () => undefined}
+          onHistoryOpen={() => undefined}
+          onRefresh={async () => undefined}
+          onRefreshConsolidation={async () => undefined}
+          onTransition={async () => undefined}
+          onRevise={async () => undefined}
+          onSaveDraft={async () => undefined}
+          consolidationError={null}
+          consolidationRefreshing={false}
+          historyError={null}
+          historyEvents={[]}
+          historyLoading={false}
+          returnComment={null}
+          exportError={null}
+          exportState={null}
+        />
+      </I18nextProvider>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Lưu ý biểu mẫu' })).toBeTruthy();
+    expect(screen.getByText('Cảnh báo')).toBeTruthy();
+    expect(screen.getByText('OBJECTIVE_TCT_LINK_MISSING')).toBeTruthy();
+    expect(screen.getByText('Ô REGISTER!F3 chưa nối tới mục tiêu cấp trên.')).toBeTruthy();
+  });
 });

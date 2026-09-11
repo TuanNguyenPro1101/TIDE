@@ -343,6 +343,72 @@ describe('deterministic demo seed', () => {
     ]);
   });
 
+  it('seeds the objective register dimensions with exact vocabularies', async () => {
+    const { rows } = await pool.query<{ code: string; member_count: string }>(
+      `SELECT d.code, count(member.member_id)::text AS member_count
+         FROM dimension d
+         LEFT JOIN dimension_member member
+           ON member.dimension_id = d.dimension_id
+          AND member.tenant_id = d.tenant_id
+        WHERE d.tenant_id = $1
+        GROUP BY d.dimension_id, d.code
+        ORDER BY d.code`,
+      [SEED_IDS.tenant],
+    );
+
+    expect(rows).toEqual([
+      { code: 'objective_level_1', member_count: '3' },
+      { code: 'objective_level_2', member_count: '3' },
+      { code: 'objective_level_3', member_count: '3' },
+      { code: 'objective_measure', member_count: '3' },
+      { code: 'objective_status', member_count: '6' },
+    ]);
+  });
+
+  it('seeds each objective register indicator with its own type and vocabulary', async () => {
+    const { rows } = await pool.query<{
+      code: string;
+      value_type: string;
+      input_mode: string;
+      agg_method: string;
+      dimension_code: string | null;
+    }>(
+      `SELECT indicator.code, indicator.value_type, indicator.input_mode, indicator.agg_method,
+              dimension.code AS dimension_code
+         FROM indicator
+         LEFT JOIN dimension
+           ON dimension.dimension_id = indicator.dimension_id
+          AND dimension.tenant_id = indicator.tenant_id
+        WHERE indicator.tenant_id = $1
+          AND indicator.code = ANY($2::text[])
+        ORDER BY indicator.code`,
+      [
+        SEED_IDS.tenant,
+        [
+          'OBJ_CODE',
+          'OBJ_DETAIL',
+          'OBJ_LEVEL_1',
+          'OBJ_LEVEL_2',
+          'OBJ_LEVEL_3',
+          'OBJ_MEASURE',
+          'OBJ_TARGET',
+          'OBJ_TCT_LINK',
+        ],
+      ],
+    );
+
+    expect(rows).toEqual([
+      { code: 'OBJ_CODE', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_DETAIL', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_LEVEL_1', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_1' },
+      { code: 'OBJ_LEVEL_2', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_2' },
+      { code: 'OBJ_LEVEL_3', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_3' },
+      { code: 'OBJ_MEASURE', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_measure' },
+      { code: 'OBJ_TARGET', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_TCT_LINK', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+    ]);
+  });
+
   it('gives every seeded submission exactly one issuance event', async () => {
     const { rows } = await pool.query<{ submission_id: string; issuance_count: string }>(
       `SELECT s.submission_id::text,
