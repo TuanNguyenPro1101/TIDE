@@ -717,11 +717,17 @@ pnpm demo:reset
 
 End state chính xác:
 
-- có hai kỳ issue là **`2026-03`** và kỳ demo kế tiếp (ví dụ **`2026-09`**);
-- có đúng **20 submission**: hai nhóm mẫu biểu `CASHFLOW_DEMO` và `DEBT_PLAN`,
-  mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`, `PARENT`) và đúng
-  **1 CONSOLIDATED** của `PARENT` trong mỗi kỳ;
-- cả hai mươi state là **`DRAFT`**;
+- có hai kỳ tháng là **`2026-03`** và kỳ demo kế tiếp (ví dụ **`2026-09`**),
+  cộng **một kỳ năm `2026`** (từ M4, 2026-09-11);
+- có đúng **25 submission**: hai nhóm mẫu biểu tháng `CASHFLOW_DEMO` và
+  `DEBT_PLAN`, mỗi nhóm có đúng **4 UNIT** (`UNIT_A`, `UNIT_B`, `UNIT_C`,
+  `PARENT`) và đúng **1 CONSOLIDATED** của `PARENT` trong mỗi kỳ tháng
+  (20 hồ sơ), cộng mẫu biểu năm `OBJECTIVE_REGISTER` — **Đăng ký mục tiêu** —
+  phát hành **một lần** cho kỳ `2026`: **4 UNIT + 1 CONSOLIDATED** (5 hồ sơ).
+  Hồ sơ CONSOLIDATED của sổ đăng ký là **đã biết và vô nghĩa** — phát hành
+  hôm nay luôn thêm một hồ sơ hợp nhất; bỏ nó là một quyết định founder đang
+  mở, không phải lỗi để báo;
+- cả hai mươi lăm state là **`DRAFT`**;
 - ở `2026-03`, mỗi entity có B4 opening từ closing tháng 02; Unit A B4 là
   **`4.222.000.000 VND`**. Ở kỳ demo kế tiếp, B4 cũng phải khớp
   B31;
@@ -731,10 +737,43 @@ End state chính xác:
   khác 0;
 - không có fact nào bị update/delete. Re-load là INSERT-only.
 
-Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng hai mươi
+Chạy `pnpm demo:reset` lần thứ hai phải exit `0`, vẫn có đúng hai mươi lăm
 submission, không tăng số fact hoặc tạo duplicate. `./tools/demo-up.sh` cũng
-phải cho cùng contract hai kỳ, hai mẫu biểu khi chạy lại mà không cần sửa tay
-workbook files.
+phải cho cùng contract hai kỳ tháng + một kỳ năm, ba mẫu biểu khi chạy lại mà
+không cần sửa tay workbook files.
+
+**Máy có container khác giữ cổng 5432** (hôm nay là `ptsc-postgres`, không
+phải của dự án — không tắt nó): chạy
+`POSTGRES_HOST_PORT=15432 ./tools/demo-up.sh`.
+
+### Sổ đăng ký mục tiêu (M4, 2026-09-11) — **CTO chưa tự đi qua màn hình này**
+
+Bằng chứng trên màn hình hiện có là lượt đi của dev (đăng nhập
+`unit-a-preparer-demo`, ô cấp 1 hiện dropdown có danh mục). **Hàng tiêu đề cột
+được thêm sau lượt đi đó (`1a05761`) và chưa ai nhìn thấy nó trên màn hình** —
+bước 1 dưới đây là lần đầu.
+
+1. Đăng nhập `unit-a-preparer-demo`, mở hồ sơ **Đăng ký mục tiêu** kỳ `2026`.
+   Hàng đầu có **tám tiêu đề**: *Mã mục tiêu · Mục tiêu cấp 1 · Mục tiêu cấp 2
+   · Mục tiêu cấp 3 · Liên kết mục tiêu cấp trên · Chỉ số đo lường · Chi tiết ·
+   Chỉ tiêu*. Tiêu đề **không sửa được**; 100 dòng bên dưới thì sửa được.
+2. Ô *Mục tiêu cấp 1* hiện dropdown `L1_ALPHA · L1_BETA · L1_GAMMA`; *cấp 2*
+   hiện `L2_…`, *cấp 3* hiện `L3_…`, *Chỉ số* hiện `MEASURE_…`. **Bốn danh sách
+   khác nhau** — nếu hai cột hiện cùng một danh sách thì đó là lỗi thật. Mã là
+   giá trị giữ chỗ, cố ý: danh mục thật của khách không được vào repo.
+3. Điền một dòng đủ tám cột **trừ** *Liên kết mục tiêu cấp trên*, mã dạng
+   `L1-UNIT-01`. Gửi duyệt **thành công**, và màn hình hồ sơ hiện một mục
+   **Lưu ý biểu mẫu** chỉ vào ô liên kết của đúng dòng đó. Đó là cảnh báo,
+   không chặn.
+4. Để trống hẳn các dòng còn lại — gửi vẫn thành công. Dòng trống không bị coi
+   là dòng dở.
+5. Điền một dòng thiếu *Chỉ tiêu* → bị từ chối ngay lúc bấm Gửi duyệt,
+   thông báo tiếng Việt nêu ô của dòng đó. **Đã biết:** phần "còn thiếu" hiện mã
+   nội bộ (`OBJ_TARGET`) thay vì tên cột — ghi nhận, không cần báo lại.
+6. Hai dòng cùng mã → từ chối, nêu cả hai ô. Mã sai dạng (`MALFORMED`) → từ
+   chối.
+7. Hồ sơ **Dòng tiền** và **Kế hoạch nợ** không đổi gì — **không** có mục
+   *Lưu ý biểu mẫu* nào xuất hiện trên chúng.
 
 ## 4. Đã biết / không được tự ý sửa
 
