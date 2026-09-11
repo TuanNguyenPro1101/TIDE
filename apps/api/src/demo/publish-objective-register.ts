@@ -22,6 +22,26 @@ export const OBJECTIVE_REGISTER_INDICATOR_IDS = [
   SEED_IDS.indicators.objectiveTarget,
 ] as const;
 
+// One heading per column, in the same order as OBJECTIVE_REGISTER_INDICATOR_IDS.
+// Workbook content, not interface chrome — the cash-flow form labels its rows
+// the same way (`demoCells` in ./publish.ts). Without it the form is a hundred
+// rows of eight identical empty cells and a unit cannot tell the columns apart.
+const OBJECTIVE_REGISTER_HEADINGS = [
+  'Mã mục tiêu',
+  'Mục tiêu cấp 1',
+  'Mục tiêu cấp 2',
+  'Mục tiêu cấp 3',
+  'Liên kết mục tiêu cấp trên',
+  'Chỉ số đo lường',
+  'Chi tiết',
+  'Chỉ tiêu',
+] as const;
+
+const headingCells = OBJECTIVE_REGISTER_HEADINGS.map((heading, column) => ({
+  addr: { sheet: OBJECTIVE_REGISTER_SHEET, row: 0, col: column + 1 },
+  value: heading,
+}));
+
 const registerCells = Array.from(
   { length: OBJECTIVE_REGISTER_ROW_COUNT },
   (_, row) => OBJECTIVE_REGISTER_INDICATOR_IDS.map((_, column) => ({
@@ -38,7 +58,7 @@ export const OBJECTIVE_REGISTER_WORKBOOK: PublishWorkbookDocument = {
   def: {
     sheets: [{
       name: OBJECTIVE_REGISTER_SHEET,
-      cells: registerCells,
+      cells: [...headingCells, ...registerCells],
     }],
   },
   bands: [{

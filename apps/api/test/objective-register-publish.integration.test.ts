@@ -106,6 +106,17 @@ describe('objective register publish against seeded PostgreSQL', () => {
     )));
 
     const cells = materialised.def.sheets[0]?.cells ?? [];
+    // Every bound column carries a heading above its first data row, and the
+    // heading is not an input: a column added later without one is caught here.
+    // The editable-set assertion above already proves the headings are locked.
+    for (let column = 0; column < REGISTER_INDICATORS.length; column += 1) {
+      const heading = cells.find((candidate) => (
+        candidate.addr.sheet === REGISTER_SHEET
+        && candidate.addr.row === 0
+        && candidate.addr.col === column + 1
+      ));
+      expect(typeof heading?.value === 'string' && heading.value.trim().length > 0).toBe(true);
+    }
     for (const indicatorCode of REGISTER_INDICATORS) {
       const indicatorColumn = REGISTER_INDICATORS.indexOf(indicatorCode);
       const expectedVocabulary = EXPECTED_VOCABULARY[indicatorCode as keyof typeof EXPECTED_VOCABULARY];

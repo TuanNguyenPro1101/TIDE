@@ -991,14 +991,14 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO indicator (
          indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, dimension_id
        ) VALUES
-         ($1, $2, 'OBJ_CODE', 'Objective code', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
-         ($3, $2, 'OBJ_LEVEL_1', 'Objective level 1', 'NONE', 'INPUT_ONLY', 'MEMBER', $4),
-         ($5, $2, 'OBJ_LEVEL_2', 'Objective level 2', 'NONE', 'INPUT_ONLY', 'MEMBER', $6),
-         ($7, $2, 'OBJ_LEVEL_3', 'Objective level 3', 'NONE', 'INPUT_ONLY', 'MEMBER', $8),
-         ($9, $2, 'OBJ_TCT_LINK', 'TCT objective link', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
-         ($10, $2, 'OBJ_MEASURE', 'Objective measure', 'NONE', 'INPUT_ONLY', 'MEMBER', $11),
-         ($12, $2, 'OBJ_DETAIL', 'Objective detail', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
-         ($13, $2, 'OBJ_TARGET', 'Objective target', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
+         ($1, $2, 'OBJ_CODE', 'Mã mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($3, $2, 'OBJ_LEVEL_1', 'Mục tiêu cấp 1', 'NONE', 'INPUT_ONLY', 'MEMBER', $4),
+         ($5, $2, 'OBJ_LEVEL_2', 'Mục tiêu cấp 2', 'NONE', 'INPUT_ONLY', 'MEMBER', $6),
+         ($7, $2, 'OBJ_LEVEL_3', 'Mục tiêu cấp 3', 'NONE', 'INPUT_ONLY', 'MEMBER', $8),
+         ($9, $2, 'OBJ_TCT_LINK', 'Liên kết mục tiêu cấp trên', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($10, $2, 'OBJ_MEASURE', 'Chỉ số đo lường', 'NONE', 'INPUT_ONLY', 'MEMBER', $11),
+         ($12, $2, 'OBJ_DETAIL', 'Chi tiết', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($13, $2, 'OBJ_TARGET', 'Chỉ tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
       [
         SEED_IDS.indicators.objectiveCode,
         SEED_IDS.tenant,
@@ -1108,7 +1108,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
     );
     await client.query(
       `INSERT INTO template (template_id, tenant_id, code, name)
-       VALUES ($1, $2, 'OBJECTIVE_REGISTER', 'Objective register')`,
+       VALUES ($1, $2, 'OBJECTIVE_REGISTER', 'Đăng ký mục tiêu')`,
       [SEED_IDS.objectiveRegisterTemplate, SEED_IDS.tenant],
     );
     await client.query(
