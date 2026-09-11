@@ -291,6 +291,7 @@ async function assertMemberValues(
 
 const REGISTRATION_REQUIRED_INDICATORS = [
   'OBJ_CODE',
+  'OBJ_OWNER',
   'OBJ_LEVEL_1',
   'OBJ_LEVEL_2',
   'OBJ_LEVEL_3',
@@ -306,6 +307,15 @@ const OBJECTIVE_CODE_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+-\d{2}$/;
 
 type RegistrationIndicatorCode = typeof REGISTRATION_REQUIRED_INDICATORS[number] | 'OBJ_TCT_LINK';
 
+export interface ObjectiveRegisterRow {
+  readonly sheetName: string;
+  readonly row: number;
+  readonly cells: ReadonlyMap<RegistrationIndicatorCode, {
+    readonly binding: BindingRecord;
+    readonly value: string | null;
+  }>;
+}
+
 function registrationValue(value: CellValue): string | null {
   if (value === null) return null;
   const text = typeof value === 'string' ? value : String(value);
@@ -316,6 +326,37 @@ function registrationCellLabel(binding: BindingRecord): string {
   return `${binding.sheetName}!${binding.cellRef}`;
 }
 
+/** Read the row-shaped qualitative contract of the annual objective register. */
+export function readObjectiveRegisterRows(
+  materialised: MaterialisedWorkbook,
+  engine: ICalcEngine,
+  session: Parameters<ICalcEngine['getValue']>[0],
+  recalculated: ReadonlyMap<string, CellValue>,
+): readonly ObjectiveRegisterRow[] {
+  const rows = new Map<string, ObjectiveRegisterRow>();
+  for (const binding of materialised.bindings) {
+    const indicatorCode = binding.indicatorCode;
+    if (!indicatorCode || !REGISTRATION_INDICATORS.has(indicatorCode)) continue;
+    const address = addressFor(binding);
+    const rowKey = `${address.sheet}\u0000${address.row}`;
+    const row = rows.get(rowKey) ?? {
+      sheetName: address.sheet,
+      row: address.row,
+      cells: new Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>(),
+    };
+    (row.cells as Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>).set(
+      indicatorCode as RegistrationIndicatorCode,
+      {
+        binding,
+        value: registrationValue(calculatedValue(engine, session, recalculated, binding)),
+      },
+    );
+    rows.set(rowKey, row);
+  }
+
+  return [...rows.values()];
+}
+
 /** Validate the row-shaped qualitative contract of the annual objective register. */
 function assertObjectiveRegisterValues(
   materialised: MaterialisedWorkbook,
@@ -323,57 +364,61 @@ function assertObjectiveRegisterValues(
   session: Parameters<ICalcEngine['getValue']>[0],
   recalculated: ReadonlyMap<string, CellValue>,
 ): void {
-  const rows = new Map<string, Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>>();
-  for (const binding of materialised.bindings) {
-    const indicatorCode = binding.indicatorCode;
-    if (!indicatorCode || !REGISTRATION_INDICATORS.has(indicatorCode)) continue;
-    const address = addressFor(binding);
-    const rowKey = `${address.sheet}\u0000${address.row}`;
-    const row = rows.get(rowKey) ?? new Map<RegistrationIndicatorCode, { binding: BindingRecord; value: string | null }>();
-    row.set(indicatorCode as RegistrationIndicatorCode, {
-      binding,
-      value: registrationValue(calculatedValue(engine, session, recalculated, binding)),
-    });
-    rows.set(rowKey, row);
-  }
+  const rows = readObjectiveRegisterRows(materialised, engine, session, recalculated);
 
   const populatedRows = [...rows.values()].filter((row) => (
-    REGISTRATION_REQUIRED_INDICATORS.some((indicator) => row.get(indicator)?.value !== null)
+    [...row.cells.values()].some((cell) => cell.value !== null)
   ));
   for (const row of populatedRows) {
-    const missing = REGISTRATION_REQUIRED_INDICATORS.filter((indicator) => row.get(indicator)?.value === null);
+    const missing = REGISTRATION_REQUIRED_INDICATORS.filter((indicator) => row.cells.get(indicator)?.value === null);
     if (missing.length === 0) continue;
-    const anchor = row.get('OBJ_CODE')?.binding ?? [...row.values()][0]?.binding;
+    const anchor = row.cells.get('OBJ_CODE')?.binding ?? [...row.cells.values()][0]?.binding;
     if (!anchor) continue;
     throw new SubmissionCommitError(
       'REGISTRATION_ROW_INCOMPLETE',
       'An objective register row is partially filled.',
       {
         cell: registrationCellLabel(anchor),
-        row: addressFor(anchor).row + 1,
+        row: row.row + 1,
         missing: missing.join(', '),
       },
     );
   }
 
-  const firstCodeByValue = new Map<string, BindingRecord>();
+  const firstPairByValue = new Map<string, {
+    readonly code: string;
+    readonly measure: string;
+    readonly codeBinding: BindingRecord;
+    readonly measureBinding: BindingRecord;
+  }>();
   for (const row of populatedRows) {
-    const codeCell = row.get('OBJ_CODE');
+    const codeCell = row.cells.get('OBJ_CODE');
+    const measureCell = row.cells.get('OBJ_MEASURE');
     const code = codeCell?.value ?? null;
-    if (!codeCell || code === null) continue;
-    const first = firstCodeByValue.get(code);
+    const measure = measureCell?.value ?? null;
+    if (!codeCell || code === null || !measureCell || measure === null) continue;
+    const key = `${code}\u0000${measure}`;
+    const first = firstPairByValue.get(key);
     if (first) {
       throw new SubmissionCommitError(
         'OBJECTIVE_CODE_DUPLICATE',
-        'An objective register code is used by more than one row.',
+        'An objective register code and measure pair is used by more than one row.',
         {
           cell: registrationCellLabel(codeCell.binding),
-          firstCell: registrationCellLabel(first),
+          firstCell: registrationCellLabel(first.codeBinding),
+          measureCell: registrationCellLabel(measureCell.binding),
+          firstMeasureCell: registrationCellLabel(first.measureBinding),
+          measure,
           value: code,
         },
       );
     }
-    firstCodeByValue.set(code, codeCell.binding);
+    firstPairByValue.set(key, {
+      code,
+      measure,
+      codeBinding: codeCell.binding,
+      measureBinding: measureCell.binding,
+    });
     if (!OBJECTIVE_CODE_PATTERN.test(code)) {
       throw new SubmissionCommitError(
         'OBJECTIVE_CODE_MALFORMED',
