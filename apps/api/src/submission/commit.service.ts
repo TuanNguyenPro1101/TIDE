@@ -1503,6 +1503,21 @@ export class SubmissionCommitService {
       );
     }
     return this.repository.withTransaction(async (transaction) => {
+      const submission = await transaction.getSubmission(submissionId);
+      if (!submission) {
+        throw new SubmissionCommitError('NOT_FOUND', `Submission ${submissionId} was not found.`);
+      }
+      const bindings = await transaction.bindingRepository.getBindings(submission.tvId, submission.tenantId);
+      if (bindings.some((binding) => (
+        typeof binding.indicatorCode === 'string'
+        && REGISTRATION_INDICATORS.has(binding.indicatorCode)
+      ))) {
+        throw new SubmissionCommitError(
+          'OBJECTIVE_REGISTER_REVISION_UNSUPPORTED',
+          'Opening a revision of an approved objective register is not supported.',
+          { submissionId },
+        );
+      }
       const result = await transaction.createApprovedSubmissionVersion({
         submissionId,
         actor,
