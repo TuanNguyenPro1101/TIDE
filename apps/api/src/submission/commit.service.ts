@@ -27,6 +27,7 @@ import type {
 } from '../binding/types';
 import type {
   FactWrite,
+  ObjectiveRegisterProjectionRow,
   SubmissionActor,
   SubmissionEventRecord,
   SubmissionRecord,
@@ -430,6 +431,64 @@ function assertObjectiveRegisterValues(
       );
     }
   }
+}
+
+function isObjectiveRegister(materialised: MaterialisedWorkbook): boolean {
+  return materialised.bindings.some((binding) => (
+    typeof binding.indicatorCode === 'string'
+    && REGISTRATION_INDICATORS.has(binding.indicatorCode)
+  ));
+}
+
+function objectiveProjectionRows(
+  materialised: MaterialisedWorkbook,
+  engine: ICalcEngine,
+  session: Parameters<ICalcEngine['getValue']>[0],
+  recalculated: ReadonlyMap<string, CellValue>,
+): readonly ObjectiveRegisterProjectionRow[] {
+  const rows = readObjectiveRegisterRows(materialised, engine, session, recalculated);
+  return rows
+    .filter((row) => [...row.cells.values()].some((cell) => cell.value !== null))
+    .map((row) => {
+      const value = (indicator: RegistrationIndicatorCode): string | null => (
+        row.cells.get(indicator)?.value ?? null
+      );
+      const objectiveCode = value('OBJ_CODE');
+      const ownerDepartment = value('OBJ_OWNER');
+      const level1 = value('OBJ_LEVEL_1');
+      const level2 = value('OBJ_LEVEL_2');
+      const level3 = value('OBJ_LEVEL_3');
+      const measure = value('OBJ_MEASURE');
+      const detail = value('OBJ_DETAIL');
+      const targetText = value('OBJ_TARGET');
+      if (
+        objectiveCode === null
+        || ownerDepartment === null
+        || level1 === null
+        || level2 === null
+        || level3 === null
+        || measure === null
+        || detail === null
+        || targetText === null
+      ) {
+        throw new SubmissionCommitError(
+          'REGISTRATION_ROW_INCOMPLETE',
+          'An objective register row is partially filled.',
+          { row: row.row + 1 },
+        );
+      }
+      return {
+        objectiveCode,
+        ownerDepartment,
+        level1,
+        level2,
+        level3,
+        tctObjectiveLink: value('OBJ_TCT_LINK'),
+        measure,
+        detail,
+        targetText,
+      };
+    });
 }
 
 function assertAdjustmentReasons(materialised: MaterialisedWorkbook): void {
@@ -1376,6 +1435,16 @@ export class SubmissionCommitService {
         // enumerated the write path it moved through.
         const rendered = renderedCells(materialised.def, engine, session, recalculated);
         await transaction.insertFacts(facts);
+        if (submission.kind !== 'CONSOLIDATED' && isObjectiveRegister(materialised)) {
+          const rows = objectiveProjectionRows(materialised, engine, session, recalculated);
+          if (rows.length > 0) {
+            await transaction.projectObjectiveRegister({
+              submission,
+              actor: actor.userId,
+              rows,
+            });
+          }
+        }
         await transaction.insertApproval({
           submissionId,
           stepNo: route.stepNo,

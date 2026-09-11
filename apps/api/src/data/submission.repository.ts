@@ -27,6 +27,7 @@ import type {
   FactWrite,
   InternedObjectiveTuple,
   ObjectiveTupleSpec,
+  ObjectiveRegisterProjectionInput,
   DraftCellPatchInput,
   SubmissionRecord,
   SubmissionCellRecord,
@@ -1864,6 +1865,296 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         pairs: tuple.pairs,
       };
     });
+  }
+
+  async projectObjectiveRegister(input: ObjectiveRegisterProjectionInput): Promise<void> {
+    if (input.rows.length === 0 || input.submission.kind === 'CONSOLIDATED') return;
+
+    const fieldRows = await sql<{
+      readonly collection_id: string;
+      readonly field_id: string;
+      readonly field_code: string;
+      readonly data_type: string;
+      readonly dimension_id: string | null;
+      readonly objective_dimension_id: string | null;
+      readonly measure_dimension_id: string | null;
+    }>`
+      SELECT collection.collection_id,
+             field.field_id,
+             field.code AS field_code,
+             field.data_type,
+             field.dimension_id,
+             objective_dimension.dimension_id AS objective_dimension_id,
+             measure_dimension.dimension_id AS measure_dimension_id
+        FROM collection
+        JOIN collection_field field
+          ON field.collection_id = collection.collection_id
+         AND field.tenant_id = ${uuid(this.tenantId)}
+        LEFT JOIN dimension objective_dimension
+          ON objective_dimension.code = 'objective'
+         AND objective_dimension.tenant_id = ${uuid(this.tenantId)}
+        LEFT JOIN dimension measure_dimension
+          ON measure_dimension.code = 'objective_measure'
+         AND measure_dimension.tenant_id = ${uuid(this.tenantId)}
+       WHERE collection.tenant_id = ${uuid(this.tenantId)}
+         AND collection.code = 'objective'
+    `.execute(this.db);
+    const firstField = fieldRows.rows[0];
+    const fieldsByCode = new Map(fieldRows.rows.map((row) => [row.field_code, row]));
+    const requiredFields = [
+      'objective_code',
+      'owner_department',
+      'level_1',
+      'level_2',
+      'level_3',
+      'tct_objective_link',
+      'detail',
+      'target_text',
+    ] as const;
+    const missingFields = requiredFields.filter((code) => !fieldsByCode.has(code));
+    const objectiveDimensionId = firstField?.objective_dimension_id ?? null;
+    const level1DimensionId = fieldsByCode.get('level_1')?.dimension_id ?? null;
+    const level2DimensionId = fieldsByCode.get('level_2')?.dimension_id ?? null;
+    const level3DimensionId = fieldsByCode.get('level_3')?.dimension_id ?? null;
+    const measureDimensionId = firstField?.measure_dimension_id ?? null;
+    if (
+      missingFields.length > 0
+      || objectiveDimensionId === null
+      || level1DimensionId === null
+      || level2DimensionId === null
+      || level3DimensionId === null
+      || measureDimensionId === null
+    ) {
+      throw new SubmissionCommitError(
+        'MATERIALISE_FAILED',
+        'The objective collection is not configured for projection.',
+        { missingFields, objectiveDimensionId },
+      );
+    }
+
+    const collectionId = firstField?.collection_id;
+    if (!collectionId) {
+      throw new SubmissionCommitError(
+        'MATERIALISE_FAILED',
+        'The objective collection is not configured for projection.',
+      );
+    }
+
+    await sql`
+      SELECT pg_advisory_xact_lock(
+        hashtextextended(
+          concat_ws(
+            ':',
+            CAST(${this.tenantId} AS text),
+            CAST(${collectionId} AS text),
+            CAST(${input.submission.entityId} AS text),
+            CAST(${input.submission.periodId} AS text)
+          ),
+          0
+        )
+      )
+    `.execute(this.db);
+
+    const businessKeys = input.rows.map((row) => `${row.objectiveCode}:${row.measure}`);
+    const sortedUniqueKeys = [...new Set(businessKeys)].sort();
+    if (sortedUniqueKeys.length !== businessKeys.length) {
+      const occurrences = new Map<string, number>();
+      for (const key of businessKeys) occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
+      const duplicateKeys = [...occurrences.entries()]
+        .filter(([, count]) => count > 1)
+        .map(([key]) => key)
+        .sort();
+      throw new SubmissionCommitError(
+        'OBJECTIVE_REGISTER_KEY_CONFLICT',
+        'The objective register contains a business key more than once.',
+        { conflicts: duplicateKeys },
+      );
+    }
+    const keyValues = sql.join(sortedUniqueKeys.map((key) => sql`${key}`), sql`, `);
+    const existing = await sql<{ readonly business_key: string }>`
+      SELECT business_key
+        FROM record
+       WHERE tenant_id = ${uuid(this.tenantId)}
+         AND collection_id = ${uuid(collectionId)}
+         AND entity_id = ${uuid(input.submission.entityId)}
+         AND period_id = ${uuid(input.submission.periodId)}
+         AND business_key IN (${keyValues})
+       ORDER BY business_key
+    `.execute(this.db);
+    if (existing.rows.length > 0) {
+      const conflicts = existing.rows.map((row) => row.business_key);
+      throw new SubmissionCommitError(
+        'OBJECTIVE_REGISTER_KEY_CONFLICT',
+        'The objective register contains an already projected business key.',
+        { conflicts },
+      );
+    }
+
+    const requestedMembers = new Map<string, { readonly dimensionId: string; readonly code: string }>();
+    const requestMember = (dimensionId: string, code: string): void => {
+      requestedMembers.set(`${dimensionId}\u0000${code}`, { dimensionId, code });
+    };
+    for (const row of input.rows) {
+      requestMember(objectiveDimensionId, row.objectiveCode);
+      requestMember(level1DimensionId, row.level1);
+      requestMember(level2DimensionId, row.level2);
+      requestMember(level3DimensionId, row.level3);
+      requestMember(measureDimensionId, row.measure);
+    }
+    const requested = [...requestedMembers.values()];
+    const requestedValues = sql.join(
+      requested.map((member) => sql`(${uuid(member.dimensionId)}, ${member.code})`),
+      sql`,`,
+    );
+    const readMembers = async (): Promise<readonly {
+      readonly dimension_id: string;
+      readonly code: string;
+      readonly member_id: string | null;
+    }[]> => {
+      const result = await sql<{
+        readonly dimension_id: string;
+        readonly code: string;
+        readonly member_id: string | null;
+      }>`
+        WITH requested(dimension_id, code) AS (VALUES ${requestedValues})
+        SELECT requested.dimension_id,
+               requested.code,
+               member.member_id
+          FROM requested
+          LEFT JOIN dimension_member member
+            ON member.dimension_id = requested.dimension_id
+           AND member.code = requested.code
+           AND member.tenant_id = ${uuid(this.tenantId)}
+      `.execute(this.db);
+      return result.rows;
+    };
+
+    const initialMembers = await readMembers();
+    const initialByKey = new Map(initialMembers.map((row) => [
+      `${row.dimension_id}\u0000${row.code}`,
+      row,
+    ]));
+    const missingNonObjective = requested.filter((member) => (
+      member.dimensionId !== objectiveDimensionId
+      && initialByKey.get(`${member.dimensionId}\u0000${member.code}`)?.member_id === null
+    ));
+    if (missingNonObjective.length > 0) {
+      throw new SubmissionCommitError(
+        'MEMBER_VALUE_UNKNOWN',
+        'A register member is not declared by the tenant dimension.',
+        {
+          dimensionId: missingNonObjective[0]!.dimensionId,
+          value: missingNonObjective[0]!.code,
+        },
+      );
+    }
+
+    const missingObjective = requested.filter((member) => (
+      member.dimensionId === objectiveDimensionId
+      && initialByKey.get(`${member.dimensionId}\u0000${member.code}`)?.member_id === null
+    ));
+    if (missingObjective.length > 0) {
+      const missingValues = sql.join(
+        missingObjective.map((member) => sql`(${member.code})`),
+        sql`,`,
+      );
+      await sql`
+        INSERT INTO dimension_member (
+          member_id, dimension_id, tenant_id, code, name, valid_from
+        )
+        SELECT gen_random_uuid(), ${uuid(objectiveDimensionId)}, ${uuid(this.tenantId)},
+               requested.code, requested.code, CURRENT_DATE
+          FROM (VALUES ${missingValues}) AS requested(code)
+        ON CONFLICT (dimension_id, code) DO NOTHING
+      `.execute(this.db);
+    }
+
+    const members = await readMembers();
+    const memberIds = new Map(members.map((row) => [
+      `${row.dimension_id}\u0000${row.code}`,
+      row.member_id,
+    ]));
+    const missingAfterInsert = requested.filter((member) => (
+      memberIds.get(`${member.dimensionId}\u0000${member.code}`) === null
+    ));
+    if (missingAfterInsert.length > 0) {
+      throw new SubmissionCommitError(
+        'MEMBER_VALUE_UNKNOWN',
+        'A register member is not declared by the tenant dimension.',
+        {
+          dimensionId: missingAfterInsert[0]!.dimensionId,
+          value: missingAfterInsert[0]!.code,
+        },
+      );
+    }
+
+    const memberId = (dimensionId: string, code: string): string => {
+      const value = memberIds.get(`${dimensionId}\u0000${code}`);
+      if (!value) throw new Error(`Missing objective member ${dimensionId}:${code}.`);
+      return value;
+    };
+    const tupleSpecs = input.rows.map((row) => ({
+      pairs: [
+        { dimensionId: objectiveDimensionId, memberId: memberId(objectiveDimensionId, row.objectiveCode) },
+        { dimensionId: measureDimensionId, memberId: memberId(measureDimensionId, row.measure) },
+      ],
+    }));
+    const tuples = await this.internObjectiveTuples(tupleSpecs);
+
+    const recordRows = input.rows.map((row, index) => ({
+      recordId: randomUUID(),
+      tupleId: tuples[index]!.tupleId,
+      businessKey: `${row.objectiveCode}:${row.measure}`,
+      row,
+    }));
+    await sql`
+      INSERT INTO record (
+        record_id, tenant_id, collection_id, entity_id, period_id,
+        dim_tuple_id, ingest_batch_id, created_by, business_key
+      ) VALUES ${sql.join(recordRows.map((record) => sql`(
+        ${uuid(record.recordId)}, ${uuid(this.tenantId)}, ${uuid(collectionId)},
+        ${uuid(input.submission.entityId)}, ${uuid(input.submission.periodId)},
+        ${uuid(record.tupleId)}, NULL, ${input.actor}, ${record.businessKey}
+      )`), sql`, `)}
+    `.execute(this.db);
+
+    const textValue = (recordId: string, fieldCode: string, value: string): ReturnType<typeof sql> => {
+      const field = fieldsByCode.get(fieldCode);
+      if (!field) throw new Error(`Missing objective field ${fieldCode}.`);
+      return sql`(
+        ${uuid(recordId)}, ${uuid(field.field_id)}, ${uuid(this.tenantId)},
+        NULL, ${value}, NULL, NULL, NULL
+      )`;
+    };
+    const memberValue = (recordId: string, fieldCode: string, dimensionId: string, value: string): ReturnType<typeof sql> => {
+      const field = fieldsByCode.get(fieldCode);
+      if (!field) throw new Error(`Missing objective field ${fieldCode}.`);
+      return sql`(
+        ${uuid(recordId)}, ${uuid(field.field_id)}, ${uuid(this.tenantId)},
+        NULL, NULL, NULL, ${uuid(memberId(dimensionId, value))}, NULL
+      )`;
+    };
+    const allValueRows = recordRows.flatMap((record) => {
+      const values = [
+        textValue(record.recordId, 'objective_code', record.row.objectiveCode),
+        textValue(record.recordId, 'owner_department', record.row.ownerDepartment),
+        memberValue(record.recordId, 'level_1', level1DimensionId, record.row.level1),
+        memberValue(record.recordId, 'level_2', level2DimensionId, record.row.level2),
+        memberValue(record.recordId, 'level_3', level3DimensionId, record.row.level3),
+        textValue(record.recordId, 'detail', record.row.detail),
+        textValue(record.recordId, 'target_text', record.row.targetText),
+      ];
+      if (record.row.tctObjectiveLink !== null) {
+        values.splice(5, 0, textValue(record.recordId, 'tct_objective_link', record.row.tctObjectiveLink));
+      }
+      return values;
+    });
+    await sql`
+      INSERT INTO record_value (
+        record_id, field_id, tenant_id, value_num, value_text,
+        value_date, value_member, currency_code
+      ) VALUES ${sql.join(allValueRows, sql`, `)}
+    `.execute(this.db);
   }
 
   async patchDraftCells(input: {
