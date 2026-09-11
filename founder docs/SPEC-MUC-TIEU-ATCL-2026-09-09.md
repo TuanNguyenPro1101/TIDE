@@ -220,7 +220,7 @@ APPROVED · CANCELLED`), không sửa một dòng. Đây là toàn bộ lý do c
 | Kỳ | `YEAR 2026` | `QUARTER 2026-Q1` |
 | Số template | **một, dùng chung 27 đầu mối** | **sinh riêng từng đầu mối** |
 | Dòng | **100 dòng trống** (chốt trước; nhiều nhất hiện nay 73). Chạm trần là `template_issue` `ERROR`, không cắt lặng lẽ | cố định = sổ đã duyệt của đầu mối đó |
-| Cột | cấp 1/2/3 (`MEMBER`) · link cấp 4 · mã · chỉ số (`MEMBER`) · chi tiết · chỉ tiêu | 3 tháng × (kết quả, tình trạng) + mốc + giải trình + minh chứng |
+| Cột | mã · **Ban đầu mối** · cấp 1/2/3 (`MEMBER`) · link cấp 4 · chỉ số (`MEMBER`) · chi tiết · chỉ tiêu | 3 tháng × (kết quả, tình trạng) + mốc + giải trình + minh chứng |
 
 Biểu mẫu đăng ký **không cần sinh** vì dòng của nó vốn trống. Dòng thừa để rỗng:
 `commit.service.ts:375` bỏ qua ô `INPUT` rỗng.

@@ -1,68 +1,72 @@
-Implement `founder docs/BRIEF-M4b.md`, **version 1**. Read the brief in full
-before writing anything; it is the specification and this prompt only tells you
-how to run the round.
+Implement `founder docs/BRIEF-M4b.md`, **version 2**. Read the brief in full before
+writing anything — including **Changed from v1**, which records eleven faults a
+review found in v1 — and the two **founder decisions** it assumes. It is the
+specification; this prompt only tells you how to run the round.
 
 Work in your own worktree — `tools/agent/worktree.sh new m4b-objective-projection`
 — on your own branch. **Never commit to `main`, never merge, never push.**
 
 Before you start, read `AGENTS.md`, `packages/db/AGENTS.md`, `apps/api/AGENTS.md`,
 **D43** in `founder docs/ENGINEERING-DECISIONS.md`, `packages/db/ERD.md` §L2b, and
-§1.1, §1.2 and §4.1 of `founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`.
+§1.1, §1.2, §2.2 and §4.1 of `founder docs/SPEC-MUC-TIEU-ATCL-2026-09-09.md`.
 
 ## What this round is
 
 When a unit's registration is finally approved, its rows become records in the
-`objective` collection — the list every later round reads. This is the **first
+`objective` collection — the list every later round reads. It is the **first
 product code path that writes a record, a record value, a non-empty tuple, a tuple
-member or a dimension member**. Until now only migrations, the seed and test
-fixtures have written any of them.
+member or a dimension member**. It also gives the register the ninth column it
+should always have had, and corrects the duplicate rule M4 shipped.
 
-Five tasks. **Four touch a danger zone** — `packages/db`, `apps/api/src/data/`,
-and the approve path — and every one gets a line-by-line founder review.
+Six tasks. **Four touch a danger zone** — `packages/db`, `apps/api/src/data/`, and
+the approve path — and every one gets a line-by-line founder review.
 
 ## Set the database before anything else
 
-5432 is held by a container that is not this project's; **do not stop it**. Bring
-PostgreSQL up on 15432 and export the URL in **every** shell that runs a suite:
+5432 is held by a container that is not this project's; **do not stop it**:
 
 ```bash
 POSTGRES_HOST_PORT=15432 docker compose up -d postgres
 export DATABASE_URL=postgres://tide:tide_dev_password@127.0.0.1:15432/tide
 ```
 
-Without the export the tests default to `127.0.0.1:5432` — another project's
-server.
+Export it in **every** shell that runs a suite — without it the tests default to
+5432, another project's server.
 
-## The six things most likely to go wrong
+## The seven things most likely to go wrong
 
-**One — the signature format.** It is fixed in the brief, byte for byte, and pinned
-by a literal test you write **before** the function. That literal is the one test in
-this repository that is supposed to break only on an intentional decision: the
-format is the identity, and changing it re-ids every tuple interned afterwards. Do
-not "improve" it, do not add escaping, and do not write a second copy anywhere.
+**One — a signature literal that cannot see a broken generator.** Use the crossed
+pairs exactly as the brief gives them. v1's pairs sorted the same way whether the
+two id lists were sorted together or apart, so a generator that sorts them apart
+and zips them passed. The literal is written before the function, and it is the
+one test here that is meant to break only on a deliberate decision.
 
-**Two — the right code in the wrong dimension.** The seed prefixes every member by
-dimension, so a lookup that ignores the dimension finds the right member by code
-alone and passes. The brief makes you add a code that exists in two level
-dimensions. Without it your fixture cannot see the defect that shipped in M1c and
-nearly shipped in M4.
+**Two — racing.** Both concurrent fixtures need two real connections started
+together, not two calls in sequence: a select-then-insert interning passes every
+sequential test and throws in production. Open the second pool with `@tide/db`'s
+`createDatabase()`.
 
-**Three — a second tuple for one coordinate.** Two units registering the same
-`(code, measure)` must share **one** `dim_tuple` row. Count them. That is D43's
-identity property and the reason the objective and the measure sit in the tuple.
+**Three — decoys that can be dodged by luck.** The shared code sits in **both**
+level columns of **one** row, and a second tenant holds the same codes. Row 100 is
+filled. If you find a way a wrong lookup still passes, add the case that catches it
+and say so.
 
-**Four — a half-written approval.** The projection runs inside the approve
-transaction. The rollback case deletes a measure member between submit and
-approve, then counts state, facts, records, tuples and members before and after.
-Assert the counts, not only the error.
+**Four — a rollback that proves nothing.** Throw from `insertApproval`, which runs
+**after** the projection in the same transaction, and compare exact rows of all
+five tables before and after. Then move the projection outside the transaction on
+purpose and watch the rows survive — that is the only way that case can go red.
 
-**Five — a second reader of "a register row".** Extract M4's row grouping so the
-validator and the projection read the same rows. Two implementations of what a row
-is will disagree on the first edge case nobody tested.
+**Five — the stale workbook file.** The publish script reads an existing file
+rather than overwriting it. The ninth column needs the file id bumped to `-v2`, or
+one machine publishes against an eight-column file.
 
-**Six — the duplicate rule M4 got wrong.** One objective code may carry several
-measures — the founder decided that. M4 refuses it. Task 3 moves the uniqueness to
-the `(code, measure)` pair. The spec has already been corrected.
+**Six — the same-pair refusal that is already red.** The current validator already
+refuses two rows with one code, so that case only goes red on its new `measure`
+parameter. Assert it.
+
+**Seven — two founder decisions are assumptions until he confirms them.** Append by
+key, and a required ninth column. If either is overruled before you start, the
+brief will say so in a new version; do not decide them yourself.
 
 ## Rulings, not stalls
 
@@ -72,8 +76,9 @@ report.
 
 Stop for the brief's **Ask first** list, for any column or table you find you need,
 for any update or delete of an existing record, tuple or member, and for a
-contradiction between the brief and `AGENTS.md`. A correct stop is the protocol
-working; say so plainly.
+contradiction between the brief and `AGENTS.md`. If the statement budget cannot be
+met — 1-row and 100-row equal, and at most 12 — **stop and report the numbers**
+rather than raising it. A correct stop is the protocol working; say so plainly.
 
 ## Before you hand back
 
@@ -86,11 +91,10 @@ tools/agent/dispose.sh
 tools/agent/stray-processes.sh "$PWD"
 ```
 
-Run those last two **without a pipe** — `stray-processes.sh` enumerates by working
-directory and counts the pipeline it is invoked through.
+Run those last two **without a pipe** — `stray-processes.sh` counts the pipeline
+it is invoked through.
 
 Report the acceptance block filled in verbatim including `M4B_OUTCOME`, every
-watched-red paste, the statement count for a 100-row projection, the rendered
-Vietnamese messages, every `Ruling:` line, and **what you could not do**. Never
-report success for work that is partly done, and set `M4B_OUTCOME=BLOCKED` rather
-than `PASS` if you stopped.
+watched-red paste, both statement counts, the rendered Vietnamese messages, every
+`Ruling:` line, and **what you could not do**. Never report success for work that
+is partly done, and set `M4B_OUTCOME=BLOCKED` rather than `PASS` if you stopped.
