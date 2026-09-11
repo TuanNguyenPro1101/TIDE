@@ -300,9 +300,15 @@ hiểm**.
 | Luật | Mã lỗi | Hành vi |
 |---|---|---|
 | Dòng điền dở | `REGISTRATION_ROW_INCOMPLETE` | 422, chặn |
-| Mã trùng trong cùng hồ sơ | `OBJECTIVE_CODE_DUPLICATE` | 422, chặn |
+| **Cặp (mã, chỉ số)** trùng trong cùng hồ sơ | `OBJECTIVE_CODE_DUPLICATE` | 422, chặn |
 | Mã sai cú pháp `[Cấp1]-[Đơn vị]-[STT]` | `OBJECTIVE_CODE_MALFORMED` | 422, chặn |
 | Chưa nối lên mục tiêu cấp 4 TCT | `OBJECTIVE_TCT_LINK_MISSING` | **cảnh báo**, không chặn |
+
+**Sửa ngày 2026-09-11 — dòng "mã trùng" ở trên từng nói *mã*, và nó sai.** Nó
+mâu thuẫn với §0 (*"Một mã mục tiêu mang nhiều chỉ số — Có"*), với `business_key`
+ở §1.1 (`'<mã>:<chỉ số>'`) và với luật di trú §8.1. M4 đã cài đúng câu sai này, nên
+`main` từ chối một sổ có một mục tiêu mang hai chỉ số. Tính duy nhất là của **cặp**;
+BRIEF-M4b sửa validator.
 
 Mức cuối là quyết định của founder cho năm pilot: hiện 402/811 mục tiêu không nối được, chặn cứng
 ngay ngày đầu thì 402 mục tiêu không đăng ký được. Siết thành chặn là đổi severity, không phải viết lại.
