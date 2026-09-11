@@ -357,6 +357,7 @@ describe('deterministic demo seed', () => {
     );
 
     expect(rows).toEqual([
+      { code: 'objective', member_count: '0' },
       { code: 'objective_level_1', member_count: '3' },
       { code: 'objective_level_2', member_count: '3' },
       { code: 'objective_level_3', member_count: '3' },
@@ -393,6 +394,7 @@ describe('deterministic demo seed', () => {
           'OBJ_MEASURE',
           'OBJ_TARGET',
           'OBJ_TCT_LINK',
+          'OBJ_OWNER',
         ],
       ],
     );
@@ -404,8 +406,41 @@ describe('deterministic demo seed', () => {
       { code: 'OBJ_LEVEL_2', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_2' },
       { code: 'OBJ_LEVEL_3', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_3' },
       { code: 'OBJ_MEASURE', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_measure' },
+      { code: 'OBJ_OWNER', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_TARGET', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_TCT_LINK', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+    ]);
+  });
+
+  it('seeds the objective collection with its exact eight fields', async () => {
+    const { rows } = await pool.query<{
+      code: string;
+      data_type: string;
+      dimension_code: string | null;
+    }>(
+      `SELECT field.code, field.data_type, dimension.code AS dimension_code
+         FROM collection
+         JOIN collection_field field
+           ON field.collection_id = collection.collection_id
+          AND field.tenant_id = collection.tenant_id
+         LEFT JOIN dimension
+           ON dimension.dimension_id = field.dimension_id
+          AND dimension.tenant_id = field.tenant_id
+        WHERE collection.tenant_id = $1
+          AND collection.code = 'objective'
+        ORDER BY field.code`,
+      [SEED_IDS.tenant],
+    );
+
+    expect(rows).toEqual([
+      { code: 'detail', data_type: 'TEXT', dimension_code: null },
+      { code: 'level_1', data_type: 'MEMBER', dimension_code: 'objective_level_1' },
+      { code: 'level_2', data_type: 'MEMBER', dimension_code: 'objective_level_2' },
+      { code: 'level_3', data_type: 'MEMBER', dimension_code: 'objective_level_3' },
+      { code: 'objective_code', data_type: 'TEXT', dimension_code: null },
+      { code: 'owner_department', data_type: 'TEXT', dimension_code: null },
+      { code: 'target_text', data_type: 'TEXT', dimension_code: null },
+      { code: 'tct_objective_link', data_type: 'TEXT', dimension_code: null },
     ]);
   });
 

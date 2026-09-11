@@ -145,10 +145,12 @@ export const SEED_IDS = {
     objectiveMeasure: '00000000-0000-4000-8000-000000000526',
     objectiveDetail: '00000000-0000-4000-8000-000000000527',
     objectiveTarget: '00000000-0000-4000-8000-000000000528',
+    objectiveOwner: '00000000-0000-4000-8000-000000000529',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
   dimensions: {
+    objective: '00000000-0000-4000-8000-000000000726',
     objectiveLevel1: '00000000-0000-4000-8000-000000000721',
     objectiveLevel2: '00000000-0000-4000-8000-000000000722',
     objectiveLevel3: '00000000-0000-4000-8000-000000000723',
@@ -184,6 +186,19 @@ export const SEED_IDS = {
       '00000000-0000-4000-8000-000000000747',
       '00000000-0000-4000-8000-000000000748',
     ],
+  },
+  collections: {
+    objective: '00000000-0000-4000-8000-000000000761',
+  },
+  collectionFields: {
+    objectiveCode: '00000000-0000-4000-8000-000000000771',
+    ownerDepartment: '00000000-0000-4000-8000-000000000772',
+    level1: '00000000-0000-4000-8000-000000000773',
+    level2: '00000000-0000-4000-8000-000000000774',
+    level3: '00000000-0000-4000-8000-000000000775',
+    tctObjectiveLink: '00000000-0000-4000-8000-000000000776',
+    detail: '00000000-0000-4000-8000-000000000777',
+    targetText: '00000000-0000-4000-8000-000000000778',
   },
   demoOpeningBalances: {
     parent: '4111000000',
@@ -883,7 +898,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
        ($3, $2, 'objective_level_2', 'Objective level 2'),
        ($4, $2, 'objective_level_3', 'Objective level 3'),
        ($5, $2, 'objective_measure', 'Objective measure'),
-       ($6, $2, 'objective_status', 'Objective status')`,
+       ($6, $2, 'objective_status', 'Objective status'),
+       ($7, $2, 'objective', 'Objective')`,
       [
         SEED_IDS.dimensions.objectiveLevel1,
         SEED_IDS.tenant,
@@ -891,6 +907,7 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.dimensions.objectiveLevel3,
         SEED_IDS.dimensions.objectiveMeasure,
         SEED_IDS.dimensions.objectiveStatus,
+        SEED_IDS.dimensions.objective,
       ],
     );
     await client.query(
@@ -998,7 +1015,8 @@ export async function seedDemo(connectionString: string): Promise<void> {
          ($9, $2, 'OBJ_TCT_LINK', 'Liên kết mục tiêu cấp trên', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
          ($10, $2, 'OBJ_MEASURE', 'Chỉ số đo lường', 'NONE', 'INPUT_ONLY', 'MEMBER', $11),
          ($12, $2, 'OBJ_DETAIL', 'Chi tiết', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
-         ($13, $2, 'OBJ_TARGET', 'Chỉ tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
+         ($13, $2, 'OBJ_TARGET', 'Chỉ tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($14, $2, 'OBJ_OWNER', 'Ban đầu mối', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
       [
         SEED_IDS.indicators.objectiveCode,
         SEED_IDS.tenant,
@@ -1013,8 +1031,42 @@ export async function seedDemo(connectionString: string): Promise<void> {
         SEED_IDS.dimensions.objectiveMeasure,
         SEED_IDS.indicators.objectiveDetail,
         SEED_IDS.indicators.objectiveTarget,
+        SEED_IDS.indicators.objectiveOwner,
       ],
     );
+    await client.query(
+      `INSERT INTO collection (collection_id, tenant_id, code, name)
+       VALUES ($1, $2, 'objective', 'Đăng ký mục tiêu')`,
+      [SEED_IDS.collections.objective, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO collection_field (field_id, collection_id, tenant_id, code, name, data_type, dimension_id)
+       VALUES
+       ($1, $2, $3, 'objective_code', 'Mã mục tiêu', 'TEXT', NULL),
+       ($4, $2, $3, 'owner_department', 'Ban đầu mối', 'TEXT', NULL),
+       ($5, $2, $3, 'level_1', 'Mục tiêu cấp 1', 'MEMBER', $6),
+       ($7, $2, $3, 'level_2', 'Mục tiêu cấp 2', 'MEMBER', $8),
+       ($9, $2, $3, 'level_3', 'Mục tiêu cấp 3', 'MEMBER', $10),
+       ($11, $2, $3, 'tct_objective_link', 'Liên kết mục tiêu cấp trên', 'TEXT', NULL),
+       ($12, $2, $3, 'detail', 'Chi tiết', 'TEXT', NULL),
+       ($13, $2, $3, 'target_text', 'Chỉ tiêu', 'TEXT', NULL)`,
+      [
+        SEED_IDS.collectionFields.objectiveCode,
+        SEED_IDS.collections.objective,
+        SEED_IDS.tenant,
+        SEED_IDS.collectionFields.ownerDepartment,
+        SEED_IDS.collectionFields.level1,
+        SEED_IDS.dimensions.objectiveLevel1,
+        SEED_IDS.collectionFields.level2,
+        SEED_IDS.dimensions.objectiveLevel2,
+        SEED_IDS.collectionFields.level3,
+        SEED_IDS.dimensions.objectiveLevel3,
+        SEED_IDS.collectionFields.tctObjectiveLink,
+        SEED_IDS.collectionFields.detail,
+        SEED_IDS.collectionFields.targetText,
+      ],
+    );
+
     await client.query(
       `INSERT INTO indicator_component (tenant_id, indicator_id, component_key, name)
        VALUES
