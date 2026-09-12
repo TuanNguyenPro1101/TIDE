@@ -1883,13 +1883,16 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
              field.field_id,
              field.code AS field_code,
              field.data_type,
-             field.dimension_id,
+             field_dimension.dimension_id,
              objective_dimension.dimension_id AS objective_dimension_id,
              measure_dimension.dimension_id AS measure_dimension_id
         FROM collection
         JOIN collection_field field
           ON field.collection_id = collection.collection_id
          AND field.tenant_id = ${uuid(this.tenantId)}
+        LEFT JOIN dimension field_dimension
+          ON field_dimension.dimension_id = field.dimension_id
+         AND field_dimension.tenant_id = ${uuid(this.tenantId)}
         LEFT JOIN dimension objective_dimension
           ON objective_dimension.code = 'objective'
          AND objective_dimension.tenant_id = ${uuid(this.tenantId)}

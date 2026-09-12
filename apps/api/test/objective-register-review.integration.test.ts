@@ -14,10 +14,40 @@ import { createTestDatabase } from './support/test-database';
 
 // Reviewer regression: the interner validates objective/measure pairs only;
 // a collection level dimension must not bypass tenant validation on approval.
-it.each([
-  { label: 'foreign dimension is refused', foreign: true },
-  { label: 'local dimension is accepted', foreign: false },
-])('$label when resolving a collection level member', async ({ foreign }) => {
+const REVIEW_LEVEL_CASES = [
+  {
+    label: 'level_1',
+    fieldId: SEED_IDS.collectionFields.level1,
+    cellRef: 'B2',
+    valueIndex: 2,
+    memberCode: 'L1_ALPHA',
+  },
+  {
+    label: 'level_2',
+    fieldId: SEED_IDS.collectionFields.level2,
+    cellRef: 'C2',
+    valueIndex: 3,
+    memberCode: 'L2_ALPHA',
+  },
+  {
+    label: 'level_3',
+    fieldId: SEED_IDS.collectionFields.level3,
+    cellRef: 'D2',
+    valueIndex: 4,
+    memberCode: 'L3_ALPHA',
+  },
+] as const;
+
+it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
+  { ...level, label: `${level.label} foreign dimension`, foreign: true },
+  { ...level, label: `${level.label} local dimension`, foreign: false },
+]))('$label is handled at approval', async ({
+  fieldId,
+  cellRef,
+  valueIndex,
+  memberCode,
+  foreign,
+}) => {
   const fixture = await createTestDatabase();
   try {
     const store = new InMemoryWorkbookFileStore();
@@ -36,6 +66,7 @@ it.each([
     const repository = new PostgresSubmissionRepository(fixture.database, SEED_IDS.tenant);
     const service = new SubmissionCommitService(repository, store, createCalcEngine);
     const values = ['REVIEW-UNIT-01', 'OWNER_A', 'L1_ALPHA', 'L2_ALPHA', 'L3_ALPHA', '', 'MEASURE_ALPHA', 'Review detail', 'Review target'];
+    values[valueIndex] = memberCode;
     await repository.withTransaction((transaction) => transaction.patchDraftCells({
       submissionId: target.submissionId,
       actor,
@@ -53,13 +84,35 @@ it.each([
     await sql`INSERT INTO tenant (tenant_id, code, name)
       VALUES (${foreignTenant}::uuid, 'REVIEW_FOREIGN', 'Review foreign tenant')`.execute(fixture.database);
     await sql`INSERT INTO dimension (dimension_id, tenant_id, code, name)
-      VALUES (${foreignDimension}::uuid, ${foreign ? foreignTenant : SEED_IDS.tenant}::uuid, 'review_level_1', 'Review level')`.execute(fixture.database);
+      VALUES (${foreignDimension}::uuid, ${foreign ? foreignTenant : SEED_IDS.tenant}::uuid, ${`review_${cellRef}`}, 'Review level')`.execute(fixture.database);
     await sql`INSERT INTO dimension_member (member_id, dimension_id, tenant_id, code, name)
       VALUES (${misplacedMember}::uuid, ${foreignDimension}::uuid, ${SEED_IDS.tenant}::uuid,
-              'L1_ALPHA', 'Misplaced review member')`.execute(fixture.database);
+              ${memberCode}, 'Misplaced review member')`.execute(fixture.database);
     await sql`UPDATE collection_field SET dimension_id = ${foreignDimension}::uuid
-      WHERE field_id = ${SEED_IDS.collectionFields.level1}::uuid
+      WHERE field_id = ${fieldId}::uuid
         AND tenant_id = ${SEED_IDS.tenant}::uuid`.execute(fixture.database);
+
+    const snapshot = async () => Promise.all([
+      sql<{ row: unknown }>`SELECT to_jsonb(record) AS row FROM record
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid ORDER BY record_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(record_value) AS row FROM record_value
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid ORDER BY record_id, field_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(dim_tuple) AS row FROM dim_tuple
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid ORDER BY tuple_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(dim_tuple_member) AS row FROM dim_tuple_member
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid ORDER BY tuple_id, dimension_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(dimension_member) AS row FROM dimension_member
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid ORDER BY member_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(submission) AS row FROM submission
+        WHERE submission_id = ${target.submissionId}::uuid`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(submission_event) AS row FROM submission_event
+        WHERE submission_id = ${target.submissionId}::uuid ORDER BY event_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(approval) AS row FROM approval
+        WHERE submission_id = ${target.submissionId}::uuid ORDER BY approval_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(fact_value) AS row FROM fact_value
+        WHERE submission_id = ${target.submissionId}::uuid ORDER BY fact_id`.execute(fixture.database).then((result) => result.rows),
+    ]);
+    const before = await snapshot();
 
     const outcome = await service.approve(target.submissionId, actor, { roleCode: 'UNIT_APPROVER' })
       .then(() => ({ approved: true }), (error: unknown) => ({ approved: false, error }));
@@ -69,11 +122,30 @@ it.each([
         JOIN dimension_member member ON member.member_id = value.value_member
         JOIN dimension ON dimension.dimension_id = member.dimension_id
        WHERE value.tenant_id = ${SEED_IDS.tenant}::uuid
-         AND value.field_id = ${SEED_IDS.collectionFields.level1}::uuid
+         AND value.field_id = ${fieldId}::uuid
     `.execute(fixture.database);
-    console.log('M4B_REVIEW_FOREIGN_LEVEL', JSON.stringify({ outcome, stored: stored.rows, foreignTenant, misplacedMember }));
+    const after = await snapshot();
+    console.log('M4B_R2_REVIEW_LEVEL_DIMENSION', JSON.stringify({
+      fieldId,
+      foreign,
+      outcome: outcome.approved ? { approved: true } : {
+        approved: false,
+        code: (outcome.error as { code?: string }).code,
+      },
+      stored: stored.rows,
+      foreignTenant,
+      misplacedMember,
+    }));
     expect(outcome.approved).toBe(!foreign);
-    expect(stored.rows).toEqual(foreign ? [] : [{ member_id: misplacedMember, dimension_tenant: SEED_IDS.tenant }]);
+    if (foreign) {
+      expect((outcome.error as { code?: string }).code).toBe('MATERIALISE_FAILED');
+      expect(after).toEqual(before);
+      expect(stored.rows).toEqual([]);
+    } else {
+      expect(stored.rows).toEqual([{ member_id: misplacedMember, dimension_tenant: SEED_IDS.tenant }]);
+      expect(stored.rows[0]?.member_id).toBe(misplacedMember);
+      expect(stored.rows[0]?.dimension_tenant).toBe(SEED_IDS.tenant);
+    }
   } finally {
     await fixture.cleanup();
   }
