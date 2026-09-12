@@ -143,9 +143,24 @@ describe('D43 objective tuple interning', () => {
     } finally {
       release();
     }
-    const [holderResult, contenderResult] = await Promise.all([holderRun, contenderRun]);
+    const [holderResult, contenderResult] = await Promise.allSettled([holderRun, contenderRun]);
+    const contenderOutcome = contenderResult.status === 'rejected'
+      ? {
+        status: 'rejected',
+        code: (contenderResult.reason as { code?: string }).code,
+        message: String(contenderResult.reason),
+      }
+      : { status: 'fulfilled' };
+    console.log(`M4B_CONCURRENT_INTERN_WAIT=${waiting ? 'YES' : 'NO'}`);
+    console.log(`M4B_R2_CONCURRENT_INTERN_RESULT=${JSON.stringify({
+      holder: holderResult.status,
+      contender: contenderOutcome,
+    })}`);
     expect(waiting).toBe(true);
-    expect(holderResult[0]?.tupleId).toBe(contenderResult[0]?.tupleId);
+    expect(holderResult.status).toBe('fulfilled');
+    expect(contenderResult.status).toBe('fulfilled');
+    if (holderResult.status !== 'fulfilled' || contenderResult.status !== 'fulfilled') return;
+    expect(holderResult.value[0]?.tupleId).toBe(contenderResult.value[0]?.tupleId);
     expect(await nonEmptyTupleCount(testDatabase)).toBe(1);
     const members = await sql<{ count: string }>`
       SELECT count(*)::text AS count
