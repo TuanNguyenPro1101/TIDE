@@ -253,6 +253,19 @@ function registerRows(codes: readonly string[]): readonly ObjectiveRegisterProje
   }));
 }
 
+async function resolveMemberId(database: TideDatabase, dimensionId: string, code: string): Promise<string> {
+  const result = await sql<{ readonly member_id: string }>`
+    SELECT member_id
+      FROM dimension_member
+     WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
+       AND dimension_id = ${sql.raw(`'${dimensionId}'::uuid`)}
+       AND code = ${code}
+  `.execute(database);
+  const memberId = result.rows[0]?.member_id;
+  if (!memberId) throw new Error(`Missing expected member ${dimensionId}:${code}.`);
+  return memberId;
+}
+
 function repositoryThatFailsAfterProjection(
   repository: SubmissionRepository,
   submission: SubmissionRecord,
@@ -301,6 +314,90 @@ describe('objective register projection on final approval', () => {
     await plantSharedMembers(fixture.testDatabase);
     await submitAndApprove(fixture);
 
+    const expectedByBusinessKey = new Map(await Promise.all(ROWS.map(async (row) => {
+      const objectiveMemberId = await resolveMemberId(
+        fixture.testDatabase.database,
+        SEED_IDS.dimensions.objective,
+        row.code,
+      );
+      const measureMemberId = await resolveMemberId(
+        fixture.testDatabase.database,
+        SEED_IDS.dimensions.objectiveMeasure,
+        row.measure,
+      );
+      const values = [
+        {
+          field_code: 'objective_code',
+          value_text: row.code,
+          value_member: null,
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        {
+          field_code: 'owner_department',
+          value_text: row.owner,
+          value_member: null,
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        {
+          field_code: 'level_1',
+          value_text: null,
+          value_member: await resolveMemberId(fixture.testDatabase.database, SEED_IDS.dimensions.objectiveLevel1, row.level1),
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        {
+          field_code: 'level_2',
+          value_text: null,
+          value_member: await resolveMemberId(fixture.testDatabase.database, SEED_IDS.dimensions.objectiveLevel2, row.level2),
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        {
+          field_code: 'level_3',
+          value_text: null,
+          value_member: await resolveMemberId(fixture.testDatabase.database, SEED_IDS.dimensions.objectiveLevel3, row.level3),
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        ...(row.tct === '' ? [] : [{
+          field_code: 'tct_objective_link',
+          value_text: row.tct,
+          value_member: null,
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        }]),
+        {
+          field_code: 'detail',
+          value_text: row.detail,
+          value_member: null,
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+        {
+          field_code: 'target_text',
+          value_text: row.target,
+          value_member: null,
+          value_num: null,
+          value_date: null,
+          currency_code: null,
+        },
+      ].sort((left, right) => left.field_code.localeCompare(right.field_code));
+      const tuplePairs = [
+        { dimensionId: SEED_IDS.dimensions.objective, memberId: objectiveMemberId },
+        { dimensionId: SEED_IDS.dimensions.objectiveMeasure, memberId: measureMemberId },
+      ];
+      return [`${row.code}:${row.measure}`, { row, tuplePairs, values }] as const;
+    })));
+
     const records = await sql<{
       record_id: string;
       tenant_id: string;
@@ -326,6 +423,8 @@ describe('objective register projection on final approval', () => {
       'L1-UNIT-03:MEASURE_GAMMA',
     ]);
     for (const record of records.rows) {
+      const expected = expectedByBusinessKey.get(record.business_key);
+      if (!expected) throw new Error(`Unexpected projection business key ${record.business_key}.`);
       expect(record).toMatchObject({
         tenant_id: SEED_IDS.tenant,
         collection_id: SEED_IDS.collections.objective,
@@ -346,12 +445,11 @@ describe('objective register projection on final approval', () => {
          WHERE tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
            AND tuple_id = ${sql.raw(`'${record.dim_tuple_id}'::uuid`)}
       `.execute(fixture.testDatabase.database);
-      expect(memberRows.rows).toHaveLength(2);
+      expect(memberRows.rows).toEqual([...expected.tuplePairs]
+        .sort((left, right) => left.dimensionId.localeCompare(right.dimensionId))
+        .map(({ dimensionId, memberId }) => ({ dimension_id: dimensionId, member_id: memberId })));
       expect(tuple.rows[0]).toEqual({
-        signature: tupleSignature(memberRows.rows.map((member) => ({
-          dimensionId: member.dimension_id,
-          memberId: member.member_id,
-        }))).signature,
+        signature: tupleSignature(expected.tuplePairs).signature,
         arity: 2,
       });
 
@@ -359,25 +457,21 @@ describe('objective register projection on final approval', () => {
         field_code: string;
         value_text: string | null;
         value_member: string | null;
+        value_num: string | null;
+        value_date: string | null;
+        currency_code: string | null;
       }>`
-        SELECT field.code AS field_code, value.value_text, value.value_member
+        SELECT field.code AS field_code, value.value_text, value.value_member,
+               value.value_num, value.value_date, value.currency_code
           FROM record_value value
           JOIN collection_field field
             ON field.field_id = value.field_id
            AND field.tenant_id = value.tenant_id
          WHERE value.tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
-           AND value.record_id = ${sql.raw(`'${record.record_id}'::uuid`)}
+         AND value.record_id = ${sql.raw(`'${record.record_id}'::uuid`)}
          ORDER BY field.code
       `.execute(fixture.testDatabase.database);
-      expect(values.rows).toHaveLength(record.business_key.includes('MEASURE_BETA') ? 7 : 8);
-      expect(values.rows.find((value) => value.field_code === 'owner_department')?.value_text)
-        .toBe(record.business_key === 'L1-UNIT-03:MEASURE_GAMMA' ? 'OWNER_B' : 'OWNER_A');
-      const tctValue = values.rows.find((value) => value.field_code === 'tct_objective_link')?.value_text;
-      if (record.business_key.includes('MEASURE_BETA')) {
-        expect(tctValue).toBeUndefined();
-      } else {
-        expect(tctValue).toEqual(expect.any(String));
-      }
+      expect(values.rows).toEqual(expected.values);
     }
 
     const shared = await sql<{ level_1: string; level_2: string }>`
@@ -387,11 +481,11 @@ describe('objective register projection on final approval', () => {
         JOIN collection_field field ON field.field_id = value.field_id AND field.tenant_id = value.tenant_id
        WHERE value.tenant_id = ${sql.raw(`'${SEED_IDS.tenant}'::uuid`)}
          AND value.record_id = ${sql.raw(`'${records.rows[0]!.record_id}'::uuid`)}
-    `.execute(fixture.testDatabase.database);
-    expect(shared.rows[0]?.level_1).not.toBe(shared.rows[0]?.level_2);
-    expect([shared.rows[0]?.level_1, shared.rows[0]?.level_2]).toEqual(
-      expect.arrayContaining([SHARED_LEVEL_1_MEMBER, SHARED_LEVEL_2_MEMBER]),
-    );
+      `.execute(fixture.testDatabase.database);
+    expect(shared.rows[0]).toEqual({
+      level_1: SHARED_LEVEL_1_MEMBER,
+      level_2: SHARED_LEVEL_2_MEMBER,
+    });
   }, 120_000);
 
   it('uses the same bounded statement count for one row and one hundred distinct rows', async () => {
