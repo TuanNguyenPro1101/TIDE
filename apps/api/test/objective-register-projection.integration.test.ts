@@ -314,7 +314,18 @@ describe('objective register projection on final approval', () => {
     await plantSharedMembers(fixture.testDatabase);
     await submitAndApprove(fixture);
 
-    const expectedByBusinessKey = new Map(await Promise.all(ROWS.map(async (row) => {
+    const expectedByBusinessKey = new Map<string, {
+      readonly row: typeof ROWS[number];
+      readonly tuplePairs: readonly { readonly dimensionId: string; readonly memberId: string }[];
+      readonly values: readonly {
+        readonly field_code: string;
+        readonly value_text: string | null;
+        readonly value_member: string | null;
+        readonly value_num: null;
+        readonly value_date: null;
+        readonly currency_code: null;
+      }[];
+    }>(await Promise.all(ROWS.map(async (row) => {
       const objectiveMemberId = await resolveMemberId(
         fixture.testDatabase.database,
         SEED_IDS.dimensions.objective,

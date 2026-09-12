@@ -115,7 +115,7 @@ it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
     const before = await snapshot();
 
     const outcome = await service.approve(target.submissionId, actor, { roleCode: 'UNIT_APPROVER' })
-      .then(() => ({ approved: true }), (error: unknown) => ({ approved: false, error }));
+      .then(() => ({ approved: true as const }), (error: unknown) => ({ approved: false as const, error }));
     const stored = await sql<{ member_id: string; dimension_tenant: string }>`
       SELECT member.member_id, dimension.tenant_id AS dimension_tenant
         FROM record_value value
@@ -138,6 +138,7 @@ it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
     }));
     expect(outcome.approved).toBe(!foreign);
     if (foreign) {
+      if (outcome.approved) throw new Error('Foreign dimension approval unexpectedly succeeded.');
       expect((outcome.error as { code?: string }).code).toBe('MATERIALISE_FAILED');
       expect(after).toEqual(before);
       expect(stored.rows).toEqual([]);
