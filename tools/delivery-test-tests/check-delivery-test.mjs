@@ -294,7 +294,11 @@ function requireText(path) {
 }
 
 const manifestDenied = runFixture('manifest-denied', 'f74_preflight_dependency_images');
-assert.notEqual(manifestDenied.status, 0, 'a denied dependency manifest must fail the preflight');
+assert.notEqual(
+  manifestDenied.status,
+  0,
+  'a denied dependency manifest must fail the preflight:\n' + manifestDenied.output,
+);
 assert.ok(
   manifestDenied.output.includes('[delivery-test] dependency image unavailable: ' + f74ExpectedReferences.client),
   manifestDenied.output,
