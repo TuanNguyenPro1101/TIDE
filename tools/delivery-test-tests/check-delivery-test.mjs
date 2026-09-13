@@ -19,14 +19,14 @@ const f74PlatformChildDigests = new Set([
   '25abaf60c1654a0c36089eb6885b966496bfe2766a44a8b2941d50aa8bc2d73c',
 ]);
 
-function f74ExtractImageReference(contents, imageName) {
+function f74ExtractImageReferences(contents, imageName) {
   const pattern = new RegExp(`^\\s*image:\\s*(\\S*${imageName}:\\S+)\\s*$`, 'gmu');
-  return contents.match(pattern)?.[0].replace(/^\s*image:\s*/u, '').trim() ?? null;
+  return [...contents.matchAll(pattern)].map((match) => match[1]);
 }
 
-function f74ExtractScriptReference(contents, constantName) {
-  const pattern = new RegExp(`^${constantName}='([^']+)'$`, 'mu');
-  return contents.match(pattern)?.[1] ?? null;
+function f74ExtractScriptReferences(contents, constantName) {
+  const pattern = new RegExp(`^${constantName}='([^']+)'$`, 'gmu');
+  return [...contents.matchAll(pattern)].map((match) => match[1]);
 }
 
 function f74DescribeReference(reference) {
@@ -54,14 +54,14 @@ const dependencyContents = readFileSync(join(repositoryRoot, 'deploy', 'delivery
 const deliveryContents = readFileSync(deliveryScript, 'utf8');
 const f74ObservedReferences = {
   surfaces: [
-    { surface: 'Compose', image: 'server', reference: f74ExtractImageReference(composeContents, 'minio/minio') },
-    { surface: 'Compose', image: 'client', reference: f74ExtractImageReference(composeContents, 'minio/mc') },
-    { surface: 'Kubernetes', image: 'server', reference: f74ExtractImageReference(dependencyContents, 'minio/minio') },
-    { surface: 'Kubernetes', image: 'client', reference: f74ExtractImageReference(dependencyContents, 'minio/mc') },
+    { surface: 'Compose', image: 'server', references: f74ExtractImageReferences(composeContents, 'minio/minio') },
+    { surface: 'Compose', image: 'client', references: f74ExtractImageReferences(composeContents, 'minio/mc') },
+    { surface: 'Kubernetes', image: 'server', references: f74ExtractImageReferences(dependencyContents, 'minio/minio') },
+    { surface: 'Kubernetes', image: 'client', references: f74ExtractImageReferences(dependencyContents, 'minio/mc') },
   ],
   preflightConstants: [
-    { constant: 'F74_MINIO_SERVER_REFERENCE', reference: f74ExtractScriptReference(deliveryContents, 'F74_MINIO_SERVER_REFERENCE') },
-    { constant: 'F74_MINIO_CLIENT_REFERENCE', reference: f74ExtractScriptReference(deliveryContents, 'F74_MINIO_CLIENT_REFERENCE') },
+    { constant: 'F74_MINIO_SERVER_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_SERVER_REFERENCE') },
+    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_CLIENT_REFERENCE') },
   ],
   details: Object.values(f74ExpectedReferences).map(f74DescribeReference),
   dockerHubReferences: [
@@ -72,14 +72,14 @@ const f74ObservedReferences = {
 
 const f74ExpectedParity = {
   surfaces: [
-    { surface: 'Compose', image: 'server', reference: f74ExpectedReferences.server },
-    { surface: 'Compose', image: 'client', reference: f74ExpectedReferences.client },
-    { surface: 'Kubernetes', image: 'server', reference: f74ExpectedReferences.server },
-    { surface: 'Kubernetes', image: 'client', reference: f74ExpectedReferences.client },
+    { surface: 'Compose', image: 'server', references: [f74ExpectedReferences.server] },
+    { surface: 'Compose', image: 'client', references: [f74ExpectedReferences.client] },
+    { surface: 'Kubernetes', image: 'server', references: [f74ExpectedReferences.server] },
+    { surface: 'Kubernetes', image: 'client', references: [f74ExpectedReferences.client] },
   ],
   preflightConstants: [
-    { constant: 'F74_MINIO_SERVER_REFERENCE', reference: f74ExpectedReferences.server },
-    { constant: 'F74_MINIO_CLIENT_REFERENCE', reference: f74ExpectedReferences.client },
+    { constant: 'F74_MINIO_SERVER_REFERENCE', references: [f74ExpectedReferences.server] },
+    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: [f74ExpectedReferences.client] },
   ],
   details: [
     {
@@ -281,7 +281,7 @@ function runFixture(mode, invocation) {
       tokenCalls: Number.parseInt(String(requireText(environment.FAKE_TOKEN_COUNT)), 10),
       exportCalls: Number.parseInt(String(requireText(environment.FAKE_EXPORT_COUNT)), 10),
       fileCalls: Number.parseInt(String(requireText(environment.FAKE_FILE_COUNT)), 10),
-      manifestCalls: readFileSync(environment.FAKE_MANIFEST_LOG, 'utf8').trim().split('\n').filter(Boolean).length,
+      manifestReferences: readFileSync(environment.FAKE_MANIFEST_LOG, 'utf8').trim().split('\n').filter(Boolean),
     };
   } finally {
     rmSync(commandDirectory, { recursive: true, force: true });
@@ -303,7 +303,11 @@ assert.ok(
   manifestDenied.output.includes('[delivery-test] dependency image unavailable: ' + f74ExpectedReferences.client),
   manifestDenied.output,
 );
-assert.equal(manifestDenied.manifestCalls, 2, 'the denial case must inspect both F74 dependency references');
+assert.deepEqual(
+  manifestDenied.manifestReferences,
+  [f74ExpectedReferences.server, f74ExpectedReferences.client],
+  'the denial case must inspect the server and client F74 references once each, in order',
+);
 
 const manifestSuccess = runFixture('manifest-success', 'f74_preflight_dependency_images');
 assert.equal(manifestSuccess.status, 0, manifestSuccess.output);
@@ -315,7 +319,11 @@ assert.ok(
   manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReferences.client),
   manifestSuccess.output,
 );
-assert.equal(manifestSuccess.manifestCalls, 2, 'the success case must inspect exactly the two F74 references');
+assert.deepEqual(
+  manifestSuccess.manifestReferences,
+  [f74ExpectedReferences.server, f74ExpectedReferences.client],
+  'the success case must inspect the server and client F74 references once each, in order',
+);
 
 const exportFailure = runFixture('export-401', 'prove_export XLSX 504b');
 assert.notEqual(exportFailure.status, 0, 'a non-200 export poll must fail');
