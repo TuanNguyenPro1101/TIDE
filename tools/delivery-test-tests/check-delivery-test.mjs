@@ -7,10 +7,130 @@ import { spawnSync } from 'node:child_process';
 const repositoryRoot = new URL('../..', import.meta.url).pathname.replace(/\/$/u, '');
 const deliveryScript = join(repositoryRoot, 'deploy', 'delivery-test.sh');
 
+const f74ExpectedReferences = Object.freeze({
+  server: 'quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332',
+  client: 'quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112',
+});
+
+const f74PlatformChildDigests = new Set([
+  'd051d800a3025588f37f69f132bb5ef718547a9a4ee95ddee44e04ad952a0a96',
+  'a82ee35c74846c9a3f9c7d2535e666e7bb82ce54de4e2c377566fa6ba2152b5d',
+  '771f5ad7925a6b5e069786d8e847a292de320f1e3e3203647e29f47ec9b3d93b',
+  '25abaf60c1654a0c36089eb6885b966496bfe2766a44a8b2941d50aa8bc2d73c',
+]);
+
+function f74ExtractImageReferences(contents, imageName) {
+  const pattern = new RegExp(`^\\s*image:\\s*(\\S*${imageName}:\\S+)\\s*$`, 'gmu');
+  return [...contents.matchAll(pattern)].map((match) => match[1]);
+}
+
+function f74ExtractScriptReferences(contents, constantName) {
+  const pattern = new RegExp(`^${constantName}='([^']+)'$`, 'gmu');
+  return [...contents.matchAll(pattern)].map((match) => match[1]);
+}
+
+function f74DescribeReference(reference) {
+  const match = /^(quay\.io\/minio)\/(minio|mc):(RELEASE\.[^@]+)@(sha256:([0-9a-f]{64}))$/u.exec(reference ?? '');
+  const digest = match?.[4] ?? null;
+  const digestHex = match?.[5] ?? null;
+  return {
+    reference,
+    namespace: match?.[1] ?? null,
+    releaseTag: match?.[3] ?? null,
+    digest,
+    digestHexLength: digestHex?.length ?? null,
+    isExpectedIndex: Object.values(f74ExpectedReferences).includes(reference),
+    isPlatformChild: digestHex !== null && f74PlatformChildDigests.has(digestHex),
+  };
+}
+
+function f74CollectDockerHubReferences(fileName, contents) {
+  const pattern = /^\s*image:\s*(minio\/(?:minio|mc):\S+)\s*$/gmu;
+  return [...contents.matchAll(pattern)].map((match) => ({ file: fileName, reference: match[1] }));
+}
+
+const composeContents = readFileSync(join(repositoryRoot, 'docker-compose.yml'), 'utf8');
+const dependencyContents = readFileSync(join(repositoryRoot, 'deploy', 'delivery-dependencies.yaml'), 'utf8');
+const deliveryContents = readFileSync(deliveryScript, 'utf8');
+const f74ObservedReferences = {
+  surfaces: [
+    { surface: 'Compose', image: 'server', references: f74ExtractImageReferences(composeContents, 'minio/minio') },
+    { surface: 'Compose', image: 'client', references: f74ExtractImageReferences(composeContents, 'minio/mc') },
+    { surface: 'Kubernetes', image: 'server', references: f74ExtractImageReferences(dependencyContents, 'minio/minio') },
+    { surface: 'Kubernetes', image: 'client', references: f74ExtractImageReferences(dependencyContents, 'minio/mc') },
+  ],
+  preflightConstants: [
+    { constant: 'F74_MINIO_SERVER_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_SERVER_REFERENCE') },
+    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_CLIENT_REFERENCE') },
+  ],
+  details: Object.values(f74ExpectedReferences).map(f74DescribeReference),
+  dockerHubReferences: [
+    ...f74CollectDockerHubReferences('docker-compose.yml', composeContents),
+    ...f74CollectDockerHubReferences('deploy/delivery-dependencies.yaml', dependencyContents),
+  ],
+};
+
+const f74ExpectedParity = {
+  surfaces: [
+    { surface: 'Compose', image: 'server', references: [f74ExpectedReferences.server] },
+    { surface: 'Compose', image: 'client', references: [f74ExpectedReferences.client] },
+    { surface: 'Kubernetes', image: 'server', references: [f74ExpectedReferences.server] },
+    { surface: 'Kubernetes', image: 'client', references: [f74ExpectedReferences.client] },
+  ],
+  preflightConstants: [
+    { constant: 'F74_MINIO_SERVER_REFERENCE', references: [f74ExpectedReferences.server] },
+    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: [f74ExpectedReferences.client] },
+  ],
+  details: [
+    {
+      reference: f74ExpectedReferences.server,
+      namespace: 'quay.io/minio',
+      releaseTag: 'RELEASE.2024-11-07T00-52-20Z',
+      digest: 'sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332',
+      digestHexLength: 64,
+      isExpectedIndex: true,
+      isPlatformChild: false,
+    },
+    {
+      reference: f74ExpectedReferences.client,
+      namespace: 'quay.io/minio',
+      releaseTag: 'RELEASE.2024-11-21T17-21-54Z',
+      digest: 'sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112',
+      digestHexLength: 64,
+      isExpectedIndex: true,
+      isPlatformChild: false,
+    },
+  ],
+  dockerHubReferences: [],
+};
+
+assert.deepEqual(
+  f74ObservedReferences,
+  f74ExpectedParity,
+  'F74 MinIO references must match the approved Quay index pins on every runtime surface and in the preflight',
+);
+console.log('F74 surface parity and immutable index pin fixture passed.');
+
 function createFakeCommands() {
   const directory = mkdtempSync(join(tmpdir(), 'tide-delivery-fixture-'));
+  const dockerPath = join(directory, 'docker');
   const curlPath = join(directory, 'curl');
   const sleepPath = join(directory, 'sleep');
+  const dockerScript = [
+    '#!/bin/sh',
+    'set -eu',
+    "if [ \"$1\" = manifest ] && [ \"$2\" = inspect ]; then",
+    "  printf '%s\\n' \"$3\" >> \"$FAKE_MANIFEST_LOG\"",
+    "  if [ \"$FAKE_MODE\" = manifest-denied ] && [ \"$3\" = \"$F74_DENIED_REFERENCE\" ]; then",
+    "    printf 'fake manifest denial for %s\\n' \"$3\" >&2",
+    '    exit 1',
+    '  fi',
+    "  printf '{}\\n'",
+    '  exit 0',
+    'fi',
+    'exit 1',
+  ].join('\n');
+  writeFileSync(dockerPath, dockerScript + '\n');
   writeFileSync(curlPath, `#!/bin/sh
 set -eu
 output=''
@@ -103,6 +223,7 @@ write_body '{}'
 write_status 404
 `);
   writeFileSync(sleepPath, '#!/bin/sh\nexit 0\n');
+  chmodSync(dockerPath, 0o755);
   chmodSync(curlPath, 0o755);
   chmodSync(sleepPath, 0o755);
   return directory;
@@ -121,12 +242,15 @@ function runFixture(mode, invocation) {
     FAKE_TOKEN_COUNT: join(stateDirectory, 'token.count'),
     FAKE_EXPORT_COUNT: join(stateDirectory, 'export.count'),
     FAKE_FILE_COUNT: join(stateDirectory, 'file.count'),
+    FAKE_MANIFEST_LOG: join(stateDirectory, 'manifest.log'),
+    F74_DENIED_REFERENCE: f74ExpectedReferences.client,
   };
   writeFileSync(environment.FAKE_CURL_LOG, '');
   writeFileSync(environment.FAKE_API_COUNT, '0');
   writeFileSync(environment.FAKE_TOKEN_COUNT, '0');
   writeFileSync(environment.FAKE_EXPORT_COUNT, '0');
   writeFileSync(environment.FAKE_FILE_COUNT, '0');
+  writeFileSync(environment.FAKE_MANIFEST_LOG, '');
 
   try {
     const result = spawnSync('bash', ['-c', `
@@ -157,6 +281,7 @@ function runFixture(mode, invocation) {
       tokenCalls: Number.parseInt(String(requireText(environment.FAKE_TOKEN_COUNT)), 10),
       exportCalls: Number.parseInt(String(requireText(environment.FAKE_EXPORT_COUNT)), 10),
       fileCalls: Number.parseInt(String(requireText(environment.FAKE_FILE_COUNT)), 10),
+      manifestReferences: readFileSync(environment.FAKE_MANIFEST_LOG, 'utf8').trim().split('\n').filter(Boolean),
     };
   } finally {
     rmSync(commandDirectory, { recursive: true, force: true });
@@ -167,6 +292,38 @@ function runFixture(mode, invocation) {
 function requireText(path) {
   return readFileSync(path, 'utf8').trim();
 }
+
+const manifestDenied = runFixture('manifest-denied', 'f74_preflight_dependency_images');
+assert.notEqual(
+  manifestDenied.status,
+  0,
+  'a denied dependency manifest must fail the preflight:\n' + manifestDenied.output,
+);
+assert.ok(
+  manifestDenied.output.includes('[delivery-test] dependency image unavailable: ' + f74ExpectedReferences.client),
+  manifestDenied.output,
+);
+assert.deepEqual(
+  manifestDenied.manifestReferences,
+  [f74ExpectedReferences.server, f74ExpectedReferences.client],
+  'the denial case must inspect the server and client F74 references once each, in order',
+);
+
+const manifestSuccess = runFixture('manifest-success', 'f74_preflight_dependency_images');
+assert.equal(manifestSuccess.status, 0, manifestSuccess.output);
+assert.ok(
+  manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReferences.server),
+  manifestSuccess.output,
+);
+assert.ok(
+  manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReferences.client),
+  manifestSuccess.output,
+);
+assert.deepEqual(
+  manifestSuccess.manifestReferences,
+  [f74ExpectedReferences.server, f74ExpectedReferences.client],
+  'the success case must inspect the server and client F74 references once each, in order',
+);
 
 const exportFailure = runFixture('export-401', 'prove_export XLSX 504b');
 assert.notEqual(exportFailure.status, 0, 'a non-200 export poll must fail');

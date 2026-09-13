@@ -33,6 +33,8 @@ DELIVERY_WORKBOOK_BUCKET="tide-workbooks"
 DELIVERY_S3_REGION="us-east-1"
 DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
 DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
+F74_MINIO_SERVER_REFERENCE='quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332'
+F74_MINIO_CLIENT_REFERENCE='quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112'
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
 APP_USER_CHECK_JOB="${RELEASE_NAME}-app-user-check"
 MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
@@ -107,6 +109,18 @@ require_command() {
     echo "[delivery-test] missing prerequisite: $1" >&2
     exit 1
   fi
+}
+
+f74_preflight_dependency_images() {
+  local reference=''
+
+  for reference in "$F74_MINIO_SERVER_REFERENCE" "$F74_MINIO_CLIENT_REFERENCE"; do
+    if ! docker manifest inspect "$reference" >/dev/null 2>&1; then
+      echo "[delivery-test] dependency image unavailable: $reference" >&2
+      return 1
+    fi
+    echo "[delivery-test] dependency image resolved: $reference"
+  done
 }
 
 require_helm_major() {
@@ -8714,6 +8728,8 @@ echo "[delivery-test] F45_CLUSTER_WAS_PRESENT=${CLUSTER_WAS_PRESENT} F45_REGISTR
 
 trap on_error ERR
 trap cleanup EXIT
+
+f74_preflight_dependency_images
 
 echo "[delivery-test] image tag=$IMAGE_TAG publish-registry=$PUBLISH_REGISTRY cluster-registry=$CLUSTER_REGISTRY platform=$BUILD_PLATFORM workbook-storage=$WORKBOOK_STORAGE_DRIVER export-storage=$EXPORT_STORAGE_DRIVER"
 
