@@ -244,6 +244,47 @@ describe('application-role grants', () => {
       expect(grantExclusions[name], `${name} must have a documented exclusion reason`).toBeTruthy();
     }
   });
+
+  it('grants the runtime role INSERT on every objective projection table', async () => {
+    const projectionTables = [
+      'record',
+      'record_value',
+      'dim_tuple',
+      'dim_tuple_member',
+      'dimension_member',
+    ] as const;
+    expect(projectionTables).toEqual([
+      'record',
+      'record_value',
+      'dim_tuple',
+      'dim_tuple_member',
+      'dimension_member',
+    ]);
+
+    const privileges = await Promise.all(projectionTables.map(async (table) => {
+      const { rows: [row] } = await pool.query<{ allowed: boolean }>(
+        `SELECT has_table_privilege('tide_app', $1, 'INSERT') AS allowed`,
+        [table],
+      );
+      return { table, allowed: row!.allowed };
+    }));
+    expect(privileges).toEqual(projectionTables.map((table) => ({ table, allowed: true })));
+
+    for (const table of projectionTables) {
+      await pool.query('BEGIN');
+      try {
+        await pool.query(`REVOKE INSERT ON TABLE ${table} FROM tide_app`);
+        const { rows: [row] } = await pool.query<{ allowed: boolean }>(
+          `SELECT has_table_privilege('tide_app', $1, 'INSERT') AS allowed`,
+          [table],
+        );
+        console.log(`M4B_RED_GRANT=${table}:${row!.allowed ? 'GREEN' : 'RED'}`);
+        expect(row!.allowed).toBe(false);
+      } finally {
+        await pool.query('ROLLBACK');
+      }
+    }
+  });
 });
 
 describe('rule #1 — fact_value is INSERT-only (D45)', () => {

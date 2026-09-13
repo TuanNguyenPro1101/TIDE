@@ -153,6 +153,48 @@ export interface DimTupleTable {
   arity: number;
 }
 
+export interface DimTupleMemberTable {
+  tuple_id: string;
+  dimension_id: string;
+  member_id: string;
+  tenant_id: string;
+}
+
+export interface DimensionMemberTable {
+  member_id: Generated<string>;
+  dimension_id: string;
+  tenant_id: string;
+  code: string;
+  name: string;
+  parent_member_id: string | null;
+  valid_from: DateColumn;
+  valid_to: DateColumn | null;
+}
+
+export interface RecordTable {
+  record_id: Generated<string>;
+  tenant_id: string;
+  collection_id: string;
+  entity_id: string;
+  period_id: string;
+  dim_tuple_id: string;
+  ingest_batch_id: string | null;
+  created_by: string;
+  created_at: DefaultedTimestamp;
+  business_key: string | null;
+}
+
+export interface RecordValueTable {
+  record_id: string;
+  field_id: string;
+  tenant_id: string;
+  value_num: Numeric | null;
+  value_text: string | null;
+  value_date: DateColumn | null;
+  value_member: string | null;
+  currency_code: string | null;
+}
+
 export interface CurrencyTable {
   tenant_id: string;
   code: string;
@@ -414,6 +456,10 @@ export interface Database {
   indicator_component: IndicatorComponentTable;
   scenario: ScenarioTable;
   dim_tuple: DimTupleTable;
+  dim_tuple_member: DimTupleMemberTable;
+  dimension_member: DimensionMemberTable;
+  record: RecordTable;
+  record_value: RecordValueTable;
   currency: CurrencyTable;
   fx_rate: FxRateTable;
   template: TemplateTable;
@@ -436,6 +482,7 @@ export interface Database {
 export const DECLARED_RELATIONS = [
   'tenant', 'entity', 'hierarchy_version', 'entity_edge', 'app_user', 'period', 'working_calendar', 'indicator', 'indicator_component', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
   'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
+  'dim_tuple_member', 'dimension_member', 'record', 'record_value',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
   'approval', 'submission_event', 'audit_log',
   'fact_current', 'fact_cell',

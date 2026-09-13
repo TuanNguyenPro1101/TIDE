@@ -132,6 +132,8 @@ function fixtureRepository(options: { readonly draftClaimGate?: Promise<void> } 
     async createSnapshot() { throw new Error('not used by coordinator fixture'); },
     async pointSubmissionAtSnapshot() { throw new Error('not used by coordinator fixture'); },
     async insertFacts() { throw new Error('not used by coordinator fixture'); },
+    async internObjectiveTuples() { throw new Error('not used by coordinator fixture'); },
+    async projectObjectiveRegister() { throw new Error('not used by coordinator fixture'); },
     async insertApproval() { throw new Error('not used by coordinator fixture'); },
     async insertApprovalAudit() { throw new Error('not used by coordinator fixture'); },
     async patchDraftCells() { throw new Error('not used by coordinator fixture'); },

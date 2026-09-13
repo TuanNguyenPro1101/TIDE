@@ -69,6 +69,8 @@ function repository(initialState: SubmissionRecord['state']): {
     async createSnapshot() { throw new Error('not used by state-only transition tests'); },
     async pointSubmissionAtSnapshot() { throw new Error('not used by state-only transition tests'); },
     async insertFacts() { throw new Error('not used by state-only transition tests'); },
+    async internObjectiveTuples() { throw new Error('not used by state-only transition tests'); },
+    async projectObjectiveRegister() { throw new Error('not used by state-only transition tests'); },
     async insertApproval() { throw new Error('not used by state-only transition tests'); },
     async insertApprovalAudit() { throw new Error('not used by state-only transition tests'); },
     async patchDraftCells() { throw new Error('not used by state-only transition tests'); },

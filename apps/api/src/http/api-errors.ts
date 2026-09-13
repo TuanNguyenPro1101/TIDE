@@ -32,6 +32,8 @@ const COMMIT_ERROR_DEFINITIONS: Readonly<Record<SubmissionCommitError['code'], E
   REGISTRATION_ROW_INCOMPLETE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.registrationRowIncomplete' },
   OBJECTIVE_CODE_DUPLICATE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.objectiveCodeDuplicate' },
   OBJECTIVE_CODE_MALFORMED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.objectiveCodeMalformed' },
+  OBJECTIVE_REGISTER_KEY_CONFLICT: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.objectiveRegisterKeyConflict' },
+  OBJECTIVE_REGISTER_REVISION_UNSUPPORTED: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.objectiveRegisterRevisionUnsupported' },
   QUEUE_UNAVAILABLE: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'submission.error.queueUnavailable' },
   SUBMIT_CONTENDED: { status: HttpStatus.SERVICE_UNAVAILABLE, messageKey: 'submission.error.submitContended' },
   SUBMIT_ALREADY_CLAIMED: { status: HttpStatus.CONFLICT, messageKey: 'submission.error.submitAlreadyClaimed' },

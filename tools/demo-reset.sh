@@ -63,7 +63,9 @@ rm -f "$WORKBOOK_DIRECTORY/seed-workbook-cashflow-v1.json" \
   "$WORKBOOK_DIRECTORY/seed-workbook-debt-plan-v1.json" \
   "$WORKBOOK_DIRECTORY/seed-authored-debt-plan-v1.json" \
   "$WORKBOOK_DIRECTORY/seed-workbook-objective-register-v1.json" \
-  "$WORKBOOK_DIRECTORY/seed-authored-objective-register-v1.json"
+  "$WORKBOOK_DIRECTORY/seed-authored-objective-register-v1.json" \
+  "$WORKBOOK_DIRECTORY/seed-workbook-objective-register-v2.json" \
+  "$WORKBOOK_DIRECTORY/seed-authored-objective-register-v2.json"
 
 echo 'demo_reset: dropping the guarded local demo schema'
 pnpm -F @tide/db exec node -e '

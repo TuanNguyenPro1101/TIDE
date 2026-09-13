@@ -251,7 +251,9 @@ run_step \
    mc rm --force local/tide-workbooks/seed-workbook-debt-plan-v1.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-authored-debt-plan-v1.json >/dev/null 2>&1 || true
    mc rm --force local/tide-workbooks/seed-workbook-objective-register-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-objective-register-v1.json >/dev/null 2>&1 || true'
+   mc rm --force local/tide-workbooks/seed-authored-objective-register-v1.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-workbook-objective-register-v2.json >/dev/null 2>&1 || true
+   mc rm --force local/tide-workbooks/seed-authored-objective-register-v2.json >/dev/null 2>&1 || true'
 
 run_step \
   'database migrations' \

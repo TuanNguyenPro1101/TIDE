@@ -8,15 +8,16 @@ import { publishObjectiveRegisterWorkbook } from '../src/demo/publish-objective-
 import { createTestDatabase, type TestDatabase } from './support/test-database';
 
 const REGISTER_SHEET = 'REGISTER';
-const REGISTER_INDICATORS = [
-  'OBJ_CODE',
-  'OBJ_LEVEL_1',
-  'OBJ_LEVEL_2',
-  'OBJ_LEVEL_3',
-  'OBJ_TCT_LINK',
-  'OBJ_MEASURE',
-  'OBJ_DETAIL',
-  'OBJ_TARGET',
+const EXPECTED_COLUMNS = [
+  { column: 'B', heading: 'Mã mục tiêu', indicatorCode: 'OBJ_CODE' },
+  { column: 'C', heading: 'Ban đầu mối', indicatorCode: 'OBJ_OWNER' },
+  { column: 'D', heading: 'Mục tiêu cấp 1', indicatorCode: 'OBJ_LEVEL_1' },
+  { column: 'E', heading: 'Mục tiêu cấp 2', indicatorCode: 'OBJ_LEVEL_2' },
+  { column: 'F', heading: 'Mục tiêu cấp 3', indicatorCode: 'OBJ_LEVEL_3' },
+  { column: 'G', heading: 'Liên kết mục tiêu cấp trên', indicatorCode: 'OBJ_TCT_LINK' },
+  { column: 'H', heading: 'Chỉ số đo lường', indicatorCode: 'OBJ_MEASURE' },
+  { column: 'I', heading: 'Chi tiết', indicatorCode: 'OBJ_DETAIL' },
+  { column: 'J', heading: 'Chỉ tiêu', indicatorCode: 'OBJ_TARGET' },
 ] as const;
 
 const EXPECTED_VOCABULARY = {
@@ -58,15 +59,23 @@ describe('objective register publish against seeded PostgreSQL', () => {
     await testDatabase?.cleanup();
   });
 
-  it('materialises the complete 100 by 8 editable matrix with own vocabularies', async () => {
-    const fileStore = new InMemoryWorkbookFileStore();
+  it('publishes past stale v1 files and materialises the exact 100 by 9 editable matrix', async () => {
+    const staleWorkbook = {
+      sheets: [{
+        name: REGISTER_SHEET,
+        cells: [{ addr: { sheet: REGISTER_SHEET, row: 0, col: 1 }, value: 'stale' }],
+      }],
+    };
+    const fileStore = new InMemoryWorkbookFileStore(new Map<string, unknown>([
+      ['seed-workbook-objective-register-v1', staleWorkbook],
+      ['seed-authored-objective-register-v1', { stale: true }],
+    ]));
     const publishStartedAt = performance.now();
     const publishResult = await publishObjectiveRegisterWorkbook(testDatabase.database, fileStore);
     const publishSeconds = (performance.now() - publishStartedAt) / 1_000;
 
     expect(publishResult.published).toBe(true);
     expect(publishSeconds).toBeLessThan(30);
-    expect(publishResult.fileId).toBe('seed-workbook-objective-register-v1');
 
     const repository = PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant);
     const materialised = await new BindingService(repository, fileStore).materialise({
@@ -78,17 +87,25 @@ describe('objective register publish against seeded PostgreSQL', () => {
       evalContext: { today: '2026-02-01' },
     });
 
+    expect(materialised.issues.filter((issue) => issue.code === 'BINDING_CELL_MISSING')).toEqual([]);
+    expect(publishResult.fileId).toBe('seed-workbook-objective-register-v2');
+    const version = await PostgresBindingRepository
+      .fromDatabase(testDatabase.database, SEED_IDS.tenant)
+      .getTemplateVersion(SEED_IDS.objectiveRegisterTemplateVersion);
+    expect(version?.workbookFileId).toBe('seed-workbook-objective-register-v2');
+    expect(version?.authoredDocumentFileId).toBe('seed-authored-objective-register-v2');
+
     expect(publishResult.bandCount).toBe(1);
-    expect(publishResult.bindingCount).toBe(800);
-    expect(materialised.bindings).toHaveLength(800);
-    expect(materialised.editable).toHaveLength(800);
+    expect(publishResult.bindingCount).toBe(900);
+    expect(materialised.bindings).toHaveLength(900);
+    expect(materialised.editable).toHaveLength(900);
 
     const expectedMatrix = [];
     for (let row = 2; row <= 101; row += 1) {
-      for (let column = 0; column < REGISTER_INDICATORS.length; column += 1) {
+      for (let column = 0; column < EXPECTED_COLUMNS.length; column += 1) {
         expectedMatrix.push({
           cellRef: cellRef(row, column),
-          indicatorCode: REGISTER_INDICATORS[column],
+          indicatorCode: EXPECTED_COLUMNS[column]!.indicatorCode,
         });
       }
     }
@@ -106,19 +123,17 @@ describe('objective register publish against seeded PostgreSQL', () => {
     )));
 
     const cells = materialised.def.sheets[0]?.cells ?? [];
-    // Every bound column carries a heading above its first data row, and the
-    // heading is not an input: a column added later without one is caught here.
-    // The editable-set assertion above already proves the headings are locked.
-    for (let column = 0; column < REGISTER_INDICATORS.length; column += 1) {
+    // These are committed literals: a shifted heading or indicator must fail,
+    // even if every column remains non-blank.
+    for (const [column, expected] of EXPECTED_COLUMNS.entries()) {
       const heading = cells.find((candidate) => (
         candidate.addr.sheet === REGISTER_SHEET
         && candidate.addr.row === 0
         && candidate.addr.col === column + 1
       ));
-      expect(typeof heading?.value === 'string' && heading.value.trim().length > 0).toBe(true);
+      expect(heading?.value).toBe(expected.heading);
     }
-    for (const indicatorCode of REGISTER_INDICATORS) {
-      const indicatorColumn = REGISTER_INDICATORS.indexOf(indicatorCode);
+    for (const [indicatorColumn, { indicatorCode }] of EXPECTED_COLUMNS.entries()) {
       const expectedVocabulary = EXPECTED_VOCABULARY[indicatorCode as keyof typeof EXPECTED_VOCABULARY];
       for (let row = 2; row <= 101; row += 1) {
         const cell = cells.find((candidate) => (

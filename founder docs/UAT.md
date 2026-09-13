@@ -746,34 +746,69 @@ không cần sửa tay workbook files.
 phải của dự án — không tắt nó): chạy
 `POSTGRES_HOST_PORT=15432 ./tools/demo-up.sh`.
 
-### Sổ đăng ký mục tiêu (M4, 2026-09-11) — **CTO chưa tự đi qua màn hình này**
+### Objective register (M4b, 2026-09-12) — **R2 must pass before acceptance**
 
-Bằng chứng trên màn hình hiện có là lượt đi của dev (đăng nhập
-`unit-a-preparer-demo`, ô cấp 1 hiện dropdown có danh mục). **Hàng tiêu đề cột
-được thêm sau lượt đi đó (`1a05761`) và chưa ai nhìn thấy nó trên màn hình** —
-bước 1 dưới đây là lần đầu.
+Handback one (`ea8e4fb`) is not merged: CTO review found a cross-tenant field
+dimension write and issued `BRIEF-M4b-R2.md`. The CTO did complete a header-only
+browser walk on the isolated review stack. Columns B through J rendered in the
+order below, including the new *Ban đầu mối* column. Submit, final approval,
+projection, and revision refusal still require one uninterrupted browser walk
+after R2 is accepted; do not mark them PASS from service tests.
 
-1. Đăng nhập `unit-a-preparer-demo`, mở hồ sơ **Đăng ký mục tiêu** kỳ `2026`.
-   Hàng đầu có **tám tiêu đề**: *Mã mục tiêu · Mục tiêu cấp 1 · Mục tiêu cấp 2
-   · Mục tiêu cấp 3 · Liên kết mục tiêu cấp trên · Chỉ số đo lường · Chi tiết ·
-   Chỉ tiêu*. Tiêu đề **không sửa được**; 100 dòng bên dưới thì sửa được.
-2. Ô *Mục tiêu cấp 1* hiện dropdown `L1_ALPHA · L1_BETA · L1_GAMMA`; *cấp 2*
-   hiện `L2_…`, *cấp 3* hiện `L3_…`, *Chỉ số* hiện `MEASURE_…`. **Bốn danh sách
-   khác nhau** — nếu hai cột hiện cùng một danh sách thì đó là lỗi thật. Mã là
-   giá trị giữ chỗ, cố ý: danh mục thật của khách không được vào repo.
-3. Điền một dòng đủ tám cột **trừ** *Liên kết mục tiêu cấp trên*, mã dạng
-   `L1-UNIT-01`. Gửi duyệt **thành công**, và màn hình hồ sơ hiện một mục
-   **Lưu ý biểu mẫu** chỉ vào ô liên kết của đúng dòng đó. Đó là cảnh báo,
-   không chặn.
-4. Để trống hẳn các dòng còn lại — gửi vẫn thành công. Dòng trống không bị coi
-   là dòng dở.
-5. Điền một dòng thiếu *Chỉ tiêu* → bị từ chối ngay lúc bấm Gửi duyệt,
-   thông báo tiếng Việt nêu ô của dòng đó. **Đã biết:** phần "còn thiếu" hiện mã
-   nội bộ (`OBJ_TARGET`) thay vì tên cột — ghi nhận, không cần báo lại.
-6. Hai dòng cùng mã → từ chối, nêu cả hai ô. Mã sai dạng (`MALFORMED`) → từ
-   chối.
-7. Hồ sơ **Dòng tiền** và **Kế hoạch nợ** không đổi gì — **không** có mục
-   *Lưu ý biểu mẫu* nào xuất hiện trên chúng.
+1. Sign in as `unit-a-preparer-demo` and open **Đăng ký mục tiêu** for `2026`.
+   Row 1 has exactly these **nine** read-only headings: B *Mã mục tiêu*; C *Ban
+   đầu mối*; D *Mục tiêu cấp 1*; E *Mục tiêu cấp 2*; F *Mục tiêu cấp 3*; G
+   *Liên kết mục tiêu cấp trên*; H *Chỉ số đo lường*; I *Chi tiết*; J *Chỉ
+   tiêu*. The 100 rows below them are editable. Any old eight-column order, or
+   any later field left in its former column, is a regression.
+2. *Mục tiêu cấp 1* offers `L1_ALPHA · L1_BETA · L1_GAMMA`; level 2 offers
+   `L2_…`; level 3 offers `L3_…`; *Chỉ số đo lường* offers `MEASURE_…`. These
+   four catalogues must remain distinct. The neutral codes are deliberate; no
+   real client catalogue belongs in the repository.
+3. Fill all required cells in one row, including C *Ban đầu mối*, but leave G
+   *Liên kết mục tiêu cấp trên* blank; use code `L1-UNIT-01`. Submit succeeds
+   and **Lưu ý biểu mẫu** points only to that row's optional link. It is a
+   warning, not a blocker.
+4. Leave every other row entirely blank. Submit still succeeds: a blank row is
+   not a partial row. Repeat once with sheet row 101 populated so the final band
+   row is exercised rather than row 100.
+5. Fill one row but omit J *Chỉ tiêu*: submit is refused and the Vietnamese
+   message names that row's cell. Known limitation: the `missing` portion still
+   displays internal code `OBJ_TARGET`; record it without reopening that defect.
+6. The same objective code with two different measures is accepted. The same
+   `(code, measure)` pair twice is refused and names both cells and the measure.
+   A malformed code is refused.
+7. Finish the unit workflow with `unit-a-demo`: receive and finally approve the
+   submitted register. The approved rows have no dedicated screen yet; verify
+   that they reached the `objective` collection from the same checkout:
+
+   ```bash
+   docker compose exec -T postgres psql -U tide -d tide -c "
+   SELECT e.code AS entity_code, p.code AS period_code, r.business_key,
+          max(rv.value_text) FILTER (WHERE cf.code = 'owner_department') AS owner_department,
+          max(rv.value_text) FILTER (WHERE cf.code = 'detail') AS detail,
+          max(rv.value_text) FILTER (WHERE cf.code = 'target_text') AS target_text
+     FROM record r
+     JOIN collection c ON c.collection_id = r.collection_id AND c.tenant_id = r.tenant_id
+     JOIN entity e ON e.entity_id = r.entity_id AND e.tenant_id = r.tenant_id
+     JOIN period p ON p.period_id = r.period_id AND p.tenant_id = r.tenant_id
+     LEFT JOIN record_value rv ON rv.record_id = r.record_id AND rv.tenant_id = r.tenant_id
+     LEFT JOIN collection_field cf ON cf.field_id = rv.field_id AND cf.tenant_id = rv.tenant_id
+    WHERE r.tenant_id = '00000000-0000-4000-8000-000000000001'::uuid
+      AND c.code = 'objective' AND e.code = 'UNIT_A' AND p.code = '2026'
+    GROUP BY e.code, p.code, r.business_key
+    ORDER BY r.business_key;"
+   ```
+
+   Expect exactly the filled rows, with their exact `(code, measure)` business
+   keys and exact owner/detail/target text. No blank row may appear.
+8. As `parent-demo`, ask to create a revision of that approved register. The
+   operation is refused and renders exactly **`Chưa hỗ trợ mở phiên bản mới cho
+   hồ sơ đăng ký mục tiêu.`** The approved submission stays current and no
+   successor appears. Cash-flow revision remains supported; this refusal is
+   register-specific.
+9. **Dòng tiền** and **Kế hoạch nợ** are unchanged and show no objective-register
+   **Lưu ý biểu mẫu** item.
 
 ## 4. Đã biết / không được tự ý sửa
 
@@ -1460,3 +1495,54 @@ WPS witnesses were displayed inline only; all step rows are explicitly marked
 `-not-captured`. All scripted browser flows, the WPS application-open checks,
 the corrected C1/C5 witnesses, and the refusal paths were reached. No product
 defect was observed.
+
+## M4b R2 — objective-register browser continuation (2026-09-13)
+
+This is the browser continuation of the M4b R2 walk. The preceding part of the
+walk had already entered the `UAT-M4B-01` row as `unit-a-preparer-demo`
+(`OWNER_A`, `L1_ALPHA`, `L2_ALPHA`, `L3_ALPHA`, blank `G`, `MEASURE_ALPHA`,
+detail and target), submitted it, and had `unit-a-demo` receive and approve it.
+This continuation checked the approver boundary and the parent revision refusal;
+it did not change source files or stop the already-running stack.
+
+The browser produced inline accessibility/browser state but no durable screenshot
+files. Each witness below is therefore explicitly `-not-captured`; no inline
+image is being presented as a file.
+
+**Environment:** run date `2026-09-13`; URL `http://localhost:8080/`; checkout
+`/Users/zik/TIDE-m4b-objective-projection`; `git rev-parse HEAD` returned
+`37d30a8d6e95a2961cfab0fc7e01455a2449d787`; Codex In-app Browser; viewport
+`682 × 835` CSS px, device-pixel ratio `2`. Node was not started independently
+for this browser continuation because the stack was already running.
+
+| Step | Result | What was actually observed |
+| --- | --- | --- |
+| M4B-R2-01-not-captured | PASS | As `unit-a-demo`, the approved Unit A objective register showed `Đã phê duyệt`, `Phiên bản 1`, and approval by `Trần Thị Bình`. The action panel said `Không có bước xử lý khả dụng với vai trò hiện tại.`; no revision action was available to the unit approver. The non-blocking `OBJECTIVE_TCT_LINK_MISSING` warning for blank `REGISTER!G2` was visible. |
+| M4B-R2-02-not-captured | PASS | After signing in as `parent-demo` (`Nguyễn Văn An`), the same approved Unit A register showed `Tạo bản sửa mới`. The parent could see the revision entry point while the register remained read-only. |
+| M4B-R2-03-not-captured | PASS | Clicking `Tạo bản sửa mới`, leaving `Lý do mở phiên bản mới` blank, and confirming kept the modal open and rendered exactly `Vui lòng nhập lý do mở phiên bản mới.` |
+| M4B-R2-04-not-captured | PASS | Submitting the non-empty reason `M4b browser revision refusal` rendered exactly `Chưa hỗ trợ mở phiên bản mới cho hồ sơ đăng ký mục tiêu.` with `Đóng thông báo`. No new version was opened. |
+| M4B-R2-05-not-captured | PASS | After the refusal, the page still showed `Đã phê duyệt`, `Phiên bản 1`, the original due date `09/01/2026`, and no `Ngày mở phiên bản`. The approved grid remained `Chỉ xem`; the original approval snapshot and approver were unchanged. |
+| M4B-R2-06-not-captured | PASS | The history still contained only the four original transitions: `Khởi tạo hồ sơ → Bản nháp` (Nguyễn Văn An), `Bản nháp → Đã nộp` (F58 Preparer Alpha), `Đã nộp → Đang xử lý` (Trần Thị Bình), and `Đang xử lý → Đã phê duyệt` (Trần Thị Bình, comment `M4b UAT`). No revision event or successor appeared. |
+| M4B-R2-07-not-captured | PASS | Immediately after approval, the reviewer queried PostgreSQL directly. It held one record keyed `UAT-M4B-01:MEASURE_ALPHA`; seven values were exactly `objective_code=UAT-M4B-01`, `owner_department=OWNER_A`, `level_1=L1_ALPHA`, `level_2=L2_ALPHA`, `level_3=L3_ALPHA`, `detail=Browser detail`, and `target_text=Browser target`. There was no `tct_objective_link` row. The tuple had arity 2 with exactly the `objective=UAT-M4B-01` and `objective_measure=MEASURE_ALPHA` members, and the objective member count was one. |
+
+**Cross-checks:** the approved Unit A row remained version 1 in the visible
+browser state; the parent revision attempt produced no version 2 and no
+successor event. The objective-collection values and tuple were independently
+read from PostgreSQL after the browser approval. The browser walk also exercised
+the nine-column register row, including the blank optional link control.
+
+**Anomalies and limits:** the `Tạo bản sửa mới` control remains visible to the
+parent even though the register-specific operation is rejected by the server;
+the exact refusal is nevertheless rendered and the source remains unchanged.
+The expected blank-link warning `OBJECTIVE_TCT_LINK_MISSING` was visible and
+did not block submission or approval. A later `docker compose ps` inspection
+showed this worktree's API and web containers still running and healthy; an
+earlier failed sandboxed `curl` was therefore not treated as a runtime finding.
+
+**Rulings:**
+
+- Ruling: treat the server refusal as the acceptance witness even though the parent action remains visible — the M4b contract specifies the exact refusal and preservation of the approved source, and hiding the control was not part of this continuation — if this is wrong, the cost is a follow-up UI-only round.
+- Ruling: keep the projection assertion separate from the browser state and use a direct PostgreSQL witness — the projection is intentionally invisible in the UI — if this is wrong, the cost is accepting a screen transition without the data product it exists to create.
+
+**What could not be done:** durable screenshot files. No product defect was
+observed in the browser or database steps that were reached.

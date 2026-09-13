@@ -240,6 +240,41 @@ export interface FactWrite {
   readonly reason: string | null;
 }
 
+export interface ObjectiveTupleSpec {
+  readonly pairs: readonly {
+    readonly dimensionId: string;
+    readonly memberId: string;
+  }[];
+}
+
+export interface InternedObjectiveTuple {
+  readonly tupleId: string;
+  readonly signature: string;
+  readonly arity: number;
+  readonly pairs: readonly {
+    readonly dimensionId: string;
+    readonly memberId: string;
+  }[];
+}
+
+export interface ObjectiveRegisterProjectionRow {
+  readonly objectiveCode: string;
+  readonly ownerDepartment: string;
+  readonly level1: string;
+  readonly level2: string;
+  readonly level3: string;
+  readonly tctObjectiveLink: string | null;
+  readonly measure: string;
+  readonly detail: string;
+  readonly targetText: string;
+}
+
+export interface ObjectiveRegisterProjectionInput {
+  readonly submission: SubmissionRecord;
+  readonly actor: string;
+  readonly rows: readonly ObjectiveRegisterProjectionRow[];
+}
+
 export interface SubmissionTransactionRepository {
   readonly bindingRepository: BindingRepository;
 
@@ -283,6 +318,8 @@ export interface SubmissionTransactionRepository {
     readonly failureCode?: SubmissionFailureCode | null;
   }): Promise<SubmissionEventRecord | undefined>;
   insertFacts(facts: readonly FactWrite[]): Promise<void>;
+  internObjectiveTuples(input: readonly ObjectiveTupleSpec[]): Promise<readonly InternedObjectiveTuple[]>;
+  projectObjectiveRegister(input: ObjectiveRegisterProjectionInput): Promise<void>;
   insertApproval(input: {
     readonly submissionId: string;
     readonly stepNo: number;

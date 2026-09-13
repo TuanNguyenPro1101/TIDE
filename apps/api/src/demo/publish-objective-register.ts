@@ -5,14 +5,15 @@ import { BindingService } from '../binding/binding.service';
 import type { PublishWorkbookDocument, WorkbookFileStore } from '../binding/types';
 import { PostgresBindingRepository } from '../data/binding.repository';
 
-export const OBJECTIVE_REGISTER_WORKBOOK_FILE_ID = 'seed-workbook-objective-register-v1';
-export const OBJECTIVE_REGISTER_AUTHORED_DOCUMENT_FILE_ID = 'seed-authored-objective-register-v1';
+export const OBJECTIVE_REGISTER_WORKBOOK_FILE_ID = 'seed-workbook-objective-register-v2';
+export const OBJECTIVE_REGISTER_AUTHORED_DOCUMENT_FILE_ID = 'seed-authored-objective-register-v2';
 export const OBJECTIVE_REGISTER_PUBLISHED_AT = new Date('2026-01-21T07:20:00.000Z');
 export const OBJECTIVE_REGISTER_SHEET = 'REGISTER';
 export const OBJECTIVE_REGISTER_ROW_COUNT = 100;
 
 export const OBJECTIVE_REGISTER_INDICATOR_IDS = [
   SEED_IDS.indicators.objectiveCode,
+  SEED_IDS.indicators.objectiveOwner,
   SEED_IDS.indicators.objectiveLevel1,
   SEED_IDS.indicators.objectiveLevel2,
   SEED_IDS.indicators.objectiveLevel3,
@@ -28,6 +29,7 @@ export const OBJECTIVE_REGISTER_INDICATOR_IDS = [
 // rows of eight identical empty cells and a unit cannot tell the columns apart.
 const OBJECTIVE_REGISTER_HEADINGS = [
   'Mã mục tiêu',
+  'Ban đầu mối',
   'Mục tiêu cấp 1',
   'Mục tiêu cấp 2',
   'Mục tiêu cấp 3',
