@@ -18,21 +18,21 @@ const REVIEW_LEVEL_CASES = [
   {
     label: 'level_1',
     fieldId: SEED_IDS.collectionFields.level1,
-    cellRef: 'B2',
+    cellRef: 'D2',
     valueIndex: 2,
     memberCode: 'L1_ALPHA',
   },
   {
     label: 'level_2',
     fieldId: SEED_IDS.collectionFields.level2,
-    cellRef: 'C2',
+    cellRef: 'E2',
     valueIndex: 3,
     memberCode: 'L2_ALPHA',
   },
   {
     label: 'level_3',
     fieldId: SEED_IDS.collectionFields.level3,
-    cellRef: 'D2',
+    cellRef: 'F2',
     valueIndex: 4,
     memberCode: 'L3_ALPHA',
   },
@@ -111,18 +111,22 @@ it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
         WHERE submission_id = ${target.submissionId}::uuid ORDER BY approval_id`.execute(fixture.database).then((result) => result.rows),
       sql<{ row: unknown }>`SELECT to_jsonb(fact_value) AS row FROM fact_value
         WHERE submission_id = ${target.submissionId}::uuid ORDER BY fact_id`.execute(fixture.database).then((result) => result.rows),
+      sql<{ row: unknown }>`SELECT to_jsonb(derivation_snapshot) AS row FROM derivation_snapshot
+        WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+          AND submission_id = ${target.submissionId}::uuid
+        ORDER BY snapshot_id`.execute(fixture.database).then((result) => result.rows),
     ]);
     const before = await snapshot();
 
     const outcome = await service.approve(target.submissionId, actor, { roleCode: 'UNIT_APPROVER' })
       .then(() => ({ approved: true as const }), (error: unknown) => ({ approved: false as const, error }));
-    const stored = await sql<{ member_id: string; dimension_tenant: string }>`
-      SELECT member.member_id, dimension.tenant_id AS dimension_tenant
+    const stored = await sql<{ field_id: string; member_id: string; dimension_tenant: string }>`
+      SELECT value.field_id, member.member_id, dimension.tenant_id AS dimension_tenant
         FROM record_value value
         JOIN dimension_member member ON member.member_id = value.value_member
         JOIN dimension ON dimension.dimension_id = member.dimension_id
        WHERE value.tenant_id = ${SEED_IDS.tenant}::uuid
-         AND value.field_id = ${fieldId}::uuid
+         AND value.value_member = ${misplacedMember}::uuid
     `.execute(fixture.database);
     const after = await snapshot();
     console.log('M4B_R2_REVIEW_LEVEL_DIMENSION', JSON.stringify({
@@ -143,7 +147,11 @@ it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
       expect(after).toEqual(before);
       expect(stored.rows).toEqual([]);
     } else {
-      expect(stored.rows).toEqual([{ member_id: misplacedMember, dimension_tenant: SEED_IDS.tenant }]);
+      expect(stored.rows).toEqual([{
+        field_id: fieldId,
+        member_id: misplacedMember,
+        dimension_tenant: SEED_IDS.tenant,
+      }]);
       expect(stored.rows[0]?.member_id).toBe(misplacedMember);
       expect(stored.rows[0]?.dimension_tenant).toBe(SEED_IDS.tenant);
     }

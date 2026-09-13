@@ -1495,3 +1495,54 @@ WPS witnesses were displayed inline only; all step rows are explicitly marked
 `-not-captured`. All scripted browser flows, the WPS application-open checks,
 the corrected C1/C5 witnesses, and the refusal paths were reached. No product
 defect was observed.
+
+## M4b R2 — objective-register browser continuation (2026-09-13)
+
+This is the browser continuation of the M4b R2 walk. The preceding part of the
+walk had already entered the `UAT-M4B-01` row as `unit-a-preparer-demo`
+(`OWNER_A`, `L1_ALPHA`, `L2_ALPHA`, `L3_ALPHA`, blank `G`, `MEASURE_ALPHA`,
+detail and target), submitted it, and had `unit-a-demo` receive and approve it.
+This continuation checked the approver boundary and the parent revision refusal;
+it did not change source files or stop the already-running stack.
+
+The browser produced inline accessibility/browser state but no durable screenshot
+files. Each witness below is therefore explicitly `-not-captured`; no inline
+image is being presented as a file.
+
+**Environment:** run date `2026-09-13`; URL `http://localhost:8080/`; checkout
+`/Users/zik/TIDE-m4b-objective-projection`; `git rev-parse HEAD` returned
+`37d30a8d6e95a2961cfab0fc7e01455a2449d787`; Codex In-app Browser; viewport
+`682 × 835` CSS px, device-pixel ratio `2`. Node was not started independently
+for this browser continuation because the stack was already running.
+
+| Step | Result | What was actually observed |
+| --- | --- | --- |
+| M4B-R2-01-not-captured | PASS | As `unit-a-demo`, the approved Unit A objective register showed `Đã phê duyệt`, `Phiên bản 1`, and approval by `Trần Thị Bình`. The action panel said `Không có bước xử lý khả dụng với vai trò hiện tại.`; no revision action was available to the unit approver. The non-blocking `OBJECTIVE_TCT_LINK_MISSING` warning for blank `REGISTER!G2` was visible. |
+| M4B-R2-02-not-captured | PASS | After signing in as `parent-demo` (`Nguyễn Văn An`), the same approved Unit A register showed `Tạo bản sửa mới`. The parent could see the revision entry point while the register remained read-only. |
+| M4B-R2-03-not-captured | PASS | Clicking `Tạo bản sửa mới`, leaving `Lý do mở phiên bản mới` blank, and confirming kept the modal open and rendered exactly `Vui lòng nhập lý do mở phiên bản mới.` |
+| M4B-R2-04-not-captured | PASS | Submitting the non-empty reason `M4b browser revision refusal` rendered exactly `Chưa hỗ trợ mở phiên bản mới cho hồ sơ đăng ký mục tiêu.` with `Đóng thông báo`. No new version was opened. |
+| M4B-R2-05-not-captured | PASS | After the refusal, the page still showed `Đã phê duyệt`, `Phiên bản 1`, the original due date `09/01/2026`, and no `Ngày mở phiên bản`. The approved grid remained `Chỉ xem`; the original approval snapshot and approver were unchanged. |
+| M4B-R2-06-not-captured | PASS | The history still contained only the four original transitions: `Khởi tạo hồ sơ → Bản nháp` (Nguyễn Văn An), `Bản nháp → Đã nộp` (F58 Preparer Alpha), `Đã nộp → Đang xử lý` (Trần Thị Bình), and `Đang xử lý → Đã phê duyệt` (Trần Thị Bình, comment `M4b UAT`). No revision event or successor appeared. |
+| M4B-R2-07-not-captured | PASS | Immediately after approval, the reviewer queried PostgreSQL directly. It held one record keyed `UAT-M4B-01:MEASURE_ALPHA`; seven values were exactly `objective_code=UAT-M4B-01`, `owner_department=OWNER_A`, `level_1=L1_ALPHA`, `level_2=L2_ALPHA`, `level_3=L3_ALPHA`, `detail=Browser detail`, and `target_text=Browser target`. There was no `tct_objective_link` row. The tuple had arity 2 with exactly the `objective=UAT-M4B-01` and `objective_measure=MEASURE_ALPHA` members, and the objective member count was one. |
+
+**Cross-checks:** the approved Unit A row remained version 1 in the visible
+browser state; the parent revision attempt produced no version 2 and no
+successor event. The objective-collection values and tuple were independently
+read from PostgreSQL after the browser approval. The browser walk also exercised
+the nine-column register row, including the blank optional link control.
+
+**Anomalies and limits:** the `Tạo bản sửa mới` control remains visible to the
+parent even though the register-specific operation is rejected by the server;
+the exact refusal is nevertheless rendered and the source remains unchanged.
+The expected blank-link warning `OBJECTIVE_TCT_LINK_MISSING` was visible and
+did not block submission or approval. A later `docker compose ps` inspection
+showed this worktree's API and web containers still running and healthy; an
+earlier failed sandboxed `curl` was therefore not treated as a runtime finding.
+
+**Rulings:**
+
+- Ruling: treat the server refusal as the acceptance witness even though the parent action remains visible — the M4b contract specifies the exact refusal and preservation of the approved source, and hiding the control was not part of this continuation — if this is wrong, the cost is a follow-up UI-only round.
+- Ruling: keep the projection assertion separate from the browser state and use a direct PostgreSQL witness — the projection is intentionally invisible in the UI — if this is wrong, the cost is accepting a screen transition without the data product it exists to create.
+
+**What could not be done:** durable screenshot files. No product defect was
+observed in the browser or database steps that were reached.

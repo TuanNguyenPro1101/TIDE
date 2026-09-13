@@ -29,9 +29,9 @@ revision refusal, the seed/workbook/i18n, or the schema. No migration was
 added.
 
 The final implementation branch is `feature/m4b-objective-projection`, based on
-the review handback `a4dde00`. Its final report commit is
-`bc3980bd75415f9f8902c2a22dae6ed641b825c1`, with 34 commits ahead of
-`origin/main`.
+the review handback `a4dde00`. The implementation's final code/test commit is
+`df3d399`; this report was committed afterwards. At the implementing agent's
+handback, the branch was 34 commits ahead of `origin/main`.
 
 ## Changes
 
