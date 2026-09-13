@@ -16,6 +16,13 @@ repository can read a dimension's members into a form today, so approving the
 column before the round that uses it would put an unusable shape in the schema.
 A brief review found that gap; it did not find itself.
 
+**Amended 2026-09-13, founder-authorised.** `cell_binding.period_grain` is an
+optional selector for a period grain contained by the submission period. `NULL`
+keeps D10's existing same-grain relative offset. A non-NULL value selects the
+ordered descendants of that grain within the submission period; it cannot spill
+into the next enclosing period. This is the table-level approval for M5a and is
+recorded as D72 before migration `0032` is written.
+
 The schema lives in `migrations/0002`–`0008`, one file per layer plus a grants
 file. `test/schema.test.ts` verifies it against a real PostgreSQL — including
 that the revocations actually refuse writes, which was confirmed by removing
@@ -183,7 +190,7 @@ puts the opening-balance row at ten different addresses across eight sheets.
 |---|---|---|
 | `template` | `template_id` PK, `code`, `name` | |
 | `template_version` | `tv_id` PK, `template_id`, `version_no`, `status`, `workbook_file_id`, `published_at`, `published_by` | |
-| `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `entity_scope`, `input_mode`, `source_type`, `component_key` | D10, D8, **D50** |
+| `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `period_grain`, `entity_scope`, `input_mode`, `source_type`, `component_key` | D10, D8, **D50**, **D72** |
 | `platform_call` | `call_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `fn_name`, `args_json`, `call_key` | Extracted at publish. What the resolver batch-queries, and where D40 is enforced |
 | `template_issue` | `issue_id` PK, `tv_id`, `severity`, `code`, `sheet_name`, `cell_ref`, `message_key`, `params` | Validator output at design time. `message_key`, not a string (D29) |
 

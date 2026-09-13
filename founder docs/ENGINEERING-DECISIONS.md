@@ -2,7 +2,7 @@
 
 **Sản phẩm:** **TIDE** — Nền tảng thu thập dữ liệu, tính toán nghiệp vụ, lập báo cáo quản trị và phê duyệt (PTSC)
 **Tài liệu nội bộ.** Không gửi khách hàng.
-**Phiên bản:** 0.13 · Trạng thái: **Gate 1 và Gate 2 đều đã qua.** Engine đã chốt và đã qua spike (Univer OSS; 110/114 fixture, bit-parity Node ≡ Chromium và amd64 ≡ arm64 xác nhận trên CI 05/08/2026); hạ tầng đích đã rõ qua tài liệu HDP26, chờ xác minh trực tiếp; cụm dòng tiền đã khảo sát trực tiếp (Mục 3.9); **ERD 5 lớp đã duyệt (D43–D46, `packages/db/ERD.md`)**; **tầng binding đã duyệt (D50–D51, `apps/api/BINDING.md`)**; **D54 làm rõ phạm vi R3 cho cấu hình SPA**
+**Phiên bản:** 0.14 · Trạng thái: **Gate 1 và Gate 2 đều đã qua.** Engine đã chốt và đã qua spike (Univer OSS; 110/114 fixture, bit-parity Node ≡ Chromium và amd64 ≡ arm64 xác nhận trên CI 05/08/2026); hạ tầng đích đã rõ qua tài liệu HDP26, chờ xác minh trực tiếp; cụm dòng tiền đã khảo sát trực tiếp (Mục 3.9); **ERD 5 lớp đã duyệt (D43–D46, `packages/db/ERD.md`)**; **tầng binding đã duyệt (D50–D51, `apps/api/BINDING.md`)**; **D54 làm rõ phạm vi R3 cho cấu hình SPA**
 
 ---
 
@@ -1165,3 +1165,38 @@ cáo dòng đó. Chữ tự do như §1.1 viết; workbook cũng có bảng danh
 một dropdown trên đó sẽ tốt hơn, nhưng đó là một dimension chưa ai thiết kế. **Bắt
 buộc** vì mục tiêu nào cũng có Ban đầu mối — nếu ATCL nói được để trống, đó là một
 dòng trong danh sách cột bắt buộc.
+
+### D72 — grain của binding có thể nằm **bên trong** kỳ của hồ sơ
+
+**Founder chốt ngày 2026-09-13, trước round M5a.** Biểu mẫu kết quả là hồ sơ
+`QUARTER`, nhưng hai dải "kết quả" và "tình trạng" có ba cột theo từng tháng.
+`period_offset` hiện tại chỉ bước trên các kỳ cùng grain với hồ sơ
+(`period-coordinate.ts:5-20,60-96`), nên `[0,1,2]` trên Q1 có nghĩa Q1/Q2/Q3,
+không phải tháng 1/2/3. Bộ sinh không được vá nghĩa này bằng mã kỳ hay ngày tháng
+đặc thù.
+
+**Quyết định:** thêm `cell_binding.period_grain`, nullable, với cùng miền
+`DAY | MONTH | QUARTER | YEAR` của `period.grain`.
+
+- `NULL` giữ nguyên toàn bộ nghĩa D10: `period_offset` bước trong dãy kỳ cùng
+  grain với kỳ hồ sơ, kể cả đi sang năm khác.
+- Khác `NULL` nghĩa là lấy các kỳ có đúng grain đó **nằm trong cây con của kỳ hồ
+  sơ**, sắp theo `start_date, period_id`, rồi chọn phần tử zero-based bằng
+  `period_offset`. Chính kỳ hồ sơ được tính là độ sâu 0, nên grain bằng grain hồ
+  sơ chỉ có offset 0; grain lớn hơn hoặc không nằm dưới nó không tìm thấy.
+- Cây con được đi bằng `parent_period_id`, với `tenant_id` ở mọi nhánh. Schema
+  hiện chỉ FK `parent_period_id` theo một cột, nên dữ liệu xấu có thể trỏ qua
+  tenant; resolver không được tin FK thay cho ranh giới tenant.
+- Offset không tìm thấy vẫn dùng lỗi đang có `PERIOD_OFFSET_OUT_OF_RANGE`. Ví dụ
+  Q1 + `MONTH` + 3 phải lỗi, không được trượt sang tháng 4.
+
+`period_grain` là **hằng số của declaration/band**, không phải một trục band.
+Nó đi qua wire contract, band expansion, persistence, materialisation metadata,
+resolver fact và cell history. Hai người dùng SQL tiếp tục dùng chung
+`periodCoordinateCtes`; tách một bản đọc và một bản ghi sẽ mở lại lỗi hai nghĩa
+mà helper hiện tại đóng.
+
+**Cái giá:** một cột nullable và một nhánh recursive CTE trong resolver. Đổi lại,
+biểu mẫu quý có địa chỉ tháng thật sự, còn mọi template dòng tiền hiện hữu có
+`NULL` nên giữ nguyên byte-for-byte về nghĩa. Round M5 tách thành M5a (cơ chế này,
+vùng nguy hiểm) rồi M5b (bộ sinh); không giao bộ sinh trên một toạ độ kỳ sai.

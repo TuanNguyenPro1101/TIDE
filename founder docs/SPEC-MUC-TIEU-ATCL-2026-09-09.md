@@ -244,17 +244,21 @@ mở không đổi dòng giữa chừng vì nó đã phát hành và có thể �
 Mỗi cột nhập là **một band**, trục ROW chạy trên danh sách mục tiêu của đầu mối đó:
 
 ```
-band "kết quả"        ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
-band "tình trạng"     ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
+band "kết quả"        periodGrain: MONTH   ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
+band "tình trạng"     periodGrain: MONTH   ROW: dimTupleId × N   COLUMN: periodOffset [0,1,2]
 band "mốc hoàn thành" ROW: dimTupleId × N
 band "giải trình"     ROW: dimTupleId × N
 band "minh chứng"     ROW: dimTupleId × N
 ```
 
+`periodGrain` là hằng số của band, không phải trục thứ ba. D72 định nghĩa nó:
+trong hồ sơ Q1, ba offset trên là tháng 1/2/3 nằm trong Q1; offset 3 phải lỗi,
+không được trượt sang tháng 4. `NULL` vẫn giữ nghĩa offset cùng grain hiện tại.
+
 **Số band cố định là 5**, không phụ thuộc số mục tiêu. Đơn vị 14 mục tiêu và đơn vị 73 mục tiêu dùng
 chung một mô tả, chỉ khác độ dài `values`.
 
-Các cột tra cứu (mã, cấp 1, chi tiết cấp 4, chỉ tiêu) là **ô chữ tĩnh không binding** — bộ sinh ghi
+Các cột tra cứu (mã, cấp 1, chi tiết cấp 4, chỉ số, chỉ tiêu) là **ô chữ tĩnh không binding** — bộ sinh ghi
 thẳng nội dung từ sổ. Không binding ⇒ `locked: true`, đúng ý đồ: đó là những cột mà hướng dẫn của
 ATCL viết hoa *"TUYỆT ĐỐI KHÔNG GÕ ĐÈ"* và Excel không ép được. Việc này cũng xoá hẳn 13.800 ô
 `XLOOKUP` — cũng chính là 47 ô `#NAME?` và cũng chính là thứ vỡ trên WPS/Excel 2019.
@@ -409,7 +413,8 @@ không.
 | **2** ✅ | `record.business_key` + partial unique index | **có** — migration |
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
-| **5** | Bộ sinh template kết quả | không |
+| **5a** | `cell_binding.period_grain` + nghĩa kỳ con nằm trong kỳ hồ sơ (D72) | **có** — migration + `apps/api/src/data/` |
+| **5b** | Bộ sinh template kết quả | không |
 | **6** | `GET /reports/objectives` + 4 chân delivery test | không |
 
 Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc
