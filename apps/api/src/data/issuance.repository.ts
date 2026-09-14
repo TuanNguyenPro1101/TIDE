@@ -255,28 +255,65 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
         );
       }
 
-      const targets = await sql<TargetRow>`
-        WITH edges AS (
-          SELECT child_entity_id, parent_entity_id
-            FROM entity_edge
-           WHERE hv_id = ${input.hvId}::uuid
-             AND tenant_id = ${input.tenantId}::uuid
-        ),
-        unit_targets AS (
-          SELECT child_entity_id AS entity_id, 'UNIT'::text AS kind
+      const targets = input.entityId === undefined
+        ? await sql<TargetRow>`
+          WITH edges AS (
+            SELECT child_entity_id, parent_entity_id
+              FROM entity_edge
+             WHERE hv_id = ${input.hvId}::uuid
+               AND tenant_id = ${input.tenantId}::uuid
+          ),
+          unit_targets AS (
+            SELECT child_entity_id AS entity_id, 'UNIT'::text AS kind
+              FROM edges
+            UNION
+            SELECT parent_entity_id AS entity_id, 'UNIT'::text AS kind
+              FROM edges
+          )
+          SELECT entity_id, kind
+            FROM unit_targets
+          UNION ALL
+          SELECT DISTINCT parent_entity_id AS entity_id, 'CONSOLIDATED'::text AS kind
             FROM edges
-          UNION
-          SELECT parent_entity_id AS entity_id, 'UNIT'::text AS kind
-            FROM edges
-        )
-        SELECT entity_id, kind
-          FROM unit_targets
-        UNION ALL
-        SELECT DISTINCT parent_entity_id AS entity_id, 'CONSOLIDATED'::text AS kind
-          FROM edges
-        ORDER BY kind, entity_id
-      `.execute(transaction);
-      if (targets.rows.length === 0) {
+          ORDER BY kind, entity_id
+        `.execute(transaction)
+        : await sql<TargetRow>`
+          WITH edges AS (
+            SELECT child_entity_id, parent_entity_id
+              FROM entity_edge
+             WHERE hv_id = ${input.hvId}::uuid
+               AND tenant_id = ${input.tenantId}::uuid
+          ),
+          all_targets AS (
+            SELECT child_entity_id AS entity_id, 'UNIT'::text AS kind
+              FROM edges
+            UNION
+            SELECT parent_entity_id AS entity_id, 'UNIT'::text AS kind
+              FROM edges
+            UNION ALL
+            SELECT DISTINCT parent_entity_id AS entity_id, 'CONSOLIDATED'::text AS kind
+              FROM edges
+          )
+          SELECT DISTINCT target.entity_id,
+                 CASE WHEN target.entity_id = ${input.entityId}::uuid
+                      THEN 'UNIT'::text
+                      ELSE target.kind
+                 END AS kind
+            FROM all_targets target
+            JOIN entity entity
+              ON entity.entity_id = target.entity_id
+             AND entity.tenant_id = ${input.tenantId}::uuid
+           WHERE target.entity_id = ${input.entityId}::uuid
+           ORDER BY kind, target.entity_id
+        `.execute(transaction);
+      if (input.entityId !== undefined && targets.rows.length !== 1) {
+        throw new IssuanceError(
+          'ISSUANCE_TARGET_INVALID',
+          `Entity ${input.entityId} is not an eligible target of hierarchy ${input.hvId}.`,
+          { entityId: input.entityId, hvId: input.hvId, targetCount: targets.rows.length },
+        );
+      }
+      if (input.entityId === undefined && targets.rows.length === 0) {
         throw new IssuanceError(
           'ISSUANCE_NOT_FOUND',
           `Hierarchy ${input.hvId} has no entities to issue.`,

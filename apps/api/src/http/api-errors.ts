@@ -6,6 +6,7 @@ import { BindingError } from '../binding/binding.errors';
 import { ExportError } from '../export/export.errors';
 import { IssuanceError } from '../issuance/issuance.errors';
 import { MeError } from '../me/me.errors';
+import { ObjectiveResultError } from '../data/objective-result.repository';
 import { DraftPatchError } from '../submission/draft.errors';
 import { SubmissionCommitError } from '../submission/commit.service';
 import { RequestContextError } from './request-context';
@@ -71,9 +72,18 @@ const ISSUANCE_ERROR_DEFINITIONS: Readonly<Record<IssuanceError['code'], ErrorDe
   TEMPLATE_VERSION_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'binding.error.templateVersionNotFound' },
   TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },
   ISSUANCE_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'submission.error.notFound' },
+  ISSUANCE_TARGET_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.issuanceTargetInvalid' },
   CALENDAR_UNAVAILABLE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.calendarUnavailable' },
   // 422, not 400: the request is well-formed, the org data behind it is not.
   CONSOLIDATION_METHOD_UNSUPPORTED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.consolidationMethodUnsupported' },
+};
+
+const OBJECTIVE_RESULT_ERROR_DEFINITIONS: Readonly<Record<ObjectiveResultError['code'], ErrorDefinition>> = {
+  OBJECTIVE_RESULT_PERIOD_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.periodInvalid' },
+  OBJECTIVE_REGISTER_NOT_APPROVED: { status: HttpStatus.CONFLICT, messageKey: 'objectiveResult.error.registerNotApproved' },
+  OBJECTIVE_REGISTER_EMPTY: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.registerEmpty' },
+  OBJECTIVE_RESULT_SOURCE_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.sourceInvalid' },
+  OBJECTIVE_RESULT_ROW_COUNT_MISMATCH: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.rowCountMismatch' },
 };
 
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {
@@ -97,6 +107,11 @@ export function exportHttpError(error: ExportError): HttpException {
 
 export function issuanceHttpError(error: IssuanceError): HttpException {
   const definition = ISSUANCE_ERROR_DEFINITIONS[error.code];
+  return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
+}
+
+export function objectiveResultHttpError(error: ObjectiveResultError): HttpException {
+  const definition = OBJECTIVE_RESULT_ERROR_DEFINITIONS[error.code];
   return new HttpException(body(error.code, definition.messageKey, error.params), definition.status);
 }
 
@@ -169,6 +184,7 @@ export function mapApiError(error: unknown): HttpException {
   if (error instanceof BindingError) return bindingHttpError(error);
   if (error instanceof ExportError) return exportHttpError(error);
   if (error instanceof IssuanceError) return issuanceHttpError(error);
+  if (error instanceof ObjectiveResultError) return objectiveResultHttpError(error);
   if (error instanceof MeError) return meHttpError(error);
   if (error instanceof RequestContextError) return requestContextHttpError(error);
   // The response stays a key with no detail — a stack trace is not something a

@@ -62,6 +62,8 @@ export interface PublishInput {
   /** Test/demo bootstrap may supply a stable id; real authors omit it. */
   readonly authoredDocumentFileId?: string;
   readonly publishedAt?: Date;
+  /** M5b only: copy the approved objective-register workflow into this draft. */
+  readonly workflowRouteSourceTvId?: string;
 }
 
 export interface MaterialiseInput {
@@ -319,6 +321,12 @@ export interface BindingRepository {
   insertBindings(bindings: readonly BindingRecord[]): Promise<void>;
   insertPlatformCalls(calls: readonly PlatformCallRecord[]): Promise<void>;
   insertIssues(issues: readonly PersistedTemplateIssue[]): Promise<void>;
+  /** Optional narrow route copy used by objective-result generation. */
+  copyWorkflowRoute?(input: {
+    readonly sourceTvId: string;
+    readonly targetTvId: string;
+    readonly tenantId: string;
+  }): Promise<void>;
   publishTemplateVersion(input: {
     readonly tvId: string;
     readonly tenantId: string;

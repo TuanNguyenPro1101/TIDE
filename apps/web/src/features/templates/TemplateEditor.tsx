@@ -4,11 +4,13 @@ import {
   authoredTemplateDocumentSchema,
   publishBindingBandSchema,
   type AuthoredTemplateDocument,
+  type AdministrationResponse,
   type CatalogueResponse,
   type CatalogueIndicator,
   type PublishBindingBand,
   type PublishBindingBandAxis,
   type PublishBindingDeclaration,
+  type PeriodGrain,
   type TemplateIssue,
   type TemplateVersionDocumentResponse,
 } from '@tide/shared';
@@ -19,6 +21,9 @@ import { Button, InlineError, Select, TextInput } from '../../components/ui';
 import { formatDateTime } from '../../i18n';
 import {
   ApiRequestError,
+  generateObjectiveResult,
+  getAdministration,
+  getTemplateVersion,
   publishTemplateVersion,
   saveTemplateDocument,
   TemplatePublishValidationError,
@@ -45,6 +50,7 @@ type EditableBand = {
   indicatorId: string;
   dimTupleId: string;
   periodOffset: number;
+  periodGrain: PeriodGrain | null;
   entityScope: BindingEntityScope;
   inputMode: BindingInputMode;
   sourceType: BindingSourceType;
@@ -151,6 +157,7 @@ function bandFromBinding(binding: PublishBindingDeclaration): EditableBand {
     indicatorId: binding.indicatorId,
     dimTupleId: binding.dimTupleId,
     periodOffset: binding.periodOffset ?? 0,
+    periodGrain: binding.periodGrain ?? null,
     entityScope: binding.entityScope ?? 'SELF',
     inputMode: binding.inputMode,
     sourceType: binding.sourceType,
@@ -172,6 +179,7 @@ function bandCandidate(band: EditableBand): PublishBindingBand {
     indicatorId: band.indicatorId,
     dimTupleId: band.dimTupleId,
     periodOffset: band.periodOffset,
+    ...(band.periodGrain === null ? {} : { periodGrain: band.periodGrain }),
     entityScope: band.entityScope,
     inputMode: band.inputMode,
     sourceType: band.sourceType,
@@ -217,6 +225,12 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
   const [bandDraft, setBandDraft] = useState<EditableBand | null>(null);
   const [editingBandIndex, setEditingBandIndex] = useState<number | null>(null);
   const [bandError, setBandError] = useState<string | null>(null);
+  const [administration, setAdministration] = useState<AdministrationResponse | null>(null);
+  const [administrationLoading, setAdministrationLoading] = useState(false);
+  const [administrationError, setAdministrationError] = useState<string | null>(null);
+  const [generationEntityId, setGenerationEntityId] = useState('');
+  const [generationQuarterPeriodId, setGenerationQuarterPeriodId] = useState('');
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     if (!loadedVersion || !loadedCatalogue) return;
@@ -224,6 +238,28 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
     setDocument(loadedVersion.document ?? { sheets: [], bindings: [], bands: [] });
     setCatalogue(loadedCatalogue);
   }, [loadedCatalogue, loadedVersion]);
+
+  useEffect(() => {
+    if (version?.status !== 'DRAFT') return;
+    let active = true;
+    setAdministrationLoading(true);
+    setAdministrationError(null);
+    void getAdministration()
+      .then((nextAdministration) => {
+        if (!active) return;
+        setAdministration(nextAdministration);
+        setGenerationEntityId((current) => current || nextAdministration.entities[0]?.entityId || '');
+        setGenerationQuarterPeriodId((current) => current || nextAdministration.periods.find((period) => period.grain === 'QUARTER')?.periodId || '');
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        setAdministrationError(reason instanceof ApiRequestError ? t(reason.messageKey, reason.params) : t('templates.loadError'));
+      })
+      .finally(() => {
+        if (active) setAdministrationLoading(false);
+      });
+    return () => { active = false; };
+  }, [t, version?.status]);
 
   const readOnly = version !== null && version.status !== 'DRAFT';
   const loadError = loadFailure
@@ -304,6 +340,7 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
         indicatorId: source.indicatorId,
         dimTupleId: source.dimTupleId,
         periodOffset: source.periodOffset,
+        periodGrain: source.periodGrain,
         entityScope: source.entityScope,
         inputMode: source.inputMode,
         sourceType: source.sourceType,
@@ -346,7 +383,9 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
       ? ['0', '1']
       : field === 'currencyCode'
         ? (catalogue?.currencies.slice(0, 2).map((currency) => currency.code) ?? [])
-        : (catalogue?.indicators.slice(0, 2).map((indicator) => indicator.indicatorId) ?? []);
+      : field === 'indicatorId'
+        ? (catalogue?.indicators.slice(0, 2).map((indicator) => indicator.indicatorId) ?? [])
+        : (catalogue?.dimensionTuples.slice(0, 2).map((tuple) => tuple.tupleId) ?? []);
     updateAxis(index, { field, values: defaultValues });
   };
 
@@ -478,6 +517,27 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
     }
   };
 
+  const generate = async () => {
+    if (readOnly || !generationEntityId || !generationQuarterPeriodId) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      await generateObjectiveResult(tvId, {
+        entityId: generationEntityId,
+        quarterPeriodId: generationQuarterPeriodId,
+      });
+      const refreshed = await getTemplateVersion(tvId);
+      setVersion(refreshed);
+      setDocument(refreshed.document ?? { sheets: [], bindings: [], bands: [] });
+      setSavedAt(null);
+      setIssues([]);
+    } catch (reason: unknown) {
+      setError(reason instanceof ApiRequestError ? t(reason.messageKey, reason.params) : t('templates.loadError'));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   if (loading) return <section className="content-card"><p>{t('templates.loadingVersion')}</p></section>;
   if ((error ?? loadError) && (version === null || document === null || catalogue === null)) {
     return <section className="content-card"><InlineError>{error ?? loadError}</InlineError><Button variant="ghost" onClick={onBack}>{t('common.back')}</Button></section>;
@@ -513,6 +573,51 @@ export function TemplateEditor({ tvId, onBack, onOpenSubmissions }: TemplateEdit
       </div>
       {(error ?? loadError) && <InlineError>{error ?? loadError}</InlineError>}
       {savedAt && <p className="template-editor__saved">{t('templates.savedAt', { at: formatDateTime(savedAt) })}</p>}
+      {version.status === 'DRAFT' && (
+        <section className="template-editor__objective-result" aria-labelledby="objective-result-heading">
+          <div className="template-editor__subheading">
+            <div>
+              <h2 id="objective-result-heading">{t('templates.objectiveResult.title')}</h2>
+              <p>{t('templates.objectiveResult.description')}</p>
+            </div>
+          </div>
+          {administrationLoading && <p role="status">{t('templates.objectiveResult.loading')}</p>}
+          {administrationError && <InlineError>{administrationError}</InlineError>}
+          {administration && (
+            <div className="template-editor__objective-result-controls">
+              <Select
+                disabled={generating}
+                label={t('templates.objectiveResult.entity')}
+                value={generationEntityId}
+                onChange={(event) => setGenerationEntityId(event.currentTarget.value)}
+              >
+                {administration.entities.map((entity) => (
+                  <option key={entity.entityId} value={entity.entityId}>
+                    {t('templates.optionWithName', { code: entity.code, name: entity.name })}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                disabled={generating}
+                label={t('templates.objectiveResult.quarter')}
+                value={generationQuarterPeriodId}
+                onChange={(event) => setGenerationQuarterPeriodId(event.currentTarget.value)}
+              >
+                {administration.periods.filter((period) => period.grain === 'QUARTER').map((period) => (
+                  <option key={period.periodId} value={period.periodId}>{period.code}</option>
+                ))}
+              </Select>
+              <Button
+                disabled={generating || generationEntityId === '' || generationQuarterPeriodId === ''}
+                loading={generating}
+                onClick={() => { void generate(); }}
+              >
+                {t('templates.objectiveResult.generate')}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
       {issues.length > 0 && <ValidationIssues issues={issues} workbook={workbook} />}
       {version.status === 'PUBLISHED' && (
         <div className="template-editor__success">
@@ -764,6 +869,18 @@ function BandBuilder({
             <option value="SUBTREE">{t('templates.subtree')}</option>
           </Select>
           <TextInput disabled={disabled} label={t('templates.periodOffset')} type="number" value={bandDraft.periodOffset} onChange={(event) => onChange({ periodOffset: Number(event.currentTarget.value) })} />
+          <Select
+            disabled={disabled}
+            label={t('templates.periodGrain')}
+            value={bandDraft.periodGrain ?? ''}
+            onChange={(event) => onChange({ periodGrain: (event.currentTarget.value || null) as PeriodGrain | null })}
+          >
+            <option value="">{t('templates.periodGrainNull')}</option>
+            <option value="DAY">{t('templates.periodGrains.DAY')}</option>
+            <option value="MONTH">{t('templates.periodGrains.MONTH')}</option>
+            <option value="QUARTER">{t('templates.periodGrains.QUARTER')}</option>
+            <option value="YEAR">{t('templates.periodGrains.YEAR')}</option>
+          </Select>
           <BandComponentPicker band={bandDraft} catalogue={catalogue} disabled={disabled} onChange={onChange} t={t} />
           <div className="template-editor__axes">
             <div className="template-editor__subheading">
@@ -850,6 +967,7 @@ function AxisEditor({
         <option value="periodOffset">{t('templates.axis.periodOffset')}</option>
         <option value="currencyCode">{t('templates.axis.currencyCode')}</option>
         <option value="indicatorId">{t('templates.axis.indicatorId')}</option>
+        <option value="dimTupleId">{t('templates.axis.dimTupleId')}</option>
       </Select>
       {axis.field === 'periodOffset' ? (
         <TextInput disabled={disabled} label={t('templates.axisValues')} value={values.join(',')} onChange={(event) => onChange({ values: event.currentTarget.value.split(',').map((value) => value.trim()) })} />
@@ -863,7 +981,9 @@ function AxisEditor({
         >
           {axis.field === 'currencyCode' ? (
             catalogue.currencies.map((currency) => <option key={currency.code} value={currency.code}>{t('templates.optionWithName', { code: currency.code, name: currency.name })}</option>)
-          ) : catalogue.indicators.map((indicator) => <option key={indicator.indicatorId} value={indicator.indicatorId}>{t('templates.optionWithName', { code: indicator.code, name: indicator.name })}</option>)}
+          ) : axis.field === 'indicatorId' ? (
+            catalogue.indicators.map((indicator) => <option key={indicator.indicatorId} value={indicator.indicatorId}>{t('templates.optionWithName', { code: indicator.code, name: indicator.name })}</option>)
+          ) : catalogue.dimensionTuples.map((tuple) => <option key={tuple.tupleId} value={tuple.tupleId}>{tuple.signature}</option>)}
         </Select>
       )}
       <p className="field__hint">{t('templates.axisValuesHint')}</p>

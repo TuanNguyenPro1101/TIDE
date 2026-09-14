@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Kysely, sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
 import {
@@ -22,6 +24,7 @@ import type {
   SubmissionOverlay,
   TemplateVersionRecord,
 } from '../binding/types';
+import { WorkflowRouteCopyError } from '../binding/binding.errors';
 import { periodCoordinateCtes } from './period-coordinate';
 import { periodAggregateSql, periodScopeCte } from './period-rollup';
 
@@ -1097,6 +1100,97 @@ export class PostgresBindingRepository implements BindingRepository {
       message_key: issue.messageKey,
       params: JSON.stringify(issue.params) as never,
     }))).execute();
+  }
+
+  async copyWorkflowRoute(input: {
+    readonly sourceTvId: string;
+    readonly targetTvId: string;
+    readonly tenantId: string;
+  }): Promise<void> {
+    if (this.tenantId !== input.tenantId) {
+      throw new Error('Workflow route copy must use the repository tenant.');
+    }
+    const target = await this.db
+      .selectFrom('template_version')
+      .select('status')
+      .where('tv_id', '=', input.targetTvId)
+      .where('tenant_id', '=', input.tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!target || target.status !== 'DRAFT') {
+      throw new Error('Only one DRAFT template version may be published.');
+    }
+
+    const sourceRoutes = await sql<{
+      readonly step_no: number;
+      readonly role_code: string;
+      readonly sla_hours: number;
+      readonly is_final: boolean;
+    }>`
+      SELECT route.step_no, route.role_code, route.sla_hours, route.is_final
+        FROM workflow_route route
+        JOIN template_version version
+          ON version.tv_id = route.tv_id
+         AND version.tenant_id = route.tenant_id
+        JOIN template
+          ON template.template_id = version.template_id
+         AND template.tenant_id = version.tenant_id
+         AND template.code = 'OBJECTIVE_REGISTER'
+       WHERE route.tenant_id = ${input.tenantId}::uuid
+         AND route.tv_id = ${input.sourceTvId}::uuid
+       ORDER BY route.step_no
+    `.execute(this.db);
+    if (sourceRoutes.rows.length === 0) {
+      throw new WorkflowRouteCopyError(
+        'SOURCE_ROUTE_MISSING',
+        'The approved objective register template has no workflow route.',
+        { sourceTvId: input.sourceTvId },
+      );
+    }
+
+    const targetRoutes = await sql<{
+      readonly step_no: number;
+      readonly role_code: string;
+      readonly sla_hours: number;
+      readonly is_final: boolean;
+    }>`
+      SELECT step_no, role_code, sla_hours, is_final
+        FROM workflow_route
+       WHERE tenant_id = ${input.tenantId}::uuid
+         AND tv_id = ${input.targetTvId}::uuid
+       ORDER BY step_no
+    `.execute(this.db);
+    const sameRoute = targetRoutes.rows.length === sourceRoutes.rows.length
+      && targetRoutes.rows.every((route, index) => {
+        const source = sourceRoutes.rows[index];
+        return source !== undefined
+          && route.step_no === source.step_no
+          && route.role_code === source.role_code
+          && route.sla_hours === source.sla_hours
+          && route.is_final === source.is_final;
+      });
+    if (targetRoutes.rows.length > 0 && !sameRoute) {
+      throw new WorkflowRouteCopyError(
+        'TARGET_ROUTE_CONFLICT',
+        'The target template has a conflicting or extra workflow route.',
+        { targetTvId: input.targetTvId },
+      );
+    }
+    if (sameRoute) return;
+
+    await sql`
+      INSERT INTO workflow_route (
+        route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final
+      ) VALUES ${sql.join(sourceRoutes.rows.map((route) => sql`(
+        ${randomUUID()}::uuid,
+        ${input.tenantId}::uuid,
+        ${input.targetTvId}::uuid,
+        ${route.step_no},
+        ${route.role_code},
+        ${route.sla_hours},
+        ${route.is_final}
+      )`), sql`, `)}
+    `.execute(this.db);
   }
 
   async publishTemplateVersion(input: {

@@ -68,6 +68,7 @@ export const issueSubmissionsRequestSchema = z.object({
   periodId: periodIdSchema,
   scenarioId: scenarioIdSchema,
   hvId: z.string().uuid(),
+  entityId: entityIdSchema.optional(),
 });
 export type IssueSubmissionsRequest = z.infer<typeof issueSubmissionsRequestSchema>;
 

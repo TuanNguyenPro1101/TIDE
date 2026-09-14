@@ -146,6 +146,11 @@ export const SEED_IDS = {
     objectiveDetail: '00000000-0000-4000-8000-000000000527',
     objectiveTarget: '00000000-0000-4000-8000-000000000528',
     objectiveOwner: '00000000-0000-4000-8000-000000000529',
+    objectiveResult: '00000000-0000-4000-8000-000000000530',
+    objectiveStatus: '00000000-0000-4000-8000-000000000531',
+    objectiveMilestone: '00000000-0000-4000-8000-000000000532',
+    objectiveExplanation: '00000000-0000-4000-8000-000000000533',
+    objectiveEvidence: '00000000-0000-4000-8000-000000000534',
   },
   scenarioPlan: '00000000-0000-4000-8000-000000000601',
   emptyTuple: '00000000-0000-4000-8000-000000000701',
@@ -1038,6 +1043,25 @@ export async function seedDemo(connectionString: string): Promise<void> {
       `INSERT INTO collection (collection_id, tenant_id, code, name)
        VALUES ($1, $2, 'objective', 'Đăng ký mục tiêu')`,
       [SEED_IDS.collections.objective, SEED_IDS.tenant],
+    );
+    await client.query(
+      `INSERT INTO indicator (
+         indicator_id, tenant_id, code, name, agg_method, input_mode, value_type, dimension_id
+       ) VALUES
+         ($1, $2, 'OBJ_RESULT', 'Kết quả mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($3, $2, 'OBJ_STATUS', 'Tình trạng mục tiêu', 'NONE', 'INPUT_ONLY', 'MEMBER', $4),
+         ($5, $2, 'OBJ_MILESTONE', 'Mốc mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($6, $2, 'OBJ_EXPLANATION', 'Giải trình mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL),
+         ($7, $2, 'OBJ_EVIDENCE', 'Minh chứng mục tiêu', 'NONE', 'INPUT_ONLY', 'TEXT', NULL)`,
+      [
+        SEED_IDS.indicators.objectiveResult,
+        SEED_IDS.tenant,
+        SEED_IDS.indicators.objectiveStatus,
+        SEED_IDS.dimensions.objectiveStatus,
+        SEED_IDS.indicators.objectiveMilestone,
+        SEED_IDS.indicators.objectiveExplanation,
+        SEED_IDS.indicators.objectiveEvidence,
+      ],
     );
     await client.query(
       `INSERT INTO collection_field (field_id, collection_id, tenant_id, code, name, data_type, dimension_id)

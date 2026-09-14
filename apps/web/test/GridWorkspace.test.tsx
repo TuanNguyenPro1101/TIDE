@@ -622,6 +622,58 @@ describe('GridWorkspace numeric adjustment reason path', () => {
     expect(cellAt(2)?.value).toBe('Tháng 04/2026');
   });
 
+  it('opens a quarterly result workbook with literal month headers and quarter-level text cells', async () => {
+    const quarterly = draftSubmission();
+    quarterly.submission = {
+      ...quarterly.submission,
+      templateCode: 'M5B_OBJECTIVE_RESULT_UAT',
+      periodCode: '2026-Q1',
+    };
+    quarterly.workbook = {
+      ...quarterly.workbook,
+      sheets: [{
+        name: 'OBJECTIVES',
+        cells: [
+          ...Array.from({ length: 6 }, (_, offset) => ({
+            addr: { sheet: 'OBJECTIVES', row: 1, col: 9 + offset },
+            value: `2026-0${offset + 1}`,
+            locked: true,
+          })),
+          ...Array.from({ length: 3 }, (_, offset) => ({
+            addr: { sheet: 'OBJECTIVES', row: 2, col: 15 + offset },
+            value: null,
+            locked: false,
+            binding: {
+              indicatorId: '00000000-0000-4000-8000-000000000701',
+              entityScope: 'SELF' as const,
+              periodOffset: 0,
+              periodGrain: null,
+              sourceType: 'INPUT' as const,
+              componentKey: 'value',
+            },
+          })),
+        ],
+      }],
+    };
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <GridWorkspace
+          onRegisterFlush={() => undefined}
+          onShortfallChange={() => undefined}
+          onValidationChange={() => undefined}
+          submission={quarterly}
+        />
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => expect(harness.mountedWorkbook).toBeDefined());
+    const mounted = harness.mountedWorkbook!.sheets[0]!.cells;
+    expect(mounted.find((cell) => cell.addr.row === 1 && cell.addr.col === 9)?.value).toBe('2026-01');
+    expect(mounted.find((cell) => cell.addr.row === 1 && cell.addr.col === 14)?.value).toBe('2026-06');
+    expect(mounted.some((cell) => cell.addr.row === 1 && cell.addr.col >= 15)).toBe(false);
+  });
+
   // M1c — the seam both other guards are blind to. serverWorkbook copies each
   // grid cell field by field; a `vocabulary` the API sends is dropped there in
   // silence, and the browser fixture (its own workbook) and the API fixture

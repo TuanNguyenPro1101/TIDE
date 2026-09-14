@@ -85,7 +85,7 @@ async function createFixture(): Promise<Fixture> {
   await sql`
     INSERT INTO indicator (indicator_id, tenant_id, code, name, agg_method, input_mode, value_type)
     VALUES (
-      ${TEXT_INDICATOR_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'OBJ_EXPLANATION',
+      ${TEXT_INDICATOR_ID}::uuid, ${SEED_IDS.tenant}::uuid, 'M1_TEXT',
       'Objective explanation', 'NONE', 'INPUT_ONLY', 'TEXT'
     )
   `.execute(database);

@@ -32,6 +32,7 @@ import {
 } from '../src/export/pdf.generator';
 import { ExportMaterialiser } from '../src/export/materialiser';
 import { numberFormatForCell } from '../src/export/render';
+import { periodHeadersForSheet } from '../src/export/period-labels';
 import { vietnameseNumericText } from '../src/export/layout';
 import { displayedWidth, formattedCellText } from '../src/export/layout';
 import type {
@@ -180,6 +181,31 @@ const occupiedHeaderWorkbook: WorkbookDef = {
   }],
 };
 
+const quarterlyHeaderBindings: readonly BindingRecord[] = Array.from({ length: 6 }, (_, offset) => ({
+  ...bindings[1]!,
+  bindingId: `00000000-0000-0000-0000-00000000001${6 + offset}`,
+  cellRef: `${String.fromCharCode('J'.charCodeAt(0) + offset)}3`,
+  periodOffset: offset,
+}));
+
+const quarterlyHeaderWorkbook: WorkbookDef = {
+  ...workbook,
+  sheets: [{
+    ...workbook.sheets[0]!,
+    cells: [
+      ...workbook.sheets[0]!.cells,
+      ...Array.from({ length: 6 }, (_, offset) => ({
+        addr: { sheet: 'S1', row: 1, col: 9 + offset },
+        value: `Literal quarter ${offset + 1}`,
+      })),
+      ...Array.from({ length: 6 }, (_, offset) => ({
+        addr: { sheet: 'S1', row: 2, col: 9 + offset },
+        value: null,
+      })),
+    ],
+  }],
+};
+
 describe('export number formats', () => {
   it('places a negative sign after the native currency code', () => {
     const numberFormat = numberFormatForCell(
@@ -296,7 +322,10 @@ class ExportBindingRepository implements BindingRepository {
 class ExportSubmissionRepository implements TenantSubmissionRepository {
   readonly bindingRepository: ExportBindingRepository;
 
-  constructor(bindingRepository: ExportBindingRepository) {
+  constructor(
+    bindingRepository: ExportBindingRepository,
+    readonly periodCode = summary.periodCode,
+  ) {
     this.bindingRepository = bindingRepository;
   }
 
@@ -309,12 +338,12 @@ class ExportSubmissionRepository implements TenantSubmissionRepository {
   }
 
   async getSubmissionSummary(_submissionId: string): Promise<SubmissionSummaryRecord> {
-    return summary;
+    return { ...summary, periodCode: this.periodCode };
   }
 
   async getSubmissionDetail(_submissionId: string): Promise<SubmissionDetailRecord> {
     return {
-      summary,
+      summary: { ...summary, periodCode: this.periodCode },
       fiscalYear: 2026,
       snapshot: {
         snapshotId: IDS.snapshot,
@@ -538,6 +567,33 @@ describe('xlsx export generation', () => {
       .find((row) => row.row === 1)?.cells.find((item) => item.col === 1);
     expect(cell?.text).toBe('VND 25');
     expect(cell?.text).not.toBe('Tháng 01/2026');
+  });
+
+  it('keeps occupied quarterly headers literal without parsing the quarter code', async () => {
+    const repository = new ExportSubmissionRepository(
+      new ExportBindingRepository(quarterlyHeaderBindings),
+      '2026-Q1',
+    );
+    const headers = periodHeadersForSheet('2026-Q1', quarterlyHeaderBindings, 'S1', quarterlyHeaderWorkbook.sheets[0]!.cells.map((cell) => ({
+      row: cell.addr.row,
+      col: cell.addr.col,
+      hasBinding: false,
+      hasFormula: cell.formula !== undefined,
+      value: cell.value,
+    })));
+    expect(headers).toEqual([]);
+
+    const xlsx = await generator(repository, quarterlyHeaderWorkbook)
+      .generate({ tenantId: IDS.tenant, submissionId: IDS.submission });
+    const sheet = XLSX.read(xlsx, { type: 'buffer' }).Sheets.S1;
+    expect(sheet?.J2?.v).toBe('Literal quarter 1');
+    expect(sheet?.O2?.v).toBe('Literal quarter 6');
+
+    const model = await pdfModel(repository, quarterlyHeaderWorkbook);
+    const headerCells = model.pages[0]?.rows
+      .find((row) => row.row === 1)?.cells ?? [];
+    expect(headerCells.find((cell) => cell.col === 9)?.text).toBe('Literal quarter 1');
+    expect(headerCells.find((cell) => cell.col === 14)?.text).toBe('Literal quarter 6');
   });
 
   it('renders a grouped figure through the PDF model in Vietnamese convention', async () => {

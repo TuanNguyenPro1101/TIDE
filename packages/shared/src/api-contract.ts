@@ -296,6 +296,24 @@ export const publishTemplateResponseSchema = z.object({
 });
 export type PublishTemplateResponse = z.infer<typeof publishTemplateResponseSchema>;
 
+export const objectiveResultRequestSchema = z.object({
+  entityId: entityIdSchema,
+  quarterPeriodId: periodIdSchema,
+});
+export type ObjectiveResultRequest = z.infer<typeof objectiveResultRequestSchema>;
+
+export const objectiveResultResponseSchema = z.object({
+  tvId: templateVersionIdSchema,
+  status: z.literal('PUBLISHED'),
+  workbookFileId: z.string().min(1),
+  entityId: entityIdSchema,
+  yearPeriodId: periodIdSchema,
+  quarterPeriodId: periodIdSchema,
+  objectiveCount: z.number().int().nonnegative().safe(),
+  bindingCount: z.number().int().nonnegative().safe(),
+});
+export type ObjectiveResultResponse = z.infer<typeof objectiveResultResponseSchema>;
+
 export const publishTemplateValidationResponseSchema = z.object({
   issues: z.array(templateIssueSchema),
 });

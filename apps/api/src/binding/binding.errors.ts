@@ -24,3 +24,14 @@ export class BindingError extends Error {
     this.name = 'BindingError';
   }
 }
+
+export class WorkflowRouteCopyError extends Error {
+  constructor(
+    readonly code: 'SOURCE_ROUTE_MISSING' | 'TARGET_ROUTE_CONFLICT',
+    message: string,
+    readonly params: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+    this.name = 'WorkflowRouteCopyError';
+  }
+}

@@ -49,12 +49,13 @@ export function periodHeadersForSheet(
   return [...periodOffsetsByColumn(bindings, sheetName).entries()]
     .sort(([left], [right]) => left - right)
     .map(([col, offset]) => {
+      const cell = occupiedByColumn.get(col);
+      if (cell !== undefined
+        && (cell.hasBinding || cell.hasFormula || (cell.value !== null && cell.value !== ''))) {
+        return null;
+      }
       const { year, month } = periodOffsetToYearMonth(periodCode, offset);
       return { col, label: EXPORT_LABELS.month(month, year) };
     })
-    .filter((header) => {
-      const cell = occupiedByColumn.get(header.col);
-      return cell === undefined
-        || (!cell.hasBinding && !cell.hasFormula && (cell.value === null || cell.value === ''));
-    });
+    .filter((header): header is ExportPeriodHeader => header !== null);
 }

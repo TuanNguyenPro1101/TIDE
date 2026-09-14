@@ -32,11 +32,47 @@ import {
   openingBalanceLoadSchema,
   shortfallPeriodOffsets,
   submitCommentRequired,
+  objectiveResultRequestSchema,
+  objectiveResultResponseSchema,
+  issueSubmissionsRequestSchema,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('accepts the objective-result generation request and published response', () => {
+    const request = objectiveResultRequestSchema.parse({
+      entityId: '00000000-0000-4000-8000-00000000f101',
+      quarterPeriodId: '00000000-0000-4000-8000-00000000f103',
+    });
+    expect(request.quarterPeriodId).toBe('00000000-0000-4000-8000-00000000f103');
+    const response = objectiveResultResponseSchema.parse({
+      tvId: '00000000-0000-4000-8000-00000000f104',
+      status: 'PUBLISHED',
+      workbookFileId: 'workbook-f101',
+      entityId: request.entityId,
+      yearPeriodId: '00000000-0000-4000-8000-00000000f105',
+      quarterPeriodId: request.quarterPeriodId,
+      objectiveCount: 2,
+      bindingCount: 18,
+    });
+    expect(response.bindingCount).toBe(18);
+  });
+
+  it('keeps issuance targeting optional so the existing request arm remains valid', () => {
+    const base = {
+      tvId: '00000000-0000-4000-8000-00000000f201',
+      periodId: '00000000-0000-4000-8000-00000000f202',
+      scenarioId: '00000000-0000-4000-8000-00000000f203',
+      hvId: '00000000-0000-4000-8000-00000000f204',
+    };
+    expect(issueSubmissionsRequestSchema.parse(base)).not.toHaveProperty('entityId');
+    expect(issueSubmissionsRequestSchema.parse({
+      ...base,
+      entityId: '00000000-0000-4000-8000-00000000f205',
+    }).entityId).toBe('00000000-0000-4000-8000-00000000f205');
+  });
+
   it('accepts exactly the four binding period grains at every wire seam', () => {
     const declaration = {
       sheetName: 'ResultForm',

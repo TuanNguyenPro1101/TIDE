@@ -18,6 +18,7 @@ const REPEAT_PERIOD_ID = '00000000-0000-4000-8000-00000000d103';
 const SHAPE_PERIOD_ID = '00000000-0000-4000-8000-00000000d104';
 const UNCOVERED_PERIOD_ID = '00000000-0000-4000-8000-00000000d105';
 const PROGRESS_PERIOD_ID = '00000000-0000-4000-8000-00000000d107';
+const TARGETED_PERIOD_ID = '00000000-0000-4000-8000-00000000d109';
 const SHAPE_SNAPSHOT_ID = '00000000-0000-4000-8000-00000000d108';
 const DRAFT_TEMPLATE_VERSION_ID = '00000000-0000-4000-8000-00000000d106';
 const FOREIGN_TENANT_ID = '00000000-0000-4000-8000-00000000d201';
@@ -33,6 +34,7 @@ const METHOD_HV_ID = '00000000-0000-4000-8000-00000000d301';
 const METHOD_FULL_HV_ID = '00000000-0000-4000-8000-00000000d302';
 const METHOD_PARENT_ID = '00000000-0000-4000-8000-00000000d303';
 const METHOD_CHILD_ID = '00000000-0000-4000-8000-00000000d304';
+const OUTSIDE_ENTITY_ID = '00000000-0000-4000-8000-00000000d305';
 
 const PERIODS = [
   [PLAIN_PERIOD_ID, 'FIXTURE_PLAIN', '2026-01-29', '2026-01-31'],
@@ -41,6 +43,7 @@ const PERIODS = [
   [SHAPE_PERIOD_ID, 'FIXTURE_SHAPE', '2026-04-02', '2026-04-30'],
   [UNCOVERED_PERIOD_ID, 'FIXTURE_UNCOVERED', '2027-01-01', '2027-01-31'],
   [PROGRESS_PERIOD_ID, 'FIXTURE_PROGRESS', '2026-03-02', '2026-03-31'],
+  [TARGETED_PERIOD_ID, 'FIXTURE_TARGETED', '2026-05-04', '2026-05-29'],
 ] as const;
 
 function context(
@@ -77,6 +80,14 @@ describe('period issuance against seeded PostgreSQL', () => {
     testDatabase = await createTestDatabase();
     await publishDemoWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
     await publishDebtPlanWorkbook(testDatabase.database, new InMemoryWorkbookFileStore());
+    await testDatabase.database.insertInto('entity').values({
+      entity_id: OUTSIDE_ENTITY_ID,
+      tenant_id: SEED_IDS.tenant,
+      code: 'OUTSIDE_TARGET',
+      name: 'Outside target',
+      entity_type: 'BRANCH',
+      valid_from: '2026-01-01',
+    }).execute();
     for (const [periodId, code, startDate, endDate] of PERIODS) {
       await testDatabase.database.insertInto('period').values({
         period_id: periodId,
@@ -529,5 +540,94 @@ describe('period issuance against seeded PostgreSQL', () => {
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
     })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+  });
+
+  it('issues exactly one UNIT for an eligible target and preserves retry semantics', async () => {
+    const issue = service(testDatabase.database);
+    const input = {
+      tvId: SEED_IDS.templateVersion,
+      periodId: TARGETED_PERIOD_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      entityId: SEED_IDS.unitB,
+    } as const;
+    const first = await issue.issue(input);
+    expect(first.issued).toHaveLength(1);
+    expect(first.issued).toMatchObject([{ entityId: SEED_IDS.unitB, kind: 'UNIT' }]);
+    expect(first.issued.some((row) => row.kind === 'CONSOLIDATED')).toBe(false);
+
+    const second = await issue.issue(input);
+    expect(second.issued).toEqual([]);
+    expect(second.skipped).toEqual([{
+      entityId: SEED_IDS.unitB,
+      kind: 'UNIT',
+      reason: 'ALREADY_ISSUED',
+    }]);
+
+    const beforeInvalid = await Promise.all([
+      testDatabase.database
+        .selectFrom('submission')
+        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', SEED_IDS.tenant)
+        .where('period_id', '=', TARGETED_PERIOD_ID)
+        .executeTakeFirstOrThrow(),
+      testDatabase.database
+        .selectFrom('submission_event')
+        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', SEED_IDS.tenant)
+        .where('submission_id', 'in', testDatabase.database
+          .selectFrom('submission')
+          .select('submission_id')
+          .where('tenant_id', '=', SEED_IDS.tenant)
+          .where('period_id', '=', TARGETED_PERIOD_ID))
+        .executeTakeFirstOrThrow(),
+    ]);
+
+    await expect(issue.issue({
+      ...input,
+      entityId: FOREIGN_CHILD_ID,
+    })).rejects.toMatchObject({ code: 'ISSUANCE_TARGET_INVALID' });
+    await expect(issue.issue({
+      ...input,
+      entityId: OUTSIDE_ENTITY_ID,
+    })).rejects.toMatchObject({ code: 'ISSUANCE_TARGET_INVALID' });
+
+    const afterInvalid = await Promise.all([
+      testDatabase.database
+        .selectFrom('submission')
+        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', SEED_IDS.tenant)
+        .where('period_id', '=', TARGETED_PERIOD_ID)
+        .executeTakeFirstOrThrow(),
+      testDatabase.database
+        .selectFrom('submission_event')
+        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .where('tenant_id', '=', SEED_IDS.tenant)
+        .where('submission_id', 'in', testDatabase.database
+          .selectFrom('submission')
+          .select('submission_id')
+          .where('tenant_id', '=', SEED_IDS.tenant)
+          .where('period_id', '=', TARGETED_PERIOD_ID))
+        .executeTakeFirstOrThrow(),
+    ]);
+    expect(afterInvalid.map((row) => Number(row.count))).toEqual(
+      beforeInvalid.map((row) => Number(row.count)),
+    );
+
+    await expect(testDatabase.database
+      .selectFrom('submission')
+      .select(['entity_id', 'kind'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('period_id', '=', TARGETED_PERIOD_ID)
+      .execute()).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({ entity_id: SEED_IDS.unitB, kind: 'UNIT' }),
+    ]));
+    const rows = await testDatabase.database
+      .selectFrom('submission')
+      .select(['entity_id', 'kind'])
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('period_id', '=', TARGETED_PERIOD_ID)
+      .execute();
+    expect(rows).toHaveLength(1);
   });
 });

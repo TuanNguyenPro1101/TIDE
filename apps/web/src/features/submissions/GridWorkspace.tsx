@@ -144,6 +144,10 @@ function periodHeaderLabels(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): ReadonlyMap<number, string> {
   const labels = new Map<number, string>();
+  // A quarterly result workbook owns its child-month captions as literals.
+  // Quarter-level bindings still carry offset 0 for resolution, but that
+  // offset is not a month caption and must not be parsed as YYYY-MM.
+  if (!/^\d{4}-\d{2}$/u.test(periodCode.trim())) return labels;
   const pairs = sheet.cells.flatMap((cell) => cell.binding === undefined
     ? []
     : [[cell.addr.col, cell.binding.periodOffset] as const]);

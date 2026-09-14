@@ -731,6 +731,16 @@ export class BindingService {
     const persisted = persistedIssues(input.tvId, version.tenantId, issues);
 
     await this.repository.withTransaction(async (transaction) => {
+      if (input.workflowRouteSourceTvId !== undefined) {
+        if (!transaction.copyWorkflowRoute) {
+          throw new Error('The binding repository cannot copy a workflow route.');
+        }
+        await transaction.copyWorkflowRoute({
+          sourceTvId: input.workflowRouteSourceTvId,
+          targetTvId: input.tvId,
+          tenantId: version.tenantId,
+        });
+      }
       await transaction.clearPublishedRows(input.tvId, version.tenantId);
       await transaction.insertIndicatorComponents(componentsToRegister);
       await transaction.insertBindings(validBindings);

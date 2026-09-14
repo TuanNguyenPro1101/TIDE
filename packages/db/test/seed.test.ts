@@ -395,6 +395,11 @@ describe('deterministic demo seed', () => {
           'OBJ_TARGET',
           'OBJ_TCT_LINK',
           'OBJ_OWNER',
+          'OBJ_RESULT',
+          'OBJ_STATUS',
+          'OBJ_MILESTONE',
+          'OBJ_EXPLANATION',
+          'OBJ_EVIDENCE',
         ],
       ],
     );
@@ -402,11 +407,16 @@ describe('deterministic demo seed', () => {
     expect(rows).toEqual([
       { code: 'OBJ_CODE', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_DETAIL', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_EVIDENCE', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_EXPLANATION', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_LEVEL_1', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_1' },
       { code: 'OBJ_LEVEL_2', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_2' },
       { code: 'OBJ_LEVEL_3', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_level_3' },
       { code: 'OBJ_MEASURE', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_measure' },
+      { code: 'OBJ_MILESTONE', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_OWNER', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_RESULT', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
+      { code: 'OBJ_STATUS', value_type: 'MEMBER', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: 'objective_status' },
       { code: 'OBJ_TARGET', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
       { code: 'OBJ_TCT_LINK', value_type: 'TEXT', input_mode: 'INPUT_ONLY', agg_method: 'NONE', dimension_code: null },
     ]);

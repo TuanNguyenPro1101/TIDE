@@ -5,6 +5,8 @@ import {
   createTemplateResponseSchema,
   createTemplateVersionRequestSchema,
   createTemplateVersionResponseSchema,
+  objectiveResultRequestSchema,
+  objectiveResultResponseSchema,
   publishTemplateRequestSchema,
   publishTemplateResponseSchema,
   publishTemplateValidationResponseSchema,
@@ -15,6 +17,8 @@ import {
   type CatalogueResponse,
   type CreateTemplateResponse,
   type CreateTemplateVersionResponse,
+  type ObjectiveResultRequest,
+  type ObjectiveResultResponse,
   type PublishTemplateRequest,
   type PublishTemplateResponse,
   type TemplateIssue,
@@ -25,6 +29,7 @@ import {
 import { apiRequest, ApiRequestError } from '../submissions/api';
 
 export { ApiRequestError } from '../submissions/api';
+export { getAdministration } from '../administration/api';
 
 export class TemplatePublishValidationError extends Error {
   constructor(readonly issues: readonly TemplateIssue[]) {
@@ -95,4 +100,16 @@ export async function publishTemplateVersion(
     }
     throw error;
   }
+}
+
+export function generateObjectiveResult(
+  tvId: string,
+  request: ObjectiveResultRequest,
+): Promise<ObjectiveResultResponse> {
+  const body = objectiveResultRequestSchema.parse(request);
+  return apiRequest(
+    `/template-versions/${encodeURIComponent(tvId)}/objective-result`,
+    objectiveResultResponseSchema,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
 }
