@@ -414,7 +414,7 @@ không.
 | **3** | Trục band `dimTupleId` (`api-contract.ts` + `bands.ts`) · hai `dimension` `objective` và `objective_measure` | không |
 | **4** | Template đăng ký · 4 validator · hình chiếu lúc duyệt cuối | **có** — hình chiếu nằm trong commit |
 | **5a** | `cell_binding.period_grain` + nghĩa kỳ con nằm trong kỳ hồ sơ (D72) | **có** — migration + `apps/api/src/data/` |
-| **5b** | Bộ sinh template kết quả | không |
+| **5b** | Bộ sinh template kết quả + phát hành đúng một đầu mối (D73) | **có** — seed + `apps/api/src/data/` |
 | **6** | `GET /reports/objectives` + 4 chân delivery test | không |
 
 Round 1 và 2 đi trước vì mọi thứ còn lại đứng trên chúng, và vì chúng là hai round founder phải đọc

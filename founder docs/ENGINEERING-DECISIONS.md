@@ -1200,3 +1200,40 @@ mà helper hiện tại đóng.
 biểu mẫu quý có địa chỉ tháng thật sự, còn mọi template dòng tiền hiện hữu có
 `NULL` nên giữ nguyên byte-for-byte về nghĩa. Round M5 tách thành M5a (cơ chế này,
 vùng nguy hiểm) rồi M5b (bộ sinh); không giao bộ sinh trên một toạ độ kỳ sai.
+
+### D73 — bộ sinh kết quả dùng draft có sẵn và phát hành đúng một đầu mối
+
+**CTO ruling ngày 2026-09-14, theo chỉ đạo của founder hoàn tất M5 và mở round
+tiếp theo.** Bản thiết kế nói
+M5b không có vùng nguy hiểm, nhưng câu đó không thể thực hiện: danh sách dòng chỉ
+có trong `record`/`record_value`/`dim_tuple`, năm indicator kết quả chưa tồn tại,
+và `POST /issuances` hiện luôn phát cho toàn bộ cây cùng một hồ sơ
+`CONSOLIDATED`. Một bộ sinh không đọc sổ hoặc phát template riêng của đơn vị A
+cho mọi đơn vị là dữ liệu sai, không phải một phiên bản nhỏ hơn của tính năng.
+
+**Quyết định:**
+
+- Người Ban TCKT tạo template và draft bằng màn hình tác giả đang có. M5b thêm
+  hành động trên chính draft đó: chọn đầu mối và quý, đọc hình chiếu sổ của năm
+  cha, dựng document, rồi publish qua đúng `BindingService`. Bộ sinh không tạo
+  một đường publish thứ hai và không tự phát minh code/template id.
+- Nguồn chỉ hợp lệ khi có hồ sơ `OBJECTIVE_REGISTER`, `UNIT`, `APPROVED` của đúng
+  tenant, đầu mối và kỳ năm. Dòng sinh lấy từ collection `objective`; một mã với
+  hai chỉ số là hai record và hai dòng. Không đọc lại workbook đăng ký.
+- Seed thêm đúng năm indicator phi số: `OBJ_RESULT`, `OBJ_STATUS`,
+  `OBJ_MILESTONE`, `OBJ_EXPLANATION`, `OBJ_EVIDENCE`. Chỉ `OBJ_STATUS` là
+  `MEMBER` và trỏ `objective_status`; bốn cái còn lại là `TEXT`. Cả năm dùng
+  `NONE` + `INPUT_ONLY`.
+- `POST /issuances` nhận thêm `entityId` tuỳ chọn. Có trường này thì repository
+  chỉ phát đúng một `UNIT` nằm trong hierarchy version đã chọn và không tạo
+  `CONSOLIDATED`; thiếu trường thì hành vi hiện hành giữ nguyên. Sinh/publish và
+  issuance là hai hành động có thể retry riêng, không giả vờ là một transaction
+  xuyên qua file store và PostgreSQL.
+- M5b vì vậy có hai vùng phải review từng dòng: `packages/db/src/seed.ts` và
+  `apps/api/src/data/`. Không migration, không đổi state machine duyệt, không
+  đụng consolidation hay report.
+
+**Giá phải trả:** M5b lớn hơn một pure generator, nhưng kết quả có người dùng,
+nguồn được chứng minh đã duyệt, và template riêng không thể bị phát nhầm cho 26
+đầu mối khác. Tách phần phát hành sang M6 chỉ chuyển lỗi dữ liệu sang đúng vòng
+delivery, nơi sửa nó sẽ quá muộn.
