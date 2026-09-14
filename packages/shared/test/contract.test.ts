@@ -20,6 +20,10 @@ import {
   submissionStates,
   transitionRequiresComment,
   materialisedWorkbookSchema,
+  materialisedCellBindingSchema,
+  publishBindingBandSchema,
+  publishBindingDeclarationSchema,
+  periodGrainSchema,
   administrationUserSchema,
   meResponseSchema,
   periodOffsetToYearMonth,
@@ -33,6 +37,55 @@ import {
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('accepts exactly the four binding period grains at every wire seam', () => {
+    const declaration = {
+      sheetName: 'ResultForm',
+      cellRef: 'B2',
+      direction: 'READ',
+      indicatorId: '00000000-0000-4000-8000-000000000701',
+      dimTupleId: '00000000-0000-4000-8000-000000000702',
+      inputMode: 'INPUT_ONLY',
+      sourceType: null,
+      componentKey: null,
+    } as const;
+    const band = {
+      sheetName: 'ResultForm',
+      anchorCellRef: 'B2',
+      direction: 'READ',
+      indicatorId: declaration.indicatorId,
+      dimTupleId: declaration.dimTupleId,
+      inputMode: 'INPUT_ONLY',
+      sourceType: null,
+      componentKey: null,
+      axes: [{ direction: 'COLUMN', field: 'periodOffset', values: [0] }],
+    } as const;
+    const materialised = {
+      indicatorId: declaration.indicatorId,
+      entityScope: 'SELF',
+      periodOffset: 0,
+      sourceType: null,
+      componentKey: null,
+    } as const;
+
+    for (const grain of ['DAY', 'MONTH', 'QUARTER', 'YEAR'] as const) {
+      expect(periodGrainSchema.parse(grain)).toBe(grain);
+      expect(publishBindingDeclarationSchema.parse({ ...declaration, periodGrain: grain }).periodGrain)
+        .toBe(grain);
+      expect(publishBindingBandSchema.parse({ ...band, periodGrain: grain }).periodGrain)
+        .toBe(grain);
+      expect(materialisedCellBindingSchema.parse({ ...materialised, periodGrain: grain }).periodGrain)
+        .toBe(grain);
+    }
+
+    // Wrong implementation rejected: a broad string field or an accidental
+    // fifth grain would allow an unimplemented coordinate algorithm through.
+    expect(() => periodGrainSchema.parse('WEEK')).toThrow();
+    expect(() => publishBindingDeclarationSchema.parse({ ...declaration, periodGrain: 'WEEK' })).toThrow();
+    expect(() => publishBindingBandSchema.parse({ ...band, periodGrain: 'WEEK' })).toThrow();
+    expect(() => materialisedCellBindingSchema.parse({ ...materialised, periodGrain: 'WEEK' })).toThrow();
+    expect(materialisedCellBindingSchema.parse({ ...materialised, periodGrain: null }).periodGrain).toBeNull();
+  });
+
   it('rejects a role typo at both response contract sites', () => {
     expect(() => meResponseSchema.parse({
       displayName: 'F58 preparer',

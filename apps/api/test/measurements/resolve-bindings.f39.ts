@@ -578,6 +578,7 @@ function customBinding(bindingId: string, indicatorId: string, componentKey: str
     indicatorId,
     dimTupleId: SEED_IDS.emptyTuple,
     periodOffset: 0,
+    periodGrain: null,
     entityScope: 'SELF',
     inputMode: 'INPUT_ONLY',
     sourceType: 'INPUT',

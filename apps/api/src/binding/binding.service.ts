@@ -302,6 +302,7 @@ function bindingRecord(
     tvId,
     tenantId,
     periodOffset: declaration.periodOffset ?? 0,
+    periodGrain: declaration.periodGrain ?? null,
     entityScope: declaration.entityScope ?? 'SELF',
     valueType: indicator.valueType,
     currencyCode: declaration.currencyCode ?? null,

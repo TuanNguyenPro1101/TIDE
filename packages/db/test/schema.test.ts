@@ -760,12 +760,13 @@ describe('D50 — a bound cell addresses one component', () => {
     componentKey?: string | null;
     sourceType?: string | null;
     currencyCode?: string | null;
+    periodGrain?: string | null;
   }) {
     return pool.query(
       `INSERT INTO cell_binding (
          tenant_id, tv_id, sheet_name, cell_ref, direction, indicator_id, dim_tuple_id,
-         period_offset, input_mode, component_key, source_type, currency_code
-       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         period_offset, input_mode, component_key, source_type, currency_code, period_grain
+       ) VALUES ($1, $2, 'S1', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         seeded.tenantId, tvId, fields.cellRef, fields.direction,
         seeded.indicatorId, seeded.tupleId, fields.periodOffset ?? 0,
@@ -773,6 +774,7 @@ describe('D50 — a bound cell addresses one component', () => {
         fields.componentKey ?? null,
         fields.sourceType ?? null,
         fields.currencyCode ?? null,
+        fields.periodGrain ?? null,
       ],
     );
   }
@@ -800,6 +802,34 @@ describe('D50 — a bound cell addresses one component', () => {
 
   it('lets a READ bind the whole cell, all components at once', async () => {
     await expect(bind({ cellRef: 'C4', direction: 'READ' })).resolves.toBeDefined();
+  });
+
+  it('restricts period_grain to the four approved values and keeps omission nullable (D72)', async () => {
+    for (const [index, periodGrain] of ['DAY', 'MONTH', 'QUARTER', 'YEAR', null].entries()) {
+      await expect(bind({
+        cellRef: `D${20 + index}`,
+        direction: 'READ',
+        periodGrain,
+      })).resolves.toBeDefined();
+    }
+
+    const { rows } = await pool.query<{ cell_ref: string; period_grain: string | null }>(
+      `SELECT cell_ref, period_grain FROM cell_binding
+       WHERE tv_id = $1 AND cell_ref LIKE 'D2%' ORDER BY cell_ref`,
+      [tvId],
+    );
+    expect(rows).toEqual([
+      { cell_ref: 'D20', period_grain: 'DAY' },
+      { cell_ref: 'D21', period_grain: 'MONTH' },
+      { cell_ref: 'D22', period_grain: 'QUARTER' },
+      { cell_ref: 'D23', period_grain: 'YEAR' },
+      { cell_ref: 'D24', period_grain: null },
+    ]);
+
+    // Wrong implementation rejected: a TypeScript-only field or an unconstrained
+    // text column would accept a fifth grain and let the resolver guess.
+    await expect(bind({ cellRef: 'D25', direction: 'READ', periodGrain: 'WEEK' }))
+      .rejects.toThrow(/cell_binding_period_grain_check|violates check constraint/i);
   });
 
   it('refuses a WRITE that does not name its component', async () => {

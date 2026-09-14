@@ -246,6 +246,7 @@ export interface CellBindingTable {
   indicator_id: string;
   dim_tuple_id: string;
   period_offset: Generated<number>;
+  period_grain: string | null;
   entity_scope: Generated<string>;
   input_mode: string;
   component_key: string | null;

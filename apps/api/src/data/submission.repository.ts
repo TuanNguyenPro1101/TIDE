@@ -979,6 +979,7 @@ export class PostgresSubmissionRepository implements SubmissionRepository, Submi
                ${binding.indicatorId}::uuid AS indicator_id,
                ${binding.dimTupleId}::uuid AS dim_tuple_id,
                ${binding.periodOffset}::integer AS period_offset,
+               ${binding.periodGrain ?? null}::text AS period_grain,
                ${binding.entityScope}::text AS entity_scope,
                ${binding.currencyCode ?? null}::text AS currency_code,
                ${binding.sourceType ?? null}::text AS source_type,

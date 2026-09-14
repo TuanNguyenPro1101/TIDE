@@ -152,6 +152,7 @@ function expandOneBand(
           indicatorId,
           dimTupleId,
           ...(periodOffset === undefined ? {} : { periodOffset }),
+          ...(band.periodGrain === undefined ? {} : { periodGrain: band.periodGrain }),
           ...(band.entityScope === undefined ? {} : { entityScope: band.entityScope }),
           inputMode: band.inputMode,
           sourceType: band.sourceType,

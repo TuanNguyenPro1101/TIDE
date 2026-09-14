@@ -1,6 +1,7 @@
 import { describe, expect, it, afterAll, beforeAll } from 'vitest';
 import { sql } from 'kysely';
 import { SEED_IDS } from '@tide/db';
+import { createCalcEngine } from '@tide/calc-engine';
 import {
   publishTemplateRequestSchema,
   type PublishTemplateRequest,
@@ -13,9 +14,12 @@ import { registerIndicatorComponents } from '../src/binding/component-registry.s
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import type { BindingRepository, PublishWorkbookDocument } from '../src/binding/types';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
+import { PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
 import { DEMO_WORKBOOK, publishDemoWorkbook } from '../src/demo/publish';
 import { RequestContextProvider } from '../src/http/request-context';
 import { TemplatePublishApplicationService } from '../src/template-publish/application.service';
+import { SubmissionApplicationService } from '../src/submission/application.service';
+import { SubmissionController } from '../src/submission/submission.controller';
 import type { TestDatabase } from './support/test-database';
 import { createTestDatabase } from './support/test-database';
 
@@ -32,11 +36,15 @@ const BAND_COMPONENT_VERSION_ID = '00000000-0000-4000-8000-00000000200a';
 const BAND_OWNER_VERSION_ID = '00000000-0000-4000-8000-00000000200b';
 const BAND_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200c';
 const BAND_INVALID_CURRENCY_VERSION_ID = '00000000-0000-4000-8000-00000000200d';
+const BAND_PERIOD_GRAIN_VERSION_ID = '00000000-0000-4000-8000-00000000200e';
+const BAND_PERIOD_GRAIN_HTTP_VERSION_ID = '00000000-0000-4000-8000-00000000200f';
 const REGISTRY_BOOTSTRAP_INDICATOR_ID = '00000000-0000-4000-8000-000000002201';
 const MANUAL_INDICATOR_IDS = Array.from(
   { length: 10 },
   (_, index) => `00000000-0000-4000-8000-00000000210${(index + 1).toString(16)}`,
 );
+const PERIOD_GRAIN_HTTP_SUBMISSION_ID = '00000000-0000-4000-8000-00000000230a';
+const PERIOD_GRAIN_HTTP_FACT_ID = '00000000-0000-4000-8000-00000000230b';
 
 const registryWorkbook = {
   sheets: [{
@@ -297,6 +305,28 @@ describe('template publish spike against seeded PostgreSQL', () => {
         published_at: null,
         published_by: null,
       },
+      {
+        tv_id: BAND_PERIOD_GRAIN_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 10,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        authored_document_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
+      {
+        tv_id: BAND_PERIOD_GRAIN_HTTP_VERSION_ID,
+        template_id: MANUAL_TEMPLATE_ID,
+        tenant_id: SEED_IDS.tenant,
+        version_no: 11,
+        status: 'DRAFT',
+        workbook_file_id: null,
+        authored_document_file_id: null,
+        published_at: null,
+        published_by: null,
+      },
     ]).execute();
     await testDatabase.database.insertInto('indicator_component').values({
       tenant_id: SEED_IDS.tenant,
@@ -428,6 +458,92 @@ describe('template publish spike against seeded PostgreSQL', () => {
     expect(await bindingRows(testDatabase.database, BAND_TEMPLATE_VERSION_ID))
       .toEqual(await bindingRows(testDatabase.database, MANUAL_TEMPLATE_VERSION_ID));
   });
+
+  it('persists periodGrain from an authored band and returns NULL for an omitted field', async () => {
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['manual-template-10x6x2', manualDocument],
+    ]));
+    const requestWithGrain = publishTemplateRequestSchema.parse({
+      ...bandRequest(),
+      bands: [{ ...manualBand(), periodGrain: 'MONTH' }],
+    });
+    await applicationFor(testDatabase.database, fileStore).publish(
+      BAND_PERIOD_GRAIN_VERSION_ID,
+      requestWithGrain,
+    );
+
+    const persisted = await PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant)
+      .getBindings(BAND_PERIOD_GRAIN_VERSION_ID, SEED_IDS.tenant);
+    expect(persisted).toHaveLength(120);
+    expect(new Set(persisted.map((binding) => binding.periodGrain))).toEqual(new Set(['MONTH']));
+    expect((await repository.getBindings(MANUAL_TEMPLATE_VERSION_ID, SEED_IDS.tenant))[0]?.periodGrain)
+      .toBeNull();
+  });
+
+  it('carries persisted MONTH through the real application and materialised HTTP response', async () => {
+    const fileStore = new InMemoryWorkbookFileStore(new Map([
+      ['manual-template-10x6x2', manualDocument],
+    ]));
+    const requestWithOneMonthlyBinding = publishTemplateRequestSchema.parse({
+      ...bandRequest(),
+      bands: [{
+        ...manualBand([MANUAL_INDICATOR_IDS[0]!]),
+        periodGrain: 'MONTH',
+        axes: [{ direction: 'COLUMN', field: 'periodOffset', values: [0] }],
+      }],
+    });
+    await applicationFor(testDatabase.database, fileStore).publish(
+      BAND_PERIOD_GRAIN_HTTP_VERSION_ID,
+      requestWithOneMonthlyBinding,
+    );
+
+    await sql`
+      INSERT INTO submission (
+        submission_id, tenant_id, tv_id, entity_id, period_id, scenario_id,
+        state, kind, version_no, is_current
+      ) VALUES (
+        ${uuid(PERIOD_GRAIN_HTTP_SUBMISSION_ID)}, ${uuid(SEED_IDS.tenant)},
+        ${uuid(BAND_PERIOD_GRAIN_HTTP_VERSION_ID)}, ${uuid(SEED_IDS.unitC)},
+        ${uuid(SEED_IDS.quarters[0])}, ${uuid(SEED_IDS.scenarioPlan)},
+        'DRAFT', 'UNIT', 1, TRUE
+      )
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO fact_value (
+        fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id,
+        dim_tuple_id, fiscal_year, source_type, component_key, value_num,
+        currency_code, valid_from, created_by, submission_id, snapshot_id, reason
+      ) VALUES (
+        ${uuid(PERIOD_GRAIN_HTTP_FACT_ID)}, ${uuid(SEED_IDS.tenant)}, ${uuid(SEED_IDS.unitC)},
+        ${uuid(SEED_IDS.months[0])}, ${uuid(MANUAL_INDICATOR_IDS[0]!)}, ${uuid(SEED_IDS.scenarioPlan)},
+        ${uuid(SEED_IDS.emptyTuple)}, 2026, 'INPUT', 'http-month', '7301', 'VND',
+        TIMESTAMPTZ '2026-01-15 08:00:00+00', 'm5a-http-fixture', NULL, NULL, NULL
+      )
+    `.execute(testDatabase.database);
+
+    const context = new RequestContextProvider({
+      tideContext: {
+        tenantId: SEED_IDS.tenant,
+        actor: { userId: 'm5a-http-reader', entityId: SEED_IDS.unitC },
+        roleCode: 'TEST',
+      },
+    });
+    const application = new SubmissionApplicationService(
+      context,
+      new PostgresSubmissionRepositoryFactory(testDatabase.database),
+      fileStore,
+      createCalcEngine,
+    );
+    const response = await new SubmissionController(application, context).detail(PERIOD_GRAIN_HTTP_SUBMISSION_ID);
+    const monthlyCell = response.workbook.sheets
+      .flatMap((sheet) => sheet.cells)
+      .find((cell) => cell.addr.sheet === 'ManualForm' && cell.addr.row === 1 && cell.addr.col === 1);
+
+    expect(monthlyCell).toMatchObject({
+      value: 7301,
+      binding: expect.objectContaining({ periodGrain: 'MONTH' }),
+    });
+  }, 60_000);
 
   it('measures one band and at most twelve authored UUIDs for the R1 shape', () => {
     const authoredBand = manualBand();

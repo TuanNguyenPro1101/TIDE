@@ -20,6 +20,8 @@ const cellNameSchema = z.string().trim().min(1).max(255);
 const cellRefSchema = z.string().trim().min(1).max(32);
 const actorSchema = z.string().trim().min(1).max(255);
 const commentSchema = z.string().trim().min(1).max(4_000);
+export const periodGrainSchema = z.enum(['DAY', 'MONTH', 'QUARTER', 'YEAR']);
+export type PeriodGrain = z.infer<typeof periodGrainSchema>;
 
 const cellErrorSchema = z.object({
   kind: z.literal('error'),
@@ -47,6 +49,7 @@ export const materialisedCellBindingSchema = z.object({
   indicatorId: z.string().uuid(),
   entityScope: z.enum(['SELF', 'PARENT', 'CHILDREN', 'SUBTREE']),
   periodOffset: z.number().int(),
+  periodGrain: periodGrainSchema.nullable(),
   sourceType: z.enum(['INPUT', 'DERIVED', 'ADJUSTMENT', 'ROLLUP']).nullable(),
   componentKey: z.string().nullable(),
 });
@@ -123,6 +126,7 @@ export const publishBindingDeclarationSchema = z.object({
   indicatorId: z.string().uuid(),
   dimTupleId: z.string().uuid(),
   periodOffset: z.number().int().optional(),
+  periodGrain: periodGrainSchema.optional(),
   entityScope: publishBindingEntityScopeSchema.optional(),
   inputMode: publishBindingInputModeSchema,
   sourceType: publishBindingSourceTypeSchema,
@@ -165,6 +169,7 @@ export const publishBindingBandSchema = z.object({
   indicatorId: z.string().uuid(),
   dimTupleId: z.string().uuid(),
   periodOffset: z.number().int().optional(),
+  periodGrain: periodGrainSchema.optional(),
   entityScope: publishBindingEntityScopeSchema.optional(),
   inputMode: publishBindingInputModeSchema,
   sourceType: publishBindingSourceTypeSchema,

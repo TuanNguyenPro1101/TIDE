@@ -164,6 +164,7 @@ function materialisedWorkbookResponse(materialised: Awaited<ReturnType<Submissio
               indicatorId: binding.indicatorId,
               entityScope: binding.entityScope,
               periodOffset: binding.periodOffset,
+              periodGrain: binding.periodGrain ?? null,
               sourceType: binding.sourceType,
               componentKey: binding.componentKey,
             },

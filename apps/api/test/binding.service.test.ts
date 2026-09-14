@@ -187,6 +187,7 @@ class CountingRepository implements BindingRepository {
     tvId: IDS.tv,
     tenantId: IDS.tenant,
     periodOffset: 0,
+    periodGrain: null,
     entityScope: 'SELF',
     valueType: 'MONEY',
   }));

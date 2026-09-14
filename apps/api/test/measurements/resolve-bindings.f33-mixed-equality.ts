@@ -48,6 +48,7 @@ function binding(
     indicatorId,
     dimTupleId: SEED_IDS.emptyTuple,
     periodOffset,
+    periodGrain: null,
     entityScope: 'SELF',
     inputMode: 'INPUT_ONLY',
     sourceType: 'INPUT',

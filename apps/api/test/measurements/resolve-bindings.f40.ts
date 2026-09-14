@@ -856,7 +856,7 @@ function customBinding(bindingId: string, indicatorId: string, componentKey: str
   return {
     bindingId, tvId: SEED_IDS.templateVersion, tenantId: SEED_IDS.tenant, sheetName: 'F40_COARSE', cellRef,
     direction: 'READ', indicatorId, dimTupleId: SEED_IDS.emptyTuple, periodOffset: 0, entityScope: 'SELF',
-    inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey, valueType: 'MONEY', currencyCode: null,
+    inputMode: 'INPUT_ONLY', sourceType: 'INPUT', componentKey, valueType: 'MONEY', periodGrain: null, currencyCode: null,
   };
 }
 

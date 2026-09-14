@@ -331,6 +331,7 @@ export class PostgresBindingRepository implements BindingRepository {
         'cell_binding.indicator_id',
         'cell_binding.dim_tuple_id',
         'cell_binding.period_offset',
+        'cell_binding.period_grain',
         'cell_binding.entity_scope',
         'cell_binding.input_mode',
         'cell_binding.source_type',
@@ -358,6 +359,7 @@ export class PostgresBindingRepository implements BindingRepository {
       indicatorId: row.indicator_id,
       dimTupleId: row.dim_tuple_id,
       periodOffset: row.period_offset,
+      periodGrain: row.period_grain as BindingRecord['periodGrain'],
       entityScope: row.entity_scope as BindingRecord['entityScope'],
       inputMode: row.input_mode as BindingRecord['inputMode'],
       sourceType: row.source_type as BindingRecord['sourceType'],
@@ -527,6 +529,7 @@ export class PostgresBindingRepository implements BindingRepository {
       indicator_id: binding.indicatorId,
       dim_tuple_id: binding.dimTupleId,
       period_offset: binding.periodOffset,
+      period_grain: binding.periodGrain ?? null,
       entity_scope: binding.entityScope,
       source_type: binding.sourceType,
       component_key: binding.componentKey,
@@ -549,7 +552,7 @@ export class PostgresBindingRepository implements BindingRepository {
         FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
           AS r(binding_id uuid, tenant_id uuid, indicator_id uuid, dim_tuple_id uuid,
               period_offset integer, entity_scope text, source_type text, component_key text,
-              currency_code text)
+              currency_code text, period_grain text)
       ),
       request_methods AS (
         SELECT r.*, i.agg_method, i.unit AS indicator_unit
@@ -1053,6 +1056,7 @@ export class PostgresBindingRepository implements BindingRepository {
       indicator_id: binding.indicatorId,
       dim_tuple_id: binding.dimTupleId,
       period_offset: binding.periodOffset,
+      period_grain: binding.periodGrain ?? null,
       entity_scope: binding.entityScope,
       input_mode: binding.inputMode,
       source_type: binding.sourceType,

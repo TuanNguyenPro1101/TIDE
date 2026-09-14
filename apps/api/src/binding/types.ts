@@ -8,6 +8,7 @@ import type {
 } from '@tide/calc-engine';
 import type {
   EvalContext,
+  PeriodGrain,
   PublishBindingBand,
   SubmissionState,
   TemplateIssue,
@@ -32,6 +33,7 @@ export interface BindingDeclaration {
   readonly indicatorId: string;
   readonly dimTupleId: string;
   readonly periodOffset?: number;
+  readonly periodGrain?: PeriodGrain;
   readonly entityScope?: BindingEntityScope;
   readonly inputMode: BindingInputMode;
   readonly sourceType: BindingSourceType | null;
@@ -154,13 +156,14 @@ export interface IndicatorComponentRecord {
   readonly name: string;
 }
 
-export interface BindingRecord extends BindingDeclaration {
+export interface BindingRecord extends Omit<BindingDeclaration, 'periodGrain'> {
   readonly bindingId: string;
   readonly tenantId: string;
   readonly tvId: string;
   /** Resolved from the existing binding query for server-side controls. */
   readonly indicatorCode?: string;
   readonly periodOffset: number;
+  readonly periodGrain: PeriodGrain | null;
   readonly entityScope: BindingEntityScope;
   readonly valueType: 'MONEY' | 'RATIO' | 'QUANTITY' | 'COUNT' | 'TEXT' | 'MEMBER';
   /** D24 — the currency explicitly named by this binding, if any. */

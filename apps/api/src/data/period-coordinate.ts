@@ -64,11 +64,36 @@ export function periodCoordinateCtes(input: {
   return sql`
     ${periodOrderCte(input.tenantId)},
     base_period AS (
-      SELECT p.tenant_id, p.grain, po.ordinal
+      SELECT p.tenant_id, p.period_id, p.grain, p.fiscal_year, p.start_date, po.ordinal
       FROM period p
       JOIN period_order po ON po.period_id = p.period_id
       WHERE p.tenant_id = ${input.tenantId}::uuid
         AND p.period_id = ${input.periodId}::uuid
+    ),
+    descendant_periods(period_id, tenant_id, grain, fiscal_year, start_date) AS (
+      SELECT bp.period_id, bp.tenant_id, bp.grain, bp.fiscal_year, bp.start_date
+      FROM base_period bp
+      UNION ALL
+      SELECT child.period_id,
+             parent.tenant_id,
+             child.grain,
+             child.fiscal_year,
+             child.start_date
+      FROM descendant_periods parent
+      JOIN period child
+        ON child.parent_period_id = parent.period_id
+       AND child.tenant_id = parent.tenant_id
+    ),
+    descendant_period_order AS (
+      SELECT dp.period_id,
+             dp.tenant_id,
+             dp.grain,
+             dp.fiscal_year,
+             row_number() OVER (
+               PARTITION BY dp.tenant_id, dp.grain
+               ORDER BY dp.start_date, dp.period_id
+             ) - 1 AS ordinal
+      FROM descendant_periods dp
     ),
     binding_period AS (
       SELECT r.binding_id,
@@ -82,6 +107,19 @@ export function periodCoordinateCtes(input: {
         ON po.tenant_id = bp.tenant_id
        AND po.grain = bp.grain
        AND po.ordinal = bp.ordinal + r.period_offset
+       AND r.period_grain IS NULL
+      UNION ALL
+      SELECT r.binding_id,
+             r.tenant_id,
+             dpo.period_id,
+             dpo.fiscal_year,
+             r.agg_method
+      FROM request_methods r
+      JOIN descendant_period_order dpo
+        ON dpo.tenant_id = r.tenant_id
+       AND dpo.grain = r.period_grain
+       AND dpo.ordinal = r.period_offset
+      WHERE r.period_grain IS NOT NULL
     ),
     period_resolution AS (
       SELECT r.binding_id,

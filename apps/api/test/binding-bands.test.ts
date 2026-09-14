@@ -142,4 +142,18 @@ describe('binding bands', () => {
     expect(new Set(expanded.bindings.map(({ declaration }) => declaration.dimTupleId)))
       .toEqual(new Set([tuple]));
   });
+
+  it('copies periodGrain to every expanded declaration without adding an axis', () => {
+    const expanded = expandBindingBands([band({
+      periodGrain: 'MONTH',
+      axes: [{ direction: 'COLUMN', field: 'periodOffset', values: [0, 1, 2] }],
+    })]);
+
+    // Wrong implementation rejected: accepting the author field but dropping
+    // it in band expansion makes the publisher persist NULL for every cell.
+    expect(expanded.bindings.map(({ declaration }) => declaration.periodGrain)).toEqual([
+      'MONTH', 'MONTH', 'MONTH',
+    ]);
+    expect(expanded.bindings[0]?.declaration).not.toHaveProperty('axes');
+  });
 });
