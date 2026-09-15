@@ -1222,6 +1222,50 @@ describe('M5b — objective result issuance scope', () => {
       client.release();
     }
   });
+
+  it('allows scope attachment only while the template version is a draft', async () => {
+    const { rows: [template] } = await pool.query<{ template_id: string }>(
+      `INSERT INTO template (tenant_id, code, name)
+       VALUES ($1, 'M5B_SCOPE_IMMUTABLE', 'M5b scope immutability')
+       RETURNING template_id`,
+      [seeded.tenantId],
+    );
+    const { rows: [draft] } = await pool.query<{ tv_id: string }>(
+      `INSERT INTO template_version (template_id, tenant_id, version_no, status)
+       VALUES ($1, $2, 1, 'DRAFT')
+       RETURNING tv_id`,
+      [template.template_id, seeded.tenantId],
+    );
+    const { rows: [published] } = await pool.query<{ tv_id: string }>(
+      `INSERT INTO template_version (
+         template_id, tenant_id, version_no, status,
+         workbook_file_id, published_at, published_by
+       ) VALUES ($1, $2, 2, 'PUBLISHED', 'm5b-scope-immutable', now(), 'tester')
+       RETURNING tv_id`,
+      [template.template_id, seeded.tenantId],
+    );
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE tide_app');
+      await expect(client.query(
+        `INSERT INTO template_version_issuance_scope (
+           tv_id, tenant_id, entity_id, period_id
+         ) VALUES ($1, $2, $3, $4)`,
+        [draft.tv_id, seeded.tenantId, seeded.entityId, seeded.yearId],
+      )).resolves.toMatchObject({ rowCount: 1 });
+      await expect(client.query(
+        `INSERT INTO template_version_issuance_scope (
+           tv_id, tenant_id, entity_id, period_id
+         ) VALUES ($1, $2, $3, $4)`,
+        [published.tv_id, seeded.tenantId, seeded.entityId, seeded.yearId],
+      )).rejects.toThrow(/PUBLISHED|published/);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
 });
 
 describe('rollback', () => {

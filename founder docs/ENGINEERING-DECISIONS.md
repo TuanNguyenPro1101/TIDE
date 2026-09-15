@@ -1244,7 +1244,10 @@ route, binding và trạng thái `PUBLISHED`; row là append-only đối với
 giữ nguyên. Foreign key ghép tenant là control, không dùng template code,
 workbook JSON, `audit_log`, hay `template_issue` để mang scope. Đây là ngoại lệ
 hẹp duy nhất đối với ràng buộc không migration của pass đầu; migration `0033`
-và `ERD.md` là nguồn chuẩn của shape này.
+và `ERD.md` là nguồn chuẩn của shape này. Quyền `INSERT` không được phép trở
+thành đường gắn scope muộn cho một version đã publish: migration `0034` dùng
+trigger D7 hiện có để chỉ nhận scope khi version còn `DRAFT`; sau đó cả row lẫn
+việc row có tồn tại hay không đều bất biến với runtime.
 
 **Giá phải trả:** M5b lớn hơn một pure generator, nhưng kết quả có người dùng,
 nguồn được chứng minh đã duyệt, và template riêng không thể bị phát nhầm cho 26

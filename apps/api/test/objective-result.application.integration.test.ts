@@ -469,17 +469,24 @@ describe('objective result generation and publishing', () => {
     `.execute(testDatabase.database);
     await sql`
       INSERT INTO template_version (
-        tv_id, template_id, tenant_id, version_no, status,
-        workbook_file_id, published_at, published_by
+        tv_id, template_id, tenant_id, version_no, status
       )
       VALUES (${uuid(FOREIGN_VERSION_ID)}, ${uuid(FOREIGN_TEMPLATE_ID)},
-              ${uuid(FOREIGN_TENANT_ID)}, 1, 'PUBLISHED', 'foreign-workbook',
-              TIMESTAMPTZ '2026-01-01 00:00:00+00', 'foreign-publisher')
+              ${uuid(FOREIGN_TENANT_ID)}, 1, 'DRAFT')
     `.execute(testDatabase.database);
     await sql`
       INSERT INTO template_version_issuance_scope (tv_id, tenant_id, entity_id, period_id)
       VALUES (${uuid(FOREIGN_VERSION_ID)}, ${uuid(FOREIGN_TENANT_ID)},
               ${uuid(FOREIGN_ENTITY_ID)}, ${uuid(FOREIGN_PERIOD_ID)})
+    `.execute(testDatabase.database);
+    await sql`
+      UPDATE template_version
+         SET status = 'PUBLISHED',
+             workbook_file_id = 'foreign-workbook',
+             published_at = TIMESTAMPTZ '2026-01-01 00:00:00+00',
+             published_by = 'foreign-publisher'
+       WHERE tv_id = ${uuid(FOREIGN_VERSION_ID)}
+         AND tenant_id = ${uuid(FOREIGN_TENANT_ID)}
     `.execute(testDatabase.database);
 
     const repository = new PostgresIssuanceRepository(testDatabase.database);

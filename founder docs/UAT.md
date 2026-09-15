@@ -1546,3 +1546,39 @@ earlier failed sandboxed `curl` was therefore not treated as a runtime finding.
 
 **What could not be done:** durable screenshot files. No product defect was
 observed in the browser or database steps that were reached.
+
+## M5b — objective-result generator and targeted issuance (2026-09-15)
+
+The integrated Codex browser walk ran from Luna's final handback commit
+`90a04ec59b7fa54aa85fd3d4ce6aca653e39179b` on the isolated
+`tide-m5b-final` Compose stack, with PostgreSQL exposed on host port 15432. It
+used the product UI to create and approve a two-row annual objective register,
+generate a result template for Unit A and Q1, inspect the published template,
+then open the single issued Unit A submission. Playwright was not used for
+these acceptance witnesses.
+
+| Step | Result | What was actually observed |
+| --- | --- | --- |
+| `M5B_FINAL_CAPTURE_01_BLANK_DRAFT` | PASS | The ordinary authoring screen opened a blank DRAFT; generation was not inferred from a seeded published workbook. |
+| `M5B_FINAL_CAPTURE_02_PUBLISHED_TWO_ROWS` | PASS | The generated version was read-only and showed both distinguishable source rows across A:I. |
+| `M5B_FINAL_CAPTURE_03_ISSUED_UNIT_J_TO_O` | PASS | The issued Unit A draft showed the three real month result columns and three status columns for 2026-01, 2026-02 and 2026-03. |
+| `M5B_FINAL_CAPTURE_04_ISSUED_UNIT_P_TO_R` | PASS | The same issued draft showed writable milestone, explanation and evidence columns. |
+
+The issuance response created submission
+`07d58c9b-dfa7-4e6a-a37a-60b5d57f9d03` for Unit A only. Direct database
+cross-checks found one target-unit submission, zero neighbour-unit
+submissions and zero consolidated submissions, with persisted scope
+`e88eb9e8-3047-4f2e-bab0-b48e1c44c065 / Unit A / 2026-Q1`.
+
+CTO inline review found one data-integrity gap outside the visual path: the
+runtime `INSERT` grant could attach the first scope after a template version
+was already PUBLISHED. The watched-red database probe observed that INSERT
+succeeding. Migration `0034` now permits attachment under `tide_app` while the
+version is DRAFT and refuses the same operation once it is PUBLISHED. This
+correction changes no browser surface; its acceptance witness is the real
+PostgreSQL role/trigger test rather than a second screenshot.
+
+**Limits:** the four named captures are integrated-CUA evidence in the Codex
+task transcript, not durable screenshot files in the repository. The browser
+walk proved the generated and targeted product path; the late-attachment
+control was proved separately at the database boundary.

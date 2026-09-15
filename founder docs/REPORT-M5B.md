@@ -7,11 +7,13 @@ M5b is **PASS** after the corrective round on branch
 remaining evidence gaps: generated `rowCount` is now independently derived
 from emitted document rows, and generated template versions persist an
 immutable entity-plus-quarter issuance scope that the issuance transaction
-enforces.
+enforces. CTO inline review additionally closed late attachment: the runtime
+role may insert that scope only while the referenced version is still DRAFT.
 
-The corrective round started from `40d0ded6669369f8c500806c23ecf35f85ecfa15`.
-The final handback commit is reported from `HEAD`; nothing is pushed or
-merged.
+The planning commit is `7530d1e27ab1aefbd88a9bde4fd104db1743a3b5`.
+Luna's final handback commit is
+`90a04ec59b7fa54aa85fd3d4ce6aca653e39179b`; CTO inline review follows it
+locally. Nothing was pushed.
 
 ## Scope and rule basis
 
@@ -20,8 +22,9 @@ the existing issuance state machine, tenant-scoped repositories,
 server-side materialisation, immutable published versions, i18n-only display
 text, and the pre-existing no-target issuance contract. D73 now records the
 narrow founder-approved exception for the append-only
-`template_version_issuance_scope` table and migration `0033`; no other
-core-model boundary was widened.
+`template_version_issuance_scope` table and migration `0033`; migration `0034`
+adds the DRAFT-only attachment trigger without changing the table shape. No
+other core-model boundary was widened.
 
 ## Implementation
 
@@ -57,6 +60,9 @@ core-model boundary was widened.
 - The migration test proved the new table is present, tenant-scoped, grants
   `SELECT`/`INSERT` to `tide_app`, and refuses `UPDATE`, `DELETE`, and
   `TRUNCATE` for that runtime role.
+- CTO review first observed a watched-red runtime INSERT succeeding against an
+  already-PUBLISHED version. Migration `0034` now proves the same role may
+  attach scope to a DRAFT version and is refused against a PUBLISHED version.
 - The row-count witness used two source rows, removed every cell of the
   second emitted data row from a copy, and observed source rows `2`, truncated
   rows `1`, and generated `rowCount` `2`. This is a behaviour fixture, not a
@@ -155,14 +161,16 @@ entity-plus-quarter scope, and foreign-tenant non-writes.
 Fresh final gates:
 
 - `pnpm -F @tide/shared test`: 20 tests passed.
-- `pnpm -F @tide/db test`: 6 files, 117 tests passed.
+- `pnpm -F @tide/db test`: 6 files, 118 tests passed.
 - `pnpm -F api test`: 90 files, 476 tests passed.
 - `pnpm -F web test`: 21 files, 133 tests passed.
 - `pnpm lint`: passed.
 - `pnpm typecheck`: passed.
-- `pnpm migration-check`: passed for 33 migrations.
+- `pnpm migration-check`: passed for 34 migrations.
 - API and web production image builds passed through `demo-up.sh`; the
-  rebuilt images served the integrated UAT.
+  rebuilt images served the integrated UAT at Luna's final handback commit.
+  The CTO inline delta changes only database migration, fixtures and evidence
+  documents; its live boundary was rerun through the full DB and API suites.
 
 Not run because they are outside this brief: `licence-check`, `dep-check`,
 the k3d `deploy/delivery-test.sh`, and a full top-level `pnpm test`. The
@@ -171,17 +179,18 @@ commit; the final report-only edit does not alter those code paths.
 
 ## Cleanup and Git
 
-The `tide-m5b-final` Compose project was disposed with its scoped volumes,
-network, and locally built images. The unrelated `ptsc-postgres` container on
-5432 was left running. `tools/agent/stray-processes.sh "$PWD"` reported:
+The `tide-m5b-final` and `tide-m5b-inline` Compose projects were disposed with
+their scoped volumes, networks, and locally built images. The unrelated
+`ptsc-postgres` container on 5432 was left running. The final inline disposal
+reported:
 
-    no stray processes rooted in /Users/zik/.codex/worktrees/cd98/TIDE
+    no stray processes rooted in /Users/zik/TIDE-m5b-inline
 
-No push or merge was attempted. The worktree is handed back with the final
-commit below and no uncommitted changes.
+The accepted work was merged to local `main` by CTO review. No push was
+attempted; only the founder pushes.
 
 M5B_OUTCOME=PASS
-M5B_BASE_SHA=40d0ded6669369f8c500806c23ecf35f85ecfa15
+M5B_BASE_SHA=7530d1e27ab1aefbd88a9bde4fd104db1743a3b5
 M5B_RESULT_INDICATORS=PASS
 M5B_SOURCE_READER=PASS
 M5B_SOURCE_STATEMENTS_1=1
@@ -203,6 +212,7 @@ M5B_RED_PERIOD_GRAIN=PASS
 M5B_RED_TARGETED_ISSUANCE=PASS
 M5B_RED_UI_JOIN=PASS
 M5B_RED_QUARTER_EXPORT=PASS
+M5B_RED_SCOPE_LATE_ATTACH=PASS
 M5B_SHARED_SUITE=PASS
 M5B_DB_SUITE=PASS
 M5B_API_SUITE=PASS
