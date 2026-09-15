@@ -716,6 +716,7 @@ export const resources = {
           consolidationNotReady: 'Hồ sơ hợp nhất chưa có đủ bộ hồ sơ đơn vị hiện hành đã phê duyệt.',
           calendarUnavailable: 'Lịch làm việc chưa đủ dữ liệu để tính hạn xử lý.',
           issuanceTargetInvalid: 'Đơn vị phát hành được chọn không thuộc phạm vi hợp lệ của sơ đồ tổ chức.',
+          issuanceScopeMismatch: 'Biểu mẫu kết quả chỉ được phát hành cho đúng đầu mối và quý đã chọn khi tạo biểu mẫu.',
           consolidationMethodUnsupported: 'Không thể phát hành: có đơn vị trong sơ đồ tổ chức dùng phương pháp hợp nhất chưa được hỗ trợ (chỉ hỗ trợ hợp nhất toàn phần).',
         },
       },
@@ -726,6 +727,7 @@ export const resources = {
           registerEmpty: 'Sổ mục tiêu đã phê duyệt chưa có mục tiêu nào.',
           sourceInvalid: 'Dữ liệu nguồn của sổ mục tiêu không hợp lệ.',
           rowCountMismatch: 'Số dòng biểu mẫu kết quả không khớp với sổ mục tiêu.',
+          scopeConflict: 'Phạm vi phát hành của biểu mẫu kết quả đã tồn tại với giá trị khác.',
         },
       },
       export: {

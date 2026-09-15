@@ -51,11 +51,53 @@ interface IssuedPeriodRow {
   has_approved_data: boolean;
 }
 
+export interface IssuanceScopeRecord {
+  readonly tvId: string;
+  readonly tenantId: string;
+  readonly entityId: string;
+  readonly periodId: string;
+}
+
+type QueryExecutor = TideDatabase | Transaction<Database>;
+
+async function readIssuanceScope(
+  executor: QueryExecutor,
+  input: { readonly tenantId: string; readonly tvId: string },
+): Promise<IssuanceScopeRecord | undefined> {
+  const result = await sql<{
+    readonly tv_id: string;
+    readonly tenant_id: string;
+    readonly entity_id: string;
+    readonly period_id: string;
+  }>`
+    SELECT tv_id, tenant_id, entity_id, period_id
+      FROM template_version_issuance_scope
+     WHERE tv_id = ${input.tvId}::uuid
+       AND tenant_id = ${input.tenantId}::uuid
+  `.execute(executor);
+  const row = result.rows[0];
+  return row === undefined
+    ? undefined
+    : {
+      tvId: row.tv_id,
+      tenantId: row.tenant_id,
+      entityId: row.entity_id,
+      periodId: row.period_id,
+    };
+}
+
 export class PostgresIssuanceRepository implements IssuanceRepository {
   constructor(private readonly database: TideDatabase) {}
 
   async getProgress(input: Parameters<IssuanceRepository['getProgress']>[0]) {
     return new PostgresProgressRepository(this.database).getProgress(input);
+  }
+
+  async getIssuanceScope(input: {
+    readonly tenantId: string;
+    readonly tvId: string;
+  }): Promise<IssuanceScopeRecord | undefined> {
+    return readIssuanceScope(this.database, input);
   }
 
   async getPeriods(input: Parameters<IssuanceRepository['getPeriods']>[0]): Promise<IssuancePeriodsResponse> {
@@ -174,6 +216,28 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
           'TEMPLATE_NOT_PUBLISHED',
           `Template version ${input.tvId} is not published.`,
           { tvId: input.tvId, status: templateRow.status },
+        );
+      }
+
+      const issuanceScope = await readIssuanceScope(transaction, {
+        tenantId: input.tenantId,
+        tvId: input.tvId,
+      });
+      if (issuanceScope !== undefined && (
+        input.entityId === undefined
+        || input.entityId !== issuanceScope.entityId
+        || input.periodId !== issuanceScope.periodId
+      )) {
+        throw new IssuanceError(
+          'ISSUANCE_SCOPE_MISMATCH',
+          `Template version ${input.tvId} is scoped to entity ${issuanceScope.entityId} and period ${issuanceScope.periodId}.`,
+          {
+            tvId: input.tvId,
+            scopedEntityId: issuanceScope.entityId,
+            scopedPeriodId: issuanceScope.periodId,
+            entityId: input.entityId ?? null,
+            periodId: input.periodId,
+          },
         );
       }
 

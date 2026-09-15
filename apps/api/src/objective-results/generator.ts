@@ -98,6 +98,15 @@ function band(input: {
   };
 }
 
+export function countObjectiveResultDataRows(document: PublishWorkbookDocument): number {
+  const sheets = document.def?.sheets ?? document.sheets ?? [];
+  return new Set(
+    sheets.flatMap((sheet) => sheet.cells
+      .filter((dataCell) => dataCell.addr.row >= 2)
+      .map((dataCell) => `${sheet.name}:${dataCell.addr.row}`)),
+  ).size;
+}
+
 export function generateObjectiveResultDocument(source: ObjectiveResultSource): {
   readonly document: PublishWorkbookDocument;
   readonly rowCount: number;
@@ -138,14 +147,8 @@ export function generateObjectiveResultDocument(source: ObjectiveResultSource): 
       },
       bands,
     };
-  const sheets = document.def?.sheets ?? document.sheets ?? [];
-  const generatedRows = new Set(
-    sheets.flatMap((sheet) => sheet.cells
-      .filter((dataCell) => dataCell.addr.row >= 2)
-      .map((dataCell) => `${sheet.name}:${dataCell.addr.row}`)),
-  );
   return {
     document,
-    rowCount: generatedRows.size,
+    rowCount: countObjectiveResultDataRows(document),
   };
 }

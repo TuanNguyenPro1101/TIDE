@@ -3,204 +3,185 @@
 ## Outcome
 
 M5b is **PASS** after the corrective round on branch
-codex/m5b-objective-result-generator.
+`codex/m5b-objective-result-generator`. The corrective work closed the two
+remaining evidence gaps: generated `rowCount` is now independently derived
+from emitted document rows, and generated template versions persist an
+immutable entity-plus-quarter issuance scope that the issuance transaction
+enforces.
 
-The implementation now has a real approved-source route, exact stored-source
-validation, recursive quarter-to-month reading, document-derived row counts,
-transactional publication, targeted issuance, occupied quarterly headers, and
-an integrated-browser witness for the issued UNIT form. No migration, new
-dependency, second publisher, automatic issuance, or consolidated result form
-was added.
-
-The planning commit was
-7530d1e27ab1aefbd88a9bde4fd104db1743a3b5. The final handback commit is
-created after this report and is reported from HEAD at handback; nothing is
-pushed or merged.
+The corrective round started from `40d0ded6669369f8c500806c23ecf35f85ecfa15`.
+The final handback commit is reported from `HEAD`; nothing is pushed or
+merged.
 
 ## Scope and rule basis
 
-The round stayed within the version-1 brief, D72/D73, the existing
-BindingService publisher, the existing issuance state machine, tenant-scoped
-repositories, server-side materialisation, immutable published versions,
-i18n-only display text, and the no-target issuance contract. No Ask-first
-boundary was crossed.
+The round stayed within the M5b brief, the existing BindingService publisher,
+the existing issuance state machine, tenant-scoped repositories,
+server-side materialisation, immutable published versions, i18n-only display
+text, and the pre-existing no-target issuance contract. D73 now records the
+narrow founder-approved exception for the append-only
+`template_version_issuance_scope` table and migration `0033`; no other
+core-model boundary was widened.
 
 ## Implementation
 
-- PostgresObjectiveResultRepository reads the approved annual
-  OBJECTIVE_REGISTER projection in one set-based statement. Its recursive
+- `PostgresObjectiveResultRepository` reads the approved annual
+  `OBJECTIVE_REGISTER` projection in one set-based statement. Its recursive
   period tree follows tenant-scoped descendants, so an intermediate QUARTER
   node does not hide MONTH rows.
 - The source reader requires the exact stored tuple/code relationship and all
-  eight stored fields: objective code, owner department, levels 1–3, TCT link,
-  detail, and target text. A present-null TCT row is valid; an absent TCT row
-  is not. DRAFT and empty approved registers still refuse.
-- The generator derives rowCount from the actual emitted document rows. The
-  fixed workbook remains one OBJECTIVES sheet, two heading rows, literal
+  eight stored fields: objective code, owner department, levels 1–3, TCT
+  link, detail, and target text. A present-null TCT row is valid; an absent
+  TCT row is not. DRAFT and empty approved registers still refuse.
+- The generator derives `rowCount` from the actual emitted document rows.
+  The workbook remains one OBJECTIVES sheet with two heading rows, literal
   A:I source values, writable J:R cells, and five bands at J3, M3, P3, Q3,
   and R3. Two source rows expand to exactly 18 bindings.
 - Publication resolves the exact approved source template version and clones
-  its workflow_route inside the existing binding publication transaction,
-  before any target binding writes. Missing or conflicting routes fail closed.
-  Two calls racing on one DRAFT still produce one published version.
-- Issuance accepts an optional entityId; the old no-target path remains the
-  four UNIT rows plus one CONSOLIDATED row. The targeted path issues exactly
-  the requested UNIT and creates no neighbour or consolidated submission.
+  its `workflow_route` inside the existing binding publication transaction,
+  before target binding writes. It records the exact `entity_id` and source
+  quarter `period_id` in the append-only scope table. A second different
+  scope for the same published version fails closed; the same scope is
+  idempotent.
+- Issuance accepts an optional `entityId`. A scoped template rejects a missing
+  entity, a different entity, or a different quarter before period/context or
+  submission writes. The old no-target path remains the four UNIT rows plus
+  one CONSOLIDATED row. The targeted path issues exactly the requested UNIT
+  and creates no neighbour or consolidated submission.
 - XLSX/PDF export checks occupied quarterly header cells before parsing a
-  YYYY-MM code. The SPA likewise leaves literal child-month headers intact
+  `YYYY-MM` code. The SPA likewise leaves literal child-month headers intact
   and does not parse quarter-level offset-zero text bindings as months.
 
-## Verification receipts
+## Corrective verification receipts
 
-The focused and full suites provided these receipts:
+- The migration test proved the new table is present, tenant-scoped, grants
+  `SELECT`/`INSERT` to `tide_app`, and refuses `UPDATE`, `DELETE`, and
+  `TRUNCATE` for that runtime role.
+- The row-count witness used two source rows, removed every cell of the
+  second emitted data row from a copy, and observed source rows `2`, truncated
+  rows `1`, and generated `rowCount` `2`. This is a behaviour fixture, not a
+  constant assertion.
+- Scoped issuance negatives for the same published template covered a
+  neighbour entity, the same entity in another quarter, and a missing entity.
+  Each returned `ISSUANCE_SCOPE_MISMATCH` and left submission and event counts
+  unchanged. A pre-existing different scope returned
+  `OBJECTIVE_RESULT_SCOPE_CONFLICT` and left the target DRAFT.
+- The tenant decoy used a foreign tenant's own template version and scope;
+  looking it up through the local tenant returned no scope, while looking it
+  up through the foreign tenant returned the foreign row. This exercises the
+  tenant predicate rather than relying on an absent decoy.
+- The final full API run emitted two intentionally unreferenced readable
+  file IDs from the publication race and reported
+  `M5B_ORPHAN_FILE_COUNT=2`:
 
-- Source statement count: M5B_SOURCE_STATEMENTS_1=1 and
-  M5B_SOURCE_STATEMENTS_73=1.
-- Generator: two actual document rows, five bands, and 18 bindings.
-- Publish race: one success, one TEMPLATE_VERSION_NOT_DRAFT, 18 persisted
-  bindings, four generated file IDs, and two unreferenced readable orphan
-  file IDs. The final API run emitted:
+      workbook-a0d83099-03f6-4a0d-888a-49941738ee96
+      workbook-34fd22b8-7251-4083-973b-d6095a710075
 
-  M5B_ORPHAN_FILE_IDS=workbook-911e61d5-2563-4983-bf87-58c57d0ea932,workbook-457e6d3d-2f12-458d-ae09-86748229c957
+## Integrated browser and product UAT
 
-  M5B_ORPHAN_FILE_COUNT=2
-- The targeted integration issuance used the real issuance application
-  service and produced one UNIT submission. The foreign-tenant entity and
-  same-tenant outside-entity negatives left submission and event counts
-  unchanged.
-- The quarter export control preserved literal headers in both XLSX and PDF;
-  the monthly empty-header control still injects the derived label.
+The isolated Compose stack was `tide-m5b-final`, with PostgreSQL on host port
+15432; the unrelated `ptsc-postgres` on 5432 was not touched.
+`demo-up.sh` passed on Node `v22.18.0`, applied migration `0033`, and brought
+up the API, web, Keycloak, and MinIO services.
 
-## Integrated browser UAT
+The fresh source workflow was exercised through the product UI. An initially
+unapproved source correctly refused generation. A fresh UNIT_A source was
+then entered with two distinguishable rows, submitted, and approved in the
+UI; the approved source carried pinned snapshot
+`01f62f60-e523-40d8-9bf1-a7e91a03f099`.
 
-The isolated Compose stack used project tide-m5b-review and PostgreSQL host
-port 15432; the unrelated ptsc-postgres on 5432 was not touched.
-demo-up.sh preflight passed on Node v22.18.0, with API, web, Keycloak, and
-MinIO healthy.
+The parent approver then generated `M5B_FINAL_DRAFT` for UNIT_A and Q1. The
+published read-only form showed both source rows. The product HTTP issuance
+path then returned:
 
-As the seeded parent approver, the Codex integrated browser:
+    {"issued":[{"submissionId":"07d58c9b-dfa7-4e6a-a37a-60b5d57f9d03","entityId":"00000000-0000-4000-8000-000000000102","kind":"UNIT","state":"DRAFT","dueAt":"2026-01-09T11:00:00.000Z"}],"skipped":[]}
 
-1. Created an ordinary blank template in the template catalogue.
-2. Selected UNIT_A and Q1 in the existing editor.
-3. Generated the result document and observed the template reload as
-   Đã phát hành · chỉ xem, with the two distinctive static rows and all five
-   bands.
-4. Issued the published template through the product HTTP endpoint with
-   entityId=00000000-0000-4000-8000-000000000102.
-5. Opened the resulting UNIT submission and observed the quarter-period grid:
-   J:L showed the three literal month headers 2026-01, 2026-02, and
-   2026-03 over result cells; M:O showed three status dropdowns; P:R
-   showed the quarter-level milestone, explanation, and evidence columns.
+The database receipt was:
 
-The live identifiers were:
+    07d58c9b-dfa7-4e6a-a37a-60b5d57f9d03 | 00000000-0000-4000-8000-000000000102 | UNIT | DRAFT | 00000000-0000-4000-8000-000000000311 | 00000000-0000-4000-8000-000000000601 | M5B_FINAL_DRAFT
 
-- approved source submission:
-  2b000ad5-142e-4eb5-8b97-5f83fdc02f25;
-- generated target template version:
-  3cfe6d90-4591-46e7-b3ab-fd6f9a422f17;
-- issued UNIT submission:
-  c3b599c2-1c18-41fb-bf34-3eabf0aabe6b.
+The persisted scope was:
 
-The database receipt for that target/quarter/scenario was exactly:
+    e88eb9e8-3047-4f2e-bab0-b48e1c44c065 | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000102 | 00000000-0000-4000-8000-000000000311
 
-    c3b599c2-1c18-41fb-bf34-3eabf0aabe6b  00000000-0000-4000-8000-000000000102  UNIT  DRAFT
+The final counts were `target_units=1`, `neighbour_units=0`, and
+`consolidated=0`. The current Codex task is
+`01a09ab3-28f7-7561-bde7-73d540a9a420`; its fresh CUA captures are named:
 
-There was no CONSOLIDATED row and no neighbour entity row. Three distinct
-integrated-browser captures were made for the blank editor, the published
-read-only template, and the opened issued form. The wide opened form was
-captured at the two horizontal positions needed to show both the J:O
-month/status band and P:R quarter-level text band.
+- `M5B_FINAL_CAPTURE_01_BLANK_DRAFT` — ordinary blank draft editor.
+- `M5B_FINAL_CAPTURE_02_PUBLISHED_TWO_ROWS` — published read-only form with
+  the two source rows.
+- `M5B_FINAL_CAPTURE_03_ISSUED_UNIT_J_TO_O` — J:O result/month and status
+  columns, with 2026-01/02/03 visible.
+- `M5B_FINAL_CAPTURE_04_ISSUED_UNIT_P_TO_R` — P:R milestone, explanation,
+  and evidence columns.
 
-One live preparation attempt intentionally omitted the nullable TCT row from
-the second source record; the real UI refused it with
-Dữ liệu nguồn của sổ mục tiêu không hợp lệ. The isolated demo was reset and
-the source was prepared again with both TCT rows present, preserving the
-exact-eight-field guard rather than weakening it.
-
-The first browser attempt also exposed the SPA quarter parser defect:
-Invalid period code: 2026-Q1. The quarter regression test failed before the
-fix, passed after the fix, the web image was rebuilt, and the reloaded browser
-opened the submission with no new quarter-parser error.
+The captures were made in the fresh CUA tab for this round. No Playwright
+evidence or prior-round screenshots are used for this UAT claim. One earlier
+in-app browser tab crashed during a combined selector attempt; it was
+abandoned, and the fresh tab completed the workflow and all four named
+captures. Browser Use would not close that crashed `data:` tab because of its
+URL policy; this did not leave a product process or Compose resource running.
 
 ## Watched-red evidence
 
 Every required watched break reddened its discriminating fixture and was
 restored:
 
-- M5B_RED_RESULT_INDICATOR=PASS: a NULL indicator dimension hit the real
+- `M5B_RED_RESULT_INDICATOR=PASS`: a NULL indicator dimension hit the real
   Postgres constraint.
-- M5B_RED_SOURCE_ENTITY=PASS: removing only the record entity predicate
+- `M5B_RED_SOURCE_ENTITY=PASS`: removing only the record entity predicate
   admitted the distinguishable foreign-entity row.
-- M5B_RED_SOURCE_APPROVAL=PASS: removing only the approved-submission
+- `M5B_RED_SOURCE_APPROVAL=PASS`: removing only the approved-submission
   predicate admitted the DRAFT-with-record decoy.
-- M5B_RED_TUPLE_AXIS=PASS: replacing ROW tuple values with the first tuple
+- `M5B_RED_TUPLE_AXIS=PASS`: replacing ROW tuple values with the first tuple
   failed the exact second-tuple expectation.
-- M5B_RED_PERIOD_GRAIN=PASS: removing periodGrain broke the exact MONTH
+- `M5B_RED_PERIOD_GRAIN=PASS`: removing `periodGrain` broke the exact MONTH
   binding expansion.
-- M5B_RED_TARGETED_ISSUANCE=PASS: removing only the target filter returned
+- `M5B_RED_TARGETED_ISSUANCE=PASS`: removing only the target filter returned
   the old multi-target result.
-- M5B_RED_UI_JOIN=PASS: removing the generation click API call failed the
+- `M5B_RED_UI_JOIN=PASS`: removing the generation click API call failed the
   exact POST interaction assertion.
-- M5B_RED_QUARTER_EXPORT=PASS: restoring parse-before-occupancy failed the
+- `M5B_RED_QUARTER_EXPORT=PASS`: restoring parse-before-occupancy failed the
   occupied 2026-Q1 export control.
 
-The corrective fixtures also proved document-derived row counting, nested
-MONTH descendants, stored-code equality, present-versus-absent nullable TCT,
-route fail-closed behavior, file orphan accounting, and foreign-tenant
-issuance non-writes.
+The corrective fixtures additionally prove document-derived row counting,
+nested MONTH descendants, stored-code equality, present-versus-absent
+nullable TCT, route fail-closed behaviour, file orphan accounting, exact
+entity-plus-quarter scope, and foreign-tenant non-writes.
 
 ## Gates
 
 Fresh final gates:
 
-- pnpm -F @tide/shared test: 20 tests passed.
-- DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:15432/tide pnpm -F @tide/db test: 6 files, 115 tests passed.
-- DATABASE_URL=postgresql://tide:tide_dev_password@127.0.0.1:15432/tide pnpm -F api test: 90 files, 473 tests passed.
-- pnpm -F web test: 21 files, 133 tests passed.
-- pnpm lint: passed.
-- pnpm typecheck: passed.
-- pnpm migration-check: passed.
-- API and web production image builds passed; the rebuilt web image was used
-  by the integrated browser.
+- `pnpm -F @tide/shared test`: 20 tests passed.
+- `pnpm -F @tide/db test`: 6 files, 117 tests passed.
+- `pnpm -F api test`: 90 files, 476 tests passed.
+- `pnpm -F web test`: 21 files, 133 tests passed.
+- `pnpm lint`: passed.
+- `pnpm typecheck`: passed.
+- `pnpm migration-check`: passed for 33 migrations.
+- API and web production image builds passed through `demo-up.sh`; the
+  rebuilt images served the integrated UAT.
 
-Not run because they are outside this brief: licence-check, dep-check,
-the k3d deploy/delivery-test.sh, and a full top-level pnpm test.
-
-## Rulings
-
-- Keep result labels in one API labels module. The cost if wrong is a visible
-  mismatch in a published form; centralising them makes the mismatch
-  testable.
-- Read the projected objective collection and stored tuple axes, not workbook
-  coordinates. The cost if wrong is a plausible but semantically incorrect
-  measure/objective pairing.
-- Require an approved register and distinguishable source rows. Identical
-  decoys would not detect a removed tenant/entity predicate.
-- Clone the approved source route inside the existing publication transaction.
-  A second publisher or a route invented by authoring would change workflow
-  semantics outside M5b.
-- Preserve the existing no-target issuance arm and add only the explicit
-  entity target. The cost of changing the old arm is regression of the
-  four-UNIT-plus-CONSOLIDATED contract.
-- For a non-month period code, do not invent derived month captions for
-  quarter-level offset-zero bindings. The generated workbook already owns its
-  child-month literals.
+Not run because they are outside this brief: `licence-check`, `dep-check`,
+the k3d `deploy/delivery-test.sh`, and a full top-level `pnpm test`. The
+production image build was run against the corrective source before the final
+commit; the final report-only edit does not alter those code paths.
 
 ## Cleanup and Git
 
-The custom tide-m5b-review project was disposed with its scoped project name,
-including its volumes and built images. The failed duplicate
-tide-m5b-objective-result attempt was checked and removed. The stale headed
-Playwright daemon and its isolated Chrome helper tree rooted in this worktree
-were stopped. The final worktree stray-process check reports only the active
-Codex/CUA control-plane processes inherited by the desktop task; no dev
-server, pg-boss worker, or product process remains. Those control-plane
-processes were left intact because killing them would terminate the current
-Codex task. The unrelated ptsc-postgres container was left running. No push
-or merge was attempted.
+The `tide-m5b-final` Compose project was disposed with its scoped volumes,
+network, and locally built images. The unrelated `ptsc-postgres` container on
+5432 was left running. `tools/agent/stray-processes.sh "$PWD"` reported:
+
+    no stray processes rooted in /Users/zik/.codex/worktrees/cd98/TIDE
+
+No push or merge was attempted. The worktree is handed back with the final
+commit below and no uncommitted changes.
 
 M5B_OUTCOME=PASS
-M5B_BASE_SHA=7530d1e27ab1aefbd88a9bde4fd104db1743a3b5
+M5B_BASE_SHA=40d0ded6669369f8c500806c23ecf35f85ecfa15
 M5B_RESULT_INDICATORS=PASS
 M5B_SOURCE_READER=PASS
 M5B_SOURCE_STATEMENTS_1=1

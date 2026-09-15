@@ -1,7 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { objectiveResultResponseSchema, type ObjectiveResultRequest, type ObjectiveResultResponse } from '@tide/shared';
 
-import { BindingError, WorkflowRouteCopyError } from '../binding/binding.errors';
+import {
+  BindingError,
+  IssuanceScopeConflictError,
+  WorkflowRouteCopyError,
+} from '../binding/binding.errors';
 import { BindingService } from '../binding/binding.service';
 import type { WorkbookFileStore } from '../binding/types';
 import { assertParentApprover } from '../authorization/authorization';
@@ -74,11 +78,22 @@ export class ObjectiveResultApplicationService {
         workbook: generated.document,
         publishedBy: context.actor.userId,
         workflowRouteSourceTvId: source.sourceTemplateVersionId,
+        issuanceScope: {
+          entityId: input.entityId,
+          periodId: source.quarter.periodId,
+        },
       });
     } catch (error) {
       if (error instanceof WorkflowRouteCopyError) {
         throw new ObjectiveResultError(
           'OBJECTIVE_RESULT_SOURCE_INVALID',
+          error.message,
+          error.params,
+        );
+      }
+      if (error instanceof IssuanceScopeConflictError) {
+        throw new ObjectiveResultError(
+          'OBJECTIVE_RESULT_SCOPE_CONFLICT',
           error.message,
           error.params,
         );

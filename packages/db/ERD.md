@@ -31,7 +31,7 @@ them and watching the tests go red.
 Visual version for review: published as an artifact (Vietnamese).
 Rules that govern it: `packages/db/AGENTS.md`. Rationale: `founder docs/ENGINEERING-DECISIONS.md` §4.
 
-36 tables. `tenant_id` on every one of them (rule #2, D11).
+37 tables. `tenant_id` on every one of them (rule #2, D11).
 
 ---
 
@@ -190,6 +190,7 @@ puts the opening-balance row at ten different addresses across eight sheets.
 |---|---|---|
 | `template` | `template_id` PK, `code`, `name` | |
 | `template_version` | `tv_id` PK, `template_id`, `version_no`, `status`, `workbook_file_id`, `published_at`, `published_by` | |
+| `template_version_issuance_scope` | `tv_id` PK, `tenant_id`, `entity_id`, `period_id` | M5b/D73 generated result versions are immutable and may be issued only to the selected entity and quarter; runtime role has SELECT/INSERT only |
 | `cell_binding` | `binding_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `direction`, `indicator_id`, `dim_tuple_id`, `period_offset`, `period_grain`, `entity_scope`, `input_mode`, `source_type`, `component_key` | D10, D8, **D50**, **D72** |
 | `platform_call` | `call_id` PK, `tv_id`, `sheet_name`, `cell_ref`, `fn_name`, `args_json`, `call_key` | Extracted at publish. What the resolver batch-queries, and where D40 is enforced |
 | `template_issue` | `issue_id` PK, `tv_id`, `severity`, `code`, `sheet_name`, `cell_ref`, `message_key`, `params` | Validator output at design time. `message_key`, not a string (D29) |

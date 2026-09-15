@@ -17,6 +17,8 @@ const TEMPLATE_ID = '00000000-0000-4000-8000-00000000f301';
 const VERSION_ID = '00000000-0000-4000-8000-00000000f302';
 const CONCURRENT_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f303';
 const CONCURRENT_VERSION_ID = '00000000-0000-4000-8000-00000000f304';
+const SCOPED_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f308';
+const SCOPED_VERSION_ID = '00000000-0000-4000-8000-00000000f309';
 const INVALID_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f305';
 const INVALID_VERSION_ID = '00000000-0000-4000-8000-00000000f306';
 const CONFLICT_ROUTE_ID = '00000000-0000-4000-8000-00000000f307';
@@ -31,6 +33,11 @@ const TUPLE_IDS = [
   '00000000-0000-4000-8000-00000000f332',
 ] as const;
 const OBJECTIVE_MEMBER_ID = '00000000-0000-4000-8000-00000000f341';
+const FOREIGN_TENANT_ID = '00000000-0000-4000-8000-00000000f351';
+const FOREIGN_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f352';
+const FOREIGN_VERSION_ID = '00000000-0000-4000-8000-00000000f353';
+const FOREIGN_ENTITY_ID = '00000000-0000-4000-8000-00000000f354';
+const FOREIGN_PERIOD_ID = '00000000-0000-4000-8000-00000000f355';
 const ENTITY_ID = SEED_IDS.unitA;
 const QUARTER_ID = SEED_IDS.quarters[0];
 
@@ -257,6 +264,7 @@ describe('objective result generation and publishing', () => {
     fileStore = new RecordingWorkbookFileStore();
     await insertDraftTemplate(testDatabase.database, TEMPLATE_ID, VERSION_ID, 'M5B_RESULT');
     await insertDraftTemplate(testDatabase.database, CONCURRENT_TEMPLATE_ID, CONCURRENT_VERSION_ID, 'M5B_CONCURRENT');
+    await insertDraftTemplate(testDatabase.database, SCOPED_TEMPLATE_ID, SCOPED_VERSION_ID, 'M5B_SCOPED');
     await insertDraftTemplate(testDatabase.database, INVALID_TEMPLATE_ID, INVALID_VERSION_ID, 'M5B_INVALID');
     await insertApprovedRegister(testDatabase.database);
     await insertTuple(testDatabase.database, TUPLE_IDS[0], SEED_IDS.dimensionMembers.objectiveMeasure[0]);
@@ -331,6 +339,13 @@ describe('objective result generation and publishing', () => {
        ORDER BY step_no
     `.execute(testDatabase.database);
     expect(targetRoutes.rows).toEqual(sourceRoutes.rows);
+    const scope = await sql<{ readonly entity_id: string; readonly period_id: string }>`
+      SELECT entity_id::text, period_id::text
+        FROM template_version_issuance_scope
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND tv_id = ${uuid(VERSION_ID)}
+    `.execute(testDatabase.database);
+    expect(scope.rows).toEqual([{ entity_id: ENTITY_ID, period_id: QUARTER_ID }]);
 
     const issued = await issuanceApplicationFor(testDatabase.database).issue({
       tvId: VERSION_ID,
@@ -363,6 +378,125 @@ describe('objective result generation and publishing', () => {
       .getTemplateVersion(INVALID_VERSION_ID)).resolves.toMatchObject({ status: 'DRAFT' });
   });
 
+  it('keeps a generated template bound to its owner and quarter for issuance', async () => {
+    await application.generateAndPublish(SCOPED_VERSION_ID, {
+      entityId: ENTITY_ID,
+      quarterPeriodId: QUARTER_ID,
+    });
+
+    const issue = (input: {
+      readonly entityId?: string;
+      readonly periodId: string;
+    }) => issuanceApplicationFor(testDatabase.database).issue({
+      tvId: SCOPED_VERSION_ID,
+      periodId: input.periodId,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      ...(input.entityId === undefined ? {} : { entityId: input.entityId }),
+    });
+
+    await expect(issue({ entityId: ENTITY_ID, periodId: QUARTER_ID })).resolves.toMatchObject({
+      issued: [expect.objectContaining({ entityId: ENTITY_ID, kind: 'UNIT' })],
+    });
+    const beforeMismatch = await sql<{ readonly submissions: string; readonly events: string }>`
+      SELECT
+        (SELECT count(*) FROM submission
+          WHERE tenant_id = ${uuid(SEED_IDS.tenant)} AND tv_id = ${uuid(SCOPED_VERSION_ID)})::text AS submissions,
+        (SELECT count(*) FROM submission_event
+          WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+            AND submission_id IN (SELECT submission_id FROM submission WHERE tv_id = ${uuid(SCOPED_VERSION_ID)}))::text AS events
+    `.execute(testDatabase.database);
+
+    await expect(issue({ entityId: SEED_IDS.unitB, periodId: QUARTER_ID }))
+      .rejects.toMatchObject({ code: 'ISSUANCE_SCOPE_MISMATCH' });
+    await expect(issue({ entityId: ENTITY_ID, periodId: SEED_IDS.quarters[1] }))
+      .rejects.toMatchObject({ code: 'ISSUANCE_SCOPE_MISMATCH' });
+    await expect(issue({ periodId: QUARTER_ID }))
+      .rejects.toMatchObject({ code: 'ISSUANCE_SCOPE_MISMATCH' });
+
+    const afterMismatch = await sql<{ readonly submissions: string; readonly events: string }>`
+      SELECT
+        (SELECT count(*) FROM submission
+          WHERE tenant_id = ${uuid(SEED_IDS.tenant)} AND tv_id = ${uuid(SCOPED_VERSION_ID)})::text AS submissions,
+        (SELECT count(*) FROM submission_event
+          WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+            AND submission_id IN (SELECT submission_id FROM submission WHERE tv_id = ${uuid(SCOPED_VERSION_ID)}))::text AS events
+    `.execute(testDatabase.database);
+    expect(afterMismatch.rows).toEqual(beforeMismatch.rows);
+  });
+
+  it('fails closed when the target already has a different persisted scope', async () => {
+    await sql`
+      INSERT INTO template_version_issuance_scope (tv_id, tenant_id, entity_id, period_id)
+      VALUES (${uuid(INVALID_VERSION_ID)}, ${uuid(SEED_IDS.tenant)},
+              ${uuid(SEED_IDS.unitB)}, ${uuid(SEED_IDS.quarters[1])})
+    `.execute(testDatabase.database);
+    try {
+      await expect(application.generateAndPublish(INVALID_VERSION_ID, {
+        entityId: ENTITY_ID,
+        quarterPeriodId: QUARTER_ID,
+      })).rejects.toMatchObject({ code: 'OBJECTIVE_RESULT_SCOPE_CONFLICT' });
+      await expect(PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant)
+        .getTemplateVersion(INVALID_VERSION_ID)).resolves.toMatchObject({ status: 'DRAFT' });
+    } finally {
+      await sql`
+        DELETE FROM template_version_issuance_scope
+         WHERE tv_id = ${uuid(INVALID_VERSION_ID)}
+           AND tenant_id = ${uuid(SEED_IDS.tenant)}
+      `.execute(testDatabase.database);
+    }
+  });
+
+  it('does not read a foreign-tenant scope decoy without the tenant predicate', async () => {
+    await sql`
+      INSERT INTO tenant (tenant_id, code, name)
+      VALUES (${uuid(FOREIGN_TENANT_ID)}, 'M5B_FOREIGN_TENANT', 'M5b foreign tenant')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO entity (entity_id, tenant_id, code, name, entity_type, valid_from)
+      VALUES (${uuid(FOREIGN_ENTITY_ID)}, ${uuid(FOREIGN_TENANT_ID)}, 'M5B_FOREIGN_ENTITY',
+              'M5b foreign entity', 'MEMBER_UNIT', DATE '2026-01-01')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO period (period_id, tenant_id, grain, code, start_date, end_date, fiscal_year)
+      VALUES (${uuid(FOREIGN_PERIOD_ID)}, ${uuid(FOREIGN_TENANT_ID)}, 'QUARTER', '2026-Q1',
+              DATE '2026-01-01', DATE '2026-03-31', 2026)
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO template (template_id, tenant_id, code, name)
+      VALUES (${uuid(FOREIGN_TEMPLATE_ID)}, ${uuid(FOREIGN_TENANT_ID)}, 'M5B_FOREIGN_TEMPLATE',
+              'M5b foreign template')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO template_version (
+        tv_id, template_id, tenant_id, version_no, status,
+        workbook_file_id, published_at, published_by
+      )
+      VALUES (${uuid(FOREIGN_VERSION_ID)}, ${uuid(FOREIGN_TEMPLATE_ID)},
+              ${uuid(FOREIGN_TENANT_ID)}, 1, 'PUBLISHED', 'foreign-workbook',
+              TIMESTAMPTZ '2026-01-01 00:00:00+00', 'foreign-publisher')
+    `.execute(testDatabase.database);
+    await sql`
+      INSERT INTO template_version_issuance_scope (tv_id, tenant_id, entity_id, period_id)
+      VALUES (${uuid(FOREIGN_VERSION_ID)}, ${uuid(FOREIGN_TENANT_ID)},
+              ${uuid(FOREIGN_ENTITY_ID)}, ${uuid(FOREIGN_PERIOD_ID)})
+    `.execute(testDatabase.database);
+
+    const repository = new PostgresIssuanceRepository(testDatabase.database);
+    await expect(repository.getIssuanceScope({
+      tenantId: SEED_IDS.tenant,
+      tvId: FOREIGN_VERSION_ID,
+    })).resolves.toBeUndefined();
+    await expect(repository.getIssuanceScope({
+      tenantId: FOREIGN_TENANT_ID,
+      tvId: FOREIGN_VERSION_ID,
+    })).resolves.toMatchObject({
+      tenantId: FOREIGN_TENANT_ID,
+      entityId: FOREIGN_ENTITY_ID,
+      periodId: FOREIGN_PERIOD_ID,
+    });
+  });
+
   it('publishes at most once when two calls race on the same draft', async () => {
     const beforeFiles = fileStore.writtenFileIds.length;
     const barrier = barrierApplicationFor(testDatabase.database, fileStore);
@@ -379,6 +513,13 @@ describe('objective result generation and publishing', () => {
     await expect(repository.getBindings(CONCURRENT_VERSION_ID, SEED_IDS.tenant)).resolves.toHaveLength(18);
     const version = await repository.getTemplateVersion(CONCURRENT_VERSION_ID);
     expect(version).toMatchObject({ status: 'PUBLISHED' });
+    const scope = await sql<{ readonly entity_id: string; readonly period_id: string }>`
+      SELECT entity_id::text, period_id::text
+        FROM template_version_issuance_scope
+       WHERE tenant_id = ${uuid(SEED_IDS.tenant)}
+         AND tv_id = ${uuid(CONCURRENT_VERSION_ID)}
+    `.execute(testDatabase.database);
+    expect(scope.rows).toEqual([{ entity_id: ENTITY_ID, period_id: QUARTER_ID }]);
     const raceFileIds = fileStore.writtenFileIds.slice(beforeFiles);
     expect(raceFileIds).toHaveLength(4);
     const referencedFileIds = new Set([version!.workbookFileId, version!.authoredDocumentFileId]);

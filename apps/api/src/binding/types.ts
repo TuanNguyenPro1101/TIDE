@@ -64,6 +64,11 @@ export interface PublishInput {
   readonly publishedAt?: Date;
   /** M5b only: copy the approved objective-register workflow into this draft. */
   readonly workflowRouteSourceTvId?: string;
+  /** M5b/D73 only: persist the entity and quarter this published version owns. */
+  readonly issuanceScope?: {
+    readonly entityId: string;
+    readonly periodId: string;
+  };
 }
 
 export interface MaterialiseInput {
@@ -326,6 +331,13 @@ export interface BindingRepository {
     readonly sourceTvId: string;
     readonly targetTvId: string;
     readonly tenantId: string;
+  }): Promise<void>;
+  /** Optional narrow issuance scope write used by objective-result generation. */
+  insertIssuanceScope?(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
   }): Promise<void>;
   publishTemplateVersion(input: {
     readonly tvId: string;

@@ -24,7 +24,7 @@ import type {
   SubmissionOverlay,
   TemplateVersionRecord,
 } from '../binding/types';
-import { WorkflowRouteCopyError } from '../binding/binding.errors';
+import { IssuanceScopeConflictError, WorkflowRouteCopyError } from '../binding/binding.errors';
 import { periodCoordinateCtes } from './period-coordinate';
 import { periodAggregateSql, periodScopeCte } from './period-rollup';
 
@@ -1100,6 +1100,42 @@ export class PostgresBindingRepository implements BindingRepository {
       message_key: issue.messageKey,
       params: JSON.stringify(issue.params) as never,
     }))).execute();
+  }
+
+  async insertIssuanceScope(input: {
+    readonly tvId: string;
+    readonly tenantId: string;
+    readonly entityId: string;
+    readonly periodId: string;
+  }): Promise<void> {
+    if (this.tenantId !== input.tenantId) {
+      throw new Error('Issuance scope must use the repository tenant.');
+    }
+    const existing = await this.db
+      .selectFrom('template_version_issuance_scope')
+      .select(['entity_id', 'period_id'])
+      .where('tv_id', '=', input.tvId)
+      .where('tenant_id', '=', input.tenantId)
+      .executeTakeFirst();
+    if (existing !== undefined) {
+      if (existing.entity_id === input.entityId && existing.period_id === input.periodId) return;
+      throw new IssuanceScopeConflictError(
+        'The target template version already has a different issuance scope.',
+        {
+          tvId: input.tvId,
+          existingEntityId: existing.entity_id,
+          existingPeriodId: existing.period_id,
+          entityId: input.entityId,
+          periodId: input.periodId,
+        },
+      );
+    }
+    await this.db.insertInto('template_version_issuance_scope').values({
+      tv_id: input.tvId,
+      tenant_id: input.tenantId,
+      entity_id: input.entityId,
+      period_id: input.periodId,
+    }).execute();
   }
 
   async copyWorkflowRoute(input: {

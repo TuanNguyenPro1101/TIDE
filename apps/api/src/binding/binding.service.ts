@@ -741,6 +741,17 @@ export class BindingService {
           tenantId: version.tenantId,
         });
       }
+      if (input.issuanceScope !== undefined) {
+        if (!transaction.insertIssuanceScope) {
+          throw new Error('The binding repository cannot persist an issuance scope.');
+        }
+        await transaction.insertIssuanceScope({
+          tvId: input.tvId,
+          tenantId: version.tenantId,
+          entityId: input.issuanceScope.entityId,
+          periodId: input.issuanceScope.periodId,
+        });
+      }
       await transaction.clearPublishedRows(input.tvId, version.tenantId);
       await transaction.insertIndicatorComponents(componentsToRegister);
       await transaction.insertBindings(validBindings);

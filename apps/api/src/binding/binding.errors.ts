@@ -35,3 +35,13 @@ export class WorkflowRouteCopyError extends Error {
     this.name = 'WorkflowRouteCopyError';
   }
 }
+
+export class IssuanceScopeConflictError extends Error {
+  constructor(
+    message: string,
+    readonly params: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+    this.name = 'IssuanceScopeConflictError';
+  }
+}

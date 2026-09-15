@@ -231,6 +231,13 @@ export interface TemplateVersionTable {
   published_by: string | null;
 }
 
+export interface TemplateVersionIssuanceScopeTable {
+  tv_id: string;
+  tenant_id: string;
+  entity_id: string;
+  period_id: string;
+}
+
 /**
  * D50 — `source_type` and `component_key` are both NULL, meaning "the whole
  * cell", or both set, meaning one component. The database enforces the pair;
@@ -465,6 +472,7 @@ export interface Database {
   fx_rate: FxRateTable;
   template: TemplateTable;
   template_version: TemplateVersionTable;
+  template_version_issuance_scope: TemplateVersionIssuanceScopeTable;
   cell_binding: CellBindingTable;
   platform_call: PlatformCallTable;
   template_issue: TemplateIssueTable;
@@ -482,7 +490,7 @@ export interface Database {
 /** Names of everything declared above, for the drift test to iterate. */
 export const DECLARED_RELATIONS = [
   'tenant', 'entity', 'hierarchy_version', 'entity_edge', 'app_user', 'period', 'working_calendar', 'indicator', 'indicator_component', 'scenario', 'dim_tuple', 'currency', 'fx_rate',
-  'template', 'template_version', 'cell_binding', 'platform_call', 'template_issue',
+  'template', 'template_version', 'template_version_issuance_scope', 'cell_binding', 'platform_call', 'template_issue',
   'dim_tuple_member', 'dimension_member', 'record', 'record_value',
   'submission', 'submission_cell_value', 'derivation_snapshot', 'fact_value',
   'approval', 'submission_event', 'audit_log',

@@ -3,7 +3,7 @@ import { parseA1 } from '@tide/calc-engine';
 
 import type { ObjectiveResultSource } from '../src/data/objective-result.repository';
 import { expandBindingBands } from '../src/binding/bands';
-import { generateObjectiveResultDocument } from '../src/objective-results/generator';
+import { countObjectiveResultDataRows, generateObjectiveResultDocument } from '../src/objective-results/generator';
 
 const IDS = {
   entity: '00000000-0000-4000-8000-00000000f101',
@@ -105,14 +105,20 @@ describe('objective result document generator', () => {
   it('derives rowCount from the rows actually present in the generated document', () => {
     const generated = generateObjectiveResultDocument(SOURCE);
     const sheet = generated.document.def?.sheets[0] ?? generated.document.sheets?.[0];
-    const generatedRows = new Set(
-      (sheet?.cells ?? [])
-        .filter((cell) => cell.addr.row >= 2)
-        .map((cell) => cell.addr.row),
-    );
+    const truncated = {
+      ...generated.document,
+      def: {
+        ...generated.document.def!,
+        sheets: [{
+          ...sheet!,
+          cells: sheet!.cells.filter((cell) => cell.addr.row !== 3),
+        }],
+      },
+    };
 
-    expect(generatedRows.size).toBe(2);
-    expect(generated.rowCount).toBe(generatedRows.size);
+    expect(SOURCE.rows).toHaveLength(2);
+    expect(countObjectiveResultDataRows(truncated)).toBe(1);
+    expect(generated.rowCount).toBe(2);
   });
 
   it('creates five bands, real month labels, and exact tuple axes', () => {

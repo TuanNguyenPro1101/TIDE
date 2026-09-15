@@ -1164,6 +1164,66 @@ describe('M1b — a MEMBER indicator names its vocabulary', () => {
   });
 });
 
+describe('M5b — objective result issuance scope', () => {
+  it('stores one tenant-safe immutable scope row with runtime insert/read grants', async () => {
+    const { rows } = await pool.query<{
+      column_name: string;
+      is_nullable: string;
+      data_type: string;
+    }>(
+      `SELECT column_name, is_nullable, data_type
+         FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'template_version_issuance_scope'
+        ORDER BY ordinal_position`,
+    );
+    expect(rows).toEqual([
+      { column_name: 'tv_id', is_nullable: 'NO', data_type: 'uuid' },
+      { column_name: 'tenant_id', is_nullable: 'NO', data_type: 'uuid' },
+      { column_name: 'entity_id', is_nullable: 'NO', data_type: 'uuid' },
+      { column_name: 'period_id', is_nullable: 'NO', data_type: 'uuid' },
+    ]);
+
+    const { rows: [privileges] } = await pool.query<{
+      select_allowed: boolean;
+      insert_allowed: boolean;
+      update_allowed: boolean;
+      delete_allowed: boolean;
+      truncate_allowed: boolean;
+    }>(
+      `SELECT
+         has_table_privilege('tide_app', 'template_version_issuance_scope', 'SELECT') AS select_allowed,
+         has_table_privilege('tide_app', 'template_version_issuance_scope', 'INSERT') AS insert_allowed,
+         has_table_privilege('tide_app', 'template_version_issuance_scope', 'UPDATE') AS update_allowed,
+         has_table_privilege('tide_app', 'template_version_issuance_scope', 'DELETE') AS delete_allowed,
+         has_table_privilege('tide_app', 'template_version_issuance_scope', 'TRUNCATE') AS truncate_allowed`,
+    );
+    expect(privileges).toEqual({
+      select_allowed: true,
+      insert_allowed: true,
+      update_allowed: false,
+      delete_allowed: false,
+      truncate_allowed: false,
+    });
+
+    const client = await pool.connect();
+    try {
+      await client.query('SET ROLE tide_app');
+      await expect(client.query('SELECT 1 FROM template_version_issuance_scope')).resolves.toBeDefined();
+      await expect(client.query(
+        'UPDATE template_version_issuance_scope SET entity_id = entity_id',
+      )).rejects.toThrow(/permission denied/i);
+      await expect(client.query('DELETE FROM template_version_issuance_scope'))
+        .rejects.toThrow(/permission denied/i);
+      await expect(client.query('TRUNCATE template_version_issuance_scope'))
+        .rejects.toThrow(/permission denied/i);
+    } finally {
+      await client.query('RESET ROLE');
+      client.release();
+    }
+  });
+});
+
 describe('rollback', () => {
   it('rolls every migration back and applies them again', async () => {
     // A `-- down` that has never run is not a rollback. Every migration in

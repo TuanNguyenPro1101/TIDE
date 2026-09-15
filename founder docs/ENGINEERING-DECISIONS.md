@@ -1230,8 +1230,21 @@ cho mọi đơn vị là dữ liệu sai, không phải một phiên bản nhỏ
   issuance là hai hành động có thể retry riêng, không giả vờ là một transaction
   xuyên qua file store và PostgreSQL.
 - M5b vì vậy có hai vùng phải review từng dòng: `packages/db/src/seed.ts` và
-  `apps/api/src/data/`. Không migration, không đổi state machine duyệt, không
-  đụng consolidation hay report.
+  `apps/api/src/data/`. Không đổi state machine duyệt, không đụng consolidation
+  hay report. Ruling ban đầu "không migration" chỉ giữ nguyên cho pass đầu của
+  M5b; nó không thể đóng lỗ hổng issuance được phát hiện sau UAT.
+
+**Bổ sung CTO/founder ngày 2026-09-15 — scope phát hành phải được lưu, không
+được suy ra từ bộ nhớ tiến trình.** M5b được phép thêm đúng một quan hệ
+`template_version_issuance_scope(tv_id, tenant_id, entity_id, period_id)` trong
+migration mới. Publisher ghi đúng một dòng scope trong cùng transaction với
+route, binding và trạng thái `PUBLISHED`; row là append-only đối với
+`tide_app` (chỉ `SELECT` và `INSERT`). Issuance của template có scope bắt buộc
+`entityId` và `periodId` trùng tuyệt đối; thiếu scope thì hành vi generic cũ
+giữ nguyên. Foreign key ghép tenant là control, không dùng template code,
+workbook JSON, `audit_log`, hay `template_issue` để mang scope. Đây là ngoại lệ
+hẹp duy nhất đối với ràng buộc không migration của pass đầu; migration `0033`
+và `ERD.md` là nguồn chuẩn của shape này.
 
 **Giá phải trả:** M5b lớn hơn một pure generator, nhưng kết quả có người dùng,
 nguồn được chứng minh đã duyệt, và template riêng không thể bị phát nhầm cho 26

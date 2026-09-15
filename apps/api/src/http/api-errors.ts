@@ -73,6 +73,7 @@ const ISSUANCE_ERROR_DEFINITIONS: Readonly<Record<IssuanceError['code'], ErrorDe
   TEMPLATE_NOT_PUBLISHED: { status: HttpStatus.CONFLICT, messageKey: 'binding.error.templateNotPublished' },
   ISSUANCE_NOT_FOUND: { status: HttpStatus.NOT_FOUND, messageKey: 'submission.error.notFound' },
   ISSUANCE_TARGET_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.issuanceTargetInvalid' },
+  ISSUANCE_SCOPE_MISMATCH: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.issuanceScopeMismatch' },
   CALENDAR_UNAVAILABLE: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.calendarUnavailable' },
   // 422, not 400: the request is well-formed, the org data behind it is not.
   CONSOLIDATION_METHOD_UNSUPPORTED: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'submission.error.consolidationMethodUnsupported' },
@@ -84,6 +85,7 @@ const OBJECTIVE_RESULT_ERROR_DEFINITIONS: Readonly<Record<ObjectiveResultError['
   OBJECTIVE_REGISTER_EMPTY: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.registerEmpty' },
   OBJECTIVE_RESULT_SOURCE_INVALID: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.sourceInvalid' },
   OBJECTIVE_RESULT_ROW_COUNT_MISMATCH: { status: HttpStatus.UNPROCESSABLE_ENTITY, messageKey: 'objectiveResult.error.rowCountMismatch' },
+  OBJECTIVE_RESULT_SCOPE_CONFLICT: { status: HttpStatus.CONFLICT, messageKey: 'objectiveResult.error.scopeConflict' },
 };
 
 function body(code: string, messageKey: string, params: Readonly<Record<string, unknown>> = {}) {
