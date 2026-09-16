@@ -88,6 +88,7 @@ describe('the application boots with its routes mounted', () => {
       'POST /template-versions/:tvId/publish',
       'POST /template-versions/:tvId/objective-result',
       'POST /templates/:templateId/versions',
+      'GET /reports/objectives',
     ]));
   }, 30_000);
 });

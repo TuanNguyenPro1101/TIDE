@@ -8,6 +8,7 @@ export * from './cell-history';
 export * from './component-registry';
 export * from './errors';
 export * from './opening-balance';
+export * from './objective-report';
 export * from './period-cycle';
 export * from './liquidity-report';
 export * from './me';

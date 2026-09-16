@@ -2,7 +2,12 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { administrationResponseSchema, liquidityReportResponseSchema, submissionSummarySchema } from '@tide/shared';
+import {
+  administrationResponseSchema,
+  liquidityReportResponseSchema,
+  objectiveReportResponseSchema,
+  submissionSummarySchema,
+} from '@tide/shared';
 import i18n, { resources } from '../src/i18n';
 import { LiquidityReportTable } from '../src/features/reports/LiquidityReport';
 
@@ -51,6 +56,7 @@ const IDs = {
   tv: '00000000-0000-4000-8000-000000000802',
   scenario: '00000000-0000-4000-8000-000000000601',
   period: '00000000-0000-4000-8000-000000000321',
+  quarter: '00000000-0000-4000-8000-000000000311',
   unitA: '00000000-0000-4000-8000-000000000102',
   unitB: '00000000-0000-4000-8000-000000000103',
   unitC: '00000000-0000-4000-8000-000000000104',
@@ -239,13 +245,22 @@ const progressPayload = {
 };
 
 const issuedPeriodsPayload = {
-  periods: [{
-    periodId: IDs.period,
-    code: '2026-01',
-    scenarioId: IDs.scenario,
-    issuedAt: '2026-01-05T01:00:00.000Z',
-    hasApprovedData: true,
-  }],
+  periods: [
+    {
+      periodId: IDs.period,
+      code: '2026-01',
+      scenarioId: IDs.scenario,
+      issuedAt: '2026-01-05T01:00:00.000Z',
+      hasApprovedData: true,
+    },
+    {
+      periodId: IDs.quarter,
+      code: '2026-Q1',
+      scenarioId: IDs.scenario,
+      issuedAt: '2026-01-05T01:00:00.000Z',
+      hasApprovedData: true,
+    },
+  ],
 };
 
 const administrationPayload = administrationResponseSchema.parse({
@@ -352,6 +367,67 @@ const liquidityReportPayload = liquidityReportResponseSchema.parse({
     })),
   ],
   totals: liquidityPeriodIds.map((periodId) => ({ periodId, fundingNeed: null })),
+});
+
+const objectiveReportPayload = objectiveReportResponseSchema.parse({
+  periodId: IDs.quarter,
+  periodCode: '2026-Q1',
+  scenarioId: IDs.scenario,
+  summary: {
+    objectiveCount: 4,
+    linkedObjectiveCount: 2,
+    linkedPercent: 50,
+    statusCounts: [
+      { statusCode: 'Đạt', count: 0 },
+      { statusCode: 'Chưa đánh giá', count: 2 },
+      { statusCode: 'Đang thực hiện', count: 0 },
+      { statusCode: 'Không đạt', count: 2 },
+      { statusCode: 'Chưa thực hiện', count: 0 },
+      { statusCode: 'Đã hoàn thành', count: 0 },
+    ],
+  },
+  rows: [
+    {
+      entityId: IDs.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      objectiveCount: 2,
+      linkedObjectiveCount: 1,
+      linkedPercent: 50,
+      statusCounts: [
+        { statusCode: 'Đạt', count: 0 },
+        { statusCode: 'Chưa đánh giá', count: 1 },
+        { statusCode: 'Đang thực hiện', count: 0 },
+        { statusCode: 'Không đạt', count: 1 },
+        { statusCode: 'Chưa thực hiện', count: 0 },
+        { statusCode: 'Đã hoàn thành', count: 0 },
+      ],
+    },
+    {
+      entityId: IDs.unitB,
+      entityCode: 'UNIT_B',
+      entityName: 'Đơn vị B',
+      objectiveCount: 2,
+      linkedObjectiveCount: 1,
+      linkedPercent: 50,
+      statusCounts: [
+        { statusCode: 'Đạt', count: 0 },
+        { statusCode: 'Chưa đánh giá', count: 1 },
+        { statusCode: 'Đang thực hiện', count: 0 },
+        { statusCode: 'Không đạt', count: 1 },
+        { statusCode: 'Chưa thực hiện', count: 0 },
+        { statusCode: 'Đã hoàn thành', count: 0 },
+      ],
+    },
+  ],
+  attention: [
+    { entityId: IDs.unitA, entityCode: 'UNIT_A', entityName: 'Đơn vị A', objectiveCode: 'OBJ_SHARED', measure: 'MEASURE_ALPHA', statusCode: 'Không đạt', quarterResult: '30', explanation: 'A alpha explanation' },
+    { entityId: IDs.unitB, entityCode: 'UNIT_B', entityName: 'Đơn vị B', objectiveCode: 'OBJ_BETA', measure: 'MEASURE_BETA', statusCode: 'Chưa đánh giá', quarterResult: '80', explanation: 'B beta explanation' },
+  ],
+  pending: [
+    { entityId: IDs.unitC, entityCode: 'UNIT_C', entityName: 'Đơn vị C', reason: 'NOT_SUBMITTED', currentState: 'DRAFT' },
+    { entityId: IDs.unitP, entityCode: 'PARENT', entityName: 'Tổng công ty', reason: 'NOT_APPROVED', currentState: 'SUBMITTED' },
+  ],
 });
 
 function parentConsolidation(stale = false) {
@@ -539,6 +615,77 @@ describe('API-backed submission shell', () => {
     expect(screen.getAllByText('Chưa báo cáo').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/5\.000\.000\.000/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/(?:^|\s)0(?:\s|$)/)).toBeNull();
+  });
+
+  it('switches to the objective report and renders all statuses, attention, and pending units', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/me')) return response(parentProfile);
+      if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
+      if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
+      if (url.includes('/reports/objectives?')) return response(objectiveReportPayload);
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+    await screen.findByRole('heading', { name: 'Thanh khoản toàn Tổng công ty' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu' }));
+
+    expect(await screen.findByRole('heading', { name: 'Báo cáo mục tiêu' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/reports/objectives?periodId=${IDs.quarter}&scenarioId=${IDs.scenario}`,
+      expect.anything(),
+    );
+    for (const status of ['Đạt', 'Chưa đánh giá', 'Đang thực hiện', 'Không đạt', 'Chưa thực hiện', 'Đã hoàn thành']) {
+      expect(screen.getAllByText(status).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByText('A alpha explanation')).toBeTruthy();
+    expect(screen.getByText('B beta explanation')).toBeTruthy();
+    expect(screen.getByText('Chưa nộp')).toBeTruthy();
+    expect(screen.getByText('Chưa duyệt')).toBeTruthy();
+  });
+
+  it('renders the unit-scoped objective report without a neighbour or group total', async () => {
+    profileResponse = unitProfile;
+    const unitObjectiveReport = objectiveReportResponseSchema.parse({
+      ...objectiveReportPayload,
+      summary: objectiveReportPayload.rows[1],
+      rows: [objectiveReportPayload.rows[1]],
+      attention: [objectiveReportPayload.attention[1]],
+      pending: [],
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions?page=')) return response(listPayload);
+      if (url.endsWith('/me')) return response(unitProfile);
+      if (url.endsWith('/issuances/periods')) return response(issuedPeriodsPayload);
+      if (url.includes('/reports/liquidity?')) return response(liquidityReportPayload);
+      if (url.includes('/reports/objectives?')) return response(unitObjectiveReport);
+      return response(detail(0));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App authOverride={testAuth} />);
+    await screen.findByRole('heading', { name: 'Danh sách hồ sơ' });
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+    await screen.findByRole('heading', { name: 'Thanh khoản toàn Tổng công ty' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu' }));
+
+    expect(await screen.findByRole('heading', { name: 'Báo cáo mục tiêu' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/reports/objectives?periodId=${IDs.quarter}&scenarioId=${IDs.scenario}`,
+      expect.anything(),
+    );
+    expect(screen.getByText('B beta explanation')).toBeTruthy();
+    expect(screen.queryByText('A alpha explanation')).toBeNull();
+    expect(screen.queryByText('Tổng số mục tiêu')).toBeTruthy();
+    expect(screen.queryByText('Đơn vị A')).toBeNull();
+    expect(screen.queryByText('Chưa nộp')).toBeNull();
+    expect(screen.queryByText('Chưa duyệt')).toBeNull();
   });
 
   it('does not show a group total for a report scoped to one unit', () => {

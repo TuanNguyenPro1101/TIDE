@@ -3,6 +3,10 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(new URL('../../apps/api/package.json', import.meta.url));
+const XLSX = require('xlsx');
 
 const repositoryRoot = new URL('../..', import.meta.url).pathname.replace(/\/$/u, '');
 const deliveryScript = join(repositoryRoot, 'deploy', 'delivery-test.sh');
@@ -362,6 +366,27 @@ const exportFileRefresh = runFixture('export-file-refresh', 'prove_export XLSX 5
 assert.equal(exportFileRefresh.status, 0, `an export file GET may recover once after a 401 refresh: ${exportFileRefresh.output}`);
 assert.equal(exportFileRefresh.fileCalls, 2, 'the file GET refresh path must make one retry');
 assert.equal(exportFileRefresh.tokenCalls, 1, 'the file GET may refresh only once');
+
+const workbookFixtureDirectory = mkdtempSync(join(tmpdir(), 'tide-m6-xlsx-fixture-'));
+const workbookFixture = join(workbookFixtureDirectory, 'objective-result.xlsx');
+const workbook = XLSX.utils.book_new();
+const worksheet = XLSX.utils.aoa_to_sheet([['header'], ['ignored'], ['M6 exact alpha explanation']]);
+XLSX.utils.book_append_sheet(workbook, worksheet, 'OBJECTIVES');
+writeFileSync(workbookFixture, XLSX.write(workbook, { bookType: 'xlsx', type: 'buffer' }));
+const exactText = spawnSync('bash', ['-c', `set -eu; source "$DELIVERY_SCRIPT"; assert_xlsx_text_at_cell "$WORKBOOK_FIXTURE" OBJECTIVES A3 "M6 exact alpha explanation"`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, WORKBOOK_FIXTURE: workbookFixture, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.equal(exactText.status, 0, `the XLSX content helper must accept the exact literal: ${exactText.stdout}\n${exactText.stderr}`);
+const wrongText = spawnSync('bash', ['-c', `set +e; source "$DELIVERY_SCRIPT"; assert_xlsx_text_at_cell "$WORKBOOK_FIXTURE" OBJECTIVES A3 "M6 different literal"`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, WORKBOOK_FIXTURE: workbookFixture, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.notEqual(wrongText.status, 0, 'the XLSX content helper must reject a different literal in the same non-trivial PK file');
+rmSync(workbookFixtureDirectory, { recursive: true, force: true });
+console.log('M6 XLSX content helper exact-literal and wrong-literal controls passed.');
 
 // F65 — four separate 401s in this script have been diagnosed by hand, each
 // time by decoding a token and subtracting. The reporter that makes the

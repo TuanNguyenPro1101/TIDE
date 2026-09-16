@@ -49,6 +49,14 @@ DEBT_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000804"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
 DEMO_PERIOD_ID="00000000-0000-4000-8000-000000000323"
+OBJECTIVE_REGISTER_TEMPLATE_ID="00000000-0000-4000-8000-000000000805"
+OBJECTIVE_REGISTER_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000806"
+OBJECTIVE_REGISTER_YEAR_PERIOD_ID="00000000-0000-4000-8000-000000000301"
+OBJECTIVE_REGISTER_QUARTER_PERIOD_ID="00000000-0000-4000-8000-000000000311"
+M6_RESULT_TEMPLATE_ID=''
+M6_RESULT_TEMPLATE_VERSION_ID=''
+M6_RESULT_SUBMISSION_ID=''
+M6_REGISTER_SUBMISSION_ID=''
 KEYCLOAK_REALM_CONFIGMAP="tide-delivery-keycloak-realm"
 KEYCLOAK_SCHEMA_CONFIGMAP="tide-delivery-keycloak-schema"
 
@@ -5649,11 +5657,29 @@ wait_for_ingress_consecutive() {
   return 1
 }
 
+assert_xlsx_text_at_cell() {
+  local workbook_file="$1"
+  local sheet_name="$2"
+  local cell_ref="$3"
+  local expected_text="$4"
+  EXPORT_FILE="$workbook_file" EXPECTED_SHEET="$sheet_name" EXPECTED_CELL="$cell_ref" EXPECTED_TEXT="$expected_text" XLSX_MODULE="$REPOSITORY_ROOT/apps/api/node_modules/xlsx" node <<'NODE'
+const fs = require('node:fs');
+const XLSX = require(process.env.XLSX_MODULE);
+const workbook = XLSX.read(fs.readFileSync(process.env.EXPORT_FILE), { type: 'buffer' });
+const sheet = workbook.Sheets[process.env.EXPECTED_SHEET];
+const cell = sheet?.[process.env.EXPECTED_CELL];
+if (!sheet || cell?.v !== process.env.EXPECTED_TEXT) process.exit(1);
+NODE
+}
+
 prove_export() {
   # $1 = format (XLSX|PDF), $2 = expected leading magic bytes in hex.
   local export_format="${1:-XLSX}"
   local expected_magic="${2:-504b}"
   local export_username="${3:-}"
+  local export_submission_id="${4:-$DEMO_APPROVED_SUBMISSION_ID}"
+  local expected_text_cell="${5:-}"
+  local expected_text="${6:-}"
   local export_create_body="$TMP_DIR/export-create.body"
   local export_create_error="$TMP_DIR/export-create.error"
   local export_create_status=""
@@ -5679,7 +5705,7 @@ prove_export() {
     --data "{\"format\":\"${export_format}\"}" \
     --output "$export_create_body" \
     --write-out '%{http_code}' \
-    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/00000000-0000-4000-8000-000000000903/export" 2>"$export_create_error")"; then
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${export_submission_id}/export" 2>"$export_create_error")"; then
     :
   else
     echo "[delivery-test] export POST failed: $(sed -n '1,4p' "$export_create_error")" >&2
@@ -5805,6 +5831,9 @@ prove_export() {
   if [ "$export_magic" != "$expected_magic" ] || [ "$export_bytes" -le 100 ]; then
     echo "[delivery-test] $export_format export is not a non-trivial file: bytes=$export_bytes magic=$export_magic expected=$expected_magic" >&2
     return 1
+  fi
+  if [ -n "$expected_text_cell" ]; then
+    assert_xlsx_text_at_cell "$export_file" OBJECTIVES "$expected_text_cell" "$expected_text"
   fi
   echo "[delivery-test] $export_format export through ingress: HTTP 200 bytes=$export_bytes magic=$export_magic"
 }
@@ -6999,6 +7028,219 @@ prove_debt_plan() {
   # exact identity-plus-value assertion exits 1.
   prove_cell_history_for "$unit_token" "$submission_id" B4 DERIVED closing-balance "4402000000.000000000" "Kế hoạch vay – trả nợ"
   echo "[delivery-test] debt-plan opens and reads approved cash closing through ingress: HTTP 200 value=4402000000.000000000"
+}
+
+prove_m6_objective_delivery() {
+  local parent_token="$1"
+  local unit_token="$(fetch_token_for_user unit-a-demo)"
+  local response_file=""
+  local error_file=""
+  local status=""
+
+  response_file="$TMP_DIR/m6-register-issue.body"
+  error_file="$TMP_DIR/m6-register-issue.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${OBJECTIVE_REGISTER_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_YEAR_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$error_file")"; then
+    echo '[delivery-test] M6 objective-register issuance could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  if [ "$status" != '201' ]; then
+    echo "[delivery-test] M6 objective-register issuance returned HTTP $status" >&2
+    cat "$response_file" >&2
+    return 1
+  fi
+  M6_REGISTER_SUBMISSION_ID="$(node -e "
+    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const unit = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
+    if (!unit?.submissionId || response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    process.stdout.write(unit.submissionId);
+  " < "$response_file")"
+
+  local register_cells="$TMP_DIR/m6-register-cells.json"
+  node - "$M6_REGISTER_SUBMISSION_ID" > "$register_cells" <<'NODE'
+const submissionId = process.argv[2];
+const rows = [
+  ['M6-ALPHA-01', 'DELIVERY', 'M6-L1', 'M6-L2', 'M6-L3', 'M6-TCT-ALPHA', 'M6-MEASURE-A', 'Delivery alpha', '30'],
+  ['M6-BETA-01', 'DELIVERY', 'M6-L1', 'M6-L2', 'M6-L3', null, 'M6-MEASURE-B', 'Delivery beta', '80'],
+];
+const cells = rows.flatMap((row, rowIndex) => row.map((rawValue, columnIndex) => ({
+  sheetName: 'REGISTER',
+  cellRef: `${String.fromCharCode(66 + columnIndex)}${rowIndex + 2}`,
+  rawValue,
+  valueType: 'TEXT',
+  reason: null,
+})));
+process.stdout.write(JSON.stringify({ submissionId, cells }));
+NODE
+  response_file="$TMP_DIR/m6-register-patch.body"
+  error_file="$TMP_DIR/m6-register-patch.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --request PATCH \
+    --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data-binary "@$register_cells" --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_REGISTER_SUBMISSION_ID}/cells" 2>"$error_file")"; then
+    echo '[delivery-test] M6 objective-register input could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 objective-register input returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+
+  response_file="$TMP_DIR/m6-register-submit.body"
+  error_file="$TMP_DIR/m6-register-submit.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_REGISTER_SUBMISSION_ID}\",\"idempotencyKey\":\"$(new_idempotency_key)\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_REGISTER_SUBMISSION_ID}/submit" 2>"$error_file")"; then
+    echo '[delivery-test] M6 objective-register submit could not reach the API' >&2
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 objective-register submit returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  wait_until_submitted "$unit_token" "$M6_REGISTER_SUBMISSION_ID" unit-a-demo
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_REGISTER_SUBMISSION_ID}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_REGISTER_SUBMISSION_ID}/transition" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 objective-register review returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_REGISTER_SUBMISSION_ID}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_REGISTER_SUBMISSION_ID}/approve" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 objective-register approval returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.submission?.state !== 'APPROVED') process.exit(1);"
+
+  response_file="$TMP_DIR/m6-register-version.body"
+  error_file="$TMP_DIR/m6-register-version.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"sourceVersionId\":\"${OBJECTIVE_REGISTER_TEMPLATE_VERSION_ID}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates/${OBJECTIVE_REGISTER_TEMPLATE_ID}/versions" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 objective-register version creation returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  M6_REGISTER_VERSION_DOCUMENT="$TMP_DIR/m6-register-version-document.json"
+  M6_REGISTER_TEMPLATE_VERSION_ID="$(node -e "
+    const fs=require('node:fs'); const r=JSON.parse(fs.readFileSync('$response_file','utf8'));
+    if (r.status !== 'DRAFT' || r.versionNo !== 2 || r.document?.sheets?.[0]?.name !== 'REGISTER') process.exit(1);
+    fs.writeFileSync('$M6_REGISTER_VERSION_DOCUMENT', JSON.stringify(r.document)); process.stdout.write(r.tvId);
+  ")"
+  response_file="$TMP_DIR/m6-register-publish.body"
+  error_file="$TMP_DIR/m6-register-publish.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data-binary "@$M6_REGISTER_VERSION_DOCUMENT" --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${M6_REGISTER_TEMPLATE_VERSION_ID}/publish" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 objective-register publish returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.status !== 'PUBLISHED' || r.bindingCount !== 900) process.exit(1);"
+  echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'
+
+  response_file="$TMP_DIR/m6-result-template.body"
+  error_file="$TMP_DIR/m6-result-template.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data '{"code":"M6_DELIVERY_RESULT","name":"M6 delivery result"}' \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 result template creation returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  M6_RESULT_TEMPLATE_ID="$(node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.status !== 'DRAFT') process.exit(1); process.stdout.write(r.templateId);" )"
+  M6_RESULT_TEMPLATE_VERSION_ID="$(node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); process.stdout.write(r.tvId);" )"
+  response_file="$TMP_DIR/m6-result-generate.body"
+  error_file="$TMP_DIR/m6-result-generate.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"entityId\":\"00000000-0000-4000-8000-000000000102\",\"quarterPeriodId\":\"${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}\"}" \
+    --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${M6_RESULT_TEMPLATE_VERSION_ID}/objective-result" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 objective-result generation returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.objectiveCount !== 2 || r.bindingCount !== 18 || r.status !== 'PUBLISHED' || r.quarterPeriodId !== '$OBJECTIVE_REGISTER_QUARTER_PERIOD_ID') process.exit(1);"
+  response_file="$TMP_DIR/m6-result-issue.body"
+  error_file="$TMP_DIR/m6-result-issue.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${M6_RESULT_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 result issuance returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  M6_RESULT_SUBMISSION_ID="$(node -e "const r=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if (r.issued?.length !== 1 || r.issued[0]?.entityId !== '00000000-0000-4000-8000-000000000102' || r.issued[0]?.kind !== 'UNIT') process.exit(1); process.stdout.write(r.issued[0].submissionId);" < "$response_file")"
+  echo 'M6_DELIVERY_RESULT_GENERATE=PASS'
+
+  local result_cells="$TMP_DIR/m6-result-cells.json"
+  node - "$M6_RESULT_SUBMISSION_ID" > "$result_cells" <<'NODE'
+const submissionId = process.argv[2];
+const cells = [
+  ['J3', '10'], ['K3', '20'], ['L3', '30'], ['M3', 'Đạt'], ['N3', 'Đang thực hiện'], ['O3', 'Không đạt'], ['Q3', 'M6 exact alpha explanation'],
+  ['J4', '60'], ['K4', '70'], ['L4', '80'], ['M4', 'Chưa đánh giá'], ['N4', 'Chưa đánh giá'], ['O4', null], ['Q4', 'M6 exact beta explanation'],
+].map(([cellRef, rawValue]) => ({ sheetName: 'OBJECTIVES', cellRef, rawValue, valueType: 'TEXT', reason: null }));
+process.stdout.write(JSON.stringify({ submissionId, cells }));
+NODE
+  response_file="$TMP_DIR/m6-result-patch.body"
+  error_file="$TMP_DIR/m6-result-patch.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --request PATCH \
+    --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" --data-binary "@$result_cells" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_RESULT_SUBMISSION_ID}/cells" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 result input returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --request POST \
+    --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_RESULT_SUBMISSION_ID}\",\"idempotencyKey\":\"$(new_idempotency_key)\"}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_RESULT_SUBMISSION_ID}/submit" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 result submit returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  wait_until_submitted "$unit_token" "$M6_RESULT_SUBMISSION_ID" unit-a-demo
+  curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --request POST \
+    --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_RESULT_SUBMISSION_ID}\",\"target\":\"UNDER_REVIEW\"}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_RESULT_SUBMISSION_ID}/transition" >/dev/null
+  curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" --request POST \
+    --header 'content-type: application/json' --header "Authorization: Bearer ${unit_token}" \
+    --data "{\"submissionId\":\"${M6_RESULT_SUBMISSION_ID}\"}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/submissions/${M6_RESULT_SUBMISSION_ID}/approve" >/dev/null
+  node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.submission?.state !== 'APPROVED') process.exit(1);"
+
+  response_file="$TMP_DIR/m6-objective-report.body"
+  error_file="$TMP_DIR/m6-objective-report.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" --output "$response_file" --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/reports/objectives?periodId=${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}&scenarioId=00000000-0000-4000-8000-000000000601" 2>"$error_file")"; then
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 objective report returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "
+    const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8'));
+    const a=r.rows?.find((row)=>row.entityCode==='UNIT_A');
+    const attention=r.attention ?? [];
+    if (a?.objectiveCount !== 2 || r.summary?.objectiveCount !== 2 || r.summary?.linkedObjectiveCount !== 1 || r.summary?.linkedPercent !== 50
+      || attention.length !== 2 || !attention.some((row)=>row.quarterResult === '30' && row.statusCode === 'Không đạt' && row.explanation === 'M6 exact alpha explanation')
+      || !attention.some((row)=>row.quarterResult === '80' && row.statusCode === 'Chưa đánh giá' && row.explanation === 'M6 exact beta explanation')) process.exit(1);
+  "
+  echo 'M6_DELIVERY_OBJECTIVE_REPORT=PASS'
+
+  local saved_access_token="$ACCESS_TOKEN"
+  ACCESS_TOKEN="$unit_token"
+  prove_export XLSX 504b unit-a-demo "$M6_RESULT_SUBMISSION_ID" Q3 'M6 exact alpha explanation'
+  ACCESS_TOKEN="$saved_access_token"
+  echo 'M6_DELIVERY_TEXT_XLSX=PASS'
 }
 
 prove_liquidity_report() {
@@ -8964,6 +9206,8 @@ mint_parent_token_at_boundary template-draft
 prove_template_draft "$PUBLISH_TOKEN"
 mint_parent_token_at_boundary template-creation
 prove_template_creation "$PUBLISH_TOKEN"
+echo "[delivery-test] M6: prove objective-register publish, generated result, objective report, and qualitative XLSX"
+prove_m6_objective_delivery "$PUBLISH_TOKEN"
 # This remains the export-storage negative proof. The workbook driver is now
 # independent: set TIDE_WORKBOOK_STORAGE_DRIVER=filesystem to deliberately
 # point a generated publish at the read-only image filesystem and watch the
