@@ -1253,3 +1253,38 @@ việc row có tồn tại hay không đều bất biến với runtime.
 nguồn được chứng minh đã duyệt, và template riêng không thể bị phát nhầm cho 26
 đầu mối khác. Tách phần phát hành sang M6 chỉ chuyển lỗi dữ liệu sang đúng vòng
 delivery, nơi sửa nó sẽ quá muộn.
+
+### D74 — báo cáo mục tiêu quý đọc ô đã duyệt, không dựng một fact store thứ hai
+
+**CTO ruling ngày 2026-09-15 để mở M6.** Thiết kế §5 ghi URL minh hoạ bằng
+`period=2026-Q1`, nhưng mọi report và issuance hiện hành đi bằng identity
+`periodId + scenarioId`; bỏ scenario sẽ trộn hai kịch bản khi kịch bản thứ hai
+xuất hiện. M5b cũng cố ý không ghi năm indicator phi số vào `fact_value`: chính
+`submission_cell_value` đã được trigger `0027` đóng băng sau khi nộp, còn
+`approval.rendered_hash` bao phủ nội dung được duyệt.
+
+**Quyết định:** `GET /reports/objectives` nhận `periodId`, `scenarioId` và
+`entityId` tuỳ chọn, trả lại `periodCode` cho màn hình. Nó nhận diện đúng result
+template bằng `template_version_issuance_scope`, chỉ đọc `UNIT + APPROVED +
+is_current`, và tìm cột quý bằng metadata binding `period_grain='MONTH' /
+period_offset=2`, không bằng địa chỉ `O` hay parse workbook JSON. Mỗi
+`(objective code, measure)` là một dòng và một đơn vị đếm. Kết quả, tình trạng
+và giải trình đến từ `submission_cell_value`; mã, chỉ số và liên kết TCT đến từ
+hình chiếu `record` cùng tuple của dòng. Tình trạng rỗng được phân loại là
+`Chưa đánh giá` chỉ trong báo cáo, không ghi ngược dữ liệu.
+
+Tỷ lệ liên kết là `số dòng có tct_objective_link / số dòng kết quả đã duyệt`
+trong đúng phạm vi đang xem. Đơn vị chỉ thấy chính nó; parent được xem toàn bộ
+hoặc lọc một đơn vị. Bộ đếm sáu tình trạng, tỷ lệ, danh sách cần chú ý và mọi
+con số tổng đều được tính **sau** bộ lọc này. Đơn vị chưa có hồ sơ, còn DRAFT,
+RETURNED hoặc CANCELLED là `NOT_SUBMITTED`; SUBMITTED, PROCESSING hoặc
+UNDER_REVIEW là `NOT_APPROVED`.
+
+M6 không ghi bảng nào, không tạo consolidation, không sửa approval state
+machine và không thêm migration. Bốn chân delivery đi qua ingress: publish sổ
+đăng ký; sinh/publish result; đọc report; và chuỗi định tính đi từ nhập đến
+duyệt rồi xuất XLSX còn nguyên văn.
+
+**Giá phải trả:** contract dùng UUID thay vì URL minh hoạ dễ đọc bằng mắt, và
+`Chưa đánh giá` gộp cả lựa chọn rõ ràng lẫn ô chưa nhập. Đổi hai nghĩa đó sau
+này là thay đổi report contract nhìn thấy được, nhưng không cần di trú dữ liệu.
