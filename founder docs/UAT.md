@@ -1585,8 +1585,9 @@ control was proved separately at the database boundary.
 
 ## M6 — objective report (2026-09-16)
 
-M6 implementation commits `1948fd1` and `372cad1`, plus inline review fix
-`9e2cf49`, were tested in `/Users/zik/TIDE-m6-objective-report` with Node
+M6 implementation commits `1948fd1` and `372cad1`, plus inline review fixes
+`9e2cf49`, `6d28dde`, and `cfb5f6f`, were tested in
+`/Users/zik/TIDE-m6-objective-report` with Node
 `v22.18.0`, pnpm `11.18.0`, and PostgreSQL on host port `15432`. Fresh gates
 passed: shared 21, API 482, web 135, lint, typecheck, route coverage 30/30,
 delivery fixtures, licence, dependency, and migration checks.
@@ -1602,14 +1603,17 @@ buckets, exact attention values, Unit B `Chưa duyệt`, Unit C `Chưa nộp`, a
 Unit A view with no Unit B data or aggregate. They are inline CUA evidence, not
 repository files.
 
-The correction-verification review ran the cluster delivery exactly once using
-a checksum-verified temporary Helm `v3.21.4` and ingress `18080`. It passed
-`M6_DELIVERY_REGISTER_PUBLISH=PASS`, then stopped at result generation with
-HTTP 422 `OBJECTIVE_RESULT_SOURCE_INVALID` for the delivery fixture's blank
-TCT field. The remaining three M6 markers were not run, and the delivery was
-not rerun. The script removed its cluster, registry, namespace, release, and
-images; manual k3d listings were empty. The final worktree stray-process check
-also passed.
+Correction verification found that a blank TCT link was projected as a missing
+field instead of a present NULL; `6d28dde` fixed it with a regression test. A
+clean delivery run then passed `M6_DELIVERY_REGISTER_PUBLISH=PASS` and the
+generation request, but its targeted issuance failed because the fixture did
+not send the persisted Unit A scope. `cfb5f6f` added that `entityId` and a
+watched-red guard. The final clean-worktree run at `cfb5f6f` stopped before M6
+because MinIO and Keycloak image pulls remained `ContainerCreating`; the event
+stream recorded a Docker Hub anonymous-token TLS handshake timeout. The
+remaining three M6 markers are `NOT_RUN`, not inferred. Every run cleaned its
+cluster, registry, namespace, release, and tagged images; final k3d listings
+were empty and all verification worktrees had no stray process.
 
 **M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
 `founder docs/REPORT-M6.md` for the full receipt and exact handback block.

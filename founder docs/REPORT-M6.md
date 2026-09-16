@@ -4,23 +4,23 @@
 
 M6 remains **BLOCKED**, not PASS. The report contract, read model, UI, focused
 controls, package gates, and integrated-browser acceptance pass after inline
-review fixes in `9e2cf49`. The correction-verification delivery run used the
-checksum-verified Helm 3.21.4 and reached the M6 flow. Its first marker passed,
-`M6_DELIVERY_REGISTER_PUBLISH=PASS`, then result generation returned HTTP 422
-`OBJECTIVE_RESULT_SOURCE_INVALID` for record
-`c5080a84-54e1-40e4-9cd5-6fe595b36c22`. The delivery fixture's second source
-row still sends a blank TCT value; the generator requires the projected TCT
-field to exist, even when its value is nullable. The run was not repeated.
+review fixes in `9e2cf49`. Two later correction runs found and fixed a nullable
+projection defect (`6d28dde`) and a scoped-issuance fixture defect (`cfb5f6f`).
+The final clean-worktree delivery run at `cfb5f6f` stopped before the M6 flow:
+MinIO and Keycloak remained `ContainerCreating`, and the cluster recorded a
+Docker Hub anonymous-token TLS handshake timeout. Therefore the four delivery
+legs are not all proved at the final commit.
 
 The planning/base commit is
 `5c99b207d5d91d34ba47c9b835361215a4e16e3c`. Luna's implementation commits are
-`1948fd1` and `372cad1`; the inline review fix is `9e2cf49`. The branch is
+`1948fd1` and `372cad1`; the inline review commits are `9e2cf49`, `6d28dde`,
+and `cfb5f6f`. The branch is
 `feature/m6-objective-report` in `/Users/zik/TIDE-m6-objective-report`.
 Nothing was merged or pushed.
 
 ## Inline review fixes
 
-The review found and fixed five source/fixture defects:
+The review found and fixed seven source/fixture defects:
 
 - the objective screen omitted the required by-entity table and did not show
   link numerator/denominator or pending count in its summary;
@@ -33,6 +33,11 @@ The review found and fixed five source/fixture defects:
   `created_at`, so a newer DRAFT could be hidden behind an older APPROVED row;
 - the delivery fixture did not fail when an M6 leg call was deleted, and its
   register rows used codes absent from the seeded member catalogue.
+- the approval projection omitted the nullable `tct_objective_link`
+  `record_value` row when the register cell was blank, while the result-source
+  reader correctly requires the field row to exist with a NULL value;
+- the M6 result issuance request omitted the generated template's scoped Unit A
+  `entityId`; the delivery fixture now watches deletion of that exact target.
 
 The new controls failed on the pre-fix source and passed after the changes.
 The repository still executes one set-based statement for both one and 73
@@ -77,17 +82,20 @@ These are inline CUA witnesses in the task transcript, not repository files.
 
 ## Gates
 
-Fresh after `9e2cf49`:
+The complete gates after `9e2cf49`, plus fresh correction gates after
+`6d28dde`/`cfb5f6f`:
 
 - `pnpm -F @tide/shared test`: 21/21 passed.
-- `pnpm -F api test`: 482/482 passed across 92 files.
+- `pnpm -F api test`: 482/482 passed across 92 files after the nullable-field
+  correction; the projection and result-source files also passed 17/17.
 - `pnpm -F web test`: 135/135 passed across 21 files; contrast control red.
 - `pnpm lint`: passed.
 - `pnpm typecheck`: passed.
 - `pnpm route-coverage-check`: 30/30 routes passed.
 - `pnpm route-coverage-check:test`: all watched-red fixtures passed.
 - `node tools/delivery-test-tests/check-delivery-test.mjs`: passed, including
-  M6 leg deletion and exact/wrong XLSX literal controls.
+  M6 leg deletion, scoped-entity deletion, and exact/wrong XLSX literal
+  controls.
 - `pnpm licence-check`: passed, 306 production packages.
 - `pnpm dep-check`: passed.
 - `pnpm migration-check`: passed, 34 migrations and one recorded exemption.
@@ -95,20 +103,30 @@ Fresh after `9e2cf49`:
 ## Delivery and cleanup
 
 The review supplied a checksum-verified temporary Helm `v3.21.4` in `/tmp` and
-ran `deploy/delivery-test.sh` exactly once in this correction-verification
-round with ingress port `18080`. The run created a clean cluster and registry,
-passed the existing deployment/security/workflow legs, emitted the register
-publish marker, then failed in result generation with:
+used ingress port `18080`. Each correction verification used a new clean
+worktree and ran the delivery script no more than once there.
+
+The run at `6d28dde` passed the existing deployment/security/workflow legs and
+emitted the first marker. The objective-result generation request then
+succeeded, but its following targeted issuance failed before the second marker
+because the fixture omitted `entityId`:
 
     M6_DELIVERY_REGISTER_PUBLISH=PASS
-    [delivery-test] M6 objective-result generation returned HTTP 422
-    OBJECTIVE_RESULT_SOURCE_INVALID
+    [delivery-test] M6 result issuance returned HTTP 422
+    ISSUANCE_SCOPE_MISMATCH (entityId=null)
+
+After `cfb5f6f` added the scoped entity and a watched-red guard, the final clean
+run stopped earlier at dependency rollout. PostgreSQL became ready, but MinIO
+and Keycloak remained `ContainerCreating`; the event stream recorded:
+
+    failed to fetch anonymous token ... TLS handshake timeout
+    [delivery-test] FAILED ... rollout status deployment/minio --timeout=180s
 
 The remaining three M6 markers remain `NOT_RUN`; they were not inferred from
-local Compose or package tests. The script removed its Helm release, namespace,
-`tide-local` cluster, `tide-registry`, and images after failure. Manual
-`k3d cluster list` and `k3d registry list` were both empty, and the final
-worktree stray-process check passed.
+local Compose or package tests. Every run removed its Helm release/namespace,
+`tide-local` cluster, `tide-registry`, and tagged images after failure. Final
+manual k3d listings were empty, no `delivery-6d28dde`/`delivery-cfb5f6f`
+images remained, and all three verification worktrees had no stray process.
 
 The original handback said the `tide-m6-objective` Compose stack had been
 disposed, but all five containers were still running. The review reused that
