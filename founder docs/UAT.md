@@ -1602,15 +1602,14 @@ buckets, exact attention values, Unit B `Chưa duyệt`, Unit C `Chưa nộp`, a
 Unit A view with no Unit B data or aggregate. They are inline CUA evidence, not
 repository files.
 
-The review ran the cluster delivery exactly once using a checksum-verified
-temporary Helm `v3.21.4` and ingress `18080`. It reached the M6 flow but stopped
-before the first M6 marker: the fixture entered undeclared catalogue code
-`M6-L1`, and submit returned `MEMBER_VALUE_UNKNOWN` at `REGISTER!D2`. The
-fixture is corrected to seeded member codes, but was not rerun because the
-brief permits only one cluster run. The script removed its cluster, registry,
-namespace, release, and images; manual k3d listings were empty. The original
-handback's cleanup claim was false—the Compose stack still existed—and the
-review disposed it after browser acceptance.
+The correction-verification review ran the cluster delivery exactly once using
+a checksum-verified temporary Helm `v3.21.4` and ingress `18080`. It passed
+`M6_DELIVERY_REGISTER_PUBLISH=PASS`, then stopped at result generation with
+HTTP 422 `OBJECTIVE_RESULT_SOURCE_INVALID` for the delivery fixture's blank
+TCT field. The remaining three M6 markers were not run, and the delivery was
+not rerun. The script removed its cluster, registry, namespace, release, and
+images; manual k3d listings were empty. The final worktree stray-process check
+also passed.
 
 **M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
 `founder docs/REPORT-M6.md` for the full receipt and exact handback block.

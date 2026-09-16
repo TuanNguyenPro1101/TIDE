@@ -4,13 +4,13 @@
 
 M6 remains **BLOCKED**, not PASS. The report contract, read model, UI, focused
 controls, package gates, and integrated-browser acceptance pass after inline
-review fixes in `9e2cf49`. The single permitted cluster delivery run reached
-the M6 flow but stopped before its first marker because the delivery fixture
-used undeclared member codes (`M6-L1`, `M6-L2`, `M6-L3`, and
-`M6-MEASURE-A/B`). Submit returned `MEMBER_VALUE_UNKNOWN` at `REGISTER!D2`.
-The fixture now uses seeded catalogue codes, but the run was not repeated: the
-brief explicitly requires preserving a failed single run rather than silently
-rerunning it.
+review fixes in `9e2cf49`. The correction-verification delivery run used the
+checksum-verified Helm 3.21.4 and reached the M6 flow. Its first marker passed,
+`M6_DELIVERY_REGISTER_PUBLISH=PASS`, then result generation returned HTTP 422
+`OBJECTIVE_RESULT_SOURCE_INVALID` for record
+`c5080a84-54e1-40e4-9cd5-6fe595b36c22`. The delivery fixture's second source
+row still sends a blank TCT value; the generator requires the projected TCT
+field to exist, even when its value is nullable. The run was not repeated.
 
 The planning/base commit is
 `5c99b207d5d91d34ba47c9b835361215a4e16e3c`. Luna's implementation commits are
@@ -95,16 +95,20 @@ Fresh after `9e2cf49`:
 ## Delivery and cleanup
 
 The review supplied a checksum-verified temporary Helm `v3.21.4` in `/tmp` and
-ran `deploy/delivery-test.sh` exactly once with ingress port `18080`. The run
-created a clean cluster and registry, passed the existing deployment/security/
-workflow legs, then failed in the M6 register-submit preparation with:
+ran `deploy/delivery-test.sh` exactly once in this correction-verification
+round with ingress port `18080`. The run created a clean cluster and registry,
+passed the existing deployment/security/workflow legs, emitted the register
+publish marker, then failed in result generation with:
 
-    MEMBER_VALUE_UNKNOWN: REGISTER!D2 holds "M6-L1", which the catalogue does not declare.
+    M6_DELIVERY_REGISTER_PUBLISH=PASS
+    [delivery-test] M6 objective-result generation returned HTTP 422
+    OBJECTIVE_RESULT_SOURCE_INVALID
 
-No M6 marker had been emitted, so all four delivery legs remain `NOT_RUN`.
-The script removed its Helm release, namespace, `tide-local` cluster,
-`tide-registry`, and images after failure. A manual `k3d cluster list` and
-`k3d registry list` were both empty.
+The remaining three M6 markers remain `NOT_RUN`; they were not inferred from
+local Compose or package tests. The script removed its Helm release, namespace,
+`tide-local` cluster, `tide-registry`, and images after failure. Manual
+`k3d cluster list` and `k3d registry list` were both empty, and the final
+worktree stray-process check passed.
 
 The original handback said the `tide-m6-objective` Compose stack had been
 disposed, but all five containers were still running. The review reused that
@@ -125,7 +129,7 @@ M6_PENDING=PASS
 M6_UNIT_SCOPE=PASS
 M6_TENANT_SCOPE=PASS
 M6_REPORT_UI=PASS
-M6_DELIVERY_REGISTER_PUBLISH=NOT_RUN
+M6_DELIVERY_REGISTER_PUBLISH=PASS
 M6_DELIVERY_RESULT_GENERATE=NOT_RUN
 M6_DELIVERY_OBJECTIVE_REPORT=NOT_RUN
 M6_DELIVERY_TEXT_XLSX=NOT_RUN
