@@ -2122,7 +2122,7 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
       )`), sql`, `)}
     `.execute(this.db);
 
-    const textValue = (recordId: string, fieldCode: string, value: string): ReturnType<typeof sql> => {
+    const textValue = (recordId: string, fieldCode: string, value: string | null): ReturnType<typeof sql> => {
       const field = fieldsByCode.get(fieldCode);
       if (!field) throw new Error(`Missing objective field ${fieldCode}.`);
       return sql`(
@@ -2145,12 +2145,10 @@ class PostgresSubmissionTransactionRepository implements SubmissionTransactionRe
         memberValue(record.recordId, 'level_1', level1DimensionId, record.row.level1),
         memberValue(record.recordId, 'level_2', level2DimensionId, record.row.level2),
         memberValue(record.recordId, 'level_3', level3DimensionId, record.row.level3),
+        textValue(record.recordId, 'tct_objective_link', record.row.tctObjectiveLink),
         textValue(record.recordId, 'detail', record.row.detail),
         textValue(record.recordId, 'target_text', record.row.targetText),
       ];
-      if (record.row.tctObjectiveLink !== null) {
-        values.splice(5, 0, textValue(record.recordId, 'tct_objective_link', record.row.tctObjectiveLink));
-      }
       return values;
     });
     await sql`

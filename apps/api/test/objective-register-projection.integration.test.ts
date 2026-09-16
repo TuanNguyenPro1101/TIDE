@@ -377,14 +377,14 @@ describe('objective register projection on final approval', () => {
           value_date: null,
           currency_code: null,
         },
-        ...(row.tct === '' ? [] : [{
+        {
           field_code: 'tct_objective_link',
-          value_text: row.tct,
+          value_text: row.tct === '' ? null : row.tct,
           value_member: null,
           value_num: null,
           value_date: null,
           currency_code: null,
-        }]),
+        },
         {
           field_code: 'detail',
           value_text: row.detail,
