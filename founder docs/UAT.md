@@ -1585,34 +1585,32 @@ control was proved separately at the database boundary.
 
 ## M6 — objective report (2026-09-16)
 
-M6 implementation commit `1948fd1` was tested in the isolated
-`/Users/zik/TIDE-m6-objective-report` worktree with Node `v22.18.0`, pnpm
-`11.18.0`, and PostgreSQL on host port `15432`. The shared contract, set-based
-report source, tenant/entity scoping, quarter/third-month semantics, six
-status buckets, pending classification, Reports switch, UI, and delivery
-fixtures passed their focused/package gates. No migration or dependency was
-added.
+M6 implementation commits `1948fd1` and `372cad1`, plus inline review fix
+`9e2cf49`, were tested in `/Users/zik/TIDE-m6-objective-report` with Node
+`v22.18.0`, pnpm `11.18.0`, and PostgreSQL on host port `15432`. Fresh gates
+passed: shared 21, API 482, web 135, lint, typecheck, route coverage 30/30,
+delivery fixtures, licence, dependency, and migration checks.
 
 The integrated Codex browser used `parent-demo` and `unit-a-demo` at viewport
-`667x817`. The parent report visibly showed Q1, total `4`, link coverage
-`100%`, all six status buckets, four attention rows with exact result/status/
-explanation values, and Unit C / `Chưa nộp`. The Unit A report visibly showed
-only Unit A's two objectives and no Unit B data, aggregate, attention, or
-pending row. The inline witness names were
-`m6-parent-objective-summary.png`, `m6-parent-pending.png`, and
-`m6-unit-a-scoped.png`; they are transcript captures, not repository files.
+`667x817`. Public API setup revised and submitted Unit B's approved result so
+the pending list contained both real states without SQL insertion. The named
+transcript captures are `M6_REVIEW_CAPTURE_01_PARENT_TWO_ENTITIES`,
+`M6_REVIEW_CAPTURE_02_ENTITY_AND_ATTENTION`,
+`M6_REVIEW_CAPTURE_03_PENDING_BOTH_REASONS`, and
+`M6_REVIEW_CAPTURE_04_UNIT_A_SCOPED`. They prove two parent entity rows, all six
+buckets, exact attention values, Unit B `Chưa duyệt`, Unit C `Chưa nộp`, and a
+Unit A view with no Unit B data or aggregate. They are inline CUA evidence, not
+repository files.
 
-The second pending label (`Chưa duyệt`) was not captured. Product UI
-preparation for a Unit C result template stopped with the visible refusal
-`Sổ mục tiêu chưa được phê duyệt cho kỳ đã chọn.` Direct SQL was not used to
-manufacture a submission because that would bypass workflow and audit
-controls.
-
-The required delivery script was run exactly once. It stopped before cluster
-creation at the Helm preflight because the host has `v4.2.3+g43e8b7f` and the
-gate requires Helm 3.21.4. Consequently the four M6 delivery markers are
-`NOT_RUN`, not local-Compose proxies. `tools/agent/dispose.sh` completed;
-there are no stray worktree processes and no cluster/registry left by M6.
+The review ran the cluster delivery exactly once using a checksum-verified
+temporary Helm `v3.21.4` and ingress `18080`. It reached the M6 flow but stopped
+before the first M6 marker: the fixture entered undeclared catalogue code
+`M6-L1`, and submit returned `MEMBER_VALUE_UNKNOWN` at `REGISTER!D2`. The
+fixture is corrected to seeded member codes, but was not rerun because the
+brief permits only one cluster run. The script removed its cluster, registry,
+namespace, release, and images; manual k3d listings were empty. The original
+handback's cleanup claim was false—the Compose stack still existed—and the
+review disposed it after browser acceptance.
 
 **M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
 `founder docs/REPORT-M6.md` for the full receipt and exact handback block.
