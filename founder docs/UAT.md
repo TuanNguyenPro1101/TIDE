@@ -1582,3 +1582,37 @@ PostgreSQL role/trigger test rather than a second screenshot.
 task transcript, not durable screenshot files in the repository. The browser
 walk proved the generated and targeted product path; the late-attachment
 control was proved separately at the database boundary.
+
+## M6 — objective report (2026-09-16)
+
+M6 implementation commit `1948fd1` was tested in the isolated
+`/Users/zik/TIDE-m6-objective-report` worktree with Node `v22.18.0`, pnpm
+`11.18.0`, and PostgreSQL on host port `15432`. The shared contract, set-based
+report source, tenant/entity scoping, quarter/third-month semantics, six
+status buckets, pending classification, Reports switch, UI, and delivery
+fixtures passed their focused/package gates. No migration or dependency was
+added.
+
+The integrated Codex browser used `parent-demo` and `unit-a-demo` at viewport
+`667x817`. The parent report visibly showed Q1, total `4`, link coverage
+`100%`, all six status buckets, four attention rows with exact result/status/
+explanation values, and Unit C / `Chưa nộp`. The Unit A report visibly showed
+only Unit A's two objectives and no Unit B data, aggregate, attention, or
+pending row. The inline witness names were
+`m6-parent-objective-summary.png`, `m6-parent-pending.png`, and
+`m6-unit-a-scoped.png`; they are transcript captures, not repository files.
+
+The second pending label (`Chưa duyệt`) was not captured. Product UI
+preparation for a Unit C result template stopped with the visible refusal
+`Sổ mục tiêu chưa được phê duyệt cho kỳ đã chọn.` Direct SQL was not used to
+manufacture a submission because that would bypass workflow and audit
+controls.
+
+The required delivery script was run exactly once. It stopped before cluster
+creation at the Helm preflight because the host has `v4.2.3+g43e8b7f` and the
+gate requires Helm 3.21.4. Consequently the four M6 delivery markers are
+`NOT_RUN`, not local-Compose proxies. `tools/agent/dispose.sh` completed;
+there are no stray worktree processes and no cluster/registry left by M6.
+
+**M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
+`founder docs/REPORT-M6.md` for the full receipt and exact handback block.
