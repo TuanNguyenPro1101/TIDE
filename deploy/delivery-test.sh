@@ -7175,7 +7175,7 @@ NODE
   error_file="$TMP_DIR/m6-result-issue.error"
   if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
-    --data "{\"tvId\":\"${M6_RESULT_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
+    --data "{\"tvId\":\"${M6_RESULT_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\",\"entityId\":\"00000000-0000-4000-8000-000000000102\"}" \
     --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$error_file")"; then
     return 1
   fi
