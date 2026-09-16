@@ -21,7 +21,7 @@ export type ObjectiveStatusCode = z.infer<typeof objectiveStatusCodeSchema>;
 
 export const objectiveStatusCountSchema = z.object({
   statusCode: objectiveStatusCodeSchema,
-  count: z.number().int().nonnegative(),
+  count: z.number().int().safe().nonnegative(),
 });
 
 const objectiveStatusCountsSchema = z.array(objectiveStatusCountSchema)
@@ -41,8 +41,8 @@ export type ObjectiveStatusCount = z.infer<typeof objectiveStatusCountSchema>;
 const linkedPercentSchema = z.number().finite().min(0).max(100).nullable();
 
 export const objectiveReportSummarySchema = z.object({
-  objectiveCount: z.number().int().nonnegative(),
-  linkedObjectiveCount: z.number().int().nonnegative(),
+  objectiveCount: z.number().int().safe().nonnegative(),
+  linkedObjectiveCount: z.number().int().safe().nonnegative(),
   linkedPercent: linkedPercentSchema,
   statusCounts: objectiveStatusCountsSchema,
 });

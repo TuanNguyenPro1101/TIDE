@@ -7066,8 +7066,8 @@ prove_m6_objective_delivery() {
   node - "$M6_REGISTER_SUBMISSION_ID" > "$register_cells" <<'NODE'
 const submissionId = process.argv[2];
 const rows = [
-  ['M6-ALPHA-01', 'DELIVERY', 'M6-L1', 'M6-L2', 'M6-L3', 'M6-TCT-ALPHA', 'M6-MEASURE-A', 'Delivery alpha', '30'],
-  ['M6-BETA-01', 'DELIVERY', 'M6-L1', 'M6-L2', 'M6-L3', null, 'M6-MEASURE-B', 'Delivery beta', '80'],
+  ['M6-ALPHA-01', 'DELIVERY', 'L1_ALPHA', 'L2_ALPHA', 'L3_ALPHA', 'M6-TCT-ALPHA', 'MEASURE_ALPHA', 'Delivery alpha', '30'],
+  ['M6-BETA-01', 'DELIVERY', 'L1_BETA', 'L2_BETA', 'L3_BETA', null, 'MEASURE_BETA', 'Delivery beta', '80'],
 ];
 const cells = rows.flatMap((row, rowIndex) => row.map((rawValue, columnIndex) => ({
   sheetName: 'REGISTER',

@@ -144,7 +144,6 @@ export class PostgresObjectiveReportRepository implements ObjectiveReportReposit
               ON hierarchy.hv_id = edge.hv_id
              AND hierarchy.tenant_id = edge.tenant_id
            WHERE entity.tenant_id = ${input.tenantId}::uuid
-             AND (entity.valid_to IS NULL OR entity.valid_to >= DATE '2026-01-01')
              ${entityScope}
            GROUP BY entity.entity_id, entity.code, entity.name
         ),
@@ -165,7 +164,7 @@ export class PostgresObjectiveReportRepository implements ObjectiveReportReposit
              AND submission.scenario_id = ${input.scenarioId}::uuid
              AND submission.kind = 'UNIT'
              AND submission.is_current = TRUE
-           ORDER BY submission.entity_id, submission.version_no DESC, submission.submission_id DESC
+           ORDER BY submission.entity_id, submission.created_at DESC, submission.version_no DESC, submission.submission_id DESC
         ),
         approved_result_submissions AS (
           SELECT current_submission.*

@@ -22,9 +22,22 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
           <p className="panel-description">{t('reports.objective.description')}</p>
         </div>
         <div className="objective-report__summary">
-          <span>{t('reports.objective.totalLabel')}</span>
-          <strong className="numeric">{formatNumber(data.summary.objectiveCount)}</strong>
-          <span>{t('reports.objective.linkedLabel', { percent: data.summary.linkedPercent ?? 0 })}</span>
+          <div>
+            <span>{t('reports.objective.totalLabel')}</span>
+            <strong className="numeric">{formatNumber(data.summary.objectiveCount)}</strong>
+          </div>
+          <div>
+            <span>{t('reports.objective.linkedTitle')}</span>
+            <strong>{t('reports.objective.linkedSummary', {
+              linked: data.summary.linkedObjectiveCount,
+              total: data.summary.objectiveCount,
+              percent: data.summary.linkedPercent ?? 0,
+            })}</strong>
+          </div>
+          <div>
+            <span>{t('reports.objective.pendingSummaryTitle')}</span>
+            <strong>{t('reports.objective.pendingSummary', { count: data.pending.length })}</strong>
+          </div>
         </div>
       </div>
 
@@ -35,6 +48,42 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
             <strong className="numeric">{formatNumber(item.count)}</strong>
           </div>
         ))}
+      </div>
+
+      <div className="objective-report__section">
+        <div className="objective-report__section-heading">
+          <div>
+            <h2>{t('reports.objective.entityTitle')}</h2>
+            <p>{t('reports.objective.entityDescription')}</p>
+          </div>
+        </div>
+        <Table caption={t('reports.objective.entityCaption')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('reports.entity')}</th>
+              {data.summary.statusCounts.map((item) => <th scope="col" key={item.statusCode}>{item.statusCode}</th>)}
+              <th scope="col">{t('reports.objective.linkedColumn')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((row) => (
+              <tr key={row.entityId}>
+                <th scope="row">
+                  <span className="table-primary">{row.entityName}</span>
+                  <span className="table-secondary">{row.entityCode}</span>
+                </th>
+                {row.statusCounts.map((item) => (
+                  <td className="numeric-cell" key={item.statusCode}>{formatNumber(item.count)}</td>
+                ))}
+                <td>{t('reports.objective.linkedCell', {
+                  linked: row.linkedObjectiveCount,
+                  total: row.objectiveCount,
+                  percent: row.linkedPercent ?? 0,
+                })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       </div>
 
       <div className="objective-report__section">

@@ -24,6 +24,7 @@ const TUPLE_IDS = [
   '00000000-0000-4000-8000-00000000d123',
 ] as const;
 const TV_IDS = {
+  newerUnitA: '00000000-0000-4000-8000-00000000d130',
   unitA: '00000000-0000-4000-8000-00000000d131',
   unitB: '00000000-0000-4000-8000-00000000d132',
   unitC: '00000000-0000-4000-8000-00000000d133',
@@ -31,6 +32,7 @@ const TV_IDS = {
   generic: '00000000-0000-4000-8000-00000000d135',
 } as const;
 const SUBMISSION_IDS = {
+  newerUnitA: '00000000-0000-4000-8000-00000000d140',
   unitA: '00000000-0000-4000-8000-00000000d141',
   unitB: '00000000-0000-4000-8000-00000000d142',
   unitC: '00000000-0000-4000-8000-00000000d143',
@@ -200,7 +202,7 @@ async function insertResultTemplate(
   await database.insertInto('template').values({
     template_id: templateId,
     tenant_id: SEED_IDS.tenant,
-    code: `M6_RESULT_${input.entityId.slice(-1)}`,
+    code: `M6_RESULT_${input.tvId.slice(-3)}`,
     name: `M6 result ${input.entityId.slice(-1)}`,
   }).execute();
   await database.insertInto('template_version').values({
@@ -280,7 +282,7 @@ async function insertResultTemplate(
 
 async function insertSubmission(
   database: TideDatabase,
-  input: { readonly submissionId: string; readonly tvId: string; readonly entityId: string; readonly state: 'DRAFT' | 'SUBMITTED' | 'APPROVED'; readonly cells?: readonly { readonly cellRef: string; readonly rawValue: string | null }[] },
+  input: { readonly submissionId: string; readonly tvId: string; readonly entityId: string; readonly state: 'DRAFT' | 'SUBMITTED' | 'APPROVED'; readonly cells?: readonly { readonly cellRef: string; readonly rawValue: string | null }[]; readonly createdAt?: string },
 ): Promise<void> {
   await database.insertInto('submission').values({
     submission_id: input.submissionId,
@@ -295,7 +297,7 @@ async function insertSubmission(
     due_at: '2026-01-09',
     submitted_at: input.state === 'SUBMITTED' || input.state === 'APPROVED' ? '2026-01-05' : null,
     snapshot_id: null,
-    created_at: '2026-01-02',
+    created_at: input.createdAt ?? '2026-01-02',
     kind: 'UNIT',
     version_no: 1,
     supersedes_id: null,
@@ -380,10 +382,10 @@ async function insertForeignDecoy(database: TideDatabase): Promise<void> {
   await database.updateTable('submission').set({ state: 'APPROVED', snapshot_id: snapshotId }).where('submission_id', '=', submissionId).execute();
 }
 
-async function createFixture(options: { readonly extraRows?: number; readonly onlyUnitAFirstRow?: boolean } = {}): Promise<TestDatabase> {
+async function createFixture(options: { readonly extraRows?: number; readonly newerUnitADraft?: boolean; readonly onlyUnitAFirstRow?: boolean } = {}): Promise<TestDatabase> {
   const fixture = await createTestDatabase();
   const database = fixture.database;
-  await database.insertInto('entity').values({ entity_id: EXTRA_ENTITY_ID, tenant_id: SEED_IDS.tenant, code: 'UNIT_D', name: 'Unit D', entity_type: 'MEMBER_UNIT', valid_from: '2026-01-01', valid_to: null, created_at: '2026-01-01' }).execute();
+  await database.insertInto('entity').values({ entity_id: EXTRA_ENTITY_ID, tenant_id: SEED_IDS.tenant, code: 'UNIT_D', name: 'Unit D', entity_type: 'MEMBER_UNIT', valid_from: '2025-01-01', valid_to: '2025-12-31', created_at: '2026-01-01' }).execute();
   await database.insertInto('entity_edge').values({ hv_id: SEED_IDS.hierarchy, child_entity_id: EXTRA_ENTITY_ID, parent_entity_id: SEED_IDS.parent, tenant_id: SEED_IDS.tenant, ownership_pct: 100, method: 'FULL' }).execute();
   const baseRows = options.onlyUnitAFirstRow ? BASE_ROWS.filter((row) => row.rowId.endsWith('151')) : BASE_ROWS;
   const allRows = [...baseRows];
@@ -413,6 +415,16 @@ async function createFixture(options: { readonly extraRows?: number; readonly on
   await insertSubmission(database, { submissionId: SUBMISSION_IDS.unitB, tvId: TV_IDS.unitB, entityId: SEED_IDS.unitB, state: 'APPROVED', cells: baseRows.filter((row) => row.entityId === SEED_IDS.unitB).flatMap(cellsForRow) });
   await insertSubmission(database, { submissionId: SUBMISSION_IDS.unitC, tvId: TV_IDS.unitC, entityId: SEED_IDS.unitC, state: 'DRAFT' });
   await insertSubmission(database, { submissionId: SUBMISSION_IDS.unitD, tvId: TV_IDS.unitD, entityId: EXTRA_ENTITY_ID, state: 'SUBMITTED' });
+  if (options.newerUnitADraft === true) {
+    await insertResultTemplate(database, { tvId: TV_IDS.newerUnitA, entityId: SEED_IDS.unitA, rows: allRows });
+    await insertSubmission(database, {
+      submissionId: SUBMISSION_IDS.newerUnitA,
+      tvId: TV_IDS.newerUnitA,
+      entityId: SEED_IDS.unitA,
+      state: 'DRAFT',
+      createdAt: '2026-01-06',
+    });
+  }
   await database.insertInto('template').values({ template_id: '00000000-0000-4000-8000-00000000d161', tenant_id: SEED_IDS.tenant, code: 'M6_GENERIC', name: 'M6 generic' }).execute();
   await database.insertInto('template_version').values({ tv_id: TV_IDS.generic, template_id: '00000000-0000-4000-8000-00000000d161', tenant_id: SEED_IDS.tenant, version_no: 1, status: 'PUBLISHED', workbook_file_id: 'workbook-m6-generic', authored_document_file_id: null, published_at: '2026-01-05', published_by: 'm6-report-fixture' }).execute();
   await insertSubmission(database, { submissionId: SUBMISSION_IDS.generic, tvId: TV_IDS.generic, entityId: SEED_IDS.unitC, state: 'APPROVED', cells: [{ cellRef: 'Lgeneric', rawValue: '999999' }] });
@@ -453,6 +465,16 @@ describe('objective report against tenant-scoped PostgreSQL', () => {
     const unitA = report.rows.find((row) => row.entityId === SEED_IDS.unitA)!;
     expect(unitA.objectiveCount).toBe(2);
     expect(statusMap(unitA.statusCounts).get('Không đạt')).toBe(1);
+    expect(report.rows.map((row) => ({
+      entityCode: row.entityCode,
+      objectiveCount: row.objectiveCount,
+      statusTotal: row.statusCounts.reduce((total, item) => total + item.count, 0),
+    }))).toEqual([
+      { entityCode: 'UNIT_A', objectiveCount: 2, statusTotal: 2 },
+      { entityCode: 'UNIT_B', objectiveCount: 2, statusTotal: 2 },
+    ]);
+    expect(report.summary.objectiveCount).toBe(report.rows.reduce((total, row) => total + row.objectiveCount, 0));
+    expect(report.summary.linkedObjectiveCount).toBe(report.rows.reduce((total, row) => total + row.linkedObjectiveCount, 0));
     expect(report.attention).toEqual(expect.arrayContaining([
       expect.objectContaining({ entityCode: 'UNIT_A', objectiveCode: 'OBJ_SHARED', measure: 'MEASURE_ALPHA', statusCode: 'Không đạt', quarterResult: '30', explanation: 'A alpha explanation' }),
       expect.objectContaining({ entityCode: 'UNIT_A', objectiveCode: 'OBJ_SHARED', measure: 'MEASURE_BETA', statusCode: 'Chưa đánh giá', quarterResult: '40', explanation: 'A beta explanation' }),
@@ -488,6 +510,21 @@ describe('objective report against tenant-scoped PostgreSQL', () => {
       scenarioId: SCENARIO_ID,
       entityId: '00000000-0000-4000-8000-000000000103',
     })).rejects.toMatchObject({ code: 'UNAUTHORISED' });
+  }, 60_000);
+
+  it('uses the newest scoped submission across result templates instead of UUID order', async () => {
+    const fixture = await createFixture({ newerUnitADraft: true });
+    databases.push(fixture);
+
+    const report = await serviceFor(fixture.database, 'UNIT_APPROVER', SEED_IDS.unitA)
+      .getReport({ periodId: QUARTER_ID, scenarioId: SCENARIO_ID });
+
+    expect(report.rows).toEqual([]);
+    expect(report.summary.objectiveCount).toBe(0);
+    expect(report.attention).toEqual([]);
+    expect(report.pending).toEqual([
+      expect.objectContaining({ entityCode: 'UNIT_A', reason: 'NOT_SUBMITTED', currentState: 'DRAFT' }),
+    ]);
   }, 60_000);
 
   it('keeps one SQL statement for one and seventy-three approved result rows', async () => {

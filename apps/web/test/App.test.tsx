@@ -645,6 +645,9 @@ describe('API-backed submission shell', () => {
     }
     expect(screen.getByText('A alpha explanation')).toBeTruthy();
     expect(screen.getByText('B beta explanation')).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Tổng hợp mục tiêu theo đơn vị' })).toBeTruthy();
+    expect(screen.getByText('2 / 4 mục tiêu liên kết TCT · 50%')).toBeTruthy();
+    expect(screen.getByText('2 đơn vị chưa hoàn tất')).toBeTruthy();
     expect(screen.getByText('Chưa nộp')).toBeTruthy();
     expect(screen.getByText('Chưa duyệt')).toBeTruthy();
   });

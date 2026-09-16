@@ -697,14 +697,21 @@ a {
 }
 
 .objective-report__summary {
-  display: grid;
+  display: flex;
   gap: var(--space-1);
-  min-width: 150px;
+  min-width: 420px;
   align-content: center;
   padding: var(--space-3) var(--space-4);
   border-left: 1px solid var(--color-border-subtle);
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
+}
+
+.objective-report__summary > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 120px;
+  padding-right: var(--space-3);
 }
 
 .objective-report__summary strong {
@@ -793,6 +800,24 @@ a {
   padding: 0 var(--space-5);
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+@media (max-width: 840px) {
+  .objective-report__panel > .panel-heading,
+  .objective-report__summary {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .objective-report__summary {
+    min-width: 0;
+    border-top: 1px solid var(--color-border-subtle);
+    border-left: 0;
+  }
+
+  .objective-report__status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .detail-layout {

@@ -56,6 +56,46 @@ function f74CollectDockerHubReferences(fileName, contents) {
 const composeContents = readFileSync(join(repositoryRoot, 'docker-compose.yml'), 'utf8');
 const dependencyContents = readFileSync(join(repositoryRoot, 'deploy', 'delivery-dependencies.yaml'), 'utf8');
 const deliveryContents = readFileSync(deliveryScript, 'utf8');
+
+function assertM6DeliveryLegs(contents) {
+  const requiredFragments = [
+    "echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'",
+    '/api/template-versions/${M6_REGISTER_TEMPLATE_VERSION_ID}/publish',
+    "echo 'M6_DELIVERY_RESULT_GENERATE=PASS'",
+    '/api/template-versions/${M6_RESULT_TEMPLATE_VERSION_ID}/objective-result',
+    "echo 'M6_DELIVERY_OBJECTIVE_REPORT=PASS'",
+    '/api/reports/objectives?periodId=${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}',
+    "echo 'M6_DELIVERY_TEXT_XLSX=PASS'",
+    'prove_export XLSX 504b unit-a-demo "$M6_RESULT_SUBMISSION_ID" Q3 \'M6 exact alpha explanation\'',
+  ];
+  for (const fragment of requiredFragments) {
+    assert.equal(contents.split(fragment).length - 1, 1, `delivery flow must contain exactly one ${fragment}`);
+  }
+  assert.equal(
+    contents.split('prove_m6_objective_delivery "$PUBLISH_TOKEN"').length - 1,
+    1,
+    'the main ingress flow must invoke the M6 objective delivery witness exactly once',
+  );
+}
+
+assertM6DeliveryLegs(deliveryContents);
+for (const removed of [
+  "echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'",
+  '/api/template-versions/${M6_REGISTER_TEMPLATE_VERSION_ID}/publish',
+  "echo 'M6_DELIVERY_RESULT_GENERATE=PASS'",
+  '/api/template-versions/${M6_RESULT_TEMPLATE_VERSION_ID}/objective-result',
+  "echo 'M6_DELIVERY_OBJECTIVE_REPORT=PASS'",
+  '/api/reports/objectives?periodId=${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}',
+  "echo 'M6_DELIVERY_TEXT_XLSX=PASS'",
+  'prove_export XLSX 504b unit-a-demo "$M6_RESULT_SUBMISSION_ID" Q3 \'M6 exact alpha explanation\'',
+  'prove_m6_objective_delivery "$PUBLISH_TOKEN"',
+]) {
+  assert.throws(
+    () => assertM6DeliveryLegs(deliveryContents.replace(removed, '')),
+    undefined,
+    `deleting ${removed} must make the delivery fixture fail`,
+  );
+}
 const f74ObservedReferences = {
   surfaces: [
     { surface: 'Compose', image: 'server', references: f74ExtractImageReferences(composeContents, 'minio/minio') },

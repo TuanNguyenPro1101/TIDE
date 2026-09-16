@@ -144,6 +144,20 @@ describe('shared submission contract', () => {
       attention: [],
       pending: [],
     })).toThrow();
+    expect(() => objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: Number.MAX_SAFE_INTEGER + 1,
+        linkedObjectiveCount: 0,
+        linkedPercent: null,
+        statusCounts: statuses.map((statusCode) => ({ statusCode, count: 0 })),
+      },
+      rows: [],
+      attention: [],
+      pending: [],
+    })).toThrow();
   });
 
   it('accepts the objective-result generation request and published response', () => {
