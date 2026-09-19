@@ -5,7 +5,8 @@ subagent), effort high.
 
 ## Revision
 
-**v1.** Measured against local `main` at `375c443`. The planning commit that
+**v1.** Reviewed once by a second model (three faults, all fixed before
+handout). Measured against local `main` at `375c443`. The planning commit that
 adds this brief and its prompt is necessarily one commit later — record that
 SHA as your base; nothing else landed between them.
 
@@ -88,7 +89,11 @@ Measuring the file found both. These are orchestrator rulings, not open
 questions. Report them in the reconciliation report so ATCL can overrule them.
 
 9. **A date repeated inside one block is a second measure, not a
-   resubmission.** A 6-row block that reads `Jan, Feb, Mar, Jan, Feb, Mar` is
+   resubmission.** This applies to **every kept block** — a `SINGLE` code's
+   one block, a `RESUBMISSION` code's surviving block, and each
+   `MULTI_MEASURE` block — not only to `MULTI_MEASURE` codes; the acceptance
+   numbers depend on it (applied to `MULTI_MEASURE` only, Q1 gives 496 series,
+   not 512). A 6-row block that reads `Jan, Feb, Mar, Jan, Feb, Mar` is
    two measures over three months. Within a kept block, a row's measure index
    is **the ordinal of its date's occurrence in that block** (first Jan → 1,
    second Jan → 2). The block's measure count is the largest such ordinal. For
@@ -133,8 +138,10 @@ questions. Report them in the reconciliation report so ATCL can overrule them.
   `<workbook> <source-map.json> <out-dir>`. It writes:
   - `dataset.json`: the register rows, and per quarter the kept rows with
     `quarter, sourceRow, code, unit, classification, measureIndex,
-    measureCount, date, status, statusRaw, …`. This is M7b's input, so make its
-    shape a zod schema in the same folder.
+    measureCount, date, status, statusRaw, …`. This is M7b's input, so export
+    its shape as a TypeScript type from the same folder. `apps/api` has no
+    `zod` dependency, and adding one is Ask first; M7b decides whether it
+    needs a runtime schema.
   - `reconciliation.md`: per quarter, the totals line
     `input = kept + dropped` with the three numbers; the share table for every
     unit with ≥ 1 multi-block code; every dropped row (code, source row,
@@ -164,7 +171,7 @@ At minimum:
 | the same code in two runs separated by another code, *and* a code whose rows are adjacent | counting codes instead of runs; merging adjacent runs into two blocks |
 | `ownerUnit` disagreeing with the code's middle token, arranged so the classification flips if you use the wrong one | deriving the unit from the column |
 | one unit resubmitting in Q1 but not in Q2 | computing the share across quarters |
-| a 6-row block `J,F,M,J,F,M`, and a multi-measure code of two 3-row blocks | measure index by row position or by block alone |
+| a 6-row block `J,F,M,J,F,M` on a `SINGLE` code, the same shape on a resubmitted code's kept block, and a multi-measure code of two 3-row blocks | measure index by row position or by block alone; rule 9 applied to `MULTI_MEASURE` codes only |
 | accounting: every input row is either kept or listed as dropped, exactly once, with its sheet row number | silent loss; off-by-one row numbers (assert a literal row number you computed by hand) |
 | an out-dir inside the repo, including one reached through `..` | a prefix check on the unresolved string |
 | `ĐẠT` maps to `Đạt`; `Chưa đạt` and `0` stay unmapped with raw text | guessing meanings |
@@ -200,8 +207,8 @@ table exactly. The last five came from my probe after the spec was written.
 
 Anything under `packages/db/`, `apps/api/src/data/`, `packages/calc-engine/`,
 `apps/web/`; any migration, database connection, tenant, Keycloak realm, or
-template. **No new dependency**: `xlsx` is already an `apps/api` dependency, and
-`zod` is already used there. If you find a defect in a danger zone, report it
+template. **No new dependency**: `xlsx` is already an `apps/api` dependency; `zod` is
+**not**, so do not add it. If you find a defect in a danger zone, report it
 and do not fix it.
 
 ## Ask first — stop, do not decide

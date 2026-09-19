@@ -2,7 +2,7 @@ Implement `founder docs/BRIEF-M7a.md`, **version 1**, from its planning commit.
 
 Use model **Sonnet 5**, effort high. Work only in the worktree
 `/Users/zik/TIDE-m7a-objective-migration` on branch
-`agent/m7a-objective-migration`, which the orchestrator created with
+`feature/m7a-objective-migration`, which the orchestrator created with
 `tools/agent/worktree.sh`. Record the planning SHA before the first edit. Use
 Node `v22.18.0` (`eval "$(fnm env)" && fnm use 22.18.0`) and pnpm `11.18.0` in
 every shell.
