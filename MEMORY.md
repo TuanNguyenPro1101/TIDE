@@ -78,8 +78,9 @@ câu hỏi hợp đồng, chưa ai trả lời.
 
 **Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-19:**
 M4 → M4b → M5a → M5b → M6 đã merge và CI xanh cả bốn job (19/09, `0768af3`);
-màn báo cáo M6 còn chờ founder walk (`UAT.md`). Kế tiếp theo spec là di trú
-Q1/Q2 (§8.1). sol làm CTO thay 10–17/09; hai lỗi nó để lọt đều là **mối nối giữa
+màn M6 còn chờ founder walk. Di trú Q1/Q2 merge 19/09 (M7a `6fabd4b`, M7b
+`e195f20`, stack riêng `tools/migration-up.sh`, walk ở cuối `UAT.md`); 8 dòng
+`Chưa đạt` chờ ATCL. sol làm CTO thay 10–17/09; hai lỗi nó để lọt đều là **mối nối giữa
 hai round**, mỗi round tự chứng minh nửa của mình: dòng TCT trống bị chiếu thành
 "thiếu" mà bộ sinh M5b từ chối, và export XLSX đọc `2026-Q1` như mã tháng. Cả hai
 chỉ lộ ra khi delivery chạy trọn chuỗi — **với chuỗi round nối nhau, chạy trọn
