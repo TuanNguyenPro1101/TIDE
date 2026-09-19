@@ -45,10 +45,45 @@ export interface SourceMapResultColumns {
   attachment: string;
 }
 
+/**
+ * M7b additions (BRIEF-M7b.md, "Environment"): the entity catalogue, the
+ * migration tenant's own code/name, and which demo Keycloak account views
+ * which entity. Optional so M7a's source map (and its fixtures) stay valid
+ * without these keys.
+ */
+export interface SourceMapEntities {
+  sheet: string;
+  firstRow: number;
+  lastRow: number;
+  codeColumn: string;
+  nameColumn: string;
+  parentCode: string;
+  branchCodes: string[];
+}
+
+export interface SourceMapTenant {
+  code: string;
+  name: string;
+}
+
+/** Keys are demo Keycloak usernames (e.g. `parent-demo`); values are entity codes. */
+export type SourceMapViewers = Record<string, string>;
+
 export interface SourceMap {
   register: SourceMapRegister;
   results: SourceMapResultSheet[];
   resultColumns: SourceMapResultColumns;
+  entities?: SourceMapEntities;
+  tenant?: SourceMapTenant;
+  viewers?: SourceMapViewers;
+}
+
+/** One row of the entity catalogue sheet (M7b ruling 2). */
+export interface EntityCatalogRow {
+  sourceRow: number;
+  code: string;
+  name: string;
+  entityType: 'PARENT' | 'BRANCH' | 'MEMBER_UNIT';
 }
 
 /** A register row, all nine columns kept as trimmed text (BRIEF-M7a.md, Field normalization). */

@@ -9,6 +9,7 @@
     "load:demo-opening-balances": "tsx src/load-demo-opening-balances.ts",
     "load:opening-balances": "tsx src/load-opening-balances.ts",
     "plan:objective-migration": "tsx src/plan-objective-migration.ts",
+    "migrate:objective-data": "tsx src/migrate-objective-data.ts",
     "register:components": "tsx src/register-indicator-components.ts",
     "measure:f34": "tsx test/measurements/resolve-bindings.f34.ts",
     "measure:f37-r2": "tsx test/measurements/f37.ts",
