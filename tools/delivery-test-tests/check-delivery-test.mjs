@@ -430,6 +430,23 @@ assert.notEqual(wrongText.status, 0, 'the XLSX content helper must reject a diff
 rmSync(workbookFixtureDirectory, { recursive: true, force: true });
 console.log('M6 XLSX content helper exact-literal and wrong-literal controls passed.');
 
+const emptyRoot = mkdtempSync(join(tmpdir(), 'tide-no-node-modules-'));
+const missingModule = spawnSync('bash', ['-c', `set +e; source "$DELIVERY_SCRIPT"; REPOSITORY_ROOT="$EMPTY_ROOT"; require_xlsx_module`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, EMPTY_ROOT: emptyRoot, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.notEqual(missingModule.status, 0, 'the preflight must refuse a checkout without apps/api/node_modules/xlsx');
+assert.match(missingModule.stderr, /missing prerequisite: apps\/api\/node_modules\/xlsx/u);
+const presentModule = spawnSync('bash', ['-c', `set -eu; source "$DELIVERY_SCRIPT"; require_xlsx_module`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.equal(presentModule.status, 0, `the preflight must accept an installed checkout: ${presentModule.stderr}`);
+rmSync(emptyRoot, { recursive: true, force: true });
+console.log('M6 XLSX module preflight refuses a bare checkout and accepts an installed one.');
+
 // F65 — four separate 401s in this script have been diagnosed by hand, each
 // time by decoding a token and subtracting. The reporter that makes the
 // failure name its own cause is itself a guard, so it gets its own fixture:

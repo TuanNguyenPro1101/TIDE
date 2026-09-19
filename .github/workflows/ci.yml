@@ -319,5 +319,20 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/k3d" version
 
+      # The script shells out to node, and M6's text-to-XLSX leg reads the
+      # export with apps/api's SheetJS. Same Node and lockfile as validate.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.18.0 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Run end-to-end delivery test
         run: bash deploy/delivery-test.sh

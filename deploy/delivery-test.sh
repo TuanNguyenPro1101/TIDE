@@ -119,6 +119,17 @@ require_command() {
   fi
 }
 
+# M6's text-to-XLSX leg reads the exported workbook with the API's own
+# SheetJS from apps/api/node_modules. The CI delivery job had no dependency
+# install, so the first CI run reached that leg after eleven minutes and died
+# on "Cannot find module". Say so before building anything.
+require_xlsx_module() {
+  if ! node -e 'require.resolve(process.argv[1])' "$REPOSITORY_ROOT/apps/api/node_modules/xlsx" >/dev/null 2>&1; then
+    echo "[delivery-test] missing prerequisite: apps/api/node_modules/xlsx; run pnpm install --frozen-lockfile before the delivery test" >&2
+    return 1
+  fi
+}
+
 f74_preflight_dependency_images() {
   local reference=''
 
@@ -8935,6 +8946,7 @@ require_helm_major
 require_command curl
 require_command git
 require_command node
+require_xlsx_module || exit 1
 
 case "$EXPORT_STORAGE_DRIVER" in
   minio|filesystem) ;;
