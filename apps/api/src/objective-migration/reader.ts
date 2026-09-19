@@ -6,7 +6,7 @@
  */
 import * as XLSX from 'xlsx';
 
-import type { RegisterRow, SourceMap, SourceMapResultSheet } from './types';
+import type { EntityCatalogRow, RegisterRow, SourceMap, SourceMapResultSheet } from './types';
 
 /** One raw result-sheet row: rule 1's "result row" (non-empty code cell). */
 export interface RawResultRow {
@@ -69,6 +69,37 @@ export function readRegister(workbook: XLSX.WorkBook, sourceMap: SourceMap): Reg
       detail: cellText(sheet, columns.detail, row),
       indicator: cellText(sheet, columns.indicator, row),
     });
+  }
+  return rows;
+}
+
+/**
+ * The entity catalogue (BRIEF-M7b.md, ruling 2): a fixed row range of a
+ * lookup sheet, one code/name pair per row. `entityType` is derived from
+ * `sourceMap.entities.parentCode` / `branchCodes`; every other code is a
+ * `MEMBER_UNIT`. A blank code inside the declared range is reported, not
+ * silently skipped — the row range was measured by hand and a gap in it is a
+ * finding, not the usual "trim the sheet's padding" case rule 1 covers.
+ */
+export function readEntities(
+  workbook: XLSX.WorkBook,
+  sourceMap: Required<Pick<SourceMap, 'entities'>>['entities'],
+): EntityCatalogRow[] {
+  const sheet = requireSheet(workbook, sourceMap.sheet);
+  const branchCodes = new Set(sourceMap.branchCodes);
+  const rows: EntityCatalogRow[] = [];
+  for (let row = sourceMap.firstRow; row <= sourceMap.lastRow; row++) {
+    const code = cellText(sheet, sourceMap.codeColumn, row);
+    const name = cellText(sheet, sourceMap.nameColumn, row);
+    if (code === '') {
+      throw new Error(`Entity catalogue row ${row} has an empty code within the declared range.`);
+    }
+    const entityType: EntityCatalogRow['entityType'] = code === sourceMap.parentCode
+      ? 'PARENT'
+      : branchCodes.has(code)
+        ? 'BRANCH'
+        : 'MEMBER_UNIT';
+    rows.push({ sourceRow: row, code, name, entityType });
   }
   return rows;
 }
