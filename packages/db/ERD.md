@@ -23,6 +23,14 @@ ordered descendants of that grain within the submission period; it cannot spill
 into the next enclosing period. This is the table-level approval for M5a and is
 recorded as D72 before migration `0032` is written.
 
+**Amended 2026-09-15, founder-authorised (confirmed in writing 2026-09-19).**
+`template_version_issuance_scope` binds a generated objective-result version to
+the one entity and quarter it was generated for. The runtime role may only
+`SELECT` and `INSERT`, and `0034` accepts the `INSERT` only while the version is
+`DRAFT`. This is the table-level approval for M5b's migration `0033`; the
+reasoning is D73. The founder approved it when the table was built; it is
+recorded here only afterwards, later than `packages/db/AGENTS.md` asks.
+
 The schema lives in `migrations/0002`–`0008`, one file per layer plus a grants
 file. `test/schema.test.ts` verifies it against a real PostgreSQL — including
 that the revocations actually refuse writes, which was confirmed by removing
