@@ -41,6 +41,10 @@ export function periodHeadersForSheet(
   sheetName: string,
   occupiedCells: readonly PeriodHeaderCell[] = [],
 ): readonly ExportPeriodHeader[] {
+  // Same rule as the grid's periodHeaderLabels: a quarterly result workbook
+  // owns its child-month captions as literals, and its offsets are not months
+  // counted from the period code, so nothing here may parse it as YYYY-MM.
+  if (!/^\d{4}-\d{2}$/u.test(periodCode.trim())) return [];
   const occupiedByColumn = new Map(
     occupiedCells
       .filter((cell) => cell.row === PERIOD_HEADER_ROW)
