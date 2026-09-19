@@ -24,7 +24,7 @@ import { SubmissionDetail } from './features/submissions/SubmissionDetail';
 import { SubmissionProgressBoard } from './features/submissions/SubmissionProgressBoard';
 import { SubmissionQueue } from './features/submissions/SubmissionQueue';
 import { useSubmissionProcessingPoll } from './features/submissions/useSubmissionProcessingPoll';
-import { LiquidityReport } from './features/reports/LiquidityReport';
+import { ReportsView } from './features/reports/ReportsView';
 import { Administration } from './features/administration/Administration';
 import { ProfileMenu } from './features/profile/ProfileMenu';
 import { useCurrentUser } from './features/profile/hooks';
@@ -583,7 +583,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           ) : view === 'progress' ? (
             <SubmissionProgressBoard onOpenSubmission={openDetail} />
           ) : view === 'report' ? (
-            <LiquidityReport />
+            <ReportsView />
           ) : view === 'administration' ? (
             <Administration />
           ) : view === 'templates' ? (

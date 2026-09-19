@@ -1582,3 +1582,38 @@ PostgreSQL role/trigger test rather than a second screenshot.
 task transcript, not durable screenshot files in the repository. The browser
 walk proved the generated and targeted product path; the late-attachment
 control was proved separately at the database boundary.
+
+## M6 — objective report (2026-09-16)
+
+M6 implementation commits `1948fd1` and `372cad1`, plus inline review fixes
+`9e2cf49`, `6d28dde`, and `cfb5f6f`, were tested in
+`/Users/zik/TIDE-m6-objective-report` with Node
+`v22.18.0`, pnpm `11.18.0`, and PostgreSQL on host port `15432`. Fresh gates
+passed: shared 21, API 482, web 135, lint, typecheck, route coverage 30/30,
+delivery fixtures, licence, dependency, and migration checks.
+
+The integrated Codex browser used `parent-demo` and `unit-a-demo` at viewport
+`667x817`. Public API setup revised and submitted Unit B's approved result so
+the pending list contained both real states without SQL insertion. The named
+transcript captures are `M6_REVIEW_CAPTURE_01_PARENT_TWO_ENTITIES`,
+`M6_REVIEW_CAPTURE_02_ENTITY_AND_ATTENTION`,
+`M6_REVIEW_CAPTURE_03_PENDING_BOTH_REASONS`, and
+`M6_REVIEW_CAPTURE_04_UNIT_A_SCOPED`. They prove two parent entity rows, all six
+buckets, exact attention values, Unit B `Chưa duyệt`, Unit C `Chưa nộp`, and a
+Unit A view with no Unit B data or aggregate. They are inline CUA evidence, not
+repository files.
+
+Correction verification found that a blank TCT link was projected as a missing
+field instead of a present NULL; `6d28dde` fixed it with a regression test. A
+clean delivery run then passed `M6_DELIVERY_REGISTER_PUBLISH=PASS` and the
+generation request, but its targeted issuance failed because the fixture did
+not send the persisted Unit A scope. `cfb5f6f` added that `entityId` and a
+watched-red guard. The final clean-worktree run at `cfb5f6f` stopped before M6
+because MinIO and Keycloak image pulls remained `ContainerCreating`; the event
+stream recorded a Docker Hub anonymous-token TLS handshake timeout. The
+remaining three M6 markers are `NOT_RUN`, not inferred. Every run cleaned its
+cluster, registry, namespace, release, and tagged images; final k3d listings
+were empty and all verification worktrees had no stray process.
+
+**M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
+`founder docs/REPORT-M6.md` for the full receipt and exact handback block.

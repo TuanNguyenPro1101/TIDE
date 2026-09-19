@@ -35,11 +35,131 @@ import {
   objectiveResultRequestSchema,
   objectiveResultResponseSchema,
   issueSubmissionsRequestSchema,
+  objectiveReportRequestSchema,
+  objectiveReportResponseSchema,
 } from '../src';
 
 const submissionId = '00000000-0000-4000-8000-000000000901';
 
 describe('shared submission contract', () => {
+  it('accepts a complete objective report and rejects unsafe bucket contracts', () => {
+    const request = objectiveReportRequestSchema.parse({
+      periodId: '00000000-0000-4000-8000-000000000301',
+      scenarioId: '00000000-0000-4000-8000-000000000601',
+      entityId: '00000000-0000-4000-8000-000000000102',
+    });
+    expect(request.entityId).toBe('00000000-0000-4000-8000-000000000102');
+
+    const statuses = [
+      'Đạt',
+      'Chưa đánh giá',
+      'Đang thực hiện',
+      'Không đạt',
+      'Chưa thực hiện',
+      'Đã hoàn thành',
+    ] as const;
+    const response = objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: 2,
+        linkedObjectiveCount: 1,
+        linkedPercent: 50,
+        statusCounts: statuses.map((statusCode, index) => ({ statusCode, count: index === 0 ? 1 : 0 })),
+      },
+      rows: [{
+        entityId: request.entityId,
+        entityCode: 'UNIT_A',
+        entityName: 'Đơn vị A',
+        objectiveCount: 2,
+        linkedObjectiveCount: 1,
+        linkedPercent: 50,
+        statusCounts: statuses.map((statusCode, index) => ({ statusCode, count: index === 0 ? 1 : 0 })),
+      }],
+      attention: [{
+        entityId: request.entityId,
+        entityCode: 'UNIT_A',
+        entityName: 'Đơn vị A',
+        objectiveCode: 'OBJ-001',
+        measure: 'MEASURE_ALPHA',
+        statusCode: 'Không đạt',
+        quarterResult: '30',
+        explanation: 'Needs a corrective action.',
+      }],
+      pending: [{
+        entityId: '00000000-0000-4000-8000-000000000103',
+        entityCode: 'UNIT_B',
+        entityName: 'Đơn vị B',
+        reason: 'NOT_APPROVED',
+        currentState: 'SUBMITTED',
+      }],
+    });
+    expect(response.summary.statusCounts).toHaveLength(6);
+    expect(response.attention[0].quarterResult).toBe('30');
+
+    const duplicateBuckets = statuses.map((statusCode, index) => ({
+      statusCode: index === 5 ? 'Đạt' : statusCode,
+      count: 0,
+    }));
+    expect(() => objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: 0,
+        linkedObjectiveCount: 0,
+        linkedPercent: null,
+        statusCounts: duplicateBuckets,
+      },
+      rows: [],
+      attention: [],
+      pending: [],
+    })).toThrow();
+    expect(() => objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: 0,
+        linkedObjectiveCount: 0,
+        linkedPercent: 100.1,
+        statusCounts: statuses.map((statusCode) => ({ statusCode, count: 0 })),
+      },
+      rows: [],
+      attention: [],
+      pending: [],
+    })).toThrow();
+    expect(() => objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: 0,
+        linkedObjectiveCount: 0,
+        linkedPercent: null,
+        statusCounts: statuses.map((statusCode) => ({ statusCode, count: -1 })),
+      },
+      rows: [],
+      attention: [],
+      pending: [],
+    })).toThrow();
+    expect(() => objectiveReportResponseSchema.parse({
+      periodId: request.periodId,
+      periodCode: '2026-Q1',
+      scenarioId: request.scenarioId,
+      summary: {
+        objectiveCount: Number.MAX_SAFE_INTEGER + 1,
+        linkedObjectiveCount: 0,
+        linkedPercent: null,
+        statusCounts: statuses.map((statusCode) => ({ statusCode, count: 0 })),
+      },
+      rows: [],
+      attention: [],
+      pending: [],
+    })).toThrow();
+  });
+
   it('accepts the objective-result generation request and published response', () => {
     const request = objectiveResultRequestSchema.parse({
       entityId: '00000000-0000-4000-8000-00000000f101',

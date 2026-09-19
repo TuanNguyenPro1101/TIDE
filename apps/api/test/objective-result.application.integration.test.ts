@@ -1,14 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
+import * as XLSX from 'xlsx';
+import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS, tupleSignature } from '@tide/db';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
 import { PostgresObjectiveResultRepository } from '../src/data/objective-result.repository';
+import { PostgresSubmissionRepository, PostgresSubmissionRepositoryFactory } from '../src/data/submission.repository';
+import { XlsxExportGenerator } from '../src/export/generator';
 import { RequestContextProvider } from '../src/http/request-context';
 import { IssuanceApplicationService } from '../src/issuance/application.service';
 import { ObjectiveResultApplicationService } from '../src/objective-results/application.service';
+import { SubmissionCommitService } from '../src/submission/commit.service';
 import type { BindingRepository } from '../src/binding/types';
 import type { TestDatabase } from './support/test-database';
 import { createTestDatabase } from './support/test-database';
@@ -22,6 +27,8 @@ const SCOPED_VERSION_ID = '00000000-0000-4000-8000-00000000f309';
 const INVALID_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f305';
 const INVALID_VERSION_ID = '00000000-0000-4000-8000-00000000f306';
 const CONFLICT_ROUTE_ID = '00000000-0000-4000-8000-00000000f307';
+const EXPORT_TEMPLATE_ID = '00000000-0000-4000-8000-00000000f30a';
+const EXPORT_VERSION_ID = '00000000-0000-4000-8000-00000000f30b';
 const APPROVED_SUBMISSION_ID = '00000000-0000-4000-8000-00000000f311';
 const SNAPSHOT_ID = '00000000-0000-4000-8000-00000000f312';
 const RECORD_IDS = [
@@ -266,6 +273,7 @@ describe('objective result generation and publishing', () => {
     await insertDraftTemplate(testDatabase.database, CONCURRENT_TEMPLATE_ID, CONCURRENT_VERSION_ID, 'M5B_CONCURRENT');
     await insertDraftTemplate(testDatabase.database, SCOPED_TEMPLATE_ID, SCOPED_VERSION_ID, 'M5B_SCOPED');
     await insertDraftTemplate(testDatabase.database, INVALID_TEMPLATE_ID, INVALID_VERSION_ID, 'M5B_INVALID');
+    await insertDraftTemplate(testDatabase.database, EXPORT_TEMPLATE_ID, EXPORT_VERSION_ID, 'M5B_EXPORT');
     await insertApprovedRegister(testDatabase.database);
     await insertTuple(testDatabase.database, TUPLE_IDS[0], SEED_IDS.dimensionMembers.objectiveMeasure[0]);
     await insertTuple(testDatabase.database, TUPLE_IDS[1], SEED_IDS.dimensionMembers.objectiveMeasure[1]);
@@ -590,4 +598,60 @@ describe('objective result generation and publishing', () => {
       `.execute(testDatabase.database);
     }
   });
+  // M6's fourth delivery leg found this in a cluster: a quarterly result
+  // workbook could be generated, filled and approved, and then no XLSX could
+  // be made of it, because the export's period captions parsed '2026-Q1' as a
+  // month code. Nothing below the delivery test had ever exported one.
+  it('exports an approved quarterly result as XLSX with the typed text intact', async () => {
+    await application.generateAndPublish(EXPORT_VERSION_ID, {
+      entityId: ENTITY_ID,
+      quarterPeriodId: QUARTER_ID,
+    });
+    const issued = await issuanceApplicationFor(testDatabase.database).issue({
+      tvId: EXPORT_VERSION_ID,
+      periodId: QUARTER_ID,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      entityId: ENTITY_ID,
+    });
+    const submissionId = issued.issued[0]!.submissionId;
+    const resultCell = await sql<{ readonly sheet_name: string; readonly cell_ref: string }>`
+      SELECT binding.sheet_name, binding.cell_ref
+        FROM cell_binding binding
+        JOIN indicator ON indicator.indicator_id = binding.indicator_id
+       WHERE binding.tv_id = ${uuid(EXPORT_VERSION_ID)}
+         AND indicator.code = 'OBJ_RESULT'
+         AND binding.period_grain = 'MONTH'
+         AND binding.period_offset = 2
+       ORDER BY binding.cell_ref
+       LIMIT 1
+    `.execute(testDatabase.database);
+    const cell = resultCell.rows[0]!;
+    const preparer = { userId: 'm5b-export-preparer', entityId: ENTITY_ID } as const;
+    const approver = { userId: 'm5b-export-approver', entityId: ENTITY_ID } as const;
+    const repository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    await repository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId,
+      actor: preparer,
+      cells: [{
+        sheetName: cell.sheet_name,
+        cellRef: cell.cell_ref,
+        rawValue: 'Hoàn thành 3 hạng mục, còn 1 hạng mục chuyển quý sau',
+        valueType: 'TEXT',
+        reason: null,
+      }],
+    }));
+    const service = new SubmissionCommitService(repository, fileStore, createCalcEngine);
+    await service.submit(submissionId, preparer);
+    await service.transition(submissionId, approver, 'UNDER_REVIEW', { roleCode: 'UNIT_APPROVER' });
+    await service.approve(submissionId, approver, { roleCode: 'UNIT_APPROVER' });
+
+    const xlsx = await new XlsxExportGenerator(
+      new PostgresSubmissionRepositoryFactory(testDatabase.database),
+      fileStore,
+      createCalcEngine,
+    ).generate({ tenantId: SEED_IDS.tenant, submissionId });
+    const sheet = XLSX.read(xlsx, { type: 'buffer' }).Sheets[cell.sheet_name];
+    expect(sheet?.[cell.cell_ref]?.v).toBe('Hoàn thành 3 hạng mục, còn 1 hạng mục chuyển quý sau');
+  }, 120_000);
 });

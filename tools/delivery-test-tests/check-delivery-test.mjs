@@ -3,6 +3,10 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(new URL('../../apps/api/package.json', import.meta.url));
+const XLSX = require('xlsx');
 
 const repositoryRoot = new URL('../..', import.meta.url).pathname.replace(/\/$/u, '');
 const deliveryScript = join(repositoryRoot, 'deploy', 'delivery-test.sh');
@@ -52,6 +56,48 @@ function f74CollectDockerHubReferences(fileName, contents) {
 const composeContents = readFileSync(join(repositoryRoot, 'docker-compose.yml'), 'utf8');
 const dependencyContents = readFileSync(join(repositoryRoot, 'deploy', 'delivery-dependencies.yaml'), 'utf8');
 const deliveryContents = readFileSync(deliveryScript, 'utf8');
+
+function assertM6DeliveryLegs(contents) {
+  const requiredFragments = [
+    "echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'",
+    '/api/template-versions/${M6_REGISTER_TEMPLATE_VERSION_ID}/publish',
+    "echo 'M6_DELIVERY_RESULT_GENERATE=PASS'",
+    '/api/template-versions/${M6_RESULT_TEMPLATE_VERSION_ID}/objective-result',
+    ',\\"entityId\\":\\"00000000-0000-4000-8000-000000000102\\"',
+    "echo 'M6_DELIVERY_OBJECTIVE_REPORT=PASS'",
+    '/api/reports/objectives?periodId=${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}',
+    "echo 'M6_DELIVERY_TEXT_XLSX=PASS'",
+    'prove_export XLSX 504b unit-a-demo "$M6_RESULT_SUBMISSION_ID" Q3 \'M6 exact alpha explanation\'',
+  ];
+  for (const fragment of requiredFragments) {
+    assert.equal(contents.split(fragment).length - 1, 1, `delivery flow must contain exactly one ${fragment}`);
+  }
+  assert.equal(
+    contents.split('prove_m6_objective_delivery "$PUBLISH_TOKEN"').length - 1,
+    1,
+    'the main ingress flow must invoke the M6 objective delivery witness exactly once',
+  );
+}
+
+assertM6DeliveryLegs(deliveryContents);
+for (const removed of [
+  "echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'",
+  '/api/template-versions/${M6_REGISTER_TEMPLATE_VERSION_ID}/publish',
+  "echo 'M6_DELIVERY_RESULT_GENERATE=PASS'",
+  '/api/template-versions/${M6_RESULT_TEMPLATE_VERSION_ID}/objective-result',
+  ',\\"entityId\\":\\"00000000-0000-4000-8000-000000000102\\"',
+  "echo 'M6_DELIVERY_OBJECTIVE_REPORT=PASS'",
+  '/api/reports/objectives?periodId=${OBJECTIVE_REGISTER_QUARTER_PERIOD_ID}',
+  "echo 'M6_DELIVERY_TEXT_XLSX=PASS'",
+  'prove_export XLSX 504b unit-a-demo "$M6_RESULT_SUBMISSION_ID" Q3 \'M6 exact alpha explanation\'',
+  'prove_m6_objective_delivery "$PUBLISH_TOKEN"',
+]) {
+  assert.throws(
+    () => assertM6DeliveryLegs(deliveryContents.replace(removed, '')),
+    undefined,
+    `deleting ${removed} must make the delivery fixture fail`,
+  );
+}
 const f74ObservedReferences = {
   surfaces: [
     { surface: 'Compose', image: 'server', references: f74ExtractImageReferences(composeContents, 'minio/minio') },
@@ -362,6 +408,27 @@ const exportFileRefresh = runFixture('export-file-refresh', 'prove_export XLSX 5
 assert.equal(exportFileRefresh.status, 0, `an export file GET may recover once after a 401 refresh: ${exportFileRefresh.output}`);
 assert.equal(exportFileRefresh.fileCalls, 2, 'the file GET refresh path must make one retry');
 assert.equal(exportFileRefresh.tokenCalls, 1, 'the file GET may refresh only once');
+
+const workbookFixtureDirectory = mkdtempSync(join(tmpdir(), 'tide-m6-xlsx-fixture-'));
+const workbookFixture = join(workbookFixtureDirectory, 'objective-result.xlsx');
+const workbook = XLSX.utils.book_new();
+const worksheet = XLSX.utils.aoa_to_sheet([['header'], ['ignored'], ['M6 exact alpha explanation']]);
+XLSX.utils.book_append_sheet(workbook, worksheet, 'OBJECTIVES');
+writeFileSync(workbookFixture, XLSX.write(workbook, { bookType: 'xlsx', type: 'buffer' }));
+const exactText = spawnSync('bash', ['-c', `set -eu; source "$DELIVERY_SCRIPT"; assert_xlsx_text_at_cell "$WORKBOOK_FIXTURE" OBJECTIVES A3 "M6 exact alpha explanation"`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, WORKBOOK_FIXTURE: workbookFixture, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.equal(exactText.status, 0, `the XLSX content helper must accept the exact literal: ${exactText.stdout}\n${exactText.stderr}`);
+const wrongText = spawnSync('bash', ['-c', `set +e; source "$DELIVERY_SCRIPT"; assert_xlsx_text_at_cell "$WORKBOOK_FIXTURE" OBJECTIVES A3 "M6 different literal"`], {
+  cwd: repositoryRoot,
+  encoding: 'utf8',
+  env: { ...process.env, DELIVERY_SCRIPT: deliveryScript, WORKBOOK_FIXTURE: workbookFixture, TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1' },
+});
+assert.notEqual(wrongText.status, 0, 'the XLSX content helper must reject a different literal in the same non-trivial PK file');
+rmSync(workbookFixtureDirectory, { recursive: true, force: true });
+console.log('M6 XLSX content helper exact-literal and wrong-literal controls passed.');
 
 // F65 — four separate 401s in this script have been diagnosed by hand, each
 // time by decoding a token and subtracting. The reporter that makes the

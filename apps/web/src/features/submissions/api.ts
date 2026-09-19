@@ -19,9 +19,11 @@ import {
   issuanceProgressResponseSchema,
   issuancePeriodsResponseSchema,
   liquidityReportResponseSchema,
+  objectiveReportResponseSchema,
   type IssuancePeriodsResponse,
   type IssuanceProgressResponse,
   type LiquidityReportResponse,
+  type ObjectiveReportResponse,
   type CellHistoryResponse,
   type ApproveSubmissionRequest,
   type GetSubmissionResponse,
@@ -206,6 +208,16 @@ export function getIssuancePeriods(): Promise<IssuancePeriodsResponse> {
 export function getLiquidityReport(periodId: string, scenarioId: string): Promise<LiquidityReportResponse> {
   const params = new URLSearchParams({ periodId, scenarioId });
   return request(`/reports/liquidity?${params.toString()}`, liquidityReportResponseSchema);
+}
+
+export function getObjectiveReport(
+  periodId: string,
+  scenarioId: string,
+  entityId?: string,
+): Promise<ObjectiveReportResponse> {
+  const params = new URLSearchParams({ periodId, scenarioId });
+  if (entityId) params.set('entityId', entityId);
+  return request(`/reports/objectives?${params.toString()}`, objectiveReportResponseSchema);
 }
 
 export function getSubmission(submissionId: string): Promise<GetSubmissionResponse> {

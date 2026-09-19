@@ -596,6 +596,13 @@ describe('xlsx export generation', () => {
     expect(headerCells.find((cell) => cell.col === 14)?.text).toBe('Literal quarter 6');
   });
 
+  it('synthesises no month caption for a quarter even over an empty header cell', () => {
+    // The case above has every header cell occupied, so it never reached the
+    // parse. A generated result workbook leaves some bound columns without a
+    // literal on the header row, and '2026-Q1' is not a month to count from.
+    expect(periodHeadersForSheet('2026-Q1', quarterlyHeaderBindings, 'S1', [])).toEqual([]);
+  });
+
   it('renders a grouped figure through the PDF model in Vietnamese convention', async () => {
     const bindingRepository = new ExportBindingRepository();
     bindingRepository.openingValue = 4_222_000_000;
