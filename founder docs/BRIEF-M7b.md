@@ -5,7 +5,8 @@ subagent), effort high.
 
 ## Revision
 
-**v1.** Measured against local `main` at `6fabd4b` (M7a merged). The planning
+**v1.** Reviewed once by a second model (two faults, both fixed before
+handout). Measured against local `main` at `6fabd4b` (M7a merged). The planning
 commit that adds this brief and its prompt is necessarily one commit later.
 Record that SHA as your base. Nothing else landed between them.
 
@@ -55,9 +56,17 @@ touched.
 
 10. **Level members use the source text as both code and name.** This follows
     the status-member precedent in `packages/db/src/seed.ts:919-936`. There are
-    4 / 13 / 73 distinct values. One register row has an empty level 3, so that
-    cell stays blank. If the register approval refuses a blank level, **stop**
-    and report it.
+    4 / 13 / 72 distinct non-empty values. **Exactly one register row has an
+    empty level 3**, and `commit.service.ts:464-479` refuses any register row
+    with an empty level (`REGISTRATION_ROW_INCOMPLETE`). Left alone, that one
+    row would refuse its entity's **whole** register. Ruling: give that cell a
+    placeholder level-3 member whose code and name are
+    `(Trống trong file gốc)`, held in one constant. It is added to the level-3
+    dimension like the others, and the load report lists the row. This is an
+    explicit marker of absence, not an invented category, and the client
+    replaces it through a new register version. *Cost if wrong:* one row
+    carries a visible placeholder until the client fixes it. Every other
+    required register field is non-empty in all 811 rows (measured).
 11. **`OBJ_MILESTONE` stays blank.** In all 2,420 result rows the milestone
     equals the row's own report date, so it is a formula echo of column A and
     not a completion milestone. Loading it would present the report date as a
@@ -118,7 +127,10 @@ transaction**, creates the migration tenant:
   approver of both the register and the results needs. Read the workflow routes
   to find it; do not guess. Then **repoint** the two viewer accounts'
   existing `app_user` rows (`external_subject` is unique per database) to their
-  mapped entities, with the roles the demo gave them.
+  mapped entities: update `tenant_id` **and** `entity_id` together, because
+  `(entity_id, tenant_id)` is a composite foreign key
+  (`packages/db/migrations/0014_app_user.sql:13`), and keep the roles the demo
+  gave them.
 - Create the register template and version as `DRAFT`, and **publish it
   through the publisher**, as `apps/api/src/demo/publish-objective-register.ts`
   does, with the new tenant's indicator ids. If that file needs a
