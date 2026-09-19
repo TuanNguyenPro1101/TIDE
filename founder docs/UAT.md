@@ -1643,3 +1643,41 @@ transcript has looked at the report screen. On a fresh `demo-up.sh`:
    link rate (expect **1 / 2**, because of step 1), and Unit B and Unit C in
    the pending list. As `unit-a-demo`: only Unit A, and a pending count of 0.
 5. Export Unit A's approved result as XLSX and find the typed text in it.
+
+## M7a/M7b — the client's Q1/Q2 objectives in their own stack (2026-09-19)
+
+Merged after a CTO re-run: every pre-committed count matched in the database
+(27 entities, 26 approved registers, 843 records, 26 approved results per
+quarter, status cells 973 / 1,221, result cells 1,157 / 848, milestone 0,
+78 approvals with one note), and the demo tenant changed only in the two
+repointed viewer rows.
+
+**This is not the demo.** It is a separate Compose project on the same ports,
+so bring the demo down first (`./tools/demo-down.sh`). Then:
+
+```bash
+./tools/migration-up.sh "$HOME/Downloads/[HDP26] Tài liệu hướng dẫn và Biểu mẫu nhập liệu_Báo cáo Mục tiêu.xlsx" <source-map.json>
+```
+
+The source map is outside the repo (the CTO's copy is in the session
+scratchpad; ask for it). `./tools/migration-down.sh` removes the stack and its
+volumes. A rerun is down, then up.
+
+1. Sign in as `parent-demo` (mapped to the parent). The submission list shows
+   the **real** units, the 2026 register and 2026-Q1/Q2 results, all
+   `APPROVED` by the migration actor, dated today, with the best-guess note.
+2. Open the parent's own register: 73 rows. One unit's register has one row
+   whose level 3 reads **`(Trống trong file gốc)`**, the placeholder for the
+   one blank in the file.
+3. Open the objective report for 2026-Q1 and 2026-Q2 as `parent-demo`.
+   Expect 770 rows each (the parent's own 73 are excluded by design).
+   **Expect *Chưa đánh giá* = 521 (Q1) and 608 (Q2)**: the report counts a
+   blank status as *Chưa đánh giá* (`objective-report.repository.ts:48`), and
+   most blanks are codes the unit never reported in that quarter. Whether
+   "not reported" should read as "not evaluated" is an open product question,
+   not a defect of the load.
+4. Sign in as `unit-a-demo` (mapped to a unit that resubmitted its whole Q2
+   file). Only that unit is visible, and its multi-measure codes show as
+   `CHI_SO_1`, `CHI_SO_2` rows.
+5. *Mốc hoàn thành* is blank everywhere, on purpose: in the file it equals the
+   report date on all 2,420 rows.
