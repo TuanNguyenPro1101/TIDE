@@ -1632,8 +1632,8 @@ that leg had ever run. Cause: the export parsed `2026-Q1` as a month code, so
 **Still owed, and it is the founder's walk:** nobody outside the Codex
 transcript has looked at the report screen. On a fresh `demo-up.sh`:
 
-1. Unit A fills a two-row register and leaves one *Liên kết TCT* cell (G)
-   **blank**; submit, then approve as `unit-a-demo`. Before 2026-09-19 the
+1. Unit A fills a two-row register and leaves one *Liên kết mục tiêu cấp trên*
+   cell (G) **blank**; submit, then approve as `unit-a-demo`. Before 2026-09-19 the
    blank cell made the next step refuse.
 2. As `parent-demo`, generate and publish Unit A's Q1 result from a blank
    draft and issue it to Unit A only — the steps are in the M5b section above.
