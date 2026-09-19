@@ -181,10 +181,16 @@ non-interactive shell does **not** pick this up — run `eval "$(fnm env)"` befo
 `pnpm test`, or the preflight fails on the Node version rather than on anything
 real.
 
-Homebrew's Helm on this Mac is **v4**, and `deploy/delivery-test.sh` refuses any
-major but 3 (CI pins `v3.21.4`). Run the delivery test with a checksum-verified
-`helm-v3.21.4-darwin-arm64` first on `PATH`, kept in a scratch directory, and
-with `TIDE_INGRESS_PORT=18080` if 8080 is taken.
+**The resolver's compiled SQL is pinned by hash in two places**: the F43
+baselines (`founder docs/F43-baseline/*.json`) and
+`apps/api/test/measurements/resolve-bindings.f44.current-source.json`, which
+CI's `measure:f34` refuses to run without. No local suite runs `measure:f34`,
+so M5a repinned the first and CI found the second (2026-09-19). Any change to
+resolver SQL repins both; run `pnpm -F api measure:f34` before handing back.
+
+Homebrew's Helm here is **v4** and `delivery-test.sh` refuses any major but 3:
+put a checksum-verified `helm-v3.21.4-darwin-arm64` first on `PATH` from a
+scratch dir, and use `TIDE_INGRESS_PORT=18080` if 8080 is taken.
 
 ---
 
