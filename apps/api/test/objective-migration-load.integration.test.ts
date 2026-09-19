@@ -16,7 +16,6 @@ import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { PostgresObjectiveResultRepository } from '../src/data/objective-result.repository';
 import {
-  MIGRATION_APPROVAL_COMMENT,
   loadObjectiveRegister,
   loadObjectiveResultsForQuarter,
 } from '../src/objective-migration/loader';
@@ -288,7 +287,11 @@ describe('objective migration load (BRIEF-M7b.md acceptance)', () => {
       // (e.g. approving as a viewer) — the loader never passes any other
       // actor id to `approve()`.
       expect(row.actor).toBe(clone.migrationActorUserId);
-      expect(row.comment).toBe(MIGRATION_APPROVAL_COMMENT);
+      // A literal, not the constant: the fixture must fail if the constant changes.
+      expect(row.comment).toBe(
+        'Dữ liệu được di trú từ file Excel gốc, là best guess theo quy tắc di trú §8.1 '
+        + 'của đặc tả Báo cáo Mục tiêu, và đang chờ ban phụ trách kiểm tra lại.',
+      );
     }
   });
 

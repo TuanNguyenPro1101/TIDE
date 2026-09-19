@@ -219,7 +219,7 @@ export function planResultCells(
       unregistered += 1;
       continue;
     }
-    const key = `${row.code} ${row.measureIndex}`;
+    const key = `${row.code}\u0000${row.measureIndex}`;
     if (!explanationValues.has(key)) {
       explanationValues.set(key, new Set());
       evidenceValues.set(key, new Set());
@@ -247,7 +247,7 @@ export function planResultCells(
   }
 
   const explanations: ResultCellPlanExplanation[] = explanationOrder.map((key) => {
-    const [code, measureIndexText] = key.split(' ');
+    const [code, measureIndexText] = key.split('\u0000');
     const measureIndex = Number(measureIndexText);
     const explanationSet = [...explanationValues.get(key)!];
     const evidenceSet = [...evidenceValues.get(key)!];

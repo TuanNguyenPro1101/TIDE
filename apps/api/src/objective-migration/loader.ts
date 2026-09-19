@@ -30,8 +30,8 @@ import type { Dataset } from './types';
 
 /** Ruling 7: one constant, on every migration approval. */
 export const MIGRATION_APPROVAL_COMMENT =
-  'Dữ liệu được di trú từ file Excel gốc của ATCL, là best guess theo mục 8.1 của '
-  + 'SPEC-MUC-TIEU-ATCL-2026-09-09.md, và đang chờ ATCL kiểm tra lại.';
+  'Dữ liệu được di trú từ file Excel gốc, là best guess theo quy tắc di trú §8.1 '
+  + 'của đặc tả Báo cáo Mục tiêu, và đang chờ ban phụ trách kiểm tra lại.';
 
 const REGISTER_INDICATOR_ORDER = [
   'OBJ_CODE', 'OBJ_OWNER', 'OBJ_LEVEL_1', 'OBJ_LEVEL_2', 'OBJ_LEVEL_3', 'OBJ_TCT_LINK', 'OBJ_MEASURE', 'OBJ_DETAIL', 'OBJ_TARGET',
@@ -200,7 +200,7 @@ export async function loadObjectiveRegister(
 const RESULT_MONTH_INDICATORS = ['OBJ_RESULT', 'OBJ_STATUS'] as const;
 
 function resultBindingKey(indicatorCode: string, dimTupleId: string, periodOffset: number): string {
-  return `${indicatorCode} ${dimTupleId} ${periodOffset}`;
+  return `${indicatorCode}\u0000${dimTupleId}\u0000${periodOffset}`;
 }
 
 export interface QuarterLoadResult {
@@ -241,14 +241,14 @@ export async function loadObjectiveResultsForQuarter(
 
   const cellsByCodeMeasure = new Map<string, Map<number, { result: string; status: string | null }>>();
   for (const cell of plan.cells) {
-    const key = `${cell.code} ${cell.measureIndex}`;
+    const key = `${cell.code}\u0000${cell.measureIndex}`;
     const months = cellsByCodeMeasure.get(key) ?? new Map();
     months.set(cell.monthOffset, { result: cell.result, status: cell.status });
     cellsByCodeMeasure.set(key, months);
   }
   const explanationsByCodeMeasure = new Map<string, { explanation: string | null; evidence: string | null }>();
   for (const explanation of plan.explanations) {
-    explanationsByCodeMeasure.set(`${explanation.code} ${explanation.measureIndex}`, explanation);
+    explanationsByCodeMeasure.set(`${explanation.code}\u0000${explanation.measureIndex}`, explanation);
   }
 
   const codesByEntity = new Map<string, Set<string>>();
@@ -342,7 +342,7 @@ export async function loadObjectiveResultsForQuarter(
     let entityCellsWritten = 0;
     for (const row of source.rows) {
       const measureIndex = Number(row.measure.replace('CHI_SO_', ''));
-      const key = `${row.objectiveCode} ${measureIndex}`;
+      const key = `${row.objectiveCode}\u0000${measureIndex}`;
       const months = cellsByCodeMeasure.get(key);
       if (months) {
         for (const [monthOffset, value] of months) {
