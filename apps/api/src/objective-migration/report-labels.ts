@@ -1,5 +1,5 @@
 /**
- * Vietnamese labels for `reconciliation.md`. ATCL reads this report, so it
+ * Vietnamese labels for `reconciliation.md`. The reviewing department reads this report, so it
  * is written in Vietnamese (BRIEF-M7a.md, Deliverables) — it is output, not
  * a handoff document, so `brief-language-check` does not apply, and its
  * strings are not UI, so D29 does not apply either. Kept as constants in
@@ -51,7 +51,7 @@ export const RULING_9 =
   'dòng là số thứ tự xuất hiện của ngày đó trong khối (lần đầu gặp một ngày -> 1, lần thứ hai ' +
   'gặp lại đúng ngày đó -> 2). Số chuỗi của khối là số thứ tự lớn nhất đó. Với mã MULTI_MEASURE, ' +
   'các khối được nối theo đúng thứ tự trong sheet, nên chuỗi số 1 của khối thứ hai tiếp nối ngay ' +
-  'sau số chuỗi của khối thứ nhất. Cái giá nếu sai: ATCL đổi tên hoặc gộp chuỗi lại ở round M7b; ' +
+  'sau số chuỗi của khối thứ nhất. Cái giá nếu sai: ban rà soát đổi tên hoặc gộp chuỗi lại ở round M7b; ' +
   'không có số liệu nào bị mất, vì mọi dòng vẫn được giữ dưới một chuỗi nào đó.';
 
 export const RULING_10 =

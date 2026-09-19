@@ -111,7 +111,7 @@ export interface QuarterClassification {
  * code, rule 2) has no (unit, quarter) share to classify it by — rule 6's
  * threshold is defined over a unit's share, and there is no unit. Every
  * block is kept so no row is lost; the code is also listed under
- * `malformedCodes` so ATCL can resolve it by hand. Cost if wrong: ATCL
+ * `malformedCodes` so the reviewing department can resolve it by hand. Cost if wrong: it
  * reclassifies that one code in M7b; no figure is lost. This never fires on
  * the real file — every code there has exactly three tokens (rule 2) — and
  * exists only so a future file with a malformed code fails safe instead of
