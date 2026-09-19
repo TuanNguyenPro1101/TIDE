@@ -71,9 +71,19 @@ phạm vi đã ký** — mọi con số năng lực và rota phải nhắm 3 đ�
 văn bản đổi.
 
 **Bước 5 của 12 bước đã ký (`MISSING`) là nợ hợp đồng, không phải nợ kỹ thuật.**
-Kho record có từ `0004`, resolver đã có SQL đọc nó, nhưng **chưa có collection
-hay record nào được seed và không biểu mẫu nào dùng** — một nhánh chưa từng đi.
-Biểu mẫu thứ ba không thay thế được nó.
+Kho record có từ `0004`. **Từ M4b (2026-09-13) nó có người ghi thật**: collection
+`objective` được seed, và duyệt cuối sổ đăng ký mục tiêu chiếu từng dòng thành
+`record`/`record_value`/`dim_tuple`. Đó có đủ để gọi bước 5 là xong hay không là
+câu hỏi hợp đồng, chưa ai trả lời.
+
+**Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-19:**
+M4 → M4b → M5a → M5b → M6 đã merge local (M6 ngày 19/09, delivery xanh trên arm64,
+CI chưa chạy, màn báo cáo chờ founder walk). Kế tiếp theo spec là di trú
+Q1/Q2 (§8.1). sol làm CTO thay 10–17/09; hai lỗi nó để lọt đều là **mối nối giữa
+hai round**, mỗi round tự chứng minh nửa của mình: dòng TCT trống bị chiếu thành
+"thiếu" mà bộ sinh M5b từ chối, và export XLSX đọc `2026-Q1` như mã tháng. Cả hai
+chỉ lộ ra khi delivery chạy trọn chuỗi — **với chuỗi round nối nhau, chạy trọn
+chuỗi một lần trước khi gọi round sau là xong.**
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
@@ -170,6 +180,11 @@ from `.nvmrc`; elsewhere the default is Node `26.5.0`; pnpm is `11.18.0`. A fres
 non-interactive shell does **not** pick this up — run `eval "$(fnm env)"` before
 `pnpm test`, or the preflight fails on the Node version rather than on anything
 real.
+
+Homebrew's Helm on this Mac is **v4**, and `deploy/delivery-test.sh` refuses any
+major but 3 (CI pins `v3.21.4`). Run the delivery test with a checksum-verified
+`helm-v3.21.4-darwin-arm64` first on `PATH`, kept in a scratch directory, and
+with `TIDE_INGRESS_PORT=18080` if 8080 is taken.
 
 ---
 

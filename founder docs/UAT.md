@@ -746,7 +746,11 @@ không cần sửa tay workbook files.
 phải của dự án — không tắt nó): chạy
 `POSTGRES_HOST_PORT=15432 ./tools/demo-up.sh`.
 
-### Objective register (M4b, 2026-09-12) — **R2 must pass before acceptance**
+### Objective register (M4b, 2026-09-12)
+
+**Updated 2026-09-19:** R2 was accepted and merged at `3054736`. The submit,
+approval and revision-refusal walk on the R2 commit `37d30a8` is recorded in the
+M4b R2 section further down. The paragraph below is the state before R2.
 
 Handback one (`ea8e4fb`) is not merged: CTO review found a cross-tenant field
 dimension write and issued `BRIEF-M4b-R2.md`. The CTO did complete a header-only
@@ -1617,3 +1621,25 @@ were empty and all verification worktrees had no stray process.
 
 **M6 machine verdict:** `M6_OUTCOME=BLOCKED`. See
 `founder docs/REPORT-M6.md` for the full receipt and exact handback block.
+
+**Superseded 2026-09-19 — M6 merged at `2dbc7d9`.** CTO review ran the
+delivery test once at `a1620ff` (Helm 3.21.4, ingress 18080): three M6 legs
+passed and the text-to-XLSX leg failed with `GENERATION_FAILED`, the first time
+that leg had ever run. Cause: the export parsed `2026-Q1` as a month code, so
+**no quarterly result could be exported** on `main` since M5b. Fixed in
+`08e06ae`; delivery at that commit passed all four M6 markers and cleaned up.
+
+**Still owed, and it is the founder's walk:** nobody outside the Codex
+transcript has looked at the report screen. On a fresh `demo-up.sh`:
+
+1. Unit A fills a two-row register and leaves one *Liên kết TCT* cell (G)
+   **blank**; submit, then approve as `unit-a-demo`. Before 2026-09-19 the
+   blank cell made the next step refuse.
+2. As `parent-demo`, generate and publish Unit A's Q1 result from a blank
+   draft and issue it to Unit A only — the steps are in the M5b section above.
+3. As Unit A, type a result, a status and an explanation on each row, submit,
+   and approve.
+4. As `parent-demo`, open the objective report for 2026-Q1: the counts, the
+   link rate (expect **1 / 2**, because of step 1), and Unit B and Unit C in
+   the pending list. As `unit-a-demo`: only Unit A, and a pending count of 0.
+5. Export Unit A's approved result as XLSX and find the typed text in it.
