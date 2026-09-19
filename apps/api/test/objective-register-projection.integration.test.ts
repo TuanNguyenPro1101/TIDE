@@ -8,6 +8,7 @@ import { createDatabase, SEED_IDS, tupleSignature, type Database, type TideDatab
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { publishObjectiveRegisterWorkbook } from '../src/demo/publish-objective-register';
 import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
+import { PostgresObjectiveResultRepository } from '../src/data/objective-result.repository';
 import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { SubmissionCommitService } from '../src/submission/commit.service';
 import type {
@@ -939,5 +940,29 @@ describe('objective register projection on final approval', () => {
          AND supersedes_id = ${sql.raw(`'${fixture.submissionId}'::uuid`)}
     `.execute(fixture.testDatabase.database);
     expect(successor.rows[0]?.count).toBe('0');
+  }, 120_000);
+
+  // The seam between two halves that were each proved alone: the projection
+  // test asserted what approval writes, the result-source test asserted what
+  // the generator requires, and nothing joined them. A blank TCT link was
+  // written as a missing row and the generator refused it as incomplete.
+  it('hands a blank TCT link to the result generator as a present NULL', async () => {
+    const fixture = await createRegisterFixture();
+    await plantSharedMembers(fixture.testDatabase);
+    await submitAndApprove(fixture);
+
+    const source = await new PostgresObjectiveResultRepository(fixture.testDatabase.database).getSource({
+      tenantId: SEED_IDS.tenant,
+      entityId: SEED_IDS.unitA,
+      quarterPeriodId: SEED_IDS.quarters[0],
+    });
+
+    expect(source.rows
+      .map((row) => ({ code: row.objectiveCode, measure: row.measure, tct: row.tctObjectiveLink }))
+      .sort((left, right) => left.code.localeCompare(right.code))).toEqual([
+      { code: 'L1-UNIT-01', measure: 'MEASURE_ALPHA', tct: 'TCT-01' },
+      { code: 'L1-UNIT-02', measure: 'MEASURE_BETA', tct: null },
+      { code: 'L1-UNIT-03', measure: 'MEASURE_GAMMA', tct: 'TCT-03' },
+    ]);
   }, 120_000);
 });
