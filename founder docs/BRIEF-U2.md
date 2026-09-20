@@ -5,10 +5,10 @@ subagent), effort high.
 
 ## Revision
 
-**v1.** Measured against local `main` at `4bcd088`. **This round starts only
-after U1 merges**, because U1 restructures `TemplateCatalogue.tsx`, which this
-round also edits. Rebase onto `main` at that point and record the SHA you
-actually branched from.
+**v1.** Checked again against the source after U1 merged; three facts below
+carry that check. Measured against local `main` at `0b2d167`, which is U1's
+merge — `TemplateCatalogue.tsx` now renders through `GroupedRows`, and your
+action lives on the leaf row inside it.
 
 Read in full: `AGENTS.md`, `apps/api/AGENTS.md`, `apps/web/AGENTS.md`,
 `packages/db/AGENTS.md`, `MEMORY.md`, and `founder docs/BRIEF-U1.md` (the
@@ -33,7 +33,16 @@ issue.
   treating a repeat as an error.
 - Issuing is `PARENT_APPROVER` only (`issuance/application.service.ts:27`).
 - `GET /administration` already returns entities, hierarchy versions and
-  periods.
+  periods, and it is **`PARENT_APPROVER`-only**
+  (`administration/administration.service.ts:28`), which is the same gate the
+  action needs.
+- **Issuing without an `entityId` also creates the parent's `CONSOLIDATED`
+  dossier** (`issuance.repository.ts:340`). That is existing behaviour, not
+  something to change; make the dialog's "tất cả đơn vị" option say that a
+  consolidated dossier is created too, so nobody meets it by surprise.
+- The SPA already knows the signed-in role: `App.tsx:184` reads
+  `currentUser.profile?.roleCode` for exactly this kind of gate. Reuse it;
+  do not add a second source of truth.
 
 ## Two read-only API additions this round must make
 
