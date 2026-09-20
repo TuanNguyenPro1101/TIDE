@@ -75,7 +75,15 @@ const DEMO_INDICATOR_CODES = [
   'OBJ_RESULT', 'OBJ_STATUS', 'OBJ_MILESTONE', 'OBJ_EXPLANATION', 'OBJ_EVIDENCE',
 ] as const;
 
-const DEMO_PERIOD_CODES = ['2026', '2026-Q1', '2026-Q2', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'] as const;
+// The whole of 2026, not only the two migrated quarters: the tenant has to be
+// able to issue the quarters that come after the migration (Q3 onwards), and a
+// quarter that was never cloned cannot be issued at all.
+const DEMO_PERIOD_CODES = [
+  '2026',
+  '2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4',
+  '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06',
+  '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12',
+] as const;
 
 const DEMO_COLLECTION_FIELD_CODES = [
   'objective_code', 'owner_department', 'level_1', 'level_2', 'level_3', 'tct_objective_link', 'detail', 'target_text',
@@ -172,8 +180,8 @@ export async function cloneMigrationTenant(
       if (row.grain === 'QUARTER') quarterPeriodIds.set(row.code, newId);
       if (row.grain === 'MONTH') monthPeriodIds.set(row.code, newId);
     }
-    if (!yearPeriodId || quarterPeriodIds.size !== 2 || monthPeriodIds.size !== 6) {
-      throw new TenantCloneError('Demo period clone did not produce the expected 1 year / 2 quarter / 6 month set.');
+    if (!yearPeriodId || quarterPeriodIds.size !== 4 || monthPeriodIds.size !== 12) {
+      throw new TenantCloneError('Demo period clone did not produce the expected 1 year / 4 quarter / 12 month set.');
     }
 
     // --- working calendar: the whole year, wholesale (tenant_id + cal_date is the key, no id to remap).
