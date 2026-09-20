@@ -1372,7 +1372,7 @@ tbody tr:last-child td {
 }
 
 /* A <span> carrying it sits inline beside the primary text, which reads as one
-   run-on word ("Ban An toàn Chất lượngATCL"). Block-level callers already get
+   run-on word ("Đơn vị mẫuUNIT_A"). Block-level callers already get
    their own line from the <div> they use; this is for the inline ones. */
 .table-secondary--own-line {
   display: block;
@@ -2973,7 +2973,7 @@ tbody tr:last-child td {
   table-layout: fixed;
 }
 
-/* table-layout: fixed plus codes like OBJECTIVE_RESULT_2026-Q1_DINHVU, which
+/* table-layout: fixed plus codes like OBJECTIVE_RESULT_2026-Q1_UNIT_A, which
    hold no space to break at, painted one column's text over the next. */
 .template-catalogue th,
 .template-catalogue td {
