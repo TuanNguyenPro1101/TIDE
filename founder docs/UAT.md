@@ -1681,3 +1681,18 @@ volumes. A rerun is down, then up.
    `CHI_SO_1`, `CHI_SO_2` rows.
 5. *Mốc hoàn thành* is blank everywhere, on purpose: in the file it equals the
    report date on all 2,420 rows.
+
+**Issuing a quarter has no screen.** `POST /issuances` exists and is proved by
+the delivery test, but the SPA never calls it: generating a result template
+publishes it with its issuance scope and stops there. Until a screen exists,
+issue from the terminal with the real API and a real token:
+
+```bash
+./tools/issue-quarter.sh KHDT 2026-Q3
+```
+
+It reads the ids from the database, asks for the parent approver's password
+(never echoed, never stored), and posts to `/api/issuances`. It refuses when no
+published template is scoped to that unit and quarter, which is what happens if
+you skip the generate step.
+
