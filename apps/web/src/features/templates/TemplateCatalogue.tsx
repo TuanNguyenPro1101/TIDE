@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TemplateSummary, TemplateVersionStatus, TemplateVersionSummary } from '@tide/shared';
+import type { RoleCode, TemplateSummary, TemplateVersionStatus, TemplateVersionSummary } from '@tide/shared';
 
 import { GroupedRows, type GroupLevel } from '../../components/GroupedRows';
 import { Button, EmptyState, InlineError, Table, TextInput } from '../../components/ui';
@@ -11,9 +11,14 @@ import {
   createTemplateVersion,
 } from './api';
 import { useTemplates } from './hooks';
+import { IssueDialog } from './IssueDialog';
 
 type TemplateCatalogueProps = {
   onOpenVersion: (tvId: string) => void;
+  /** The signed-in role (App.tsx:184 is the one source of truth for it). Only
+   * a PARENT_APPROVER may issue a period, so `null`/other roles show no
+   * action — BRIEF-U2. */
+  roleCode?: RoleCode | null;
 };
 
 type TemplateVersionRow = {
@@ -29,11 +34,12 @@ function statusClass(status: TemplateVersionStatus): string {
       : 'badge--info';
 }
 
-export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
+export function TemplateCatalogue({ onOpenVersion, roleCode = null }: TemplateCatalogueProps) {
   const { t } = useTranslation();
   const { templates, loading, error: loadFailure } = useTemplates();
   const [error, setError] = useState<string | null>(null);
   const [creatingVersionId, setCreatingVersionId] = useState<string | null>(null);
+  const [issuingRow, setIssuingRow] = useState<TemplateVersionRow | null>(null);
   const [createFormOpen, setCreateFormOpen] = useState(false);
   const [createCode, setCreateCode] = useState('');
   const [createName, setCreateName] = useState('');
@@ -195,6 +201,14 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
                         <Button variant="ghost" onClick={() => onOpenVersion(version.tvId)}>
                           {t('templates.open')}
                         </Button>
+                        {version.status === 'PUBLISHED' && roleCode === 'PARENT_APPROVER' && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => setIssuingRow({ template, version })}
+                          >
+                            {t('templates.issuance.action')}
+                          </Button>
+                        )}
                         {(version.status === 'PUBLISHED' || version.status === 'RETIRED') && (
                           <Button
                             disabled={creatingVersionId !== null}
@@ -212,6 +226,13 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
               </tbody>
             </Table>
           )}
+        />
+      )}
+      {issuingRow && (
+        <IssueDialog
+          template={issuingRow.template}
+          version={issuingRow.version}
+          onClose={() => setIssuingRow(null)}
         />
       )}
     </section>

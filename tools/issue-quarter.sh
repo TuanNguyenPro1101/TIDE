@@ -4,11 +4,12 @@ set -Eeuo pipefail
 # Issue an already-generated objective result template to one entity for one
 # quarter, against a running migration stack (tools/migration-up.sh).
 #
-# Why this script exists: `POST /issuances` has no screen in the SPA, so the
-# generate-then-issue half of the quarter cannot be walked in the browser
-# alone. Everything here goes through the real product API with a real
-# Keycloak token — no dev headers, no SQL writes. The database is read only to
-# turn codes you know (a unit code, a quarter code) into the ids the API wants.
+# BRIEF-U2 added a screen for this (Mẫu biểu → Phát hành kỳ, PARENT_APPROVER
+# only), so this script is no longer the only way to issue a period. It stays
+# as the terminal path — the only one that works when nobody is signed in.
+# Everything here goes through the real product API with a real Keycloak
+# token — no dev headers, no SQL writes. The database is read only to turn
+# codes you know (a unit code, a quarter code) into the ids the API wants.
 #
 # Usage: tools/issue-quarter.sh <ENTITY_CODE> <QUARTER_CODE>
 #   e.g. tools/issue-quarter.sh KHDT 2026-Q3

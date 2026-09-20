@@ -51,6 +51,7 @@ export class TemplateAuthoringApplicationService {
           versionNo: version.versionNo,
           status: version.status,
           publishedAt: iso(version.publishedAt),
+          issuanceScope: version.issuanceScope,
         })),
       })),
     });

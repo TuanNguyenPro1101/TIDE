@@ -151,7 +151,7 @@ function setupCatalogueFetch() {
       templateId: ids.template,
       code: 'FORM_A',
       name: 'Mẫu A',
-      versions: [{ tvId: ids.tv, versionNo: 1, status: 'DRAFT', publishedAt: null }],
+      versions: [{ tvId: ids.tv, versionNo: 1, status: 'DRAFT', publishedAt: null, issuanceScope: null }],
     }],
   }));
   vi.stubGlobal('fetch', fetchMock);
@@ -180,6 +180,7 @@ const administration = {
     isClosed: false,
   }],
   workingCalendar: [],
+  scenarios: [],
 };
 
 afterEach(() => {

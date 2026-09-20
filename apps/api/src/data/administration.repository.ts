@@ -5,6 +5,7 @@ import type {
   AdministrationEntity,
   AdministrationHierarchyEdge,
   AdministrationResponse,
+  AdministrationScenario,
   AdministrationUser,
 } from '@tide/shared';
 
@@ -23,7 +24,7 @@ export class PostgresAdministrationRepository implements AdministrationRepositor
   constructor(private readonly database: TideDatabase) {}
 
   async getAdministration(tenantId: string): Promise<AdministrationResponse> {
-    const [entityRows, hierarchyRows, edgeRows, userRows, periodRows, calendarRows] = await Promise.all([
+    const [entityRows, hierarchyRows, edgeRows, userRows, periodRows, calendarRows, scenarioRows] = await Promise.all([
       this.database
         .selectFrom('entity')
         .select(['entity_id', 'code', 'name', 'entity_type', 'valid_from', 'valid_to'])
@@ -107,6 +108,13 @@ export class PostgresAdministrationRepository implements AdministrationRepositor
         .where('tenant_id', '=', tenantId)
         .orderBy('cal_date')
         .execute(),
+      this.database
+        .selectFrom('scenario')
+        .select(['scenario_id', 'code', 'kind'])
+        .where('tenant_id', '=', tenantId)
+        .orderBy('code')
+        .orderBy('scenario_id')
+        .execute(),
     ]);
 
     const entities: AdministrationEntity[] = entityRows.map((row) => ({
@@ -152,6 +160,12 @@ export class PostgresAdministrationRepository implements AdministrationRepositor
       officeClose: row.office_close,
     }));
 
+    const scenarios: AdministrationScenario[] = scenarioRows.map((row) => ({
+      scenarioId: row.scenario_id,
+      code: row.code,
+      kind: row.kind,
+    }));
+
     return {
       entities,
       hierarchyVersions: hierarchyRows.map((row) => ({
@@ -174,6 +188,7 @@ export class PostgresAdministrationRepository implements AdministrationRepositor
         isClosed: row.is_closed,
       })),
       workingCalendar,
+      scenarios,
     };
   }
 }

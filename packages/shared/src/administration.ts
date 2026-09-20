@@ -70,12 +70,22 @@ export const administrationCalendarDaySchema = z.object({
   officeClose: timeSchema.nullable(),
 });
 
+// Nothing in the SPA can name a scenario today; the issue-a-period screen
+// needs one (BRIEF-U2). `kind` is the scenario's type ('PLAN', ...), never a
+// display label.
+export const administrationScenarioSchema = z.object({
+  scenarioId: z.string().uuid(),
+  code: z.string().min(1),
+  kind: z.string().min(1),
+});
+
 export const administrationResponseSchema = z.object({
   entities: z.array(administrationEntitySchema),
   hierarchyVersions: z.array(administrationHierarchyVersionSchema),
   users: z.array(administrationUserSchema),
   periods: z.array(administrationPeriodSchema),
   workingCalendar: z.array(administrationCalendarDaySchema),
+  scenarios: z.array(administrationScenarioSchema),
 });
 
 export type AdministrationEntity = z.infer<typeof administrationEntitySchema>;
@@ -84,4 +94,5 @@ export type AdministrationHierarchyVersion = z.infer<typeof administrationHierar
 export type AdministrationUser = z.infer<typeof administrationUserSchema>;
 export type AdministrationPeriod = z.infer<typeof administrationPeriodSchema>;
 export type AdministrationCalendarDay = z.infer<typeof administrationCalendarDaySchema>;
+export type AdministrationScenario = z.infer<typeof administrationScenarioSchema>;
 export type AdministrationResponse = z.infer<typeof administrationResponseSchema>;

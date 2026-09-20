@@ -15,6 +15,7 @@ const OTHER_ENTITY_ID = '00000000-0000-0000-0000-00000000a101';
 const OTHER_HIERARCHY_ID = '00000000-0000-0000-0000-00000000a201';
 const OTHER_USER_ID = '00000000-0000-0000-0000-00000000a301';
 const OTHER_PERIOD_ID = '00000000-0000-0000-0000-00000000a401';
+const OTHER_SCENARIO_ID = '00000000-0000-0000-0000-00000000a501';
 
 function administrationFor(
   database: TestDatabase['database'],
@@ -111,6 +112,15 @@ describe('GET /administration against seeded PostgreSQL', () => {
       office_open: null,
       office_close: null,
     }).execute();
+    // A different code and kind from the demo tenant's PLAN scenario, so a
+    // query missing its tenant predicate could not pass by accident.
+    await testDatabase.database.insertInto('scenario').values({
+      scenario_id: OTHER_SCENARIO_ID,
+      tenant_id: OTHER_TENANT_ID,
+      code: 'FORECAST_OTHER',
+      kind: 'FORECAST',
+      version_no: 1,
+    }).execute();
   }, 60_000);
 
   afterAll(async () => {
@@ -192,5 +202,26 @@ describe('GET /administration against seeded PostgreSQL', () => {
     expect(JSON.stringify(response)).not.toContain(SEED_IDS.users.parent.userId);
     expect(response.entities.map((entity) => entity.code)).not.toContain('UNIT_A');
     expect(response.users.map((user) => user.entityCode)).not.toContain('UNIT_A');
+  });
+
+  // BRIEF-U2: nothing in the SPA can name a scenario today, and the screen
+  // that issues a period needs one. A query missing its tenant predicate
+  // would leak the other tenant's FORECAST_OTHER scenario here.
+  it("returns the tenant's scenarios and never a second tenant's", async () => {
+    const parentData = await administrationFor(
+      testDatabase.database,
+      'PARENT_APPROVER',
+      SEED_IDS.parent,
+      SEED_IDS.users.parent.userId,
+    ).getAdministration();
+    expect(parentData.scenarios).toEqual([
+      { scenarioId: SEED_IDS.scenarioPlan, code: 'PLAN', kind: 'PLAN' },
+    ]);
+
+    const otherTenantData = await new PostgresAdministrationRepository(testDatabase.database)
+      .getAdministration(OTHER_TENANT_ID);
+    expect(otherTenantData.scenarios).toEqual([
+      { scenarioId: OTHER_SCENARIO_ID, code: 'FORECAST_OTHER', kind: 'FORECAST' },
+    ]);
   });
 });

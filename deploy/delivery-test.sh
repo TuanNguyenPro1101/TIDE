@@ -5139,16 +5139,19 @@ prove_administration() {
   fi
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
-    const shape = ['entities', 'hierarchyVersions', 'users', 'periods', 'workingCalendar'];
+    const shape = ['entities', 'hierarchyVersions', 'users', 'periods', 'workingCalendar', 'scenarios'];
     for (const key of shape) {
       if (!Array.isArray(response[key])) {
         console.error('[delivery-test] F70 administration response has no ' + key + ' array');
         process.exit(1);
       }
     }
-    // Four demo entities and seven demo users are seeded. An empty projection
-    // answers 200 just as happily as a working one.
-    if (response.entities.length < 4 || response.users.length < 7 || response.periods.length < 1) {
+    // Four demo entities, seven demo users and one PLAN scenario are seeded.
+    // An empty projection answers 200 just as happily as a working one
+    // (BRIEF-U2 added scenarios: the issue-a-period screen has no other way
+    // to name one).
+    if (response.entities.length < 4 || response.users.length < 7 || response.periods.length < 1
+      || response.scenarios.length < 1) {
       console.error('[delivery-test] F70 administration returned an empty projection: '
         + JSON.stringify(shape.map((key) => key + '=' + response[key].length)));
       process.exit(1);
@@ -6194,7 +6197,16 @@ prove_template_draft() {
   node -e "
     const response = JSON.parse(require('node:fs').readFileSync('$list_response', 'utf8'));
     const template = response.templates?.find((item) => item.templateId === '$DEMO_TEMPLATE_ID');
-    if (!template || !template.versions?.some((version) => version.tvId === '$DEMO_TEMPLATE_VERSION_ID')) process.exit(1);
+    const version = template?.versions?.find((item) => item.tvId === '$DEMO_TEMPLATE_VERSION_ID');
+    if (!version) process.exit(1);
+    // BRIEF-U2: a generated result template is pinned to one unit and one
+    // quarter (migration 0033); this demo cash-flow version carries no such
+    // pin. 'in' rather than a falsy check — an absent key would pass a
+    // falsy check just as happily as an explicit null.
+    if (!('issuanceScope' in version) || version.issuanceScope !== null) {
+      console.error('[delivery-test] template list issuanceScope missing or not null for an unscoped version');
+      process.exit(1);
+    }
   "
 
   local create_response="$TMP_DIR/template-draft-create.body"
@@ -7182,6 +7194,35 @@ NODE
   fi
   [ "$status" = '200' ] || { echo "[delivery-test] M6 objective-result generation returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
   node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.objectiveCount !== 2 || r.bindingCount !== 18 || r.status !== 'PUBLISHED' || r.quarterPeriodId !== '$OBJECTIVE_REGISTER_QUARTER_PERIOD_ID') process.exit(1);"
+
+  # BRIEF-U2: the version just generated is pinned to one unit and one
+  # quarter (migration 0033, template_version_issuance_scope). GET /templates
+  # must carry that pin — the positive case, alongside prove_template_draft's
+  # null case for an unscoped version — or the issue-a-period screen offers
+  # 27 units when only one is valid.
+  response_file="$TMP_DIR/m6-result-scope.body"
+  error_file="$TMP_DIR/m6-result-scope.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --header "Authorization: Bearer ${parent_token}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/templates" 2>"$error_file")"; then
+    echo '[delivery-test] M6 result issuanceScope list request could not reach the API' >&2
+    return 1
+  fi
+  [ "$status" = '200' ] || { echo "[delivery-test] M6 result issuanceScope list returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "
+    const r = JSON.parse(require('node:fs').readFileSync('$response_file', 'utf8'));
+    const template = r.templates?.find((item) => item.templateId === '$M6_RESULT_TEMPLATE_ID');
+    const version = template?.versions?.find((item) => item.tvId === '$M6_RESULT_TEMPLATE_VERSION_ID');
+    const scope = version?.issuanceScope;
+    if (!scope || scope.entityId !== '00000000-0000-4000-8000-000000000102'
+      || scope.periodId !== '$OBJECTIVE_REGISTER_QUARTER_PERIOD_ID') {
+      console.error('[delivery-test] M6 generated result version has no matching issuanceScope: '
+        + JSON.stringify(scope));
+      process.exit(1);
+    }
+  "
+  echo 'M6_DELIVERY_RESULT_ISSUANCE_SCOPE=PASS'
+
   response_file="$TMP_DIR/m6-result-issue.body"
   error_file="$TMP_DIR/m6-result-issue.error"
   if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \

@@ -5,6 +5,8 @@ import {
   createTemplateResponseSchema,
   createTemplateVersionRequestSchema,
   createTemplateVersionResponseSchema,
+  issueSubmissionsRequestSchema,
+  issueSubmissionsResponseSchema,
   objectiveResultRequestSchema,
   objectiveResultResponseSchema,
   publishTemplateRequestSchema,
@@ -17,6 +19,8 @@ import {
   type CatalogueResponse,
   type CreateTemplateResponse,
   type CreateTemplateVersionResponse,
+  type IssueSubmissionsRequest,
+  type IssueSubmissionsResponse,
   type ObjectiveResultRequest,
   type ObjectiveResultResponse,
   type PublishTemplateRequest,
@@ -100,6 +104,14 @@ export async function publishTemplateVersion(
     }
     throw error;
   }
+}
+
+export function issueSubmissions(request: IssueSubmissionsRequest): Promise<IssueSubmissionsResponse> {
+  const body = issueSubmissionsRequestSchema.parse(request);
+  return apiRequest('/issuances', issueSubmissionsResponseSchema, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function generateObjectiveResult(

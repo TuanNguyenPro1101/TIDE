@@ -99,6 +99,16 @@ describe('template authoring persistence against seeded PostgreSQL', () => {
       published_at: null,
       published_by: null,
     }).execute();
+    // BRIEF-U2: a generated result template is pinned to exactly one unit and
+    // one quarter (migration 0033). Pin this fixture's version so GET
+    // /templates can be asserted against a scoped and an unscoped version in
+    // the same response.
+    await testDatabase.database.insertInto('template_version_issuance_scope').values({
+      tv_id: CUSTOM_VERSION_ID,
+      tenant_id: SEED_IDS.tenant,
+      entity_id: SEED_IDS.unitA,
+      period_id: SEED_IDS.quarters[0],
+    }).execute();
 
     await testDatabase.database.insertInto('tenant').values({
       tenant_id: FOREIGN_TENANT_ID,
@@ -174,6 +184,24 @@ describe('template authoring persistence against seeded PostgreSQL', () => {
 
     await expect(authoring.saveVersion(CUSTOM_VERSION_ID, draftDocument))
       .rejects.toMatchObject({ code: 'TEMPLATE_VERSION_NOT_DRAFT' });
+  });
+
+  it('returns issuanceScope for a scoped version and null for an unscoped one, in the same response', async () => {
+    const templates = await authoring.listTemplates();
+
+    const draftFixtureTemplate = templates.templates.find((template) => template.templateId === CUSTOM_TEMPLATE_ID);
+    const scopedVersion = draftFixtureTemplate?.versions.find((version) => version.tvId === CUSTOM_VERSION_ID);
+    expect(scopedVersion?.issuanceScope).toEqual({
+      entityId: SEED_IDS.unitA,
+      entityCode: 'UNIT_A',
+      entityName: 'Đơn vị A',
+      periodId: SEED_IDS.quarters[0],
+      periodCode: '2026-Q1',
+    });
+
+    const demoTemplate = templates.templates.find((template) => template.templateId === SEED_IDS.template);
+    const unscopedVersion = demoTemplate?.versions.find((version) => version.tvId === SEED_IDS.templateVersion);
+    expect(unscopedVersion?.issuanceScope).toBeNull();
   });
 
   it('keeps templates and versions tenant-scoped, including direct version access', async () => {

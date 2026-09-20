@@ -111,6 +111,7 @@ describe('submission API client', () => {
         users: [],
         periods: [],
         workingCalendar: [],
+        scenarios: [],
       }),
     }));
     vi.stubGlobal('fetch', fetchMock);
