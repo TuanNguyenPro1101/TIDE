@@ -5,7 +5,8 @@ subagent), effort high.
 
 ## Revision
 
-**v1.** Measured against local `main` at `4ac0da4`. The planning commit that
+**v1.** Reviewed once by a second model (three faults, all fixed before
+handout). Measured against local `main` at `4ac0da4`. The planning commit that
 adds this brief and its prompt is necessarily one commit later; record that SHA
 as your base.
 
@@ -36,6 +37,10 @@ below are the rulings.
    codes happen to contain `2026-Q1`, and a screen that reads meaning out of a
    name is wrong the moment someone names a template differently.
 
+The catalogue's data is already nested: `useTemplates()` returns templates each
+carrying its `versions`, and `TemplateCatalogue.tsx:160` flattens them for the
+table. Group from that nesting rather than re-deriving it.
+
 Write the grouping as **one shared component** (for example
 `apps/web/src/components/GroupedRows.tsx`) used by both, not two copies. It
 takes the rows, a list of grouping levels (label + key function), and renders a
@@ -55,6 +60,10 @@ each screen's existing table markup as the leaf.
 - **Sorting stays inside the leaf.** The existing column sort orders rows
   within their group. Groups themselves are ordered by their own label:
   template by name, period by code descending (newest first), entity by name.
+- **The group header's text is fixed**, so a fixture can assert it: the
+  template level shows the template name, the period level the period code,
+  the entity level the entity name, and the catalogue's template level shows
+  `code · name` (the existing `templates.optionWithName` key).
 - **The counts are per group** and state the number of leaf rows, not of
   subgroups.
 - **Remember nothing across reloads.** No `localStorage`, no URL state. If the
@@ -91,9 +100,24 @@ implementation it rejects written down:
 | the catalogue groups by template code and orders versions newest first | grouping by a parsed period |
 | each disclosure is a button with `aria-expanded`, toggled by keyboard | a `div` with an onClick |
 
-`pnpm lint`, `pnpm typecheck`, `pnpm -F web test` all green. The existing 135
-web tests must stay green without being rewritten to match the new markup —
-if one of them breaks, say so and explain which assumption it held.
+`pnpm lint`, `pnpm typecheck`, `pnpm -F web test` all green — and **expect to
+touch the existing tests**, because collapsing by default removes leaf rows
+from the DOM. This was measured, not guessed:
+
+- `apps/web/test/App.test.tsx` seeds one template and one period across **four
+  entities** (`listPayload`, around line 158), and clicks a leaf row's
+  `Mở chi tiết` button at **16** call sites with no filter active.
+- `apps/web/test/SubmissionQueue.test.tsx`'s third-sort-click test (around line
+  206) reads every table row directly, over three entities.
+
+**Ruling: expand the groups in those tests; do not re-fixture them down to one
+entity.** Add one helper (for example `expandAllGroups()` beside the tests) that
+clicks every collapsed disclosure, and call it where a test needs leaf rows.
+Narrowing the fixtures to a single entity would make them pass by deleting the
+very variety they were written to cover — three units in a sort test is the
+assertion, not scenery. Say in the report how many call sites you touched.
+
+The one thing that must **not** change is what those tests assert.
 
 **See it.** Build the SPA and open it against the migration stack, which is the
 only data set with the real shape (`tools/migration-up.sh`; ask the founder to
