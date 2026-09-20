@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SubmissionState, SubmissionSummary } from '@tide/shared';
 import { formatDate, formatPeriodCode } from '../../i18n';
 import { Icon } from '../../components/icons';
+import { GroupedRows, type GroupLevel } from '../../components/GroupedRows';
 import { Badge, Button, EmptyState, Select, Table, TextInput } from '../../components/ui';
 import {
   submissionAccessibleLabel,
@@ -147,6 +148,28 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onOpe
     || periodFilter !== 'ALL'
     || effectiveEntityFilter !== 'ALL'
     || search.trim() !== '';
+  // template → period → entity, per the founder's biểu mẫu → kỳ → đơn vị
+  // request. Sorting (sortState, above) is applied to the flat list first, so
+  // it orders rows within their group; the groups themselves keep this fixed
+  // order regardless of sortState.
+  const queueLevels = useMemo<GroupLevel<SubmissionSummary>[]>(() => [
+    {
+      groupKey: (submission) => submission.templateCode,
+      label: (submission) => submissionTemplateLabel(submission, t),
+      compareGroups: (a, b) => a.templateName.localeCompare(b.templateName, 'vi-VN', { sensitivity: 'base' }),
+    },
+    {
+      groupKey: (submission) => submission.periodCode,
+      // Newest period first.
+      label: (submission) => submissionPeriodLabel(submission, t),
+      compareGroups: (a, b) => b.periodCode.localeCompare(a.periodCode, 'vi-VN', { numeric: true, sensitivity: 'base' }),
+    },
+    {
+      groupKey: (submission) => submission.entityId,
+      label: (submission) => submissionEntityLabel(submission, t),
+      compareGroups: (a, b) => a.entityName.localeCompare(b.entityName, 'vi-VN', { sensitivity: 'base' }),
+    },
+  ], [t]);
   const clearFilters = () => {
     setStateFilter('ALL');
     setPeriodFilter('ALL');
@@ -248,48 +271,55 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onOpe
               : undefined}
           />
         ) : (
-          <Table caption={t('queue.tableCaption')}>
-            <thead>
-              <tr>
-                <SortableHeader label={t('queue.unit')} sortKey="entity" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader label={t('queue.templateName')} sortKey="template" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader label={t('queue.period')} sortKey="period" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader label={t('queue.kindLabel')} sortKey="kind" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader label={t('queue.state')} sortKey="state" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader className="numeric-cell" label={t('queue.version')} sortKey="version" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-                <SortableHeader className="numeric-cell" label={t('queue.dueDate')} sortKey="dueDate" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
-              </tr>
-            </thead>
-            <tbody>
-              {visibleSubmissions.map((submission) => {
-                const isSelected = submission.submissionId === selectedId;
-                return (
-                  <tr
-                    className={`row-openable ${isSelected ? 'is-selected' : ''}`.trim()}
-                    key={submission.submissionId}
-                    onClick={() => onOpen(submission.submissionId)}
-                  >
-                    <td>
-                      <button
-                        aria-label={submissionAccessibleLabel(submission, t)}
-                        className="row-open"
-                        onClick={(event) => { event.stopPropagation(); onOpen(submission.submissionId); }}
-                        type="button"
-                      >
-                        {submissionEntityLabel(submission, t)}
-                      </button>
-                    </td>
-                    <td data-label={t('queue.templateName')}>{submissionTemplateLabel(submission, t)}</td>
-                    <td className="numeric" data-label={t('queue.period')}>{submissionPeriodLabel(submission, t)}</td>
-                    <td data-label={t('queue.kindLabel')}>{submissionKindLabel(submission, t)}</td>
-                    <td data-label={t('queue.state')}><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
-                    <td className="numeric-cell" data-label={t('queue.version')}>{submission.versionNo}</td>
-                    <td className="numeric-cell" data-label={t('queue.dueDate')}>{formatDate(submission.dueAt)}</td>
+          <GroupedRows
+            forceExpanded={filtered}
+            levels={queueLevels}
+            rows={visibleSubmissions}
+            renderLeaf={(rows) => (
+              <Table caption={t('queue.tableCaption')}>
+                <thead>
+                  <tr>
+                    <SortableHeader label={t('queue.unit')} sortKey="entity" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader label={t('queue.templateName')} sortKey="template" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader label={t('queue.period')} sortKey="period" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader label={t('queue.kindLabel')} sortKey="kind" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader label={t('queue.state')} sortKey="state" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader className="numeric-cell" label={t('queue.version')} sortKey="version" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
+                    <SortableHeader className="numeric-cell" label={t('queue.dueDate')} sortKey="dueDate" sortState={sortState} t={t} onSort={(key) => setSortState((current) => nextSortState(current, key))} />
                   </tr>
-                );
-              })}
-            </tbody>
-          </Table>
+                </thead>
+                <tbody>
+                  {rows.map((submission) => {
+                    const isSelected = submission.submissionId === selectedId;
+                    return (
+                      <tr
+                        className={`row-openable ${isSelected ? 'is-selected' : ''}`.trim()}
+                        key={submission.submissionId}
+                        onClick={() => onOpen(submission.submissionId)}
+                      >
+                        <td>
+                          <button
+                            aria-label={submissionAccessibleLabel(submission, t)}
+                            className="row-open"
+                            onClick={(event) => { event.stopPropagation(); onOpen(submission.submissionId); }}
+                            type="button"
+                          >
+                            {submissionEntityLabel(submission, t)}
+                          </button>
+                        </td>
+                        <td data-label={t('queue.templateName')}>{submissionTemplateLabel(submission, t)}</td>
+                        <td className="numeric" data-label={t('queue.period')}>{submissionPeriodLabel(submission, t)}</td>
+                        <td data-label={t('queue.kindLabel')}>{submissionKindLabel(submission, t)}</td>
+                        <td data-label={t('queue.state')}><Badge state={submission.state}>{t(`states.${submission.state}`)}</Badge></td>
+                        <td className="numeric-cell" data-label={t('queue.version')}>{submission.versionNo}</td>
+                        <td className="numeric-cell" data-label={t('queue.dueDate')}>{formatDate(submission.dueAt)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            )}
+          />
         )}
       </section>
     </div>

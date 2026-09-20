@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TemplateVersionStatus } from '@tide/shared';
+import type { TemplateSummary, TemplateVersionStatus, TemplateVersionSummary } from '@tide/shared';
 
+import { GroupedRows, type GroupLevel } from '../../components/GroupedRows';
 import { Button, EmptyState, InlineError, Table, TextInput } from '../../components/ui';
 import { formatDate } from '../../i18n';
 import {
@@ -13,6 +14,11 @@ import { useTemplates } from './hooks';
 
 type TemplateCatalogueProps = {
   onOpenVersion: (tvId: string) => void;
+};
+
+type TemplateVersionRow = {
+  template: TemplateSummary;
+  version: TemplateVersionSummary;
 };
 
 function statusClass(status: TemplateVersionStatus): string {
@@ -34,6 +40,21 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
   const [createCodeError, setCreateCodeError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creatingTemplate, setCreatingTemplate] = useState(false);
+  // Newest version first within each template — the versions carry no
+  // period or entity of their own, so grouping stops at the template code
+  // (BRIEF-U1: do not invent a period axis by parsing template codes).
+  const versionRows = useMemo<TemplateVersionRow[]>(() => templates.flatMap((template) => (
+    [...template.versions]
+      .sort((a, b) => b.versionNo - a.versionNo)
+      .map((version) => ({ template, version }))
+  )), [templates]);
+  const catalogueLevels = useMemo<GroupLevel<TemplateVersionRow>[]>(() => [
+    {
+      groupKey: (row) => row.template.code,
+      label: (row) => t('templates.optionWithName', { code: row.template.code, name: row.template.name }),
+      compareGroups: (a, b) => a.template.name.localeCompare(b.template.name, 'vi-VN', { sensitivity: 'base' }),
+    },
+  ], [t]);
   const loadError = loadFailure
     ? loadFailure instanceof ApiRequestError
       ? t(loadFailure.messageKey, loadFailure.params)
@@ -145,46 +166,53 @@ export function TemplateCatalogue({ onOpenVersion }: TemplateCatalogueProps) {
       {templates.length === 0 ? (
         <EmptyState title={t('templates.empty')} description={t('templates.description')} icon="sliders" />
       ) : (
-        <Table caption={t('templates.title')}>
-          <thead>
-            <tr>
-              <th scope="col">{t('templates.templateCode')}</th>
-              <th scope="col">{t('templates.templateName')}</th>
-              <th scope="col">{t('templates.version')}</th>
-              <th scope="col">{t('templates.statusLabel')}</th>
-              <th scope="col">{t('templates.publishedAt')}</th>
-              <th scope="col"><span className="sr-only">{t('templates.open')}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {templates.flatMap((template) => template.versions.map((version) => (
-              <tr key={version.tvId}>
-                <td className="numeric">{template.code}</td>
-                <td>{template.name}</td>
-                <td className="numeric">{version.versionNo}</td>
-                <td><span className={`badge ${statusClass(version.status)}`}>{t(`templates.status.${version.status}`)}</span></td>
-                <td>{formatDate(version.publishedAt)}</td>
-                <td className="template-catalogue__actions-cell">
-                  <div className="template-catalogue__actions">
-                    <Button variant="ghost" onClick={() => onOpenVersion(version.tvId)}>
-                      {t('templates.open')}
-                    </Button>
-                    {(version.status === 'PUBLISHED' || version.status === 'RETIRED') && (
-                      <Button
-                        disabled={creatingVersionId !== null}
-                        loading={creatingVersionId === version.tvId}
-                        variant="secondary"
-                        onClick={() => { void openDraft(template.templateId, version.tvId); }}
-                      >
-                        {t('templates.createVersion')}
-                      </Button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            )))}
-          </tbody>
-        </Table>
+        <GroupedRows
+          forceExpanded={false}
+          levels={catalogueLevels}
+          rows={versionRows}
+          renderLeaf={(rows) => (
+            <Table caption={t('templates.title')}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('templates.templateCode')}</th>
+                  <th scope="col">{t('templates.templateName')}</th>
+                  <th scope="col">{t('templates.version')}</th>
+                  <th scope="col">{t('templates.statusLabel')}</th>
+                  <th scope="col">{t('templates.publishedAt')}</th>
+                  <th scope="col"><span className="sr-only">{t('templates.open')}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ template, version }) => (
+                  <tr key={version.tvId}>
+                    <td className="numeric">{template.code}</td>
+                    <td>{template.name}</td>
+                    <td className="numeric">{version.versionNo}</td>
+                    <td><span className={`badge ${statusClass(version.status)}`}>{t(`templates.status.${version.status}`)}</span></td>
+                    <td>{formatDate(version.publishedAt)}</td>
+                    <td className="template-catalogue__actions-cell">
+                      <div className="template-catalogue__actions">
+                        <Button variant="ghost" onClick={() => onOpenVersion(version.tvId)}>
+                          {t('templates.open')}
+                        </Button>
+                        {(version.status === 'PUBLISHED' || version.status === 'RETIRED') && (
+                          <Button
+                            disabled={creatingVersionId !== null}
+                            loading={creatingVersionId === version.tvId}
+                            variant="secondary"
+                            onClick={() => { void openDraft(template.templateId, version.tvId); }}
+                          >
+                            {t('templates.createVersion')}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        />
       )}
     </section>
   );
