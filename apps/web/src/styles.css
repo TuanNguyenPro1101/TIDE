@@ -1327,6 +1327,13 @@ tbody tr:last-child td {
   font-size: var(--font-size-caption);
 }
 
+/* A <span> carrying it sits inline beside the primary text, which reads as one
+   run-on word ("Ban An toàn Chất lượngATCL"). Block-level callers already get
+   their own line from the <div> they use; this is for the inline ones. */
+.table-secondary--own-line {
+  display: block;
+}
+
 .checkbox {
   display: inline-flex;
   align-items: center;
@@ -2910,6 +2917,13 @@ tbody tr:last-child td {
   min-width: 900px;
   margin-top: var(--space-4);
   table-layout: fixed;
+}
+
+/* table-layout: fixed plus codes like OBJECTIVE_RESULT_2026-Q1_DINHVU, which
+   hold no space to break at, painted one column's text over the next. */
+.template-catalogue th,
+.template-catalogue td {
+  overflow-wrap: anywhere;
 }
 
 .template-catalogue th:nth-child(1) { width: 16%; }

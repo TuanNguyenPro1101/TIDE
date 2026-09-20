@@ -76,7 +76,7 @@ export function LiquidityReportTable({ data, controls }: { data: LiquidityReport
                   <th scope="row">
                     <div className="liquidity-report__unit">
                       <span className="table-primary">{row.entityName}</span>
-                      <span className="table-secondary">{row.entityCode}</span>
+                      <span className="table-secondary table-secondary--own-line">{row.entityCode}</span>
                     </div>
                     <Badge state={reported ? 'APPROVED' : 'DRAFT'}>
                       {reported ? t('reports.reported') : t('reports.notReported')}

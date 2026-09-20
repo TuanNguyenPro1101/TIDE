@@ -650,6 +650,10 @@ describe('API-backed submission shell', () => {
     expect(screen.getByText('2 đơn vị chưa hoàn tất')).toBeTruthy();
     expect(screen.getByText('Chưa nộp')).toBeTruthy();
     expect(screen.getByText('Chưa duyệt')).toBeTruthy();
+    // The unit column carries the name alone. The code used to sit in a <span>
+    // beside it, which paints as one word: "Đơn vị AUNIT_A".
+    expect(screen.getAllByText('Đơn vị A').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('UNIT_A')).toHaveLength(0);
   });
 
   it('renders the unit-scoped objective report without a neighbour or group total', async () => {

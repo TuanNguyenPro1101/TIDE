@@ -70,7 +70,6 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
               <tr key={row.entityId}>
                 <th scope="row">
                   <span className="table-primary">{row.entityName}</span>
-                  <span className="table-secondary">{row.entityCode}</span>
                 </th>
                 {row.statusCounts.map((item) => (
                   <td className="numeric-cell" key={item.statusCode}>{formatNumber(item.count)}</td>
@@ -110,7 +109,6 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
               <tr key={`${item.entityId}:${item.objectiveCode}:${item.measure}`}>
                 <th scope="row">
                   <span className="table-primary">{item.entityName}</span>
-                  <span className="table-secondary">{item.entityCode}</span>
                 </th>
                 <td>{item.objectiveCode}</td>
                 <td>{item.measure}</td>
@@ -145,7 +143,6 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
               <tr key={item.entityId}>
                 <th scope="row">
                   <span className="table-primary">{item.entityName}</span>
-                  <span className="table-secondary">{item.entityCode}</span>
                 </th>
                 <td>{t(`reports.objective.pendingReasons.${item.reason}`)}</td>
                 <td>{item.currentState ? t(`states.${item.currentState}`) : t('common.notAvailable')}</td>
