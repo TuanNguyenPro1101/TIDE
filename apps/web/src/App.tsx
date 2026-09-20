@@ -587,7 +587,7 @@ function AppShell({ auth }: { auth: AuthContextValue }) {
           ) : view === 'administration' ? (
             <Administration />
           ) : view === 'templates' ? (
-            <TemplateCatalogue onOpenVersion={openTemplateVersion} />
+            <TemplateCatalogue onOpenVersion={openTemplateVersion} roleCode={currentUser.profile?.roleCode ?? null} />
           ) : view === 'template-editor' && selectedTemplateVersionId ? (
             <TemplateEditor
               onBack={showTemplates}

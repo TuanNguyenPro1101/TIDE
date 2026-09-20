@@ -5,6 +5,7 @@ import {
   entityIdSchema,
   entityCodeSchema,
   periodIdSchema,
+  periodCodeSchema,
   scenarioIdSchema,
   submissionIdSchema,
   submissionFailureCodeSchema,
@@ -221,11 +222,24 @@ export const templateIdSchema = z.string().uuid();
 export const templateVersionStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'RETIRED']);
 export type TemplateVersionStatus = z.infer<typeof templateVersionStatusSchema>;
 
+// A generated result template is pinned to exactly one unit and one quarter
+// (migration 0033, `template_version_issuance_scope`); null means the version
+// carries no such pin and may be issued to any unit in the hierarchy.
+export const templateVersionIssuanceScopeSchema = z.object({
+  entityId: entityIdSchema,
+  entityCode: entityCodeSchema,
+  entityName: z.string().min(1),
+  periodId: periodIdSchema,
+  periodCode: periodCodeSchema,
+});
+export type TemplateVersionIssuanceScope = z.infer<typeof templateVersionIssuanceScopeSchema>;
+
 export const templateVersionSummarySchema = z.object({
   tvId: templateVersionIdSchema,
   versionNo: z.number().int().positive().safe(),
   status: templateVersionStatusSchema,
   publishedAt: z.string().datetime({ offset: true }).nullable(),
+  issuanceScope: templateVersionIssuanceScopeSchema.nullable(),
 });
 export type TemplateVersionSummary = z.infer<typeof templateVersionSummarySchema>;
 

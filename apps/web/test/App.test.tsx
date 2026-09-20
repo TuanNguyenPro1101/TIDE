@@ -307,6 +307,7 @@ const administrationPayload = administrationResponseSchema.parse({
     officeOpen: null,
     officeClose: null,
   }],
+  scenarios: [],
 });
 
 const parentProfile = {

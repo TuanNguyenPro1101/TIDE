@@ -1,6 +1,6 @@
 import { sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
-import type { TemplateVersionStatus } from '@tide/shared';
+import type { TemplateVersionIssuanceScope, TemplateVersionStatus } from '@tide/shared';
 
 type QueryExecutor = TideDatabase | Transaction<Database>;
 
@@ -23,6 +23,7 @@ export interface TemplateAuthoringTemplateRecord {
     readonly versionNo: number;
     readonly status: TemplateVersionStatus;
     readonly publishedAt: Date | null;
+    readonly issuanceScope: TemplateVersionIssuanceScope | null;
   }[];
 }
 
@@ -143,7 +144,7 @@ export class PostgresTemplateAuthoringRepository implements TemplateAuthoringRep
   }
 
   async getTemplates(tenantId: string): Promise<readonly TemplateAuthoringTemplateRecord[]> {
-    const [templates, versions] = await Promise.all([
+    const [templates, versions, scopeRows] = await Promise.all([
       this.database
         .selectFrom('template')
         .select(['template_id', 'code', 'name'])
@@ -158,7 +159,39 @@ export class PostgresTemplateAuthoringRepository implements TemplateAuthoringRep
         .orderBy('template_id')
         .orderBy('version_no')
         .execute(),
+      // A generated result template is pinned to exactly one unit and one
+      // quarter (migration 0033); read-only join, tenant-scoped like every
+      // neighbour query in this file (BRIEF-U2).
+      this.database
+        .selectFrom('template_version_issuance_scope as scope')
+        .innerJoin('entity as scope_entity', (join) => join
+          .onRef('scope_entity.entity_id', '=', 'scope.entity_id')
+          .onRef('scope_entity.tenant_id', '=', 'scope.tenant_id'))
+        .innerJoin('period as scope_period', (join) => join
+          .onRef('scope_period.period_id', '=', 'scope.period_id')
+          .onRef('scope_period.tenant_id', '=', 'scope.tenant_id'))
+        .select([
+          'scope.tv_id',
+          'scope.entity_id',
+          'scope_entity.code as entity_code',
+          'scope_entity.name as entity_name',
+          'scope.period_id',
+          'scope_period.code as period_code',
+        ])
+        .where('scope.tenant_id', '=', tenantId)
+        .execute(),
     ]);
+
+    const scopeByVersion = new Map<string, TemplateVersionIssuanceScope>();
+    for (const row of scopeRows) {
+      scopeByVersion.set(row.tv_id, {
+        entityId: row.entity_id,
+        entityCode: row.entity_code,
+        entityName: row.entity_name,
+        periodId: row.period_id,
+        periodCode: row.period_code,
+      });
+    }
 
     const versionsByTemplate = new Map<string, TemplateAuthoringTemplateRecord['versions'][number][]>();
     for (const row of versions) {
@@ -168,6 +201,7 @@ export class PostgresTemplateAuthoringRepository implements TemplateAuthoringRep
         versionNo: row.version_no,
         status: status(row.status),
         publishedAt: row.published_at,
+        issuanceScope: scopeByVersion.get(row.tv_id) ?? null,
       });
       versionsByTemplate.set(row.template_id, templateVersions);
     }

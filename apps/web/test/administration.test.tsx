@@ -70,6 +70,7 @@ const administration = administrationResponseSchema.parse({
     officeOpen: null,
     officeClose: null,
   }],
+  scenarios: [],
 });
 
 function renderAdministration() {

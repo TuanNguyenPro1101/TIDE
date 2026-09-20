@@ -23,9 +23,9 @@ const templates = {
       code: 'CASHFLOW_2026-Q1',
       name: 'Dòng tiền quý',
       versions: [
-        { tvId: '00000000-0000-4000-8000-000000000811', versionNo: 1, status: 'RETIRED', publishedAt: '2026-01-01T00:00:00.000Z' },
-        { tvId: '00000000-0000-4000-8000-000000000812', versionNo: 3, status: 'DRAFT', publishedAt: null },
-        { tvId: '00000000-0000-4000-8000-000000000813', versionNo: 2, status: 'PUBLISHED', publishedAt: '2026-02-01T00:00:00.000Z' },
+        { tvId: '00000000-0000-4000-8000-000000000811', versionNo: 1, status: 'RETIRED', publishedAt: '2026-01-01T00:00:00.000Z', issuanceScope: null },
+        { tvId: '00000000-0000-4000-8000-000000000812', versionNo: 3, status: 'DRAFT', publishedAt: null, issuanceScope: null },
+        { tvId: '00000000-0000-4000-8000-000000000813', versionNo: 2, status: 'PUBLISHED', publishedAt: '2026-02-01T00:00:00.000Z', issuanceScope: null },
       ],
     },
     {
@@ -33,7 +33,7 @@ const templates = {
       code: 'DEBT_2026-Q1',
       name: 'Kế hoạch vay quý',
       versions: [
-        { tvId: '00000000-0000-4000-8000-000000000821', versionNo: 1, status: 'PUBLISHED', publishedAt: '2026-01-15T00:00:00.000Z' },
+        { tvId: '00000000-0000-4000-8000-000000000821', versionNo: 1, status: 'PUBLISHED', publishedAt: '2026-01-15T00:00:00.000Z', issuanceScope: null },
       ],
     },
   ],
