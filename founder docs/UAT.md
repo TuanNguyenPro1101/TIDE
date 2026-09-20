@@ -1682,10 +1682,9 @@ volumes. A rerun is down, then up.
 5. *Mốc hoàn thành* is blank everywhere, on purpose: in the file it equals the
    report date on all 2,420 rows.
 
-**Issuing a quarter has no screen.** `POST /issuances` exists and is proved by
-the delivery test, but the SPA never calls it: generating a result template
-publishes it with its issuance scope and stops there. Until a screen exists,
-issue from the terminal with the real API and a real token:
+**Phát hành một kỳ: từ 2026-09-20 đã có nút trên màn hình** (U2 bên dưới).
+Trước đó `POST /issuances` chỉ chạy được từ terminal. Đường terminal vẫn giữ,
+vì nó là cách duy nhất khi không ai đăng nhập:
 
 ```bash
 ./tools/issue-quarter.sh KHDT 2026-Q3
@@ -1715,3 +1714,40 @@ hàng tiêu đề chín cột cho mỗi dòng và tốn thêm một cú bấm. G
 thấy đủ các đơn vị trong một bảng, và nút sắp xếp cột **Đơn vị** hoạt động trở
 lại — nó bị vô hiệu khi đơn vị còn là một cấp nhóm.
 
+
+## U2 — nút phát hành kỳ ngay trên màn Mẫu biểu (2026-09-20)
+
+Trước round này `POST /issuances` không có màn hình nào gọi: sinh biểu mẫu kết
+quả là publish rồi dừng, nên muốn phát hành phải chạy `tools/issue-quarter.sh`.
+Giờ nút nằm ngay trên dòng phiên bản của **Mẫu biểu**.
+
+Đăng nhập `parent-demo` (stack di trú hoặc stack demo đều được):
+
+1. Mở tab **Mẫu biểu**, xổ một biểu mẫu ra. Dòng phiên bản **`PUBLISHED`** có
+   thêm nút **`Phát hành kỳ`** bên cạnh *Mở phiên bản*. Dòng `DRAFT` **không
+   có** nút đó.
+2. Đăng nhập lại bằng một tài khoản duyệt cấp đơn vị (ví dụ `unit-a-approver`):
+   nút **không xuất hiện** ở bất kỳ dòng nào. Phát hành là quyền của
+   `PARENT_APPROVER`, và máy chủ cũng từ chối chứ không chỉ ẩn nút.
+3. Bấm **`Phát hành kỳ`**. Hộp thoại có bốn ô: **Đơn vị** (mặc định
+   *Tất cả đơn vị*), **Kỳ**, **Kịch bản** (ẩn khi tenant chỉ có một kịch bản —
+   đúng với hiện tại), **Sơ đồ tổ chức** (hiện dạng chữ khi chỉ có một sơ đồ
+   `ACTIVE`).
+4. Để nguyên *Tất cả đơn vị*: dòng chú thích nói rõ là sẽ phát hành cho toàn bộ
+   đơn vị **và tạo thêm hồ sơ hợp nhất của công ty mẹ**. Đó là hành vi sẵn có
+   của API, không phải thay đổi của round này.
+5. Chọn một kỳ chưa phát hành rồi bấm **`Phát hành`**. Kết quả báo **hai** con
+   số: *Đã phát hành: N hồ sơ* và *Đã bỏ qua (đã phát hành trước đó): M hồ sơ*.
+6. Bấm **`Phát hành`** lần nữa với đúng lựa chọn đó. Lần này *Đã phát hành: 0*
+   và *Đã bỏ qua* bằng tổng số đơn vị — phát hành lại là an toàn, không phải
+   lỗi.
+7. Mở một biểu mẫu **kết quả mục tiêu** đã sinh (mã có dạng
+   `OBJECTIVE_RESULT_…`): hộp thoại khoá sẵn đơn vị và kỳ, không cho chọn, kèm
+   câu *"Biểu mẫu này đã được sinh riêng cho … , kỳ …"*. Đây là lý do chính của
+   round: biểu mẫu kết quả gắn chặt một đơn vị một quý, chọn sai sẽ bị API trả
+   `ISSUANCE_SCOPE_MISMATCH`.
+8. Chọn một kỳ năm **2027** rồi phát hành: lỗi lịch làm việc hiện **trong hộp
+   thoại**, hộp thoại không đóng. Đó là `CALENDAR_UNAVAILABLE` — lịch chỉ có
+   đến hết 2026.
+9. Sang tab **Hồ sơ**: các hồ sơ vừa phát hành nằm trong nhóm biểu mẫu → kỳ
+   tương ứng, trạng thái `DRAFT`.
