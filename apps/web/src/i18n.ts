@@ -232,6 +232,9 @@ export const resources = {
           generate: 'Sinh biểu mẫu kết quả',
         },
       },
+      grouping: {
+        count: '{{count}} dòng',
+      },
       queue: {
         description: 'Theo dõi các hồ sơ cần xử lý trong kỳ.',
         stateFilter: 'Lọc theo trạng thái',
