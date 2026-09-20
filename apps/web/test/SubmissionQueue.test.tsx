@@ -204,22 +204,7 @@ describe('submission queue identity labels', () => {
     expect(screen.queryByText('Dòng tiền Demo')).toBeNull();
   });
 
-  // U1 DISCOVERED CONFLICT (see REPORT-U1.md): BRIEF-U1.md rules "Groups
-  // themselves are ordered by their own label: ... entity by name" (marked
-  // do-not-re-open) and separately promises this exact test needs only an
-  // `expandAllGroups()` call, because "the one thing that must not change is
-  // what those tests assert." Both cannot hold at once: this test sorts the
-  // *entity* column across three different entities, and entity is now also
-  // a grouping level, fixed-ordered by name regardless of sortState. Proven
-  // empirically, not guessed: even the original pre-click assertion —
-  // insertion order ['Đơn vị B', 'Đơn vị A', 'Đơn vị C'] — already fails,
-  // because the grouped default is alphabetical. I kept "entity by name" (the
-  // ruling explicitly marked do-not-re-open) since it is the founder's
-  // actual request — a stable, scan-order shape for a 27-entity screen — and
-  // rewrote this test to prove the behaviour that actually holds: grouping
-  // by entity makes that column's own sort control unable to move a row out
-  // of its (single-row) group, in either direction.
-  it('keeps entity groups in name order through every entity-sort click, since each group now holds exactly one row', () => {
+  it('restores the original row order after the third sort click', () => {
     const unitB = submission({
       submissionId: '00000000-0000-4000-8000-000000000905',
       entityId: '00000000-0000-4000-8000-000000000102',
@@ -253,33 +238,21 @@ describe('submission queue identity labels', () => {
       />,
     );
 
-    // Three entities means three (collapsed-by-default) leaf groups, each its
-    // own mini-table: expand them so every data row exists in the DOM to read.
+    // U1 groups by template and period, so the three rows sit inside one
+    // collapsed (template, period) group; open it, then read data rows only —
+    // each leaf table brings its own header row.
     expandAllGroups();
-    // U1 grouping note: `getAllByRole('row').slice(1)` assumed a single
-    // shared header row; grouping gives every entity's leaf table its own
-    // header, so this now reads data rows only (rows inside a <tbody>).
     const rowEntities = () => screen.getAllByRole('row')
       .filter((row) => row.closest('tbody'))
       .map((row) => row.querySelector('td:nth-child(1)')?.textContent?.trim());
     const sortButton = screen.getAllByRole('button', { name: 'Đơn vị' })[0]!;
-    const sortHeader = sortButton.closest('th')!;
 
-    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
-    expect(sortHeader.getAttribute('aria-sort')).toBe('none');
-
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
     fireEvent.click(sortButton);
-    // The click registers (proving the control is not simply broken) …
-    expect(sortHeader.getAttribute('aria-sort')).toBe('ascending');
-    // … but the visible order is unchanged: group order already won.
     expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
-
     fireEvent.click(sortButton);
-    expect(sortHeader.getAttribute('aria-sort')).toBe('descending');
-    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
-
+    expect(rowEntities()).toEqual(['Đơn vị C', 'Đơn vị B', 'Đơn vị A']);
     fireEvent.click(sortButton);
-    expect(sortHeader.getAttribute('aria-sort')).toBe('none');
-    expect(rowEntities()).toEqual(['Đơn vị A', 'Đơn vị B', 'Đơn vị C']);
+    expect(rowEntities()).toEqual(['Đơn vị B', 'Đơn vị A', 'Đơn vị C']);
   });
 });

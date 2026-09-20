@@ -1709,8 +1709,9 @@ Sau khi tải lại trang trên stack di trú:
 4. Mở một nhóm không làm nhóm bên cạnh mở theo.
 5. Bấm Tab tới tiêu đề nhóm rồi Enter hoặc Space: nhóm mở ra.
 
-**Điều cần founder quyết:** ở dữ liệu thật, một nhóm (biểu mẫu, kỳ, đơn vị)
-chỉ chứa **đúng một** hồ sơ, nên màn hình vẽ một hàng tiêu đề chín cột cho mỗi
-dòng. Bỏ cấp đơn vị đi thì mỗi nhóm (biểu mẫu, kỳ) thành một bảng có đủ các
-đơn vị, đọc liền mạch hơn và ít cú bấm hơn.
+**Founder chốt ngày 2026-09-20: bỏ cấp đơn vị, còn hai cấp.** Ở dữ liệu thật
+một nhóm (biểu mẫu, kỳ, đơn vị) chỉ chứa đúng một hồ sơ, nên cấp thứ ba vẽ một
+hàng tiêu đề chín cột cho mỗi dòng và tốn thêm một cú bấm. Giờ mở một kỳ ra là
+thấy đủ các đơn vị trong một bảng, và nút sắp xếp cột **Đơn vị** hoạt động trở
+lại — nó bị vô hiệu khi đơn vị còn là một cấp nhóm.
 

@@ -164,11 +164,11 @@ export function SubmissionQueue({ submissions, selectedId, loading, error, onOpe
       label: (submission) => submissionPeriodLabel(submission, t),
       compareGroups: (a, b) => b.periodCode.localeCompare(a.periodCode, 'vi-VN', { numeric: true, sensitivity: 'base' }),
     },
-    {
-      groupKey: (submission) => submission.entityId,
-      label: (submission) => submissionEntityLabel(submission, t),
-      compareGroups: (a, b) => a.entityName.localeCompare(b.entityName, 'vi-VN', { sensitivity: 'base' }),
-    },
+    // No entity level: on real data a (template, period, entity) group holds
+    // exactly one submission, so a third level paints a nine-column header
+    // above every single row and costs a click to reach it. The unit stays a
+    // sortable column inside the leaf, where it can still be compared across
+    // units. Founder's call, 2026-09-20.
   ], [t]);
   const clearFilters = () => {
     setStateFilter('ALL');

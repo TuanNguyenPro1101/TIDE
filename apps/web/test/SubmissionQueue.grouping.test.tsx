@@ -60,7 +60,7 @@ function groupButton(label: string): HTMLElement {
 afterEach(() => cleanup());
 
 describe('SubmissionQueue grouping (BRIEF-U1)', () => {
-  it('renders three levels of disclosure, and a collapsed group\'s leaf rows are absent from the DOM — rejects rendering everything and styling it away', () => {
+  it('renders two levels of disclosure, and a collapsed group\'s leaf rows are absent from the DOM — rejects rendering everything and styling it away', () => {
     render(
       <SubmissionQueue error={null} loading={false} onOpen={() => undefined} onRefresh={() => undefined} selectedId={null} submissions={grid} />,
     );
@@ -73,25 +73,21 @@ describe('SubmissionQueue grouping (BRIEF-U1)', () => {
 
     // Nothing below the template level exists yet — absent from the DOM.
     expect(screen.queryByText('Tháng 01/2026', { selector: '.grouped-rows__label' })).toBeNull();
-    expect(screen.queryByText('Tổng công ty', { selector: '.grouped-rows__label' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Mở chi tiết/ })).toBeNull();
 
     fireEvent.click(cashflowHeader);
     // Period level (two periods under CASHFLOW_DEMO) also collapses.
     const periodHeader = groupButton('Tháng 01/2026');
     expect(periodHeader.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('Tổng công ty', { selector: '.grouped-rows__label' })).toBeNull();
     // The sibling template's own rows are still nowhere in the DOM.
-    expect(screen.queryByText('Kế hoạch vay – trả nợ')?.closest('button')?.getAttribute('aria-expanded')).toBe('false');
+    expect(debtHeader.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: /^Mở chi tiết/ })).toBeNull();
 
+    // Opening the period reaches the leaf directly: the entity is a column of
+    // that table, not a third disclosure, so all three units appear at once.
     fireEvent.click(periodHeader);
-    // Entity level (three entities) also collapses.
-    expect(groupButton('Tổng công ty').getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: /^Mở chi tiết/ })).toBeNull();
-
-    fireEvent.click(groupButton('Tổng công ty'));
-    expect(screen.getByRole('button', { name: /^Mở chi tiết/ })).toBeTruthy();
+    expect(screen.queryByText('Tổng công ty', { selector: '.grouped-rows__label' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Mở chi tiết/ })).toHaveLength(3);
   });
 
   it('states the leaf-row count per group — checked on a group with two subgroups of different sizes, rejects counting subgroups or the whole screen', () => {
@@ -142,7 +138,7 @@ describe('SubmissionQueue grouping (BRIEF-U1)', () => {
     expect(screen.getAllByRole('button', { name: /^Mở chi tiết/ }).length).toBe(3);
   });
 
-  it('fixes the group header text: template name, period code, and entity name', () => {
+  it('fixes the group header text: template name, then period code', () => {
     render(
       <SubmissionQueue error={null} loading={false} onOpen={() => undefined} onRefresh={() => undefined} selectedId={null} submissions={grid} />,
     );
@@ -150,11 +146,12 @@ describe('SubmissionQueue grouping (BRIEF-U1)', () => {
     expect(groupButton('Dòng tiền Demo')).toBeTruthy();
     fireEvent.click(groupButton('Dòng tiền Demo'));
     expect(groupButton('Tháng 01/2026')).toBeTruthy();
+    // The unit is a column of the leaf table, never a group header.
     fireEvent.click(groupButton('Tháng 01/2026'));
-    expect(groupButton('Tổng công ty')).toBeTruthy();
+    expect(screen.queryByText('Tổng công ty', { selector: '.grouped-rows__label' })).toBeNull();
   });
 
-  it('orders period groups by code descending (newest first) and template/entity groups by name', () => {
+  it('orders period groups by code descending (newest first) and template groups by name', () => {
     render(
       <SubmissionQueue error={null} loading={false} onOpen={() => undefined} onRefresh={() => undefined} selectedId={null} submissions={grid} />,
     );
@@ -169,14 +166,6 @@ describe('SubmissionQueue grouping (BRIEF-U1)', () => {
     const periodOrder = [...periodGroupList.children].map((el) => el.querySelector('.grouped-rows__label')?.textContent);
     // Newest period first: 2026-02 before 2026-01.
     expect(periodOrder).toEqual(['Tháng 02/2026', 'Tháng 01/2026']);
-
-    // Entity groups ordered by name, checked within one (template, period)
-    // group so the check is not confused by the same three names repeating
-    // once per group.
-    fireEvent.click(groupButton('Tháng 02/2026'));
-    const entityGroupList = groupButton('Tổng công ty').closest('.grouped-rows__group')!.parentElement!;
-    const entityOrder = [...entityGroupList.children].map((el) => el.querySelector('.grouped-rows__label')?.textContent);
-    expect(entityOrder).toEqual(['Đơn vị A', 'Đơn vị B', 'Tổng công ty']);
   });
 
   it('each disclosure is a real button with aria-expanded, toggled by keyboard', () => {
