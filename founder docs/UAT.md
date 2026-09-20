@@ -1696,3 +1696,21 @@ It reads the ids from the database, asks for the parent approver's password
 published template is scoped to that unit and quarter, which is what happens if
 you skip the generate step.
 
+## U1 — nhóm theo cấp ở hai màn danh sách (2026-09-20)
+
+Sau khi tải lại trang trên stack di trú:
+
+1. **Mẫu biểu** gom theo mã biểu mẫu; mỗi nhóm mở ra là các phiên bản, mới
+   nhất trước. Nhóm đóng sẵn, trừ khi chỉ có một nhóm.
+2. **Hồ sơ** gom ba cấp: biểu mẫu → kỳ → ban/đơn vị. Mỗi tiêu đề nhóm có số
+   dòng bên trong.
+3. Gõ vào ô tìm kiếm hoặc đặt bộ lọc: các nhóm còn lại **tự mở**. Xóa bộ lọc
+   thì chúng đóng lại.
+4. Mở một nhóm không làm nhóm bên cạnh mở theo.
+5. Bấm Tab tới tiêu đề nhóm rồi Enter hoặc Space: nhóm mở ra.
+
+**Điều cần founder quyết:** ở dữ liệu thật, một nhóm (biểu mẫu, kỳ, đơn vị)
+chỉ chứa **đúng một** hồ sơ, nên màn hình vẽ một hàng tiêu đề chín cột cho mỗi
+dòng. Bỏ cấp đơn vị đi thì mỗi nhóm (biểu mẫu, kỳ) thành một bảng có đủ các
+đơn vị, đọc liền mạch hơn và ít cú bấm hơn.
+
