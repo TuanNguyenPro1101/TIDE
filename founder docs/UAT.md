@@ -1729,12 +1729,13 @@ một kỳ chưa phát hành" chạy trên stack di trú là **tạo 28 hồ sơ
 (`./tools/demo-up.sh`, biểu mẫu `CASHFLOW_DEMO`); trên stack di trú chỉ phát hành
 **biểu mẫu kết quả đã gắn phạm vi** — kịch bản ở mục *Giai đoạn 2 + 3* bên dưới.
 
-> **Cảnh báo — đừng bấm `Phát hành kỳ` trên `OBJECTIVE_REGISTER` ở stack di
-> trú.** Hộp thoại mặc định *Tất cả đơn vị* và kỳ có ngày bắt đầu muộn nhất
-> (**tháng 2026-12**); API không kiểm tra độ hạt kỳ. Một cú bấm `Phát hành` tạo
-> 27 hồ sơ sổ đăng ký + 1 hồ sơ hợp nhất cho tháng 12 — đã đo trên bản sao DB.
-> ATCL không hủy được hồ sơ của đơn vị khác và 25 đơn vị không có tài khoản, nên
-> chỉ khôi phục DB mới gỡ được.
+> **Cảnh báo — vẫn đừng phát hành `OBJECTIVE_REGISTER` ở stack di trú.** Trước
+> U3 (2026-09-25), một cú bấm tạo 27 hồ sơ sổ đăng ký + 1 hồ sơ hợp nhất cho
+> tháng 2026-12 (đã đo trên bản sao DB). Sau U3 hộp thoại **không chọn sẵn kỳ**,
+> ghi rõ loại kỳ (*Tháng / Quý / Năm*), và hiện bản tóm tắt *"Sẽ tạo 27 hồ sơ đơn
+> vị và 1 hồ sơ hợp nhất"* trước khi cho bấm **`Xác nhận phát hành`**. Nhưng API
+> vẫn không kiểm tra loại kỳ, nên hai cú bấm có chủ ý vẫn tạo được hồ sơ rác —
+> ATCL không hủy được hồ sơ của đơn vị khác, chỉ khôi phục DB mới gỡ được.
 
 Đăng nhập `parent-demo`:
 
@@ -1745,21 +1746,28 @@ một kỳ chưa phát hành" chạy trên stack di trú là **tạo 28 hồ sơ
    có trên thanh điều hướng**. Phát hành là quyền của `PARENT_APPROVER`, và máy
    chủ cũng từ chối (403, đã đo).
 3. Bấm **`Phát hành kỳ`**. Hộp thoại có bốn ô: **Đơn vị** (mặc định
-   *Tất cả đơn vị*), **Kỳ**, **Kịch bản** (ẩn khi tenant chỉ có một kịch bản —
-   đúng với hiện tại), **Sơ đồ tổ chức** (hiện dạng chữ khi chỉ có một sơ đồ
-   `ACTIVE`).
+   *Tất cả đơn vị*, chỉ liệt kê đơn vị thuộc sơ đồ đang chọn), **Kỳ** (mở ở
+   *Chọn kỳ* — **không chọn sẵn**, nút `Phát hành` mờ cho tới khi chọn; mỗi kỳ
+   ghi rõ loại: *Tháng 03/2026*, *Quý 1/2026*, *Năm 2026*, *Ngày 05/03/2026*),
+   **Kịch bản** (ẩn khi tenant chỉ có một kịch bản), **Sơ đồ tổ chức** (hiện
+   dạng chữ khi chỉ có một sơ đồ `ACTIVE`).
 4. *(Stack demo.)* Để nguyên *Tất cả đơn vị*: dòng chú thích nói rõ là sẽ phát
    hành cho toàn bộ đơn vị **và tạo thêm hồ sơ hợp nhất của công ty mẹ**.
-5. *(Stack demo.)* Chọn một kỳ chưa phát hành rồi bấm **`Phát hành`**. Kết quả
-   báo **hai** con số: *Đã phát hành: N hồ sơ* và *Đã bỏ qua (đã phát hành
-   trước đó): M hồ sơ*.
-6. *(Stack demo.)* Bấm **`Phát hành`** lần nữa với đúng lựa chọn đó. Lần này
-   *Đã phát hành: 0* và *Đã bỏ qua* bằng tổng số đơn vị.
+5. *(Stack demo.)* Chọn một kỳ chưa phát hành rồi bấm **`Phát hành`**. **Chưa
+   có gì được tạo**: hộp thoại chuyển sang bản tóm tắt *"Sẽ tạo N hồ sơ đơn vị
+   và M hồ sơ hợp nhất."* kèm kỳ, sơ đồ và dòng *"… sẽ được bỏ qua, không tạo
+   trùng."* Bấm **`Quay lại`**: đơn vị và kỳ vẫn giữ nguyên. Bấm **`Phát hành`**
+   rồi **`Xác nhận phát hành`**. Kết quả báo **hai** con số: *Đã phát hành: N
+   hồ sơ* và *Đã bỏ qua (đã phát hành trước đó): M hồ sơ*.
+6. *(Stack demo.)* Làm lại đúng lựa chọn đó tới **`Xác nhận phát hành`**. Lần
+   này *Đã phát hành: 0* và *Đã bỏ qua* bằng tổng số đơn vị.
 7. Mở hộp thoại trên một biểu mẫu **kết quả mục tiêu** đã sinh: đơn vị và kỳ bị
-   khoá sẵn, kèm câu *"Biểu mẫu này đã được sinh riêng cho … , kỳ …"*.
+   khoá sẵn, kèm câu *"Biểu mẫu này đã được sinh riêng cho …, kỳ Quý 3/2026."*
+   Bản tóm tắt nói *"Sẽ tạo 1 hồ sơ cho …"*.
 8. *(Stack demo — tenant di trú không có kỳ 2027.)* Chọn một kỳ năm **2027**
-   rồi phát hành: lỗi lịch làm việc hiện **trong hộp thoại**, hộp thoại không
-   đóng. Đó là `CALENDAR_UNAVAILABLE` — lịch chỉ có đến hết 2026.
+   rồi **`Phát hành`** → **`Xác nhận phát hành`**: lỗi lịch làm việc hiện
+   **trong hộp thoại**, hộp thoại không đóng. Đó là `CALENDAR_UNAVAILABLE` —
+   lịch chỉ có đến hết 2026.
 9. Sang tab **Hồ sơ**: các hồ sơ vừa phát hành nằm trong nhóm biểu mẫu → kỳ
    tương ứng, trạng thái `DRAFT`.
 
@@ -1780,11 +1788,13 @@ Hai biểu mẫu kết quả Q3 đã `PUBLISHED`: `KQ_MUC_TIEU_KHDT_Q3` (26 mụ
 `KQ_MUC_TIEU_MARINE_Q3` (38 mục tiêu, founder sinh ngày 21/09). Giai đoạn sinh
 biểu mẫu vì vậy đã xong; bắt đầu từ bước 1.
 
-**Biết trước khi làm — hai điều sẽ trông như lỗi:**
+**Hạn nộp (DL1, D75, 2026-09-25):** báo cáo kết quả quý hạn **cuối tháng liền
+sau quý**, 23:59 giờ Việt Nam — Q3 hạn **31/10/2026** (thứ Bảy, không lùi ngày).
+Biểu mẫu không gắn phạm vi (dòng tiền, kế hoạch vay, sổ đăng ký) giữ hạn cũ.
+Hồ sơ Q1/Q2 đã di trú giữ hạn tháng 7 cũ — không ghi đè dữ liệu đã duyệt.
 
-- **Hồ sơ Q3 sẽ hiện quá hạn ngay khi phát hành.** Hạn nộp = *ngày đầu kỳ* + SLA
-  của workflow, nên hạn của báo cáo kết quả Q3 là **08/07/2026**. Với biểu mẫu
-  dự báo thì đúng; với báo cáo kết quả thì sai — đang chờ founder quyết quy tắc.
+**Biết trước khi làm — điều sẽ trông như lỗi:**
+
 - **Báo cáo mục tiêu chỉ đọc tháng thứ ba của quý**: *Kết quả* ở cột **L**,
   *Tình trạng* ở cột **O**, *Giải trình* ở cột **Q**. Nhập ở J/K hoặc M/N thì
   báo cáo vẫn trống. Ô *Tình trạng* bỏ trống được đếm là *Chưa đánh giá* và nằm
@@ -1794,48 +1804,52 @@ biểu mẫu vì vậy đã xong; bắt đầu từ bước 1.
 ### Giai đoạn 2 — phát hành
 
 1. `parent-demo` → **Mẫu biểu** → nhóm `KQ_MUC_TIEU_MARINE_Q3` → **`Phát hành
-   kỳ`**. Đơn vị = *PTSC Marine* và Kỳ = *2026-Q3* bị khoá, có câu *"Biểu mẫu
-   này đã được sinh riêng cho PTSC Marine, kỳ 2026-Q3"*. Bấm **`Phát hành`** →
-   *Đã phát hành: 1 hồ sơ*, *Đã bỏ qua: 0*.
-2. Bấm **`Phát hành`** lần nữa → *Đã phát hành: 0*, *Đã bỏ qua: 1*.
+   kỳ`**. Đơn vị = *PTSC Marine* và Kỳ = *Quý 3/2026* bị khoá, có câu *"Biểu
+   mẫu này đã được sinh riêng cho PTSC Marine, kỳ Quý 3/2026."* Bấm
+   **`Phát hành`** → bản tóm tắt *"Sẽ tạo 1 hồ sơ cho PTSC Marine."* → bấm
+   **`Xác nhận phát hành`** → *Đã phát hành: 1 hồ sơ*, *Đã bỏ qua: 0*.
+2. Mở lại hộp thoại, đi tới **`Xác nhận phát hành`** lần nữa → *Đã phát hành:
+   0*, *Đã bỏ qua: 1*.
 3. Làm lại bước 1 cho `KQ_MUC_TIEU_KHDT_Q3` → 1 hồ sơ.
-4. **Không** mở hộp thoại trên `OBJECTIVE_REGISTER` (cảnh báo ở mục U2).
+4. Tab **Hồ sơ** → nhóm hai biểu mẫu Q3: cột hạn nộp là **31/10/2026**. Tab
+   **Theo dõi kỳ** chọn Q3: hai hồ sơ **không** bị tính quá hạn.
+5. **Không** phát hành `OBJECTIVE_REGISTER` (cảnh báo ở mục U2).
 
 ### Giai đoạn 3 — MARINE nhập, nộp, duyệt
 
-5. `unit-b-preparer-demo` → **Hồ sơ** → nhóm `KQ_MUC_TIEU_MARINE_Q3` → kỳ
+6. `unit-b-preparer-demo` → **Hồ sơ** → nhóm `KQ_MUC_TIEU_MARINE_Q3` → kỳ
    `2026-Q3` → mở. Trạng thái *Bản nháp*. Chỉ thấy hồ sơ của MARINE; không có
    tab *Mẫu biểu*.
-6. Cột A–I khoá. Cột nhập: J/K/L = *Kết quả* tháng 07/08/**09**, M/N/O =
+7. Cột A–I khoá. Cột nhập: J/K/L = *Kết quả* tháng 07/08/**09**, M/N/O =
    *Tình trạng* tháng 07/08/**09**, P = *Mốc hoàn thành*, Q = *Giải trình*,
    R = *Minh chứng*.
-7. Nhập 3 dòng đầu (dòng 3–5): **L** = một kết quả, **O** = một trong sáu giá
+8. Nhập 3 dòng đầu (dòng 3–5): **L** = một kết quả, **O** = một trong sáu giá
    trị `Đạt` · `Không đạt` · `Đang thực hiện` · `Đã hoàn thành` ·
    `Chưa thực hiện` · `Chưa đánh giá`. Cho dòng 4 = `Không đạt` kèm **Q**
    = một câu giải trình. Nhập thêm một giá trị ở **J3/M3** (tháng 07) để thấy
    báo cáo bỏ qua nó.
-8. Ở **O5** gõ `Tạm ổn`, bấm **`Gửi duyệt`** → bị chặn: *"Ô OBJECTIVES!O5 chứa
+9. Ở **O5** gõ `Tạm ổn`, bấm **`Gửi duyệt`** → bị chặn: *"Ô OBJECTIVES!O5 chứa
    giá trị "Tạm ổn" không thuộc danh mục đã khai báo."* Sửa thành
    `Đang thực hiện`.
-9. **`Gửi duyệt`** → *Đã nộp*; lưới chỉ-đọc, người lập hết nút thao tác.
-10. `parent-demo` mở hồ sơ đó: chỉ có **`Nhận xử lý`** — ATCL không phê duyệt
-    thay đơn vị. **Đừng bấm** (để người duyệt đơn vị làm bước 11); nếu bấm thì
+10. **`Gửi duyệt`** → *Đã nộp*; lưới chỉ-đọc, người lập hết nút thao tác.
+11. `parent-demo` mở hồ sơ đó: chỉ có **`Nhận xử lý`** — ATCL không phê duyệt
+    thay đơn vị. **Đừng bấm** (để người duyệt đơn vị làm bước 12); nếu bấm thì
     ATCL chỉ còn `Trả lại`, còn người duyệt MARINE vẫn phê duyệt được.
-11. `unit-b-demo` mở hồ sơ → **`Nhận xử lý`** → *Đang xử lý* → **`Phê duyệt`**
+12. `unit-b-demo` mở hồ sơ → **`Nhận xử lý`** → *Đang xử lý* → **`Phê duyệt`**
     kèm nhận xét → *Đã phê duyệt*. Tab lịch sử ghi tên người thao tác (người lập
     MARINE hiện là *F58 Preparer Beta* — tên fixture, không phải lỗi).
-12. Lặp 5–11 cho KHDT (`unit-a-preparer-demo`, `unit-a-demo`) với **số khác**.
+13. Lặp 6–12 cho KHDT (`unit-a-preparer-demo`, `unit-a-demo`) với **số khác**.
 
 ### Báo cáo
 
-13. `parent-demo` → **Báo cáo mục tiêu** → kỳ **2026-Q3**. Bảng đơn vị có hai
+14. `parent-demo` → **Báo cáo mục tiêu** → kỳ **2026-Q3**. Bảng đơn vị có hai
     dòng KHDT và MARINE với số mục tiêu 26 và 38; tổng tình trạng đếm đúng các ô
     **O** đã nhập (giá trị ở M3 không được đếm). Danh sách *cần chú ý* có dòng
     `Không đạt` kèm kết quả tháng 09 và giải trình. Danh sách *chưa nộp* có
     **24** đơn vị còn lại, **kể cả ATCL** — ATCL vừa là đầu mối vừa là một đơn
     vị báo cáo.
-14. Kỳ **2026-Q2** không đổi so với trước UAT.
-15. `unit-a-demo` → **Báo cáo mục tiêu** → 2026-Q3: chỉ thấy KHDT (API trả 403
+15. Kỳ **2026-Q2** không đổi so với trước UAT.
+16. `unit-a-demo` → **Báo cáo mục tiêu** → 2026-Q3: chỉ thấy KHDT (API trả 403
     nếu hỏi đơn vị khác — đã đo).
 
 **Điểm khôi phục.** Trước UAT, CTO đã dump schema `public` của DB di trú vào

@@ -1288,3 +1288,33 @@ duyệt rồi xuất XLSX còn nguyên văn.
 **Giá phải trả:** contract dùng UUID thay vì URL minh hoạ dễ đọc bằng mắt, và
 `Chưa đánh giá` gộp cả lựa chọn rõ ràng lẫn ô chưa nhập. Đổi hai nghĩa đó sau
 này là thay đổi report contract nhìn thấy được, nhưng không cần di trú dữ liệu.
+
+### D75 — hạn nộp báo cáo kết quả quý là cuối tháng kế tiếp, gắn vào phạm vi phát hành
+
+**Founder chốt ngày 2026-09-25:** báo cáo kết quả mục tiêu quý có hạn là **ngày
+cuối của tháng liền sau quý** — quý 3 hạn 31/10. Trước đó mọi lần phát hành tính
+`due_at` = ngày đầu kỳ + `sla_hours` của bước 1 trong `workflow_route`; đúng cho
+biểu mẫu dự báo (nộp trước kỳ), sai cho báo cáo về một kỳ đã qua. Đo trên bản
+sao DB di trú: kết quả Q3 phát hành ngày 25/09 có hạn 08/07/2026, tức quá hạn
+ngay khi sinh ra.
+
+**Quyết định (DL1):** một phiên bản biểu mẫu có dòng trong
+`template_version_issuance_scope` (0033, chỉ bộ sinh kết quả D73 ghi) được tính
+hạn theo quy tắc mới; mọi phiên bản không có phạm vi giữ nguyên đầu kỳ + SLA.
+Thời điểm là **23:59:59 giờ Việt Nam** của ngày đó, vì SPA định dạng ngày theo
+múi giờ trình duyệt. Không lùi/tiến khi rơi vào cuối tuần hay ngày lễ — 31/10/2026
+là thứ Bảy và founder đã gọi đúng ngày đó. Lịch làm việc vẫn phải phủ từ đầu kỳ
+đến ngày hạn, nếu không phát hành bị từ chối `CALENDAR_UNAVAILABLE`, vì bảng tiến
+độ ném lỗi khi khoảng tới hạn chưa có lịch. Hệ quả: kết quả Q4/2026 (hạn
+31/01/2027) chưa phát hành được cho tới khi có lịch 2027 thật.
+
+**Vì sao không thêm cột:** cột `due_rule` trên `workflow_route` là dạng tổng quát,
+nhưng cần migration, backfill route dưới các phiên bản đã `PUBLISHED`, và sửa bộ
+sinh — cho một quy tắc mà hôm nay chỉ có một loại biểu mẫu dùng.
+
+**Giá phải trả:** "có phạm vi phát hành" đang được dùng làm nghĩa "báo cáo kết
+quả quý". Khi xuất hiện loại biểu mẫu có phạm vi mà cần hạn khác, nhánh này
+chuyển thành cột. Hai quy ước múi giờ cùng tồn tại trong `due_at`: đường SLA cũ
+coi giờ hành chính là UTC (`working-calendar.ts`), là lỗi riêng chưa sửa. Và hạn
+31/01 của quý 4 sẽ rơi vào Tết năm 2028 — founder mới xem ví dụ thứ Bảy, chưa xem
+trường hợp Tết.
