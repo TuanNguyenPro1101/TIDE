@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ObjectiveReportResponse } from '@tide/shared';
+import type { ObjectiveReportAttentionItem, ObjectiveReportResponse } from '@tide/shared';
 
+import { GroupedRows, type GroupLevel } from '../../components/GroupedRows';
 import { Button, EmptyState, Select, Table } from '../../components/ui';
 import { formatNumber, formatPeriodCode } from '../../i18n';
 import { ApiRequestError } from '../submissions/api';
@@ -14,6 +15,15 @@ function errorMessage(error: unknown, t: (key: string, options?: Record<string, 
 
 export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }) {
   const { t } = useTranslation();
+  const attentionLevels = useMemo<GroupLevel<ObjectiveReportAttentionItem>[]>(() => [{
+    groupKey: (item) => item.entityId,
+    label: (item) => item.entityName,
+    compareGroups: (a, b) => a.entityName.localeCompare(b.entityName, 'vi-VN', { sensitivity: 'base' }),
+    detail: (items) => {
+      const notMet = items.filter((item) => item.statusCode === 'Không đạt').length;
+      return notMet > 0 ? t('reports.objective.groupNotMet', { count: notMet }) : null;
+    },
+  }], [t]);
   return (
     <section className="workspace-panel objective-report__panel" aria-labelledby="objective-report-heading">
       <div className="panel-heading">
@@ -93,32 +103,38 @@ export function ObjectiveReportTable({ data }: { data: ObjectiveReportResponse }
           </div>
           <span className="objective-report__count numeric">{formatNumber(data.attention.length)}</span>
         </div>
-        <Table caption={t('reports.objective.attentionCaption')}>
-          <thead>
-            <tr>
-              <th scope="col">{t('reports.entity')}</th>
-              <th scope="col">{t('reports.objective.objective')}</th>
-              <th scope="col">{t('reports.objective.measure')}</th>
-              <th scope="col">{t('reports.objective.status')}</th>
-              <th scope="col">{t('reports.objective.result')}</th>
-              <th scope="col">{t('reports.objective.explanation')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.attention.map((item) => (
-              <tr key={`${item.entityId}:${item.objectiveCode}:${item.measure}`}>
-                <th scope="row">
-                  <span className="table-primary">{item.entityName}</span>
-                </th>
-                <td>{item.objectiveCode}</td>
-                <td>{item.measure}</td>
-                <td><span className="objective-report__status-text">{item.statusCode}</span></td>
-                <td className="numeric-cell">{item.quarterResult ?? t('reports.objective.noResult')}</td>
-                <td>{item.explanation ?? t('reports.objective.noExplanation')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        {/* One collapsible group per unit, founder's request 2026-09-25: a
+            flat list of every unit's objectives could not be followed. The
+            unit is the group header, so the leaf table does not repeat it. */}
+        <GroupedRows
+          forceExpanded={false}
+          levels={attentionLevels}
+          rows={data.attention}
+          renderLeaf={(items) => (
+            <Table caption={t('reports.objective.attentionCaption')}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('reports.objective.objective')}</th>
+                  <th scope="col">{t('reports.objective.measure')}</th>
+                  <th scope="col">{t('reports.objective.status')}</th>
+                  <th scope="col">{t('reports.objective.result')}</th>
+                  <th scope="col">{t('reports.objective.explanation')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={`${item.entityId}:${item.objectiveCode}:${item.measure}`}>
+                    <th scope="row">{item.objectiveCode}</th>
+                    <td>{item.measure}</td>
+                    <td><span className="objective-report__status-text">{item.statusCode}</span></td>
+                    <td className="numeric-cell">{item.quarterResult ?? t('reports.objective.noResult')}</td>
+                    <td>{item.explanation ?? t('reports.objective.noExplanation')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        />
         {data.attention.length === 0 && <p className="objective-report__empty">{t('reports.objective.noAttention')}</p>}
       </div>
 

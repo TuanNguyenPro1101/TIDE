@@ -1263,6 +1263,18 @@ thead th {
   font-weight: var(--font-weight-regular);
 }
 
+/* Optional per-group detail (the objective report's "N không đạt"): it takes
+ * the push to the right edge and the count follows it. */
+.grouped-rows__detail {
+  margin-left: auto;
+  color: var(--color-status-danger-fg);
+  font-size: var(--font-size-caption);
+}
+
+.grouped-rows__detail + .grouped-rows__count {
+  margin-left: 0;
+}
+
 .grouped-rows__body {
   padding-top: var(--space-2);
   padding-left: var(--space-5);
