@@ -1846,13 +1846,17 @@ Hồ sơ Q1/Q2 đã di trú giữ hạn tháng 7 cũ — không ghi đè dữ li
 
 14. `parent-demo` → **Báo cáo mục tiêu** → kỳ **2026-Q3**. Bảng đơn vị có hai
     dòng KHDT và MARINE với số mục tiêu 26 và 38; tổng tình trạng đếm đúng các ô
-    **O** đã nhập (giá trị ở M3 không được đếm). Danh sách *cần chú ý* có dòng
-    `Không đạt` kèm kết quả tháng 09 và giải trình. Danh sách *chưa nộp* có
+    **O** đã nhập (giá trị ở M3 không được đếm). Danh sách *cần chú ý* **nhóm
+    theo đơn vị** (từ 2026-09-25): mỗi đơn vị một dòng tiêu đề, xếp theo tên,
+    **đóng sẵn** khi có từ hai đơn vị; tiêu đề ghi *"N không đạt"* bằng chữ đỏ
+    (không ghi gì khi đơn vị không có dòng `Không đạt`) và *"M dòng"*. Mở nhóm
+    ra thì bảng bên trong không còn cột *Đơn vị*, có dòng `Không đạt` kèm kết
+    quả tháng 09 và giải trình. Danh sách *chưa nộp* có
     **24** đơn vị còn lại, **kể cả ATCL** — ATCL vừa là đầu mối vừa là một đơn
     vị báo cáo.
 15. Kỳ **2026-Q2** không đổi so với trước UAT.
 16. `unit-a-demo` → **Báo cáo mục tiêu** → 2026-Q3: chỉ thấy KHDT (API trả 403
-    nếu hỏi đơn vị khác — đã đo).
+    nếu hỏi đơn vị khác — đã đo); nhóm *cần chú ý* duy nhất của KHDT **mở sẵn**.
 
 **Điểm khôi phục.** Trước UAT, CTO đã dump schema `public` của DB di trú vào
 scratchpad của phiên làm việc (dữ liệu khách hàng — ngoài repo, xóa sau UAT).

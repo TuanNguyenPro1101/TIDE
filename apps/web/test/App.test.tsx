@@ -645,6 +645,10 @@ describe('API-backed submission shell', () => {
     for (const status of ['Đạt', 'Chưa đánh giá', 'Đang thực hiện', 'Không đạt', 'Chưa thực hiện', 'Đã hoàn thành']) {
       expect(screen.getAllByText(status).length).toBeGreaterThan(0);
     }
+    // The attention list is grouped by unit, collapsed while two units show.
+    expect(screen.queryByText('A alpha explanation')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Đơn vị A/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Đơn vị B/ }));
     expect(screen.getByText('A alpha explanation')).toBeTruthy();
     expect(screen.getByText('B beta explanation')).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Tổng hợp mục tiêu theo đơn vị' })).toBeTruthy();

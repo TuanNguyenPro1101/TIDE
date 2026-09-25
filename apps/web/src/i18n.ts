@@ -673,6 +673,7 @@ export const resources = {
           attentionTitle: 'Mục tiêu cần chú ý',
           attentionDescription: 'Các mục tiêu chưa đạt hoặc chưa được đánh giá trong kỳ.',
           attentionCaption: 'Danh sách mục tiêu cần chú ý',
+          groupNotMet: '{{count}} không đạt',
           objective: 'Mục tiêu',
           measure: 'Thước đo',
           status: 'Trạng thái',

@@ -6,12 +6,14 @@ import { Icon } from './icons';
  * One level of a `GroupedRows` hierarchy. `groupKey` decides which rows share
  * a group, `label` is the already-translated header text, and `compareGroups`
  * orders the groups at this level (comparing one representative row per
- * group).
+ * group). `detail`, when given, is extra translated header text computed from
+ * the group's rows; null renders nothing.
  */
 export type GroupLevel<T> = {
   groupKey: (row: T) => string;
   label: (row: T) => string;
   compareGroups: (a: T, b: T) => number;
+  detail?: (rows: readonly T[]) => string | null;
 };
 
 type GroupedRowsProps<T> = {
@@ -57,6 +59,7 @@ export function GroupedRows<T>({ rows, levels, renderLeaf, forceExpanded }: Grou
           <DisclosureGroup
             key={key}
             label={level.label(groupRows[0]!)}
+            detail={level.detail?.(groupRows) ?? null}
             count={groupRows.length}
             singleGroup={singleGroup}
             forceExpanded={forceExpanded}
@@ -69,8 +72,9 @@ export function GroupedRows<T>({ rows, levels, renderLeaf, forceExpanded }: Grou
   );
 }
 
-function DisclosureGroup({ label, count, singleGroup, forceExpanded, children }: {
+function DisclosureGroup({ label, detail, count, singleGroup, forceExpanded, children }: {
   label: string;
+  detail: string | null;
   count: number;
   singleGroup: boolean;
   forceExpanded: boolean;
@@ -102,6 +106,7 @@ function DisclosureGroup({ label, count, singleGroup, forceExpanded, children }:
       >
         <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} />
         <span className="grouped-rows__label">{label}</span>
+        {detail !== null && <span className="grouped-rows__detail">{detail}</span>}
         <span className="grouped-rows__count numeric">{t('grouping.count', { count })}</span>
       </button>
       {isOpen && <div className="grouped-rows__body">{children}</div>}
