@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-OS1.md`, **version 2**, from its planning commit.
+Implement `founder docs/BRIEF-OS1.md`, **version 3**, from its planning commit.
 
 Use model **Sonnet 5**, effort high. Work only in the worktree the orchestrator
 created for you with `tools/agent/worktree.sh new os1-object-store` (`../TIDE-os1-object-store`; its Compose project is `tide-os1-object-store`). Record the planning SHA before
@@ -40,8 +40,8 @@ Before handback:
 - Every container you started removed.
 - `tools/agent/dispose.sh` run from your worktree, and it reports no stray
   process.
-- If you ran the delivery test, `k3d cluster list` and `k3d registry list`
-  checked by hand.
+- `k3d cluster list` and `k3d registry list` checked by hand: `os1-probe` is
+  gone, and so is any cluster a delivery-test run left behind.
 
 Commit the implementation on your branch. Never merge, never push, never commit
 to `main`. Do not write a report file: put the handback in your final message.

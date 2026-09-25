@@ -1,9 +1,13 @@
 # BRIEF-OS1 — replace the MinIO fixture in dev and CI with a maintained S3 server
 
-**Version 2.** Implementation round. Target model: **Sonnet 5** (Claude
+**Version 3.** Implementation round. Target model: **Sonnet 5** (Claude
 subagent), effort high.
 
 ## Revision
+
+**v3.** The second and last review round found nine faults, each checked
+against the source and fixed inline by the orchestrator. There is no third
+round.
 
 **v2.** A second-model review found nineteen faults. Each was checked against
 the source, and all are fixed below. The decision itself is unchanged.
@@ -16,6 +20,29 @@ Read in full: `AGENTS.md`, `apps/api/AGENTS.md`, `deploy/README.md`, `MEMORY.md`
 `founder docs/REPORT-F74.md`, and `ENGINEERING-DECISIONS.md` **D55** (why the
 API uses the `minio` npm SDK) and **D61** (why workbooks live in the object
 store).
+
+## Changed from v2
+
+- **The new test ran inside `validate`.** Vitest collects every `*.test.ts`,
+  and `validate` runs `pnpm test`. Its fail-when-unset condition keyed on `CI`,
+  which Actions sets on every job, so the test would have gone red there and
+  skipped `delivery`. It now keys on its own variable.
+- **C3 could not be probed from inside the candidate images.** busybox `wget`
+  cannot sign a request, so the ready probe is now signed from outside the
+  container, and the Compose healthcheck may be an unauthenticated liveness
+  check.
+- **Case 1 asserted a `statusCode` the SDK never sets.** It now asserts the
+  code `NotFound`.
+- **The break table claimed a rewrite could redden case 2.** Case 2 has no
+  error to rewrite, so it now has its own break.
+- **The acceptance grep missed** service keys, object names and credential
+  values.
+- **The data rule is narrowed** to the founder's volume. Starting the
+  pre-rename Compose is barred.
+- **The k3d leg now names how to select objects**, and does not switch the
+  founder's kubeconfig context.
+- **Bucket creation in CI is ruled.**
+- **The F74 citation** now points at `BRIEF-F74.md:15-31`.
 
 ## Changed from v1
 
@@ -46,8 +73,8 @@ store).
 
 **The F74 guard**
 - Its invariants are now stated exactly.
-- The `docker.io` ban is re-scoped. Its reason was MinIO leaving Hub
-  (`REPORT-F74.md:57-66`).
+- The `docker.io` ban is re-scoped. Its reason was MinIO's own pulls failing
+  on Docker Hub (`BRIEF-F74.md:15-31`).
 - Committed negative fixtures for mismatch and platform-child pins are
   required.
 
@@ -137,10 +164,15 @@ every Part A container on **`127.0.0.1:19000`**, never 9000.
   and in a k3d namespace.
 - **C3: ready means serving S3.** "Ready" is an **authenticated S3 request
   succeeding**, for example a signed bucket listing, within **60 seconds** of
-  container start on the laptop, with the image already pulled. Measure it with
-  the same probe the Compose healthcheck will use. That probe must use only
-  tools present in the image: SeaweedFS and Versity are Alpine-based and ship
-  busybox `wget`, not `curl`. Report the measured time.
+  container start on the laptop, with the image already pulled. Report the
+  measured time.
+  - **Sign the probe from outside the container.** Use host Node with the
+    `minio` SDK already in `apps/api`, or the API image. busybox `wget` in the
+    Alpine candidates cannot sign.
+  - **The Compose healthcheck may be an unauthenticated liveness check**,
+    using whatever the image has. `demo-up.sh` and `migration-up.sh` must then
+    wait on the **signed** probe before the bucket step, not on the healthcheck
+    alone.
 - **C4: correctness.** The Part C conformance test passes against it.
 - **C5: bucket creation.** Both buckets can be created without `mc`, using the
   server's own mechanism or a one-shot container pinned under C1. In **Compose
@@ -148,6 +180,10 @@ every Part A container on **`127.0.0.1:19000`**, never 9000.
   `database-provision` (`docker-compose.yml:107-127`). In **Kubernetes** the API
   image is not allowed: it is `delivery-<sha>`, unpinned, and outside the
   static manifest.
+
+  **In the CI job**, host Node with the `minio` SDK already in `apps/api` may
+  create the buckets. It is the same probe as C3, runs on the runner, and is
+  not an image, so C1 does not apply to it.
 
 **Licence ruling.** Fixture images are not shipped: `AGENTS.md` #12 governs what
 we ship. MinIO (AGPL-3.0) served as this fixture on that basis, so Ceph's
@@ -212,8 +248,8 @@ image, to `mc`, or to a **server-named** identifier:
    failure **names the image**, as `delivery-test.sh:138` does now.
 
 **The `docker.io` ban (`:51-54, 152`) is re-scoped, not kept.** Its reason was
-MinIO leaving Docker Hub (`REPORT-F74.md:57-66`), and it was never about Docker
-Hub in general. Replace it with "the reference is on the registry its project
+MinIO's own images failing to pull from Docker Hub with `insufficient_scope`
+(`BRIEF-F74.md:15-31`), and it was never about Docker Hub in general. Replace it with "the reference is on the registry its project
 publishes to", and say so in a comment.
 
 **Negative fixtures.** Today exactly one is committed and watched red:
@@ -243,7 +279,9 @@ The cases:
 
 1. **Workbook round trip.** A first `writeJson` to a fresh id succeeds, and
    `readJson` returns the value. The recorded HEAD error for that first write
-   has `statusCode === 404`.
+   has `code === 'NotFound'`. The SDK sets no `statusCode` on its errors
+   (`xml-parser.js:118-127`), and for a body-less HEAD `NotFound` means 404
+   (`:83-85`).
 2. **Write-once.** A second `writeJson` to the same id fails with
    `FILE_ALREADY_EXISTS`: HEAD on a present key returned 200.
 3. **Missing workbook.** `readJson` of an absent id fails with `FILE_NOT_FOUND`,
@@ -271,7 +309,9 @@ client's Ceph later.
 
 **Breaks go through the factory, not product source.** Examples:
 - rewrite `NoSuchBucket` to `NoSuchKey`, and case 5 must go red;
-- rewrite every error to `NotFound`, and cases 2, 5 and 6 must go red;
+- make `statObject` always throw `NotFound`: the second write then overwrites,
+  and case 2 must go red;
+- rewrite every error to `NotFound`: cases 5 and 6 must go red;
 - accept any credential by stubbing the error away, and case 6 must go red.
 
 Watch each go red, restore it, and rerun green.
@@ -287,8 +327,16 @@ that nothing depends on. The job:
 - creates the buckets;
 - runs only this test file, with `CI=true`.
 
-**No silent skips.** When the endpoint variable is unset, the test must **fail
-if `CI` is set** and say so if it is not. A silent skip is the "test-shaped
+**No silent skips, and no red in `validate`.** Vitest collects this file
+(`apps/api/vitest.config.ts` has no include or exclude), and `validate` runs
+`pnpm test` (`ci.yml:79-80`) with `CI=true` and no endpoint. So the fail
+condition must **not** key on `CI`. Use a dedicated variable,
+`TIDE_OBJECT_STORE_REQUIRED=1`, set only in the `object-store` job:
+- when it is set and the endpoint is unset, the test **fails**;
+- when neither is set, as in `validate` and on a laptop, it skips **and prints
+  why**.
+
+Watch both behaviours. A silent skip is the "test-shaped
 hole" `binding.repository.integration.test.ts:36-42` warns about. Record the
 image size and the job's pull time. `validate` runs about 11 minutes of its 30
 (`ci.yml:19`); state this job's budget.
@@ -306,8 +354,10 @@ image size and the job's pull time. `validate` runs about 11 minutes of its 30
   `tide-migration_minio-data`. Only the cached arm64 images
   `ac591851803a` (server) and `993e8c454a7e` (client) can read it, and those
   images are now tagged `tide-keep/*`.
-- **Never** remove those images or any volume whose name contains
-  `minio-data`.
+- **Never** remove those images or the volume `tide-migration_minio-data`.
+- **Never start this repository's Compose before your rename lands.** The
+  cached MinIO image satisfies the old digest pin locally, so an early
+  `demo-up.sh` or `docker compose up` would quietly bring MinIO back.
 - **Never** run a Compose command against project `tide-migration`.
 - Moving that data to the new server is the orchestrator's step after merge.
 
@@ -316,9 +366,14 @@ image size and the job's pull time. `validate` runs about 11 minutes of its 30
 1. **Part A.** The attempt log, with measured numbers for every candidate
    tried, and C1–C5 shown for the one chosen.
 2. **No server-named identifier survives.** Over the Part B set:
-   `grep -rniE 'minio/(minio|mc)|quay\.io/minio|\bmc (alias|mb|rm)|MINIO_ROOT_|minio-(init|data|bucket)|/minio/health|http://minio:|host: .minio.|F74_MINIO_|tide-delivery-minio'`
-   returns nothing. The driver value `minio` and `EXPORT_S3_*` are the only
-   remaining `minio` tokens; list them in the handback.
+   `grep -rniE 'minio/(minio|mc)|quay\.io/minio|\bmc (alias|mb|rm)|MINIO_ROOT_|minio-(init|data|bucket)|/minio/health|http://minio:|host: .minio.|F74_MINIO_|tide-delivery-minio|^\s*minio:|name: (minio|mc)$|deployment/minio|container minio|tide[-_]minio'`
+   returns nothing. The only `minio` tokens left may be:
+   - the driver value `minio`;
+   - the `Minio*FileStore` class names, including those in
+     `p5-measure.mjs`;
+   - the driver-validation messages (`delivery-test.sh:8994-9004`).
+
+   List every remaining one in the handback.
 3. **The Compose path, end to end.** A clean `./tools/demo-up.sh` from your
    worktree reaches its success line with the new server. First show from
    `docker images` that the new image was pulled by digest. Then run
@@ -331,11 +386,15 @@ image size and the job's pull time. `validate` runs about 11 minutes of its 30
 6. **The deployment surface.** `node tools/deployment-surface-check.mjs` is
    green.
 7. **The Kubernetes surface.**
-   - **Helm-free:** create a throwaway k3d cluster named `os1-probe`. Apply
-     only the storage objects from `deploy/delivery-dependencies.yaml` (Secret,
-     Service, Deployment, bucket Job) into a namespace, and wait for the
-     rollout and for the Job to complete. Then delete the cluster, and confirm
-     with `k3d cluster list`.
+   - **Helm-free:** create a throwaway k3d cluster with
+     `k3d cluster create os1-probe --kubeconfig-switch-context=false`, and
+     address it with `--context k3d-os1-probe` on every `kubectl` call.
+   - Give each new storage object, including the Secret and the bucket Job,
+     the label `app.kubernetes.io/part-of: tide-delivery-object-store`. Apply
+     `deploy/delivery-dependencies.yaml` with `-l` on that label into a
+     namespace.
+   - Wait for the rollout and for the Job to complete. Then delete the
+     cluster, and confirm it is gone with `k3d cluster list`.
    - **The full delivery test** runs only if Machine state says Helm 3 is
      available.
    - **What merges ahead of proof.** The `ci.yml` job and the delivery test
