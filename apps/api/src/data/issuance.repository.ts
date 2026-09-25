@@ -11,6 +11,7 @@ import { IssuanceError } from '../issuance/issuance.errors';
 import type { IssuanceRepository } from '../issuance/types';
 import { PostgresProgressRepository } from './progress.repository';
 import {
+  calculateResultReportDeadline,
   calculateWorkingDeadline,
   WorkingCalendarUnavailableError,
 } from './working-calendar';
@@ -21,6 +22,7 @@ interface TemplateStatusRow {
 
 interface IssueContextRow {
   start_date: string;
+  end_date: string;
   sla_hours: number;
 }
 
@@ -243,6 +245,7 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
 
       const context = await sql<IssueContextRow>`
         SELECT p.start_date::text,
+               p.end_date::text,
                route.sla_hours
           FROM period p
           JOIN scenario scenario
@@ -271,13 +274,25 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
         );
       }
 
+      // A version carrying an issuance scope (D73) generates a quarterly
+      // result report, due on a period that has already ended: period
+      // start + SLA (below) is wrong for it. D75 keys the branch on the
+      // scope, not on the period's grain, so every unscoped version — the
+      // cash-flow form, the debt plan, the objective register — keeps its
+      // period-start + SLA deadline unchanged.
       let dueAt: Date;
       try {
-        dueAt = await calculateWorkingDeadline(transaction, {
-          tenantId: input.tenantId,
-          startDate: contextRow.start_date,
-          slaHours: contextRow.sla_hours,
-        });
+        dueAt = issuanceScope !== undefined
+          ? await calculateResultReportDeadline(transaction, {
+            tenantId: input.tenantId,
+            startDate: contextRow.start_date,
+            endDate: contextRow.end_date,
+          })
+          : await calculateWorkingDeadline(transaction, {
+            tenantId: input.tenantId,
+            startDate: contextRow.start_date,
+            slaHours: contextRow.sla_hours,
+          });
       } catch (error) {
         if (error instanceof WorkingCalendarUnavailableError) {
           throw new IssuanceError(
