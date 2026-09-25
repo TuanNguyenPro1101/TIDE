@@ -7232,8 +7232,9 @@ NODE
     return 1
   fi
   [ "$status" = '201' ] || { echo "[delivery-test] M6 result issuance returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
-  M6_RESULT_SUBMISSION_ID="$(node -e "const r=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if (r.issued?.length !== 1 || r.issued[0]?.entityId !== '00000000-0000-4000-8000-000000000102' || r.issued[0]?.kind !== 'UNIT') process.exit(1); process.stdout.write(r.issued[0].submissionId);" < "$response_file")"
+  M6_RESULT_SUBMISSION_ID="$(node -e "const r=JSON.parse(require('node:fs').readFileSync(0,'utf8')); if (r.issued?.length !== 1 || r.issued[0]?.entityId !== '00000000-0000-4000-8000-000000000102' || r.issued[0]?.kind !== 'UNIT' || r.issued[0]?.dueAt !== '2026-04-30T16:59:59.000Z') process.exit(1); process.stdout.write(r.issued[0].submissionId);" < "$response_file")"
   echo 'M6_DELIVERY_RESULT_GENERATE=PASS'
+  echo 'DL1_DELIVERY_RESULT_DUE_AT=PASS'
 
   local result_cells="$TMP_DIR/m6-result-cells.json"
   node - "$M6_RESULT_SUBMISSION_ID" > "$result_cells" <<'NODE'

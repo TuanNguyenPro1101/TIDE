@@ -14,6 +14,11 @@ interface WorkingDaysRemainingRow {
   missing_calendar_days: string;
 }
 
+interface ResultReportDeadlineRow {
+  due_at: Date;
+  missing_calendar_days: string;
+}
+
 export class WorkingCalendarUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -104,6 +109,55 @@ export async function calculateWorkingDeadline(
   ) {
     throw new WorkingCalendarUnavailableError(
       `The working calendar does not cover the SLA window from ${input.startDate}.`,
+    );
+  }
+  return new Date(row.due_at);
+}
+
+/**
+ * Calculate the due instant for a quarterly result report (BRIEF-DL1, D75):
+ * 23:59:59 Asia/Ho_Chi_Minh on the last calendar day of the month after the
+ * month that contains the period's `end_date`. No weekend or holiday roll —
+ * the founder named the date. The zone is applied explicitly in SQL so the
+ * result does not depend on the process's or the session's time zone.
+ *
+ * Every date from `startDate` to that due date, inclusive, must exist in
+ * `working_calendar`: `calculateWorkingDaysRemaining` throws when its window
+ * up to the due date is not covered, which would break the progress board for
+ * an issued submission whose deadline reaches past the seeded calendar.
+ */
+export async function calculateResultReportDeadline(
+  database: CalendarExecutor,
+  input: { readonly tenantId: string; readonly startDate: string; readonly endDate: string },
+): Promise<Date> {
+  const result = await sql<ResultReportDeadlineRow>`
+    WITH bounds AS (
+      SELECT (
+        date_trunc('month', ${input.endDate}::timestamp)
+        + INTERVAL '2 months' - INTERVAL '1 day'
+      )::date AS due_date
+    ),
+    coverage AS (
+      SELECT COUNT(*) FILTER (WHERE calendar.cal_date IS NULL) AS missing_calendar_days
+        FROM bounds
+        CROSS JOIN LATERAL generate_series(
+          ${input.startDate}::date,
+          bounds.due_date,
+          INTERVAL '1 day'
+        ) AS days(cal_date)
+        LEFT JOIN working_calendar calendar
+          ON calendar.tenant_id = ${input.tenantId}::uuid
+         AND calendar.cal_date = days.cal_date
+    )
+    SELECT (bounds.due_date + TIME '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS due_at,
+           coverage.missing_calendar_days::text
+      FROM bounds, coverage
+  `.execute(database);
+
+  const row = result.rows[0];
+  if (!row || Number(row.missing_calendar_days) > 0) {
+    throw new WorkingCalendarUnavailableError(
+      `The working calendar does not cover the result-report window from ${input.startDate}.`,
     );
   }
   return new Date(row.due_at);
