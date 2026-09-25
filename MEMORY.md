@@ -76,13 +76,13 @@ Kho record có từ `0004`. **Từ M4b (2026-09-13) nó có người ghi thật*
 `record`/`record_value`/`dim_tuple`. Đó có đủ để gọi bước 5 là xong hay không là
 câu hỏi hợp đồng, chưa ai trả lời.
 
-**Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-19:**
-M4 → M4b → M5a → M5b → M6 đã merge và CI xanh cả bốn job (19/09, `0768af3`);
-màn M6 chờ founder walk. Di trú Q1/Q2 merge 19/09 (`e195f20`, `tools/migration-up.sh`,
-walk cuối `UAT.md`, 8 dòng `Chưa đạt` chờ ATCL). sol làm CTO thay 10–17/09; hai lỗi nó để lọt đều là **mối nối giữa
-hai round**, mỗi round tự chứng minh nửa của mình: dòng TCT trống bị chiếu thành
-"thiếu" mà bộ sinh M5b từ chối, và export XLSX đọc `2026-Q1` như mã tháng. Cả hai
-chỉ lộ ra khi delivery chạy trọn chuỗi — **với chuỗi round nối nhau, chạy trọn
+**Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-25:**
+M4→M6, di trú Q1/Q2 (`tools/migration-up.sh`), U2, U3 (hộp phát hành hai bước) và
+DL1/D75 (hạn kết quả quý = 23:59:59 giờ VN ngày cuối tháng sau quý) merge local tới
+`58a861f`, **chờ founder push rồi UAT một lần**. Delivery chưa chạy trên `main`: laptop
+chỉ có Helm 4, script đòi Helm 3.21.4 — CI chạy thay. Dry run trên bản sao DB di trú: hạn
+Q3 31/10, Q4 bị `CALENDAR_UNAVAILABLE` tới khi có lịch 2027. sol (CTO thay 10–17/09)
+để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy trọn
 chuỗi một lần trước khi gọi round sau là xong.**
 
 ### The resolver line F38–F48 — only what the reports do not carry
