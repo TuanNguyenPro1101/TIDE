@@ -74,7 +74,25 @@ function administrationPayload() {
       { entityId: ids.unitB, code: 'UNIT_B', name: 'Đơn vị B', entityType: 'MEMBER_UNIT', validFrom: '2026-01-01', validTo: null },
     ],
     hierarchyVersions: [
-      { hvId: ids.hv, code: 'DEMO_2026', status: 'ACTIVE', validFrom: '2026-01-01', validTo: null, edges: [] },
+      {
+        hvId: ids.hv,
+        code: 'DEMO_2026',
+        status: 'ACTIVE',
+        validFrom: '2026-01-01',
+        validTo: null,
+        // BRIEF-U3 #3: the unit select is built from the version's own edges,
+        // never from `entities` — an edge is required for unitA to be offered.
+        edges: [{
+          childEntityId: ids.unitB,
+          childCode: 'UNIT_B',
+          childName: 'Đơn vị B',
+          parentEntityId: ids.unitA,
+          parentCode: 'UNIT_A',
+          parentName: 'Đơn vị A',
+          ownershipPct: '1.0000',
+          method: 'FULL',
+        }],
+      },
     ],
     users: [],
     // Deliberately out of order — the dialog must sort newest first rather
@@ -156,9 +174,14 @@ describe('issue-a-period dialog', () => {
     render(<TemplateCatalogue onOpenVersion={vi.fn()} roleCode="PARENT_APPROVER" />);
     await screen.findByRole('heading', { name: 'Mẫu biểu' });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành kỳ' }));
-    await screen.findByRole('combobox', { name: 'Đơn vị' });
+    const periodSelect = await screen.findByRole('combobox', { name: 'Kỳ' });
+    // BRIEF-U3 #1: an unscoped version opens with no period chosen.
+    fireEvent.change(periodSelect, { target: { value: ids.periodNew } });
 
+    // BRIEF-U3 #4: "Phát hành" now only opens the review step.
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+    await screen.findByRole('button', { name: 'Xác nhận phát hành' });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phát hành' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const issuanceCall = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(issuanceCall[0]).toBe('/api/issuances');
@@ -178,8 +201,12 @@ describe('issue-a-period dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành kỳ' }));
     const entitySelect = await screen.findByRole('combobox', { name: 'Đơn vị' });
     fireEvent.change(entitySelect, { target: { value: ids.unitA } });
+    const periodSelect = screen.getByRole('combobox', { name: 'Kỳ' });
+    fireEvent.change(periodSelect, { target: { value: ids.periodNew } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+    await screen.findByRole('button', { name: 'Xác nhận phát hành' });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phát hành' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const issuanceCall = fetchMock.mock.calls[2] as [string, RequestInit];
     const body = JSON.parse(String(issuanceCall[1].body)) as Record<string, unknown>;
@@ -196,7 +223,8 @@ describe('issue-a-period dialog', () => {
     await screen.findByRole('heading', { name: 'Mẫu biểu' });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành kỳ' }));
 
-    await screen.findByText('Biểu mẫu này đã được sinh riêng cho Đơn vị A, kỳ 2026-Q1.');
+    // BRIEF-U3 #2: the label states the grain, from `data.periods`, not the raw code.
+    await screen.findByText('Biểu mẫu này đã được sinh riêng cho Đơn vị A, kỳ Quý 1/2026.');
     // No entity or period select is offered — the scope is fixed, not a choice.
     expect(screen.queryByRole('combobox', { name: 'Đơn vị' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Kỳ' })).toBeNull();
@@ -212,8 +240,10 @@ describe('issue-a-period dialog', () => {
     render(<TemplateCatalogue onOpenVersion={vi.fn()} roleCode="PARENT_APPROVER" />);
     await screen.findByRole('heading', { name: 'Mẫu biểu' });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành kỳ' }));
-    await screen.findByRole('combobox', { name: 'Đơn vị' });
+    const periodSelect = await screen.findByRole('combobox', { name: 'Kỳ' });
+    fireEvent.change(periodSelect, { target: { value: ids.periodNew } });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận phát hành' }));
 
     expect(await screen.findByText('Đã phát hành: 3 hồ sơ.')).toBeTruthy();
     expect(screen.getByText('Đã bỏ qua (đã phát hành trước đó): 24 hồ sơ.')).toBeTruthy();
@@ -235,8 +265,10 @@ describe('issue-a-period dialog', () => {
     render(<TemplateCatalogue onOpenVersion={vi.fn()} roleCode="PARENT_APPROVER" />);
     await screen.findByRole('heading', { name: 'Mẫu biểu' });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành kỳ' }));
-    await screen.findByRole('combobox', { name: 'Đơn vị' });
+    const periodSelect = await screen.findByRole('combobox', { name: 'Kỳ' });
+    fireEvent.change(periodSelect, { target: { value: ids.periodNew } });
     fireEvent.click(screen.getByRole('button', { name: 'Phát hành' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận phát hành' }));
 
     expect(await screen.findByText('Lịch làm việc chưa đủ dữ liệu để tính hạn xử lý.')).toBeTruthy();
     // The dialog is still open — the confirm did not close it out from under the error.
