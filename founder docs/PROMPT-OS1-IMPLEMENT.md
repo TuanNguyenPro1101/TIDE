@@ -1,7 +1,7 @@
-Implement `founder docs/BRIEF-OS1.md`, **version 1**, from its planning commit.
+Implement `founder docs/BRIEF-OS1.md`, **version 2**, from its planning commit.
 
 Use model **Sonnet 5**, effort high. Work only in the worktree the orchestrator
-created for you with `tools/agent/worktree.sh`. Record the planning SHA before
+created for you with `tools/agent/worktree.sh new os1-object-store` (`../TIDE-os1-object-store`; its Compose project is `tide-os1-object-store`). Record the planning SHA before
 the first edit. Use Node `v22.18.0` (`eval "$(fnm env)" && fnm use 22.18.0`)
 and pnpm `11.18.0` in every shell.
 
