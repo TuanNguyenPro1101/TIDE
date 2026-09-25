@@ -1741,14 +1741,16 @@ một kỳ chưa phát hành" chạy trên stack di trú là **tạo 28 hồ sơ
 
 1. Mở tab **Mẫu biểu**, xổ một biểu mẫu ra. Dòng phiên bản **`PUBLISHED`** có
    thêm nút **`Phát hành kỳ`** bên cạnh *Mở phiên bản*. Dòng `DRAFT` **không
-   có** nút đó.
+   có** nút đó *(stack demo — tenant di trú không có phiên bản `DRAFT` nào,
+   cả 55 đều `PUBLISHED`)*.
 2. Đăng nhập lại bằng `unit-a-demo` (duyệt cấp đơn vị): **tab *Mẫu biểu* không
    có trên thanh điều hướng**. Phát hành là quyền của `PARENT_APPROVER`, và máy
    chủ cũng từ chối (403, đã đo).
 3. Bấm **`Phát hành kỳ`**. Hộp thoại có bốn ô: **Đơn vị** (mặc định
    *Tất cả đơn vị*, chỉ liệt kê đơn vị thuộc sơ đồ đang chọn), **Kỳ** (mở ở
    *Chọn kỳ* — **không chọn sẵn**, nút `Phát hành` mờ cho tới khi chọn; mỗi kỳ
-   ghi rõ loại: *Tháng 03/2026*, *Quý 1/2026*, *Năm 2026*, *Ngày 05/03/2026*),
+   ghi rõ loại: *Tháng 03/2026*, *Quý 1/2026*, *Năm 2026*; kỳ *Ngày* chỉ có ở
+   stack demo — tenant di trú có 12 tháng, 4 quý, 1 năm),
    **Kịch bản** (ẩn khi tenant chỉ có một kịch bản), **Sơ đồ tổ chức** (hiện
    dạng chữ khi chỉ có một sơ đồ `ACTIVE`).
 4. *(Stack demo.)* Để nguyên *Tất cả đơn vị*: dòng chú thích nói rõ là sẽ phát
