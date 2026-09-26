@@ -105,7 +105,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       month.code !== '2026-03' && month.start_date.getTime() > Date.now());
     expect(
       futurePeriod,
-      'no seeded month starts in the future; working_calendar ends 2026-12-31 and the demo refuses to start past it',
+      'no seeded month starts in the future; working_calendar ends 2027-01-31 and the demo refuses to start past it',
     ).toBeDefined();
 
     const loadStartedAt = new Date();

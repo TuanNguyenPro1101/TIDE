@@ -3,6 +3,13 @@ import type { Database, TideDatabase } from '@tide/db';
 
 type CalendarExecutor = TideDatabase | Transaction<Database>;
 
+/**
+ * `working_calendar.office_open`/`office_close` are wall-clock times in this
+ * zone (BRIEF-CAL1, D75's precedent at `calculateResultReportDeadline`).
+ * Vietnam has no DST, so a single IANA name is exact for every date.
+ */
+const CALENDAR_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+
 interface WorkingDeadlineRow {
   due_at: Date;
   missing_calendar_days: string;
@@ -94,7 +101,7 @@ export async function calculateWorkingDeadline(
     SELECT (
       target.cal_date + target.office_open
       + ((${input.slaHours} - target.prior_hours) * INTERVAL '1 hour')
-    ) AT TIME ZONE 'UTC' AS due_at,
+    ) AT TIME ZONE ${CALENDAR_TIME_ZONE} AS due_at,
     coverage.missing_calendar_days::text,
     coverage.invalid_working_days::text
       FROM target
@@ -149,7 +156,7 @@ export async function calculateResultReportDeadline(
           ON calendar.tenant_id = ${input.tenantId}::uuid
          AND calendar.cal_date = days.cal_date
     )
-    SELECT (bounds.due_date + TIME '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS due_at,
+    SELECT (bounds.due_date + TIME '23:59:59') AT TIME ZONE ${CALENDAR_TIME_ZONE} AS due_at,
            coverage.missing_calendar_days::text
       FROM bounds, coverage
   `.execute(database);
@@ -174,8 +181,8 @@ export async function calculateWorkingDaysRemaining(
 ): Promise<number> {
   const result = await sql<WorkingDaysRemainingRow>`
     WITH bounds AS (
-      SELECT ${input.now.toISOString()}::timestamptz::date AS today,
-             ${input.dueAt.toISOString()}::timestamptz::date AS due_date
+      SELECT (${input.now.toISOString()}::timestamptz AT TIME ZONE ${CALENDAR_TIME_ZONE})::date AS today,
+             (${input.dueAt.toISOString()}::timestamptz AT TIME ZONE ${CALENDAR_TIME_ZONE})::date AS due_date
     ),
     span AS (
       SELECT generate_series(
