@@ -1659,15 +1659,23 @@ quarter, status cells 973 / 1,221, result cells 1,157 / 848, milestone 0,
 78 approvals with one note), and the demo tenant changed only in the two
 repointed viewer rows.
 
+**Reloaded 2026-09-26** with the founder's status ruling: the eight raw
+`Chưa đạt` / `chưa đạt` rows (5 in Q1, 3 in Q2) now load as **`Không đạt`**
+through a status-overrides file, so status cells are **978 / 1,224**. Every other
+count above is unchanged. The register's SLA deadline now reads 09/01/2026
+**11:00** Hanoi (CAL1). The Q3 drafts and exports made during the 2026-09-25
+Codex QA are gone with the reload.
+
 **This is not the demo.** It is a separate Compose project on the same ports,
 so bring the demo down first (`./tools/demo-down.sh`). Then:
 
 ```bash
-./tools/migration-up.sh "$HOME/Downloads/[HDP26] Tài liệu hướng dẫn và Biểu mẫu nhập liệu_Báo cáo Mục tiêu.xlsx" <source-map.json>
+./tools/migration-up.sh "$HOME/Downloads/[HDP26] Tài liệu hướng dẫn và Biểu mẫu nhập liệu_Báo cáo Mục tiêu.xlsx" <source-map.json> <status-overrides.json>
 ```
 
-The source map is outside the repo (the CTO's copy is in the session
-scratchpad; ask for it). `./tools/migration-down.sh` removes the stack and its
+The source map and the overrides file are outside the repo (the CTO's copies
+are in the session scratchpad; ask for them). The overrides file is two lines:
+`"Chưa đạt"` and `"chưa đạt"` → `"Không đạt"`. `./tools/migration-down.sh` removes the stack and its
 volumes. A rerun is down, then up.
 
 1. Sign in as `parent-demo` (mapped to the parent). The submission list shows
@@ -1678,11 +1686,14 @@ volumes. A rerun is down, then up.
    one blank in the file.
 3. Open the objective report for 2026-Q1 and 2026-Q2 as `parent-demo`.
    Expect 770 rows each (the parent's own 73 are excluded by design).
-   **Expect *Chưa đánh giá* = 521 (Q1) and 608 (Q2)**: the report counts a
-   blank status as *Chưa đánh giá* (`objective-report.repository.ts:48`), and
-   most blanks are codes the unit never reported in that quarter. Whether
-   "not reported" should read as "not evaluated" is an open product question,
-   not a defect of the load.
+   **Expect Q1: Đạt 192 · Chưa đánh giá 520 · Đang thực hiện 48 · Không đạt 4 ·
+   Chưa thực hiện 6. Q2: Đạt 127 · Chưa đánh giá 605 · Đang thực hiện 32 ·
+   Không đạt 6.** (Measured 2026-09-26 by running the report repository against
+   the reloaded database.) The report counts a blank status as *Chưa đánh giá*
+   (`objective-report.repository.ts:48`), and most blanks are codes the unit
+   never reported in that quarter. **Founder ruling 2026-09-26: that is the
+   intended reading** — a blank is *Chưa đánh giá*, with no separate "not
+   reported" group.
 4. Sign in as `unit-a-demo` (mapped to a unit that resubmitted its whole Q2
    file). Only that unit is visible, and its multi-measure codes show as
    `CHI_SO_1`, `CHI_SO_2` rows.
