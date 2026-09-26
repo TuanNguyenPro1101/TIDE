@@ -10,22 +10,26 @@ const XLSX = require('xlsx');
 
 const repositoryRoot = new URL('../..', import.meta.url).pathname.replace(/\/$/u, '');
 const deliveryScript = join(repositoryRoot, 'deploy', 'delivery-test.sh');
+const ciWorkflowPath = join(repositoryRoot, '.github', 'workflows', 'ci.yml');
 
-const f74ExpectedReferences = Object.freeze({
-  server: 'quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332',
-  client: 'quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112',
-});
+// BRIEF-OS1 — MinIO withdrew its public images. The fixture is now a single
+// Ceph RGW image (quay.io/ceph/ceph), and ci.yml is a third surface that
+// names it directly (the new `object-store` job's `docker run`), so the
+// guard now enumerates Compose, Kubernetes *and* ci.yml for one reference
+// instead of two references over Compose and Kubernetes.
+const f74ExpectedReference = 'quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee';
 
 const f74PlatformChildDigests = new Set([
-  'd051d800a3025588f37f69f132bb5ef718547a9a4ee95ddee44e04ad952a0a96',
-  'a82ee35c74846c9a3f9c7d2535e666e7bb82ce54de4e2c377566fa6ba2152b5d',
-  '771f5ad7925a6b5e069786d8e847a292de320f1e3e3203647e29f47ec9b3d93b',
-  '25abaf60c1654a0c36089eb6885b966496bfe2766a44a8b2941d50aa8bc2d73c',
+  '7c69e59beaeea61ca714e71cb84ff6d5e533db7f1fd84143dd9ba6649a5fd2ec',
+  '865adb13cc6c0c0fbea23e7217ecf1555975816a8b999792b54d1f5c3fea0717',
 ]);
 
-function f74ExtractImageReferences(contents, imageName) {
-  const pattern = new RegExp(`^\\s*image:\\s*(\\S*${imageName}:\\S+)\\s*$`, 'gmu');
-  return [...contents.matchAll(pattern)].map((match) => match[1]);
+// Any `ceph/ceph` reference, anywhere in the text: a YAML `image:` line, a
+// `docker run` argument, or a shell constant assignment.
+const f74ReferencePattern = /quay\.io\/ceph\/ceph:[^\s'"@]+@sha256:[0-9a-f]{64}/gu;
+
+function f74ExtractReferences(contents) {
+  return [...contents.matchAll(f74ReferencePattern)].map((match) => match[0]);
 }
 
 function f74ExtractScriptReferences(contents, constantName) {
@@ -34,28 +38,53 @@ function f74ExtractScriptReferences(contents, constantName) {
 }
 
 function f74DescribeReference(reference) {
-  const match = /^(quay\.io\/minio)\/(minio|mc):(RELEASE\.[^@]+)@(sha256:([0-9a-f]{64}))$/u.exec(reference ?? '');
-  const digest = match?.[4] ?? null;
-  const digestHex = match?.[5] ?? null;
+  const match = /^(quay\.io\/ceph\/ceph):([^@]+)@(sha256:([0-9a-f]{64}))$/u.exec(reference ?? '');
+  const digest = match?.[3] ?? null;
+  const digestHex = match?.[4] ?? null;
   return {
     reference,
     namespace: match?.[1] ?? null,
-    releaseTag: match?.[3] ?? null,
+    releaseTag: match?.[2] ?? null,
     digest,
     digestHexLength: digestHex?.length ?? null,
-    isExpectedIndex: Object.values(f74ExpectedReferences).includes(reference),
+    isExpectedIndex: reference === f74ExpectedReference,
     isPlatformChild: digestHex !== null && f74PlatformChildDigests.has(digestHex),
   };
 }
 
-function f74CollectDockerHubReferences(fileName, contents) {
-  const pattern = /^\s*image:\s*(minio\/(?:minio|mc):\S+)\s*$/gmu;
-  return [...contents.matchAll(pattern)].map((match) => ({ file: fileName, reference: match[1] }));
+// Re-scoped, not kept (BRIEF-OS1 v3): the original ban was never about Docker
+// Hub in general, only that MinIO's own images failed to pull from there
+// (BRIEF-F74.md:15-31). Ceph publishes to quay.io, so the ban is now "the
+// reference is on the registry its project publishes to" — anything naming
+// `ceph/ceph` outside `quay.io/` is wrong regardless of pinning.
+const f74WrongRegistryPattern = /(?<!quay\.io\/)\bceph\/ceph(?::\S+)?/gu;
+
+function f74CollectWrongRegistryReferences(fileName, contents) {
+  return [...contents.matchAll(f74WrongRegistryPattern)].map((match) => ({ file: fileName, reference: match[0] }));
+}
+
+function f74AssertSurfaceParity(surfaces) {
+  const details = [];
+  const wrongRegistry = [];
+  for (const { file, contents } of surfaces) {
+    const references = f74ExtractReferences(contents);
+    assert.ok(references.length > 0, `${file} must name the F74 object-store image reference at least once`);
+    for (const reference of references) {
+      const described = f74DescribeReference(reference);
+      assert.ok(described.isExpectedIndex, `${file} names ${reference}, which is not the approved pinned index ${f74ExpectedReference}`);
+      assert.ok(!described.isPlatformChild, `${file} names a platform-child digest, not the multi-arch index: ${reference}`);
+      details.push({ file, reference });
+    }
+    wrongRegistry.push(...f74CollectWrongRegistryReferences(file, contents));
+  }
+  assert.deepEqual(wrongRegistry, [], 'F74 object-store references must be on the registry the project publishes to (quay.io)');
+  return details;
 }
 
 const composeContents = readFileSync(join(repositoryRoot, 'docker-compose.yml'), 'utf8');
 const dependencyContents = readFileSync(join(repositoryRoot, 'deploy', 'delivery-dependencies.yaml'), 'utf8');
 const deliveryContents = readFileSync(deliveryScript, 'utf8');
+const ciWorkflowContents = readFileSync(ciWorkflowPath, 'utf8');
 
 function assertM6DeliveryLegs(contents) {
   const requiredFragments = [
@@ -100,64 +129,64 @@ for (const removed of [
     `deleting ${removed} must make the delivery fixture fail`,
   );
 }
-const f74ObservedReferences = {
-  surfaces: [
-    { surface: 'Compose', image: 'server', references: f74ExtractImageReferences(composeContents, 'minio/minio') },
-    { surface: 'Compose', image: 'client', references: f74ExtractImageReferences(composeContents, 'minio/mc') },
-    { surface: 'Kubernetes', image: 'server', references: f74ExtractImageReferences(dependencyContents, 'minio/minio') },
-    { surface: 'Kubernetes', image: 'client', references: f74ExtractImageReferences(dependencyContents, 'minio/mc') },
-  ],
-  preflightConstants: [
-    { constant: 'F74_MINIO_SERVER_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_SERVER_REFERENCE') },
-    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: f74ExtractScriptReferences(deliveryContents, 'F74_MINIO_CLIENT_REFERENCE') },
-  ],
-  details: Object.values(f74ExpectedReferences).map(f74DescribeReference),
-  dockerHubReferences: [
-    ...f74CollectDockerHubReferences('docker-compose.yml', composeContents),
-    ...f74CollectDockerHubReferences('deploy/delivery-dependencies.yaml', dependencyContents),
-  ],
-};
+const f74Surfaces = [
+  { file: 'docker-compose.yml', contents: composeContents },
+  { file: 'deploy/delivery-dependencies.yaml', contents: dependencyContents },
+  { file: '.github/workflows/ci.yml', contents: ciWorkflowContents },
+];
 
-const f74ExpectedParity = {
-  surfaces: [
-    { surface: 'Compose', image: 'server', references: [f74ExpectedReferences.server] },
-    { surface: 'Compose', image: 'client', references: [f74ExpectedReferences.client] },
-    { surface: 'Kubernetes', image: 'server', references: [f74ExpectedReferences.server] },
-    { surface: 'Kubernetes', image: 'client', references: [f74ExpectedReferences.client] },
-  ],
-  preflightConstants: [
-    { constant: 'F74_MINIO_SERVER_REFERENCE', references: [f74ExpectedReferences.server] },
-    { constant: 'F74_MINIO_CLIENT_REFERENCE', references: [f74ExpectedReferences.client] },
-  ],
-  details: [
-    {
-      reference: f74ExpectedReferences.server,
-      namespace: 'quay.io/minio',
-      releaseTag: 'RELEASE.2024-11-07T00-52-20Z',
-      digest: 'sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332',
-      digestHexLength: 64,
-      isExpectedIndex: true,
-      isPlatformChild: false,
-    },
-    {
-      reference: f74ExpectedReferences.client,
-      namespace: 'quay.io/minio',
-      releaseTag: 'RELEASE.2024-11-21T17-21-54Z',
-      digest: 'sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112',
-      digestHexLength: 64,
-      isExpectedIndex: true,
-      isPlatformChild: false,
-    },
-  ],
-  dockerHubReferences: [],
-};
+// Invariant 1 & 2 (BRIEF-OS1): every fixture image is pinned by its
+// multi-arch index digest, never a platform child, and the same reference
+// appears on every surface — this enumerates all three.
+f74AssertSurfaceParity(f74Surfaces);
 
+// Invariant 3: the preflight resolves the same reference, before the cluster
+// is built (delivery-test.sh:133-143 calls f74_preflight_dependency_images).
+const preflightReferences = f74ExtractScriptReferences(deliveryContents, 'F74_OBJECT_STORE_REFERENCE');
 assert.deepEqual(
-  f74ObservedReferences,
-  f74ExpectedParity,
-  'F74 MinIO references must match the approved Quay index pins on every runtime surface and in the preflight',
+  preflightReferences,
+  [f74ExpectedReference],
+  'delivery-test.sh must declare F74_OBJECT_STORE_REFERENCE exactly once, matching the pinned index',
+);
+assert.ok(
+  !f74DescribeReference(f74ExpectedReference).isPlatformChild,
+  'the pinned index reference must not itself be a platform-child digest',
 );
 console.log('F74 surface parity and immutable index pin fixture passed.');
+
+// Negative fixture 1 (BRIEF-OS1 Part B): a surface whose reference differs
+// from the others must fail.
+{
+  const mismatched = ciWorkflowContents.replace(f74ExpectedReference, f74ExpectedReference.replace('v19.2.3', 'v19.2.4'));
+  assert.throws(
+    () => f74AssertSurfaceParity([
+      ...f74Surfaces.filter((surface) => surface.file !== '.github/workflows/ci.yml'),
+      { file: '.github/workflows/ci.yml', contents: mismatched },
+    ]),
+    undefined,
+    'a surface whose reference differs from the others must fail the F74 parity check',
+  );
+  console.log('WATCHED_RED f74-surface-mismatch');
+}
+
+// Negative fixture 2 (BRIEF-OS1 Part B): a reference pinned to a platform
+// child (never the multi-arch index) must fail.
+{
+  const [platformChildDigest] = f74PlatformChildDigests;
+  const platformChild = dependencyContents.replaceAll(
+    /sha256:[0-9a-f]{64}/gu,
+    `sha256:${platformChildDigest}`,
+  );
+  assert.throws(
+    () => f74AssertSurfaceParity([
+      ...f74Surfaces.filter((surface) => surface.file !== 'deploy/delivery-dependencies.yaml'),
+      { file: 'deploy/delivery-dependencies.yaml', contents: platformChild },
+    ]),
+    undefined,
+    'a reference pinned to a platform-child digest must fail the F74 parity check',
+  );
+  console.log('WATCHED_RED f74-platform-child-pin');
+}
 
 function createFakeCommands() {
   const directory = mkdtempSync(join(tmpdir(), 'tide-delivery-fixture-'));
@@ -291,7 +320,7 @@ function runFixture(mode, invocation) {
     FAKE_EXPORT_COUNT: join(stateDirectory, 'export.count'),
     FAKE_FILE_COUNT: join(stateDirectory, 'file.count'),
     FAKE_MANIFEST_LOG: join(stateDirectory, 'manifest.log'),
-    F74_DENIED_REFERENCE: f74ExpectedReferences.client,
+    F74_DENIED_REFERENCE: f74ExpectedReference,
   };
   writeFileSync(environment.FAKE_CURL_LOG, '');
   writeFileSync(environment.FAKE_API_COUNT, '0');
@@ -348,29 +377,25 @@ assert.notEqual(
   'a denied dependency manifest must fail the preflight:\n' + manifestDenied.output,
 );
 assert.ok(
-  manifestDenied.output.includes('[delivery-test] dependency image unavailable: ' + f74ExpectedReferences.client),
+  manifestDenied.output.includes('[delivery-test] dependency image unavailable: ' + f74ExpectedReference),
   manifestDenied.output,
 );
 assert.deepEqual(
   manifestDenied.manifestReferences,
-  [f74ExpectedReferences.server, f74ExpectedReferences.client],
-  'the denial case must inspect the server and client F74 references once each, in order',
+  [f74ExpectedReference],
+  'the denial case must inspect the single F74 object-store reference once',
 );
 
 const manifestSuccess = runFixture('manifest-success', 'f74_preflight_dependency_images');
 assert.equal(manifestSuccess.status, 0, manifestSuccess.output);
 assert.ok(
-  manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReferences.server),
-  manifestSuccess.output,
-);
-assert.ok(
-  manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReferences.client),
+  manifestSuccess.output.includes('[delivery-test] dependency image resolved: ' + f74ExpectedReference),
   manifestSuccess.output,
 );
 assert.deepEqual(
   manifestSuccess.manifestReferences,
-  [f74ExpectedReferences.server, f74ExpectedReferences.client],
-  'the success case must inspect the server and client F74 references once each, in order',
+  [f74ExpectedReference],
+  'the success case must inspect the single F74 object-store reference once',
 );
 
 const exportFailure = runFixture('export-401', 'prove_export XLSX 504b');

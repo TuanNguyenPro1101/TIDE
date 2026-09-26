@@ -5,10 +5,10 @@
 # run twice and safe to run when nothing is up.
 #
 # Why this exists: `docker compose` names its project after the directory, so
-# every worktree owns its own postgres and minio volumes, and compose names the
-# images it builds `<project>-api` / `<project>-web`. Rebuilding either one
-# leaves the previous image untagged. None of that goes away on its own, and
-# sixty-nine delivery runs plus a dozen worktrees once cost 40 GB of a laptop.
+# every worktree owns its own postgres volume, and compose names the images it
+# builds `<project>-api` / `<project>-web`. Rebuilding either one leaves the
+# previous image untagged. None of that goes away on its own, and sixty-nine
+# delivery runs plus a dozen worktrees once cost 40 GB of a laptop.
 set -euo pipefail
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -43,9 +43,9 @@ echo "disposing of compose project $project"
 # case the old line was swallowing.
 disposal_failed=0
 
-# `--rmi local` removes only images with no custom tag — the api and web
-# services, which declare `build:` and no `image:`. Postgres, Keycloak and MinIO
-# name their images and are left alone.
+# `--rmi local` removes only images with no custom tag — the api, web and
+# object-store-buckets services, which declare `build:` and no `image:`.
+# Postgres, Keycloak and the object store name their images and are left alone.
 if compose_output=$(docker compose --project-directory "$repo_root" --project-name "$project" \
 	down --volumes --rmi local 2>&1); then
 	echo "took down compose project $project (volumes and built images included)"
@@ -63,7 +63,8 @@ fi
 # hit exactly this and removed `<project>-api:latest` by hand. Compose names its
 # build output `<project>-<service>`, so this reference filter is precisely this
 # project's built images and nothing else — the third-party images carry their
-# own repository names (postgres:*, quay.io/keycloak/*, minio/*) and never match.
+# own repository names (postgres:*, quay.io/keycloak/*, quay.io/ceph/*) and
+# never match.
 built=$(docker images --filter "reference=${project}-*" --format '{{.ID}}' | sort -u)
 if [[ -n $built ]]; then
 	# shellcheck disable=SC2086

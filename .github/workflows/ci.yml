@@ -271,6 +271,92 @@ jobs:
           timeout 60 node tools/container-licences.mjs --image tide-api:ci
           timeout 60 node tools/container-licences.mjs --image tide-web:ci
 
+  object-store:
+    name: Object store conformance
+    runs-on: ubuntu-24.04
+    # No `needs:` — this must not sit behind `validate`. A red result here must
+    # not skip `delivery`, the job this round exists to unblock (BRIEF-OS1).
+    # Budget: `validate` runs about 11 of its 30 minutes; this job installs
+    # once, pulls one image, boots one container and runs one test file.
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.18.0 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start the object store (Ceph RGW — BRIEF-OS1)
+        env:
+          OBJECT_STORE_IMAGE: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
+        run: |
+          set -Eeuo pipefail
+          echo "[object-store] pulling image"
+          time docker pull "$OBJECT_STORE_IMAGE"
+          docker image inspect "$OBJECT_STORE_IMAGE" --format 'image size: {{.Size}} bytes'
+          # GitHub Actions service containers cannot take the command this
+          # image needs (v3 of this brief); a plain `docker run` can.
+          docker run -d --name object-store -p 9000:9000 \
+            -v "${{ github.workspace }}/deploy/object-store/bootstrap.sh:/object-store/bootstrap.sh:ro" \
+            --entrypoint bash \
+            "$OBJECT_STORE_IMAGE" /object-store/bootstrap.sh
+
+      - name: Wait for a signed S3 request to succeed (C3)
+        run: |
+          set -Eeuo pipefail
+          for attempt in $(seq 1 60); do
+            if node -e "
+              const { Client } = require('./apps/api/node_modules/minio');
+              const client = new Client({ endPoint: '127.0.0.1', port: 9000, useSSL: false, accessKey: 'tide-object-store', secretKey: 'tide_object_store_password', region: 'us-east-1' });
+              client.listBuckets().then(() => process.exit(0)).catch(() => process.exit(1));
+            "; then
+              echo "[object-store] ready after ${attempt} attempt(s)"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "[object-store] never answered a signed request" >&2
+          docker logs object-store >&2 || true
+          exit 1
+
+      - name: Create the buckets
+        env:
+          EXPORT_S3_HOST: 127.0.0.1
+          EXPORT_S3_PORT: '9000'
+          EXPORT_S3_REGION: us-east-1
+          OBJECT_STORE_ACCESS_KEY: tide-object-store
+          OBJECT_STORE_SECRET_KEY: tide_object_store_password
+          WORKBOOK_S3_BUCKET: tide-workbooks
+          EXPORT_S3_BUCKET: tide-exports
+        run: node tools/provision-object-store-buckets.mjs
+
+      - name: Run the object-store conformance test
+        env:
+          CI: 'true'
+          TIDE_OBJECT_STORE_REQUIRED: '1'
+          TIDE_OBJECT_STORE_ENDPOINT: 127.0.0.1
+          TIDE_OBJECT_STORE_PORT: '9000'
+          TIDE_OBJECT_STORE_REGION: us-east-1
+          TIDE_OBJECT_STORE_ACCESS_KEY: tide-object-store
+          TIDE_OBJECT_STORE_SECRET_KEY: tide_object_store_password
+          TIDE_OBJECT_STORE_WORKBOOK_BUCKET: tide-workbooks
+          TIDE_OBJECT_STORE_EXPORT_BUCKET: tide-exports
+        run: pnpm --filter api exec vitest run test/object-store.conformance.test.ts
+
+      - name: Stop the object store
+        if: always()
+        run: docker rm -f object-store >/dev/null 2>&1 || true
+
   delivery:
     name: Kubernetes delivery path
     runs-on: ubuntu-24.04

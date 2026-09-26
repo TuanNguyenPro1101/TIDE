@@ -52,24 +52,31 @@ bash deploy/cluster-setup.sh
 ```
 
 The delivery test invokes the setup script, builds and pushes both images,
-starts disposable PostgreSQL, MinIO, and Keycloak dependencies, seeds a
-database and published workbook, installs the chart, waits for both product
-deployments, and proves a bearer-authenticated XLSX export through ingress.
-It also checks the Keycloak discovery issuer and the SPA's runtime config, and
-asserts that development-only identity headers are rejected. Cleanup is
-registered before the first mutating step and also runs after a failed step.
+starts disposable PostgreSQL, an object store, and Keycloak dependencies,
+seeds a database and published workbook, installs the chart, waits for both
+product deployments, and proves a bearer-authenticated XLSX export through
+ingress. It also checks the Keycloak discovery issuer and the SPA's runtime
+config, and asserts that development-only identity headers are rejected.
+Cleanup is registered before the first mutating step and also runs after a
+failed step.
 
 ```bash
 bash deploy/delivery-test.sh
 ```
 
-The Helm chart does not deploy MinIO. `api.exportS3Endpoint` points at the
-client-operated S3-compatible service, while the two `secret.exportS3*`
-values are supplied through the Kubernetes Secret at install time. The
-delivery script deploys disposable PostgreSQL, MinIO, and Keycloak fixtures
-only for its local proof; they are deleted with the test namespace. Compose is the
-development-only alternative and starts MinIO plus its bucket initializer for
-the local demo.
+The Helm chart does not deploy an object store. `api.exportS3Endpoint` points
+at the client-operated S3-compatible service — **Ceph RGW** in production
+(LGPL 2.1/GPL 2.0; `AGENTS.md` #12 governs what we *ship*, and this dev/CI
+fixture is not shipped) — while the two `secret.exportS3*` values are supplied
+through the Kubernetes Secret at install time. The delivery script deploys a
+disposable PostgreSQL, object-store, and Keycloak fixture only for its local
+proof; they are deleted with the test namespace. Compose is the
+development-only alternative and starts the object store plus its bucket
+provisioner for the local demo. Both fixtures run a single Ceph RGW container
+— MinIO withdrew its public images in 2026-09 — bootstrapped by
+`deploy/object-store/bootstrap.sh`; see that file for why its OSD backend is
+ephemeral (`memstore`, so the fixture holds no data across a container
+restart — it is reseeded on every run and is never the store of record).
 
 The chart accepts only the API's least-privileged runtime database credential.
 The schema-owner credential belongs in the operator's external migration or
@@ -83,7 +90,7 @@ pre-S5 revision restores the old credential-bearing API environment.
 To verify the guard is real, run `TIDE_EXPORT_STORAGE_DRIVER=filesystem bash
 deploy/delivery-test.sh` once: the export step must go red with a failed export
 after the API tries to write on the read-only cluster filesystem. The normal
-run uses MinIO and must reach `DONE` and download a non-trivial XLSX.
+run uses the object store and must reach `DONE` and download a non-trivial XLSX.
 
 ## One-time pg-boss 7 to 12 upgrade
 
@@ -139,8 +146,8 @@ NODE_ENV=development PORT=3117 \
   WORKBOOK_S3_BUCKET=tide-workbooks \
   EXPORT_S3_ENDPOINT=http://127.0.0.1:9000 \
   EXPORT_S3_REGION=us-east-1 \
-  EXPORT_S3_ACCESS_KEY_ID=tide-minio \
-  EXPORT_S3_SECRET_ACCESS_KEY=tide_minio_password \
+  EXPORT_S3_ACCESS_KEY_ID=tide-object-store \
+  EXPORT_S3_SECRET_ACCESS_KEY=tide_object_store_password \
   EXPORT_STORAGE_DRIVER=filesystem \
   EXPORT_DIRECTORY="$PWD/var/exports" \
   pnpm -F api publish:demo

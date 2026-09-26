@@ -59,47 +59,49 @@ services:
         aliases:
           - keycloak.localhost
 
-  minio:
-    image: quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332
-    command: ["server", "/data", "--console-address", ":9001"]
+  # BRIEF-OS1: MinIO withdrew its public images (2026-09). This is a single
+  # Ceph RGW container — the client's production target (Ceph, LGPL/GPL;
+  # AGENTS.md #12 governs what we *ship*, not this dev/CI fixture) — bootstrapped
+  # by deploy/object-store/bootstrap.sh. See that file for why the OSD backend
+  # is ephemeral (`memstore`, no privileged container, no loop device).
+  object-store:
+    image: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
+    entrypoint: ["bash", "/object-store/bootstrap.sh"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tide-minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
+      OBJECT_STORE_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-tide-object-store}
+      OBJECT_STORE_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-tide_object_store_password}
     ports:
       - "127.0.0.1:9000:9000"
     volumes:
-      - minio-data:/data
+      - ./deploy/object-store/bootstrap.sh:/object-store/bootstrap.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:9000/minio/health/live"]
+      # Unauthenticated liveness only (a bare TCP connect) — object-store-buckets
+      # below waits on a signed S3 request before it treats the server as ready.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 30
     networks:
       - tide
 
-  minio-init:
-    image: quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112
+  object-store-buckets:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        TIDE_REVISION: ${TIDE_REVISION:-unknown}
     restart: "no"
+    entrypoint: ["node", "/app/tools/provision-object-store-buckets.mjs"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tide-minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
-    entrypoint: ["/bin/sh", "-c"]
-    # A YAML folded scalar keeps the newline on any line indented further than
-    # the first, so a continuation line starting with `&&` reaches the shell as
-    # its own line and is a syntax error. Every line here starts in the same
-    # column, and each one ends complete.
-    command:
-      - >-
-        for attempt in $$(seq 1 60); do
-        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" >/dev/null 2>&1 &&
-        mc mb --ignore-existing local/tide-exports &&
-        mc mb --ignore-existing local/tide-workbooks && exit 0;
-        sleep 2;
-        done;
-        echo 'timed out creating the Compose MinIO bucket' >&2;
-        exit 1
+      EXPORT_S3_HOST: object-store
+      EXPORT_S3_PORT: "9000"
+      EXPORT_S3_REGION: us-east-1
+      OBJECT_STORE_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-tide-object-store}
+      OBJECT_STORE_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-tide_object_store_password}
+      WORKBOOK_S3_BUCKET: tide-workbooks
+      EXPORT_S3_BUCKET: tide-exports
     depends_on:
-      minio:
+      object-store:
         condition: service_healthy
     networks:
       - tide
@@ -167,11 +169,11 @@ services:
       SUBMIT_QUEUE_MAX_CONNECTIONS: ${SUBMIT_QUEUE_MAX_CONNECTIONS:-10}
       EXPORT_QUEUE_MAX_CONNECTIONS: ${EXPORT_QUEUE_MAX_CONNECTIONS:-10}
       EXPORT_STORAGE_DRIVER: minio
-      EXPORT_S3_ENDPOINT: http://minio:9000
+      EXPORT_S3_ENDPOINT: http://object-store:9000
       EXPORT_S3_BUCKET: tide-exports
       EXPORT_S3_REGION: us-east-1
-      EXPORT_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-tide-minio}
-      EXPORT_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-tide_minio_password}
+      EXPORT_S3_ACCESS_KEY_ID: ${OBJECT_STORE_ACCESS_KEY:-tide-object-store}
+      EXPORT_S3_SECRET_ACCESS_KEY: ${OBJECT_STORE_SECRET_KEY:-tide_object_store_password}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
@@ -179,7 +181,7 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
-      minio-init:
+      object-store-buckets:
         condition: service_completed_successfully
       database-provision:
         condition: service_completed_successfully
@@ -217,7 +219,6 @@ services:
 
 volumes:
   postgres-data:
-  minio-data:
 
 networks:
   tide:

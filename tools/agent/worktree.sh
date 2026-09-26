@@ -102,20 +102,20 @@ done)
 	fi
 
 	# `docker compose` names its project after the directory, so every worktree
-	# that was ever brought up owns its own postgres and minio volumes. Removing
-	# the worktree used to leave them behind for good: eight orphaned volumes
-	# from rounds whose directories no longer existed. Only this worktree's
-	# project is named, and a missing or stopped Docker must not block removal.
+	# that was ever brought up owns its own postgres volume. Removing the
+	# worktree used to leave them behind for good: eight orphaned volumes from
+	# rounds whose directories no longer existed. Only this worktree's project
+	# is named, and a missing or stopped Docker must not block removal.
 	project="$(basename "$path" | tr '[:upper:]' '[:lower:]')"
 	if command -v docker >/dev/null 2>&1; then
 		# `--rmi local` removes only images compose itself built and named
-		# `<project>-<service>` — the api and web services, which declare
-		# `build:` and no `image:`. Postgres, Keycloak and MinIO carry a custom
-		# tag and are left alone.
+		# `<project>-<service>` — the api, web and object-store-buckets
+		# services, which declare `build:` and no `image:`. Postgres, Keycloak
+		# and the object store carry a custom tag and are left alone.
 		# The status is checked, and the message says what happened. Until
 		# 2026-09-07 this discarded it and printed the success line
 		# unconditionally, then removed the worktree anyway — so a failed
-		# teardown left this round's postgres and minio volumes on disk while
+		# teardown left this round's postgres volumes on disk while
 		# telling the operator they were gone, and the directory that names
 		# the compose project went with it. That is the orphaned-volume leak
 		# the block exists to prevent, announced as a cleanup.
