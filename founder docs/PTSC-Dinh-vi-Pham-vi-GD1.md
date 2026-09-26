@@ -255,41 +255,46 @@ Thay vì định nghĩa phạm vi bằng danh sách tính năng, Giai đoạn 1 
 
 ### 4.1 Nghiệp vụ thí điểm
 
-**Ước tính dòng tiền theo tháng cho 6 tháng tới**, phục vụ điều hành thanh khoản và kế hoạch vay – trả nợ, từ đơn vị thành viên lên Tổng công ty.
+**Đăng ký và báo cáo kết quả thực hiện mục tiêu** của Ban An toàn – Chất lượng (ATCL): mỗi đầu mối đăng ký mục tiêu năm, sau đó báo cáo kết quả theo quý, áp dụng cho **27 đầu mối** (10 Ban chức năng, 16 đơn vị thành viên và Tổng công ty).
 
-*Lý do chọn:* nghiệp vụ này thuộc Ban Tài chính Kế toán, chạm đủ cả ba nhóm dữ liệu nêu trong RFP — số liệu thô, dữ liệu định tính, và dữ liệu tính toán nghiệp vụ — đồng thời là dạng dữ liệu **dự báo do con người phán đoán**, không thể sinh ra từ ERP hay Data Platform. Chu kỳ cập nhật hàng tháng cho phép kiểm chứng giá trị thực tế ngay trong thời gian thí điểm.
+*Lý do chọn:*
+- Nghiệp vụ này đang vận hành trên một tệp Excel dùng chung và được tổng hợp thủ công mỗi quý.
+- Dữ liệu chủ yếu là **dữ liệu định tính**: kết quả, tình trạng, giải trình, minh chứng. Chúng gắn với một danh mục mục tiêu thay đổi hằng năm, và không thể sinh ra từ ERP hay Data Platform.
+- Nghiệp vụ có đủ một vòng đời: đăng ký, phê duyệt, báo cáo định kỳ, phê duyệt, tổng hợp.
+- Với 27 đầu mối, thí điểm kiểm chứng ngay ở quy mô người tham gia của toàn hệ thống.
 
-*Chi tiết nghiệp vụ: xem tài liệu “Kịch bản minh hoạ — Ước tính dòng tiền Quý 3–Quý 4/2026”.*
+Dữ liệu Quý 1 và Quý 2/2026 được chuyển từ tệp Excel hiện hữu sang nền tảng, kèm báo cáo đối chiếu để ATCL kiểm tra.
+
+*Nghiệp vụ ước tính dòng tiền theo tháng* đã được trình diễn trên nền tảng như một năng lực: tính toán tức thì, cảnh báo dưới định mức, hợp nhất nhiều cấp, đóng băng số liệu sau duyệt. Nghiệp vụ này **không** là tiêu chí nghiệm thu Giai đoạn 1 và được xếp vào các giai đoạn sau.
 
 ### 4.2 Kịch bản 12 bước
 
 | # | Bước | Chứng minh năng lực |
 |---|---|---|
-| 1 | Ban chủ quản thiết kế biểu mẫu, thiết lập công thức, chế độ nhập của từng dòng và quy tắc kiểm tra dữ liệu, không cần lập trình | Form & Spreadsheet Builder |
-| 2 | Phát hành biểu mẫu tới 3 đơn vị thí điểm, đặt thời hạn và mức SLA | Phát hành biểu mẫu · SLA |
-| 3 | Đơn vị mở biểu mẫu: số dư đầu kỳ, số thực hiện, lịch trả nợ và số kỳ trước **tự động điền sẵn** | Liên kết dữ liệu giữa các kỳ và với hệ thống nguồn |
-| 4 | Nhập số ước tính; các ô tổng, dòng tiền thuần và số dư cuối kỳ **tính lại tức thì**; hệ thống cảnh báo khi dưới định mức | Formula Engine · Quy tắc kiểm tra |
-| 5 | Bổ sung thuộc tính dự báo lên danh mục hợp đồng đọc từ hệ thống nguồn; hệ thống tự tổng hợp thành chỉ tiêu trên biểu mẫu | Lớp thuộc tính dự báo · Quy tắc tổng hợp |
-| 6 | Nhập giải trình nguyên nhân và kiến nghị cho các chỉ tiêu cảnh báo | Dữ liệu định tính |
-| 7 | Nộp hồ sơ; hệ thống kiểm tra ràng buộc và **tính toán lại toàn bộ tại máy chủ** trước khi ghi nhận | Kiểm soát toàn vẹn số liệu |
-| 8 | Cấp trên rà soát, trả lại một hồ sơ kèm ý kiến; đơn vị chỉnh sửa và nộp lại | Workflow · Phiên bản hồ sơ |
-| 9 | Lãnh đạo đơn vị phê duyệt và **ký số** | Tích hợp ký số |
-| 10 | Một đơn vị nộp trễ hạn; hệ thống cảnh báo và hiển thị trên bảng theo dõi SLA | Giám sát SLA |
-| 11 | Tổng công ty xem báo cáo hợp nhất 3 đơn vị, phê duyệt; **số liệu hợp nhất được đóng băng** | Hợp nhất đa cấp · Bất biến sau duyệt |
-| 12 | Xuất Excel/PDF · ghi ngược dữ liệu đã duyệt sang Data Platform · tra cứu lịch sử thao tác của một ô bất kỳ | Khai thác · Tích hợp · Lưu vết kiểm toán |
+| 1 | ATCL phát hành biểu mẫu đăng ký mục tiêu năm tới 27 đầu mối, với hạn chốt sổ đăng ký là **31/3** hằng năm | Phát hành biểu mẫu · Thời hạn |
+| 2 | Đầu mối lập sổ đăng ký trên nền tảng: mã mục tiêu, Ban đầu mối, phân cấp và chỉ số **chọn từ danh mục dùng chung**, liên kết lên mục tiêu cấp 4 của Tổng công ty, nội dung và chỉ tiêu. Một mục tiêu có thể mang nhiều chỉ số | Biểu mẫu nhập liệu · Danh mục dùng chung |
+| 3 | Nộp sổ; hệ thống **kiểm tra ràng buộc** trước khi ghi nhận: dòng điền dở, mã sai cú pháp, cặp mã – chỉ số trùng. Hệ thống **cảnh báo** các mục tiêu chưa nối lên mục tiêu cấp 4 | Kiểm soát dữ liệu |
+| 4 | Người duyệt của đầu mối rà soát, trả lại hồ sơ kèm ý kiến; đầu mối chỉnh sửa, nộp lại và được phê duyệt | Workflow · Phiên bản hồ sơ |
+| 5 | Sổ đã duyệt trở thành **danh mục mục tiêu chính thức** của đầu mối trong năm và không sửa được. Mục tiêu bổ sung giữa năm đi qua một hồ sơ đăng ký bổ sung và có hiệu lực từ quý kế tiếp | Bất biến sau duyệt |
+| 6 | Mỗi quý, hệ thống **tự sinh biểu mẫu kết quả riêng cho từng đầu mối** từ sổ đã duyệt, rồi ATCL phát hành. Hạn nộp tự tính là **ngày cuối của tháng kế tiếp sau quý**, ví dụ quý 3 hạn 31/10 | Sinh biểu mẫu · Phát hành · Thời hạn |
+| 7 | Đầu mối nhập kết quả từng tháng trong quý, tình trạng (chọn từ danh mục 6 giá trị), mốc thời gian, giải trình và minh chứng | Dữ liệu định tính |
+| 8 | Nộp và phê duyệt kết quả. Số liệu đã duyệt **không sửa được**; muốn điều chỉnh phải tạo phiên bản mới | Workflow · Bất biến sau duyệt |
+| 9 | ATCL theo dõi tiến độ trên bảng theo dõi kỳ: hồ sơ quá hạn, số ngày làm việc còn lại theo lịch làm việc của PTSC | Giám sát thời hạn |
+| 10 | ATCL xem **báo cáo tổng hợp quý**: số mục tiêu theo tình trạng của từng đầu mối và toàn Tổng công ty, tỷ lệ mục tiêu nối lên mục tiêu cấp 4, danh sách mục tiêu cần chú ý nhóm theo đầu mối kèm giải trình. Mỗi đầu mối chỉ thấy số liệu của mình | Báo cáo tổng hợp · Phân quyền dữ liệu |
+| 11 | Xuất Excel/PDF; tra cứu lịch sử xử lý của một hồ sơ và lịch sử thay đổi của một ô bất kỳ | Khai thác · Lưu vết kiểm toán |
+| 12 | Chuyển dữ liệu Quý 1 – Quý 2/2026 từ tệp Excel hiện hữu, kèm **báo cáo đối chiếu** từng dòng (dòng giữ, dòng bỏ, lý do) để ATCL kiểm tra | Chuyển đổi dữ liệu |
 
 ### 4.3 Định lượng phạm vi
 
 | Tiêu chí | Giai đoạn 1 |
 |---|---|
-| Nghiệp vụ | 01 (Ước tính dòng tiền theo tháng) |
-| Đơn vị tham gia | Tổng công ty + 03 đơn vị thí điểm |
-| Cấp hợp nhất | 02 cấp |
-| Số biểu mẫu | 03–05 |
-| Số **loại** bản ghi nghiệp vụ có gắn thuộc tính dự báo | 01 loại (Hợp đồng / khoản thu dự kiến) — không giới hạn số bản ghi |
-| Số chỉ tiêu | ~100–150 |
-| Người dùng | ~50–80 |
-| Số kỳ chạy thật | Tối thiểu 02 kỳ liên tiếp |
+| Nghiệp vụ | 01 (Đăng ký và báo cáo kết quả thực hiện mục tiêu) |
+| Đầu mối tham gia | 27 (10 Ban chức năng, 16 đơn vị thành viên, Tổng công ty) |
+| Cấp tổng hợp | 01 — Tổng công ty xem toàn bộ; không hợp nhất số liệu tài chính |
+| Số biểu mẫu | 01 biểu mẫu đăng ký dùng chung; biểu mẫu kết quả sinh tự động cho từng đầu mối mỗi quý |
+| Danh mục mục tiêu | Khoảng 500 mã mục tiêu mỗi năm, theo sổ đăng ký thực tế |
+| Người dùng | Người lập và người duyệt của 27 đầu mối, cùng ATCL |
+| Số kỳ chạy thật | Tối thiểu 02 quý liên tiếp |
 
 ### 4.4 Nguyên tắc phạm vi
 
@@ -301,8 +306,8 @@ Ngoài kịch bản nghiệm thu, Giai đoạn 1 cung cấp hai đầu ra phục
 
 | Đầu ra | Nội dung |
 |---|---|
-| **Báo cáo đối chiếu ước tính – thực hiện** | Sau kỳ đầu tiên, đối chiếu số ước tính với số thực hiện của từng đơn vị; sai số tuyệt đối và tương đối |
-| **Số liệu đo lường hiệu quả vận hành** | Thời gian từ phát hành đến hợp nhất xong; số lần hồ sơ bị trả lại; tỷ lệ đơn vị nộp đúng hạn; số biểu mẫu do PTSC tự cấu hình |
+| **Báo cáo đối chiếu dữ liệu chuyển đổi** | Đối chiếu từng dòng giữa tệp Excel Quý 1 – Quý 2/2026 và dữ liệu trên nền tảng; các dòng bị bỏ, các mục tiêu được tách thành nhiều chỉ số, tổng số dòng hai bên |
+| **Số liệu đo lường hiệu quả vận hành** | Thời gian từ phát hành đến khi mọi đầu mối được duyệt; số lần hồ sơ bị trả lại; tỷ lệ đầu mối nộp đúng hạn; tỷ lệ mục tiêu nối lên mục tiêu cấp 4 qua các quý |
 
 Hai đầu ra này là căn cứ định lượng cho việc đánh giá tại Mục 7.3 và cho quyết định triển khai Giai đoạn 2.
 
@@ -402,7 +407,7 @@ Yêu cầu năng lực mới trong Giai đoạn 1 được xử lý theo nguyên
 
 **Đạt** — đủ cả bốn điều kiện:
 1. Hoàn thành trọn vẹn kịch bản 12 bước tại Mục 4.2 trên môi trường vận hành;
-2. Chạy thật tối thiểu 02 kỳ báo cáo với 03 đơn vị thí điểm;
+2. Chạy thật tối thiểu 02 quý báo cáo với 27 đầu mối;
 3. Không có biểu mẫu nào phải viết mã lệnh riêng;
 4. Ban chủ quản tự thiết kế được ít nhất 01 biểu mẫu mới mà không cần nhà cung cấp hỗ trợ.
 
@@ -424,9 +429,9 @@ Yêu cầu năng lực mới trong Giai đoạn 1 được xử lý theo nguyên
 | 2b | **Nguyên tắc tích hợp** — Data Platform là nguồn dữ liệu nghiệp vụ duy nhất, dữ liệu một chiều, không liên kết tệp ngoài (Mục 1.4) | ☐ |
 | 3 | Nguyên tắc xử lý dữ liệu chi tiết và lớp thuộc tính dự báo (Mục 2.4) | ☐ |
 | 4 | Nguyên tắc **Năng lực nền tảng / Nội dung nghiệp vụ** (Mục 3) | ☐ |
-| 5 | Nghiệp vụ thí điểm: Ước tính dòng tiền theo tháng | ☐ |
+| 5 | Nghiệp vụ thí điểm: Đăng ký và báo cáo kết quả thực hiện mục tiêu (Mục 4.1) | ☐ |
 | 6 | Kịch bản 12 bước là tiêu chí nghiệm thu Giai đoạn 1 (Mục 4.2) | ☐ |
-| 7 | Ban chủ quản nghiệp vụ, 03 đơn vị thí điểm, đầu mối quản lý danh mục chỉ tiêu và nhóm cán bộ nòng cốt | ☐ |
+| 7 | Ban chủ quản nghiệp vụ (ATCL), 27 đầu mối tham gia, đầu mối quản lý danh mục mục tiêu và nhóm cán bộ nòng cốt | ☐ |
 | 7b | Nguyên tắc chuyển đổi báo cáo **theo cụm nghiệp vụ** và dịch vụ chuyển đổi (Mục 2.2, 3.4) | ☐ |
 | 8 | Danh mục điều kiện tiên quyết và mốc thời gian (Mục 5) | ☐ |
 | 9 | Cơ chế quản lý thay đổi và nhịp làm việc (Mục 6) | ☐ |
