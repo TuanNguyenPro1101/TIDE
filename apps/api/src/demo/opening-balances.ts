@@ -1,4 +1,4 @@
-import { SEED_IDS, type TideDatabase } from '@tide/db';
+import { SEED_IDS, writeDemoPriorPeriodClosing, type TideDatabase } from '@tide/db';
 
 import { PostgresOpeningBalanceRepository } from '../data/opening-balance.repository';
 import type { OpeningBalanceLoadResult } from '../data/opening-balance.repository';
@@ -35,12 +35,10 @@ export async function loadDemoOpeningBalances(
   if (options.demonstrationPeriodCode === '2026-03') {
     throw new Error('The derived demo period must differ from the fixed March comparison period.');
   }
+  const demonstrationId = await demonstrationPeriodId(database, options.demonstrationPeriodCode);
   const periods = [
     { periodId: SEED_IDS.months[2], code: '2026-03' },
-    {
-      periodId: await demonstrationPeriodId(database, options.demonstrationPeriodCode),
-      code: options.demonstrationPeriodCode,
-    },
+    { periodId: demonstrationId, code: options.demonstrationPeriodCode },
   ] as const;
   const service = new OpeningBalanceLoaderService(
     new PostgresOpeningBalanceRepository(database),
@@ -48,6 +46,11 @@ export async function loadDemoOpeningBalances(
   // valid_from orders recordings at one fact coordinate. The period is already
   // part of that coordinate, so a future period must still be recorded now.
   const recordedAt = new Date().toISOString();
+  // BRIEF-DM1 — before the opening load, write the derived period's P−1
+  // closing. Only the derived period needs this: March's prior period
+  // (February) already carries a seeded closing that this round does not
+  // touch.
+  await writeDemoPriorPeriodClosing(database, { periodId: demonstrationId, recordedAt });
   return service.load({
     tenantId: SEED_IDS.tenant,
     actor: 'seed-demo-opening-loader',
