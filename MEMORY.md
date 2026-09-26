@@ -80,7 +80,10 @@ câu hỏi hợp đồng, chưa ai trả lời.
 M4→M6, di trú Q1/Q2 (`tools/migration-up.sh`), U2, U3 (hộp phát hành hai bước) và
 DL1/D75 (hạn kết quả quý = 23:59:59 giờ VN ngày cuối tháng sau quý) merge local tới
 `58a861f`; Codex UAT 25/09 đạt, DB di trú khôi phục về trước UAT. OS1/D76 (26/09): fixture
-S3 là Ceph RGW (MinIO rút image); workbook di trú đã chép sang, giống hệt theo sha256. Helm
+S3 là Ceph RGW (MinIO rút image); workbook di trú đã chép sang, giống hệt theo sha256. CI
+xanh cả năm job tại `8785522` — image Ceph ~2 GB làm runner DiskPressure (38 pod bị evict)
+cho tới khi job delivery dọn đĩa trước (82% → 49%). Backup MinIO (`tide-keep/*`,
+volume `tide-migration_minio-data`) chờ Brian xác nhận rồi mới xoá. Helm
 3.21.4 ở `~/.local/helm-3.21.4/`. Q4 bị `CALENDAR_UNAVAILABLE` tới khi có lịch 2027. sol (CTO thay 10–17/09)
 để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy trọn
 chuỗi một lần trước khi gọi round sau là xong.**
