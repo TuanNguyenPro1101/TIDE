@@ -74,9 +74,14 @@ proof; they are deleted with the test namespace. Compose is the
 development-only alternative and starts the object store plus its bucket
 provisioner for the local demo. Both fixtures run a single Ceph RGW container
 — MinIO withdrew its public images in 2026-09 — bootstrapped by
-`deploy/object-store/bootstrap.sh`; see that file for why its OSD backend is
-ephemeral (`memstore`, so the fixture holds no data across a container
-restart — it is reseeded on every run and is never the store of record).
+`deploy/object-store/bootstrap.sh`. The Kubernetes and CI fixtures are
+ephemeral on purpose (`OBJECT_STORE_OSD_BACKEND=memstore`: no persistent
+volume, a fresh container every run, reseeded each time and never the store of
+record). Compose is different: the founder's PoC runs on a laptop that gets
+rebooted, so its `object-store` service keeps bootstrap.sh's default
+`bluestore` backend — a regular file inside the named volume
+`object-store-data` — and survives `restart`, `stop`/`start` and `down`
+(without `-v`)/`up -d`; see that file for how.
 
 The chart accepts only the API's least-privileged runtime database credential.
 The schema-owner credential belongs in the operator's external migration or

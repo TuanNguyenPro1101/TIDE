@@ -62,8 +62,13 @@ services:
   # BRIEF-OS1: MinIO withdrew its public images (2026-09). This is a single
   # Ceph RGW container — the client's production target (Ceph, LGPL/GPL;
   # AGENTS.md #12 governs what we *ship*, not this dev/CI fixture) — bootstrapped
-  # by deploy/object-store/bootstrap.sh. See that file for why the OSD backend
-  # is ephemeral (`memstore`, no privileged container, no loop device).
+  # by deploy/object-store/bootstrap.sh. Round-trip 2 (C6): the founder's stack
+  # runs under Compose and must survive a laptop reboot, so this service keeps
+  # its default `bluestore` OSD backend (a file inside the named volume below,
+  # no loop device, no privilege) and mounts `object-store-data` at the
+  # directory bootstrap.sh persists everything under. Kubernetes and CI pass
+  # OBJECT_STORE_OSD_BACKEND=memstore explicitly and stay ephemeral — see that
+  # file for why.
   object-store:
     image: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
     entrypoint: ["bash", "/object-store/bootstrap.sh"]
@@ -74,6 +79,7 @@ services:
       - "127.0.0.1:9000:9000"
     volumes:
       - ./deploy/object-store/bootstrap.sh:/object-store/bootstrap.sh:ro
+      - object-store-data:/var/lib/ceph
     healthcheck:
       # Unauthenticated liveness only (a bare TCP connect) — object-store-buckets
       # below waits on a signed S3 request before it treats the server as ready.
@@ -219,6 +225,7 @@ services:
 
 volumes:
   postgres-data:
+  object-store-data:
 
 networks:
   tide:

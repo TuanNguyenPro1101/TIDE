@@ -305,8 +305,13 @@ jobs:
           time docker pull "$OBJECT_STORE_IMAGE"
           docker image inspect "$OBJECT_STORE_IMAGE" --format 'image size: {{.Size}} bytes'
           # GitHub Actions service containers cannot take the command this
-          # image needs (v3 of this brief); a plain `docker run` can.
+          # image needs (v3 of this brief); a plain `docker run` can. C6
+          # (round-trip 2) is Compose-only: this container has no persistent
+          # volume and this job never restarts it, so it stays on the
+          # ephemeral memstore backend rather than bootstrap.sh's Compose
+          # default of bluestore.
           docker run -d --name object-store -p 9000:9000 \
+            -e OBJECT_STORE_OSD_BACKEND=memstore \
             -v "${{ github.workspace }}/deploy/object-store/bootstrap.sh:/object-store/bootstrap.sh:ro" \
             --entrypoint bash \
             "$OBJECT_STORE_IMAGE" /object-store/bootstrap.sh

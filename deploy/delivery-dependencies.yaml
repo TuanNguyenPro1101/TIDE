@@ -118,11 +118,17 @@ spec:
       containers:
         # Ceph RGW — see docker-compose.yml and deploy/object-store/bootstrap.sh
         # for why (MinIO withdrew its public images, BRIEF-OS1). One container,
-        # unprivileged, no host device, no host network (C2).
+        # unprivileged, no host device, no host network (C2). C6 (round-trip 2)
+        # is Compose-only: this pod has no persistent volume and is created
+        # fresh every delivery-test run, so it stays on the ephemeral memstore
+        # backend rather than bootstrap.sh's Compose default of bluestore.
         - name: object-store
           image: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
           imagePullPolicy: IfNotPresent
           command: ["bash", "/object-store/bootstrap.sh"]
+          env:
+            - name: OBJECT_STORE_OSD_BACKEND
+              value: memstore
           envFrom:
             - secretRef:
                 name: tide-delivery-storage
