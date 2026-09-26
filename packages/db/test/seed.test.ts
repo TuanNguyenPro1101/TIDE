@@ -246,17 +246,21 @@ describe('deterministic demo seed', () => {
       period_id: SEED_IDS.months[0],
       component_key: 'closing-balance',
     });
-    const { rows: novemberClosingRows } = await pool.query<{ valid_from: Date }>(
-      `SELECT valid_from
-         FROM fact_value
-        WHERE fact_id = ANY($1::uuid[])
-        ORDER BY fact_id`,
-      [SEED_IDS.novemberClosingFacts],
+    // BRIEF-DM1 — the seed no longer writes a fixed month's closing ahead of
+    // time. `writeDemoPriorPeriodClosing` writes P−1's closing at demo-load
+    // time instead, so a freshly seeded database has no cashClosing fact in
+    // any period from April 2026 onward (February's seeded closing, before
+    // that boundary, is untouched).
+    const { rows: [{ count: closingCountFromApril }] } = await pool.query<{ count: string }>(
+      `SELECT count(*) AS count
+         FROM fact_value fact
+         JOIN period ON period.period_id = fact.period_id AND period.tenant_id = fact.tenant_id
+        WHERE fact.tenant_id = $1
+          AND fact.indicator_id = $2
+          AND period.start_date >= DATE '2026-04-01'`,
+      [SEED_IDS.tenant, SEED_IDS.indicators.cashClosing],
     );
-    expect(novemberClosingRows).toHaveLength(SEED_IDS.novemberClosingFacts.length);
-    expect(new Set(novemberClosingRows.map((row) => row.valid_from.toISOString()))).toEqual(
-      new Set(['2026-01-31T08:00:00.000Z']),
-    );
+    expect(Number(closingCountFromApril)).toBe(0);
     const { rows: otherMoney } = await pool.query<{ value_num: string }>(
       `SELECT value_num::text
          FROM fact_value

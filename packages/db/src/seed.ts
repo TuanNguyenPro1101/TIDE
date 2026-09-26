@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
+import { sql } from 'kysely';
 import { Pool, type PoolClient } from 'pg';
+
+import type { TideDatabase } from './database';
 
 const DEMO_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -257,18 +262,6 @@ export const SEED_IDS = {
     '00000000-0000-4000-8000-000000001017',
     '00000000-0000-4000-8000-000000001018',
     '00000000-0000-4000-8000-000000001019',
-  ],
-  // The December demo reuses the same opening-balance witnesses as March.
-  // These are the November closing components that its B4 carry-forward reads.
-  novemberClosingFacts: [
-    '00000000-0000-4000-8000-000000001072',
-    '00000000-0000-4000-8000-000000001073',
-    '00000000-0000-4000-8000-000000001074',
-    '00000000-0000-4000-8000-000000001075',
-    '00000000-0000-4000-8000-000000001076',
-    '00000000-0000-4000-8000-000000001077',
-    '00000000-0000-4000-8000-000000001078',
-    '00000000-0000-4000-8000-000000001079',
   ],
   forecastFacts: Array.from({ length: 120 }, (_, index) =>
     `00000000-0000-4000-8000-${String(2001 + index).padStart(12, '0')}`),
@@ -728,42 +721,11 @@ async function insertFacts(client: PoolClient): Promise<void> {
     );
   }
 
-  // UX3 — December's B4 reads November's closing balance. Keep the same
-  // component shape as February so the controlled December opening load can
-  // reconcile to zero without fabricating a current-period fact in the seed.
-  const novemberClosingBalances = [
-    [SEED_IDS.novemberClosingFacts[0], SEED_IDS.novemberClosingFacts[1], SEED_IDS.parent, '4100000000', '11000000'],
-    [SEED_IDS.novemberClosingFacts[2], SEED_IDS.novemberClosingFacts[3], SEED_IDS.unitA, '4200000000', '22000000'],
-    [SEED_IDS.novemberClosingFacts[4], SEED_IDS.novemberClosingFacts[5], SEED_IDS.unitB, '4300000000', '33000000'],
-    [SEED_IDS.novemberClosingFacts[6], SEED_IDS.novemberClosingFacts[7], SEED_IDS.unitC, '4400000000', '44000000'],
-  ] as const;
-  for (const [derivedFactId, adjustmentFactId, entityId, derivedValue, adjustmentValue] of novemberClosingBalances) {
-    await client.query(
-      `INSERT INTO fact_value (
-         fact_id, tenant_id, entity_id, period_id, indicator_id, scenario_id, dim_tuple_id,
-         fiscal_year, source_type, component_key, value_num, currency_code, valid_from,
-         created_by, submission_id, snapshot_id, reason
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 2026, 'DERIVED', 'closing-balance', $8,
-                 'VND', $11, 'seed-demo', NULL, NULL,
-                 'Số dư cuối kỳ tháng 11 dùng làm số dư đầu kỳ tháng 12 cho bản demo.'),
-              ($9, $2, $3, $4, $5, $6, $7, 2026, 'ADJUSTMENT', 'late-closing-adjustment', $10,
-                 'VND', $11, 'seed-demo', NULL, NULL,
-                 'Điều chỉnh số dư cuối kỳ tháng 11 trong bản demo.')`,
-      [
-        derivedFactId,
-        SEED_IDS.tenant,
-        entityId,
-        SEED_IDS.months[10],
-        SEED_IDS.indicators.cashClosing,
-        SEED_IDS.scenarioPlan,
-        SEED_IDS.emptyTuple,
-        derivedValue,
-        adjustmentFactId,
-        adjustmentValue,
-        SEEDED_AT,
-      ],
-    );
-  }
+  // BRIEF-DM1 — the demo no longer seeds a fixed month's closing ahead of
+  // time. `loadDemoOpeningBalances` writes P−1's closing at load time instead
+  // (`writeDemoPriorPeriodClosing`, below `insertFacts`), because a fixed seed
+  // cannot hold a closing for whichever month `tools/demo-period.sh` derives
+  // as P without also leaving P itself unreconciled.
 
   // J1 — the six-month form needs locked source rows for every forecast month.
   // The values deliberately vary by entity and month: a constant would make
@@ -838,6 +800,152 @@ async function insertFacts(client: PoolClient): Promise<void> {
       ],
     );
   }
+}
+
+/**
+ * The fixed shape UX3 used to seed statically for November — one `DERIVED`
+ * closing-balance fact and one `ADJUSTMENT` late-closing-adjustment fact per
+ * demo entity, whose sum reconciles to `SEED_IDS.demoOpeningBalances`.
+ */
+const PRIOR_CLOSING_ENTITY_VALUES = [
+  { entityId: SEED_IDS.parent, derivedValue: '4100000000', adjustmentValue: '11000000' },
+  { entityId: SEED_IDS.unitA, derivedValue: '4200000000', adjustmentValue: '22000000' },
+  { entityId: SEED_IDS.unitB, derivedValue: '4300000000', adjustmentValue: '33000000' },
+  { entityId: SEED_IDS.unitC, derivedValue: '4400000000', adjustmentValue: '44000000' },
+] as const;
+
+/** BRIEF-DM1: earlier months hold a seeded or approved closing already, are
+ * the fixed March period itself, or fall inside March's `DEBT_PLAN` window
+ * (March–August) — writing there would bring the reconciliation defect back
+ * on the fixed period. `demo-period.sh` derives P >= 2026-10, so this only
+ * guards misuse. */
+const PRIOR_CLOSING_EARLIEST_START_DATE = '2026-09-01';
+
+/**
+ * Write the `grain = 'MONTH'` closing balance for the period immediately
+ * before `periodId` (P), for the four demo entities — BRIEF-DM1.
+ *
+ * `loadDemoOpeningBalances` (`apps/api/src/demo/opening-balances.ts`) is the
+ * one place the demo learns P, and it calls this **before** its own opening
+ * load. No fixed seed can hold a closing for whichever P
+ * `tools/demo-period.sh` derives while also leaving P itself unreconciled, so
+ * the closing is written once P is known instead.
+ *
+ * This is demo fixture code, not a product path — a ruling recorded in
+ * BRIEF-DM1: `apps/api/AGENTS.md:81` and `database.ts:8-11` give `apps/api/src/data/`
+ * every query and tenant filter, but `seed.ts` already writes `fact_value` rows
+ * directly and the demo loader already queries `period` itself. Every query
+ * here filters `tenant_id = SEED_IDS.tenant`.
+ *
+ * `fact_value` is INSERT-only (rule #1) — this never updates or deletes. It
+ * refuses, naming the entity and the existing fact, rather than writing a
+ * second closing at a coordinate that already has one: an approved cash
+ * submission writes closings for its own month and the five after it, so an
+ * approved October already holds a November closing by the time a December
+ * demo tries to write one.
+ */
+export async function writeDemoPriorPeriodClosing(
+  database: TideDatabase,
+  input: { readonly periodId: string; readonly recordedAt: string },
+): Promise<void> {
+  const targetRows = await sql<{ code: string; start_date: string }>`
+    SELECT code, start_date::text AS start_date
+      FROM period
+     WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+       AND period_id = ${input.periodId}::uuid
+  `.execute(database);
+  const target = targetRows.rows[0];
+  if (!target) {
+    throw new Error(`writeDemoPriorPeriodClosing: period ${input.periodId} was not found.`);
+  }
+
+  const priorRows = await sql<{
+    period_id: string;
+    code: string;
+    start_date: string;
+    fiscal_year: number;
+  }>`
+    SELECT period_id, code, start_date::text AS start_date, fiscal_year
+      FROM period
+     WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+       AND grain = 'MONTH'
+       AND start_date < ${target.start_date}::date
+     ORDER BY start_date DESC, period_id DESC
+     LIMIT 1
+  `.execute(database);
+  const prior = priorRows.rows[0];
+  if (!prior) {
+    throw new Error(`writeDemoPriorPeriodClosing: no MONTH period precedes ${target.code}.`);
+  }
+  if (prior.start_date < PRIOR_CLOSING_EARLIEST_START_DATE) {
+    throw new Error(
+      `writeDemoPriorPeriodClosing refuses to prepare ${target.code}: its prior period `
+      + `${prior.code} starts ${prior.start_date}, before ${PRIOR_CLOSING_EARLIEST_START_DATE}.`,
+    );
+  }
+
+  const entityIds = PRIOR_CLOSING_ENTITY_VALUES.map((entry) => entry.entityId);
+  const existingRows = await sql<{ entity_id: string; fact_id: string }>`
+    SELECT entity_id, fact_id
+      FROM fact_value
+     WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+       AND period_id = ${prior.period_id}::uuid
+       AND indicator_id = ${SEED_IDS.indicators.cashClosing}::uuid
+       AND entity_id = ANY(${sql.val(entityIds)}::uuid[])
+     LIMIT 1
+  `.execute(database);
+  const existing = existingRows.rows[0];
+  if (existing) {
+    throw new Error(
+      `writeDemoPriorPeriodClosing refuses to write ${prior.code}'s closing for entity `
+      + `${existing.entity_id}: a cash-closing fact already exists there (fact ${existing.fact_id}).`,
+    );
+  }
+
+  const rows = PRIOR_CLOSING_ENTITY_VALUES.flatMap(({ entityId, derivedValue, adjustmentValue }) => [
+    {
+      fact_id: randomUUID(),
+      tenant_id: SEED_IDS.tenant,
+      entity_id: entityId,
+      period_id: prior.period_id,
+      indicator_id: SEED_IDS.indicators.cashClosing,
+      scenario_id: SEED_IDS.scenarioPlan,
+      dim_tuple_id: SEED_IDS.emptyTuple,
+      fiscal_year: prior.fiscal_year,
+      source_type: 'DERIVED',
+      component_key: 'closing-balance',
+      value_num: derivedValue,
+      currency_code: 'VND',
+      valid_from: input.recordedAt,
+      created_by: 'seed-demo-prior-closing-writer',
+      submission_id: null,
+      snapshot_id: null,
+      reason: `Số dư cuối kỳ ${prior.code} dùng làm số dư đầu kỳ ${target.code} cho bản demo.`,
+    },
+    {
+      fact_id: randomUUID(),
+      tenant_id: SEED_IDS.tenant,
+      entity_id: entityId,
+      period_id: prior.period_id,
+      indicator_id: SEED_IDS.indicators.cashClosing,
+      scenario_id: SEED_IDS.scenarioPlan,
+      dim_tuple_id: SEED_IDS.emptyTuple,
+      fiscal_year: prior.fiscal_year,
+      source_type: 'ADJUSTMENT',
+      component_key: 'late-closing-adjustment',
+      value_num: adjustmentValue,
+      currency_code: 'VND',
+      valid_from: input.recordedAt,
+      created_by: 'seed-demo-prior-closing-writer',
+      submission_id: null,
+      snapshot_id: null,
+      reason: `Điều chỉnh số dư cuối kỳ ${prior.code} trong bản demo.`,
+    },
+  ]);
+
+  await database.transaction().execute(async (transaction) => {
+    await transaction.insertInto('fact_value').values(rows).execute();
+  });
 }
 
 async function insertSeedAuditEntries(client: PoolClient): Promise<void> {
