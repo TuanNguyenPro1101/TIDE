@@ -83,7 +83,10 @@ DL1/D75 (hạn kết quả quý = 23:59:59 giờ VN ngày cuối tháng sau quý
 S3 là Ceph RGW (MinIO rút image); workbook di trú đã chép sang, giống hệt theo sha256. CI
 xanh cả năm job tại `8785522` — image Ceph ~2 GB làm runner DiskPressure (38 pod bị evict)
 cho tới khi job delivery dọn đĩa trước (82% → 49%). Backup MinIO và dump đã xoá 26/09. Helm
-3.21.4 ở `~/.local/helm-3.21.4/`. Q4 bị `CALENDAR_UNAVAILABLE` tới khi có lịch 2027. sol (CTO thay 10–17/09)
+3.21.4 ở `~/.local/helm-3.21.4/`. CAL1/D77 (26/09): hạn SLA theo giờ Hà Nội, lịch tới
+31/01/2027 (Tết 2027 chưa có văn bản). §4 tài liệu phạm vi: pilot GĐ1 = Báo cáo Mục tiêu.
+Di trú nạp lại 26/09 với `Chưa đạt`→`Không đạt`; source map + overrides ở `~/.tide-migration/`
+(không trong repo). DM1 (demo ghi số dư cuối P−1 lúc load) đang chạy. sol (CTO thay 10–17/09)
 để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy trọn
 chuỗi một lần trước khi gọi round sau là xong.**
 
