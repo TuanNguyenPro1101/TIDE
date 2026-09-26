@@ -140,7 +140,7 @@ its named volumes.
 start.** A fixed period stops being current on a date of its own choosing —
 `2026-03` now reads as 114 working days overdue — so the second period follows
 the clock instead. When the month after today falls outside `working_calendar`,
-which ends `2026-12-31`, the preflight **refuses** and says to extend the
+which ends `2027-01-31`, the preflight **refuses** and says to extend the
 calendar with real 2027 dates. That refusal is correct: inventing 2027 holidays
 and Tet dates is the kind of wrong seed data nobody finds, and a demo that comes
 up wrong is worse than one that will not come up.
@@ -178,10 +178,12 @@ happens, and that is the demonstration** — never seed a forecast closing to ma
 the second form look populated, or the screen stops depending on the link it
 exists to prove.
 
-The period calendar is seeded through 2027, but `working_calendar` stops at the
-end of 2026: issuing a period in 2027 answers `CALENDAR_UNAVAILABLE`. The 2027
-public holidays and Tet dates are not known, and inventing them is the kind of
-wrong seed data nobody finds.
+The period calendar is seeded through 2027, but `working_calendar` stops at
+`2027-01-31` (D77): issuing a period whose deadline window reaches February 2027
+answers `CALENDAR_UNAVAILABLE`. Tết 2027 is not decided yet, and inventing it is
+the kind of wrong seed data nobody finds. Office hours in `working_calendar` are
+wall-clock **Asia/Ho_Chi_Minh**; every deadline and "today" derived from them
+goes through that zone, never the session's.
 
 `pnpm -F web dev` serves on **8080**, not Vite's default, because that is the
 only origin the seeded Keycloak realm accepts as a redirect target — on 5173 the

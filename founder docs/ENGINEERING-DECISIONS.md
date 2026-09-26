@@ -1345,3 +1345,26 @@ không hỗ trợ chính thức, nên nâng phiên bản Ceph phải chạy lạ
 thích. **Còn mở cho phần triển khai:** chart chưa có tham số CA nội bộ cho endpoint
 HTTPS; câu hỏi gửi PTSC (endpoint, CA, path-style, zonegroup, ai tạo bucket và
 cấp key).
+
+### D77 — lịch làm việc là giờ Hà Nội; chỉ nạp ngày nghỉ đã có văn bản
+
+**Bối cảnh (CAL1, 26/09/2026):** giờ hành chính trong `working_calendar` được seed
+theo giờ Việt Nam nhưng đường tính hạn SLA đọc như UTC — mọi hạn trễ 7 giờ; bảng
+tiến độ lấy "hôm nay" theo múi giờ phiên DB. Lịch seed thiếu ba ngày nghỉ 2026 và
+dừng ở 31/12/2026, nên kỳ Q4/2026 (hạn 31/01/2027, D75) không phát hành được.
+
+**Quyết định:** giờ trong `working_calendar` là giờ treo tường **Asia/Ho_Chi_Minh**;
+mọi phép chuyển giữa ngày/giờ lịch và thời điểm đi qua đúng múi giờ đó
+(`working-calendar.ts`, một hằng số dùng chung với D75), không bao giờ qua
+`TimeZone` của phiên. Lịch chỉ nạp ngày nghỉ **đã có văn bản**: luật (1/1, 30/4,
+1/5, 2/9 + một ngày liền kề, Giỗ Tổ, 24/11 từ 2026, nghỉ bù khi trùng cuối tuần)
+và thông báo lịch nghỉ của Nhà nước. **Không** nạp ngày hoán đổi làm bù của công
+chức (22/08 ↔ 31/08/2026): doanh nghiệp tự quyết, đang hỏi PTSC
+(`CAU-HOI-PTSC-LUU-TRU-VA-LICH.md` phần B). Lịch dừng ở ngày cuối cùng mà mọi
+ngày nghỉ đều đã biết — hiện là **31/01/2027**, vì Tết Đinh Mùi mới là tờ trình
+(Bộ Nội vụ, 11/09/2026: 04–10/02/2027).
+
+**Còn mở:** ngày ghi `CURRENT_DATE` vào `eval_context.today` của snapshot D7
+(`submission.repository.ts:1688`) và `valid_from` ở `:2070` vẫn theo múi giờ
+phiên — cùng loại lỗi, nằm trong vùng nguy hiểm D7, chưa sửa. Khi PTSC trả lời
+phần B, lịch 2026–2027 có thể phải chỉnh theo thông báo nội bộ của họ.
