@@ -30,6 +30,8 @@ const SCOPED_Q3_GAP_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d509';
 const SCOPED_Q3_GAP_VERSION_ID = '00000000-0000-4000-8000-00000000d50a';
 const SCOPED_Q3_PROGRESS_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d50b';
 const SCOPED_Q3_PROGRESS_VERSION_ID = '00000000-0000-4000-8000-00000000d50c';
+const SCOPED_Q1_2027_TEMPLATE_ID = '00000000-0000-4000-8000-00000000d50d';
+const SCOPED_Q1_2027_VERSION_ID = '00000000-0000-4000-8000-00000000d50e';
 
 function context(): RequestContextProvider {
   return new RequestContextProvider({
@@ -165,8 +167,8 @@ describe('quarterly result-report due date against seeded PostgreSQL', () => {
   // QUARTER-grain and the version is unscoped, so the old period-start + SLA
   // path must run. Derived by hand and checked by a standalone SQL probe:
   // 2026-07-01 is a seeded working day (Wed, no holiday) with 08:00-17:00
-  // office hours (9 capacity hours), so an 8-hour SLA is met the same day at
-  // 08:00 + 8h = 16:00, labelled UTC by the existing (unchanged) SLA path.
+  // Asia/Ho_Chi_Minh office hours (9 capacity hours, BRIEF-CAL1 Part A), so an
+  // 8-hour SLA is met the same day at 08:00 + 8h = 16:00 Hanoi = 09:00 UTC.
   it('keeps period-start + SLA for an unscoped version issued against a QUARTER-grain period', async () => {
     await insertDraftTemplateVersion(testDatabase.database, {
       templateId: UNSCOPED_QUARTER_TEMPLATE_ID,
@@ -184,13 +186,17 @@ describe('quarterly result-report due date against seeded PostgreSQL', () => {
       entityId: SEED_IDS.unitA,
     });
 
-    expect(result.issued[0]?.dueAt).toBe('2026-07-01T16:00:00.000Z');
+    expect(result.issued[0]?.dueAt).toBe('2026-07-01T09:00:00.000Z');
   });
 
-  // Rejects a rule that skips the coverage check: 2026-Q4 ends 2026-12-31, so
-  // its due date is 2027-01-31 and the seeded calendar stops at 2026-12-31 —
-  // every day of January 2027 is missing.
-  it('refuses a scoped Q4 2026 issue because its due date falls past the seeded calendar', async () => {
+  // B5 (BRIEF-CAL1). Rejects a calendar that stops before its due date:
+  // 2026-Q4 ends 2026-12-31, so its due date is 2027-01-31 — now covered,
+  // since the calendar was extended through 2027-01-31 (Part B). This test
+  // used to assert the opposite (`CALENDAR_UNAVAILABLE`, when the calendar
+  // stopped at 2026-12-31); B6 and B7 (below, and in
+  // working-calendar.zone.integration.test.ts) take over proving the
+  // coverage check still bites at the calendar's real end.
+  it('B5 — a scoped Q4 2026 issue now succeeds, with its due date at the calendar\'s new end', async () => {
     await insertDraftTemplateVersion(testDatabase.database, {
       templateId: SCOPED_Q4_TEMPLATE_ID,
       versionId: SCOPED_Q4_VERSION_ID,
@@ -204,9 +210,40 @@ describe('quarterly result-report due date against seeded PostgreSQL', () => {
     });
     await publishTemplateVersion(testDatabase.database, SCOPED_Q4_VERSION_ID);
 
-    await expect(service(testDatabase.database).issue({
+    const result = await service(testDatabase.database).issue({
       tvId: SCOPED_Q4_VERSION_ID,
       periodId: SEED_IDS.quarters[3]!,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      entityId: SEED_IDS.unitA,
+    });
+
+    expect(result.issued[0]?.dueAt).toBe('2027-01-31T16:59:59.000Z');
+  });
+
+  // B6 (BRIEF-CAL1). Rejects a seed extended through 2027-04-30: 2027-Q1 ends
+  // 2027-03-31, so its due date is 2027-04-30 and the calendar's real end is
+  // 2027-01-31 — every day of February through April 2027 is missing. Alone,
+  // this fixture cannot tell a correctly-bounded calendar from one
+  // over-extended to cover exactly 2027-04-30; B7
+  // (working-calendar.zone.integration.test.ts) pins the exact boundary.
+  it('B6 — a scoped Q1 2027 issue refuses because its due date falls past the seeded calendar', async () => {
+    await insertDraftTemplateVersion(testDatabase.database, {
+      templateId: SCOPED_Q1_2027_TEMPLATE_ID,
+      versionId: SCOPED_Q1_2027_VERSION_ID,
+      code: 'DL1_SCOPED_Q1_2027',
+      slaHours: 999_999,
+    });
+    await insertIssuanceScope(testDatabase.database, {
+      tvId: SCOPED_Q1_2027_VERSION_ID,
+      entityId: SEED_IDS.unitA,
+      periodId: SEED_IDS.quarters2027[0]!,
+    });
+    await publishTemplateVersion(testDatabase.database, SCOPED_Q1_2027_VERSION_ID);
+
+    await expect(service(testDatabase.database).issue({
+      tvId: SCOPED_Q1_2027_VERSION_ID,
+      periodId: SEED_IDS.quarters2027[0]!,
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
       entityId: SEED_IDS.unitA,

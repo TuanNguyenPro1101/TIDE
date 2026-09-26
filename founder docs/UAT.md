@@ -73,10 +73,14 @@ Kết quả đúng: exit code `0`, marker `demo_reset_complete`, hai period
 `issued: 20`: mỗi mẫu biểu `CASHFLOW_DEMO` và
 `DEBT_PLAN` có bốn `UNIT` và một `CONSOLIDATED` trong mỗi kỳ, mọi state là
 `DRAFT`. Contract phải được tạo từ bốn response issuance thật; không thay bằng
-một phép đếm thủ công. Kỳ demo kế tiếp nhận hạn xử lý từ 48 giờ làm việc;
-trong lần đo này là `09/09/2026 11:00 UTC`. Nó chỉ là kỳ chưa quá hạn trước
-thời điểm đó. Khi ngày hiện tại vượt quá hạn của kỳ kế tiếp, preflight phải
-từ chối và yêu cầu mở rộng `working_calendar` bằng ngày 2027 thực tế.
+một phép đếm thủ công. Kỳ demo kế tiếp nhận hạn xử lý từ 48 giờ làm việc; sau
+BRIEF-CAL1 (hạn SLA đọc giờ hành chính theo giờ Việt Nam, không còn nhãn UTC
+sai), suy ra cho kỳ tháng 09/2026 là `10/09/2026 11:00` giờ Hà Nội
+(`2026-09-10T04:00:00.000Z`) — 01 và 02/09 là ngày lễ, 03/04/07/08/09 cho đủ
+45 giờ, 3 giờ còn lại rơi vào 10/09. Đây là suy luận sau vòng này, không phải
+số đo ngày 18/08/2026. Nó chỉ là kỳ chưa quá hạn trước thời điểm đó. Khi ngày
+hiện tại vượt quá hạn của kỳ kế tiếp, preflight phải từ chối và yêu cầu mở
+rộng `working_calendar` bằng ngày 2027 thực tế.
 Lệnh này chỉ dùng với database demo local và tự dừng API tạm thời trước khi
 thoát.
 
@@ -602,8 +606,10 @@ chọn thêm kỳ tháng kế tiếp còn có thể tính hạn từ `working_ca
     (**`Tháng 09/2026`** trong lần đo ngày 18/08/2026).
 
     Với kỳ demo kế tiếp phải thấy **`Hồ sơ quá hạn: 0`**, mười dòng `Bản nháp`,
-    và số ngày làm việc còn lại là **số dương**. Trong lần đo này hạn thật là
-    `09/09/2026 11:00 UTC`.
+    và số ngày làm việc còn lại là **số dương**. Sau BRIEF-CAL1, hạn suy ra cho
+    kỳ tháng 09/2026 là `10/09/2026 11:00` giờ Hà Nội
+    (`2026-09-10T04:00:00.000Z`) — suy luận sau vòng này, không phải số đo
+    ngày 18/08/2026.
 
 55. Đổi sang **`Tháng 03/2026`**. Ở đây **`Hồ sơ quá hạn: 10`** và mỗi dòng ghi
     số ngày làm việc **âm** — đó là số học đúng trên một kỳ đã qua, không phải
@@ -847,9 +853,10 @@ after R2 is accepted; do not mark them PASS from service tests.
   và không hiện lại cho cùng sự kiện trong phiên chi tiết. Câu thông báo khi
   còn `PROCESSING` bây giờ là **`Hồ sơ đang được máy chủ tính toán. Màn hình
   này sẽ tự cập nhật khi máy chủ xử lý xong.`**; không còn hướng dẫn tải lại.
-- Working calendar chỉ seed đến hết **2026**. Issue/owner sang 2027 có thể
-  bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ 2027 và không fallback
-  sang wall-clock.
+- Working calendar seed đến hết **31/01/2027** (BRIEF-CAL1). Issue/owner sang
+  một kỳ sau ngày đó vẫn bị từ chối `CALENDAR_UNAVAILABLE`; không bịa ngày lễ
+  Tết 2027 hay bất kỳ ngày nào sau 31/01/2027, và không fallback sang
+  wall-clock.
 - `B35/B36` CHILDREN là phần chứng minh consolidation. Nếu parent refresh,
   kiểm tra pin child version/watermark và phân biệt missing với số 0; không seed
   business data mới chỉ để làm UI đẹp.
@@ -1766,10 +1773,11 @@ một kỳ chưa phát hành" chạy trên stack di trú là **tạo 28 hồ sơ
 7. Mở hộp thoại trên một biểu mẫu **kết quả mục tiêu** đã sinh: đơn vị và kỳ bị
    khoá sẵn, kèm câu *"Biểu mẫu này đã được sinh riêng cho …, kỳ Quý 3/2026."*
    Bản tóm tắt nói *"Sẽ tạo 1 hồ sơ cho …"*.
-8. *(Stack demo — tenant di trú không có kỳ 2027.)* Chọn một kỳ năm **2027**
-   rồi **`Phát hành`** → **`Xác nhận phát hành`**: lỗi lịch làm việc hiện
-   **trong hộp thoại**, hộp thoại không đóng. Đó là `CALENDAR_UNAVAILABLE` —
-   lịch chỉ có đến hết 2026.
+8. *(Stack demo — tenant di trú không có kỳ 2027.)* Chọn một kỳ từ **tháng
+   02/2027 trở đi** (BRIEF-CAL1: lịch nay phủ tới 31/01/2027, nên một kỳ
+   01/2027 sẽ phát hành được) rồi **`Phát hành`** → **`Xác nhận phát hành`**:
+   lỗi lịch làm việc hiện **trong hộp thoại**, hộp thoại không đóng. Đó là
+   `CALENDAR_UNAVAILABLE` — lịch chỉ có đến hết 31/01/2027.
 9. Sang tab **Hồ sơ**: các hồ sơ vừa phát hành nằm trong nhóm biểu mẫu → kỳ
    tương ứng, trạng thái `DRAFT`.
 

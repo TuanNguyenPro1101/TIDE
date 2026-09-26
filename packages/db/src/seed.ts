@@ -300,7 +300,15 @@ const PUBLISHED_AT = '2026-01-02T08:00:00.000Z';
 /** Later than `SEEDED_AT`, because a correction that predates what it corrects is not one. */
 const CORRECTED_AT = '2026-02-03T08:00:00.000Z';
 const TET_DATES = new Set(['2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20']);
-const PUBLIC_HOLIDAYS = new Set(['2026-01-01', '2026-04-30', '2026-05-01', '2026-09-02']);
+// BRIEF-CAL1 / Part B: 27/04 (Giỗ Tổ Hùng Vương, moved from Sun 26/04 under
+// Labour Code 2019 art. 111(3)), 01/09 (the adjacent National Day off under
+// art. 112(1)(đ), Thông báo 9441/TB-BNV), 24/11 (Ngày Văn hóa Việt Nam) and
+// 2027-01-01 (New Year's Day) extend the set into 2027. The 22/08<->31/08
+// civil-service swap is deliberately not included — see BRIEF-CAL1.
+const PUBLIC_HOLIDAYS = new Set([
+  '2026-01-01', '2026-04-27', '2026-04-30', '2026-05-01', '2026-09-01', '2026-09-02',
+  '2026-11-24', '2027-01-01',
+]);
 
 const quarterDefinitions = [
   { id: SEED_IDS.quarters[0], code: '2026-Q1', start: '2026-01-01', end: '2026-03-31' },
@@ -413,7 +421,10 @@ async function insertPeriods(client: PoolClient): Promise<void> {
 }
 
 async function insertCalendar(client: PoolClient): Promise<void> {
-  for (let day = 1; day <= 365; day += 1) {
+  // 396 = 365 days of 2026 + 31 of January 2027 (BRIEF-CAL1 Part B): the
+  // Date.UTC month-day overflow this loop already relies on for `isoDate`
+  // carries the count past the 2026 year boundary with no other change.
+  for (let day = 1; day <= 396; day += 1) {
     const date = isoDate(day);
     const tet = TET_DATES.has(date);
     const publicHoliday = PUBLIC_HOLIDAYS.has(date);
