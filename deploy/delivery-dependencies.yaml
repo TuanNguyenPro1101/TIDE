@@ -147,13 +147,17 @@ spec:
             periodSeconds: 2
             timeoutSeconds: 3
             failureThreshold: 30
+          # mon+mgr+osd(memstore, 512 MB device)+rgw in one container. Measured
+          # 2026-09-26 as linux/amd64 under a 768Mi cap: 763 MiB and still
+          # rising after five minutes, with no headroom. CI run 36238659262
+          # crash-looped under that cap. 1536Mi is twice the measured use.
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
               cpu: 1000m
-              memory: 768Mi
+              memory: 1536Mi
 ---
 apiVersion: batch/v1
 kind: Job

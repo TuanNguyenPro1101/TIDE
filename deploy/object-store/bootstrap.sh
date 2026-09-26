@@ -102,8 +102,13 @@ cp "$ADMIN_KEYRING" /etc/ceph/ceph.client.admin.keyring
 ceph-mon -i a --mon-data "$DATA_DIR/mon/ceph-a" -c "$CONF"
 
 echo "[object-store] waiting for mon quorum"
-for _ in $(seq 1 30); do
+for attempt in $(seq 1 60); do
   ceph -s >/dev/null 2>&1 && break
+  if [ "$attempt" = 60 ]; then
+    echo "[object-store] FAILED: no mon quorum after 60 s" >&2
+    ceph -s >&2 || true
+    exit 1
+  fi
   sleep 1
 done
 
@@ -127,8 +132,13 @@ fi
 ceph-osd -i "$OSD_ID" -c "$CONF" --osd-data "$OSD_DATA"
 
 echo "[object-store] waiting for osd.$OSD_ID to be up"
-for _ in $(seq 1 30); do
+for attempt in $(seq 1 60); do
   ceph osd stat 2>/dev/null | grep -q '1 up' && break
+  if [ "$attempt" = 60 ]; then
+    echo "[object-store] FAILED: osd.$OSD_ID not up after 60 s" >&2
+    ceph osd stat >&2 || true
+    exit 1
+  fi
   sleep 1
 done
 ceph osd crush add "osd.$OSD_ID" 1.0 root=default host=localhost >/dev/null 2>&1 || true

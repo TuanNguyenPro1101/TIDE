@@ -3460,6 +3460,17 @@ diagnostics() {
     --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/object-store-buckets" \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
+  # The object store is a Deployment that can crash-loop before it ever serves:
+  # CI run 36238659262 showed CrashLoopBackOff and no line saying why. Print
+  # both the current and the previous container's log, and how it last ended.
+  echo "--- object-store container state ---" >&2
+  kubectl get pods --namespace "$NAMESPACE" -l app.kubernetes.io/name=tide-delivery-object-store \
+    -o jsonpath='{range .items[*]}{.metadata.name} restarts={.status.containerStatuses[0].restartCount} lastReason={.status.containerStatuses[0].lastState.terminated.reason} lastExit={.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}{end}' \
+    --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/object-store \
+    --tail=80 --timestamps --request-timeout=15s >&2 || true
+  kubectl logs --namespace "$NAMESPACE" deployment/object-store \
+    --previous --tail=80 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" deployment/keycloak \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/$APP_USER_CHECK_JOB" \
