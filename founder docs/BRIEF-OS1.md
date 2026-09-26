@@ -416,4 +416,37 @@ Everything else is ordinary ambiguity: rule on it and record
 
 ## Machine state
 
-*(Filled in by the orchestrator at handoff.)*
+Measured by the orchestrator on 2026-09-26, just before handoff.
+
+**Ports.** The founder's stack `tide-migration` is **stopped**, not downed, so
+its volumes `tide-migration_postgres-data` and `tide-migration_minio-data` are
+intact. Ports 5432, 8080, 8081, 3000, 9000, 18080 and 19000 are free. Do not
+start, stop, or remove anything in project `tide-migration`. The orchestrator
+restarts it after merge, once its workbooks have been copied to the new server.
+
+**Helm 3.21.4** is installed at `$HOME/.local/helm-3.21.4/helm`; its checksum
+matches the published one. The default `helm` on PATH is still v4.2.3. For the
+delivery test:
+
+```bash
+PATH="$HOME/.local/helm-3.21.4:$PATH" TIDE_INGRESS_PORT=18080 bash deploy/delivery-test.sh
+```
+
+- **Run it once, after Part B is complete**, and **never edit
+  `deploy/delivery-test.sh` while it is running**.
+- It must end with its success marker. If it fails, fix and run again, but
+  after more than one run, check `k3d cluster list` and `k3d registry list` by
+  hand (`AGENTS.md`, "A round that runs the delivery test twice leaks a
+  cluster").
+- Never set `TIDE_KEEP_CLUSTER` or `TIDE_KEEP_IMAGES`.
+
+**Cluster and image state.** No k3d cluster exists. `tide-keep/minio-server:2024-11-07`
+and `tide-keep/minio-client:2024-11-21` tag the cached MinIO images `ac591851803a`
+and `993e8c454a7e`, which are protected by the rules above.
+
+**Tests and sign-in.**
+- API tests: start your own `postgres:17-alpine` on **15432** and export
+  `DATABASE_URL` pointing at it in every shell that runs `pnpm -F api test`.
+  The harness defaults to 5432 (`apps/api/test/support/test-database.ts:7`).
+- Never type a password and never sign in to the app.
+- Node `v22.18.0` via `fnm` in every shell.
