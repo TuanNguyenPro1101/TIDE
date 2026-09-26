@@ -79,9 +79,9 @@ câu hỏi hợp đồng, chưa ai trả lời.
 **Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-25:**
 M4→M6, di trú Q1/Q2 (`tools/migration-up.sh`), U2, U3 (hộp phát hành hai bước) và
 DL1/D75 (hạn kết quả quý = 23:59:59 giờ VN ngày cuối tháng sau quý) merge local tới
-`58a861f`, **chờ founder push rồi UAT một lần**. Delivery chưa chạy trên `main`: laptop
-chỉ có Helm 4, script đòi Helm 3.21.4 — CI chạy thay. Dry run trên bản sao DB di trú: hạn
-Q3 31/10, Q4 bị `CALENDAR_UNAVAILABLE` tới khi có lịch 2027. sol (CTO thay 10–17/09)
+`58a861f`; Codex UAT 25/09 đạt, DB di trú khôi phục về trước UAT. OS1/D76 (26/09): fixture
+S3 là Ceph RGW (MinIO rút image); workbook di trú đã chép sang, giống hệt theo sha256. Helm
+3.21.4 ở `~/.local/helm-3.21.4/`. Q4 bị `CALENDAR_UNAVAILABLE` tới khi có lịch 2027. sol (CTO thay 10–17/09)
 để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy trọn
 chuỗi một lần trước khi gọi round sau là xong.**
 

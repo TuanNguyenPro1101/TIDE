@@ -1318,3 +1318,30 @@ chuyển thành cột. Hai quy ước múi giờ cùng tồn tại trong `due_at
 coi giờ hành chính là UTC (`working-calendar.ts`), là lỗi riêng chưa sửa. Và hạn
 31/01 của quý 4 sẽ rơi vào Tết năm 2028 — founder mới xem ví dụ thứ Bảy, chưa xem
 trường hợp Tết.
+
+### D76 — object store đích là Ceph RGW của khách; fixture dev/CI là chính Ceph RGW
+
+**Founder xác nhận ngày 2026-09-25:** PTSC đã chuyển object storage từ MinIO sang
+**Ceph RGW**. Cùng tuần, MinIO rút image công khai (Docker Hub khoảng 11/09,
+quay.io khoảng 25/09), làm job delivery của CI đỏ ở preflight F74. Sản phẩm
+chưa bao giờ đóng gói MinIO — chart không triển khai nó — nên đây là chuyện
+**đích triển khai** và **fixture kiểm thử**, không phải chuyện code.
+
+**Quyết định (OS1, merge `ab61af8`):** API giữ nguyên, nói S3 qua SDK `minio`
+(D55); giá trị driver `minio` và các biến `EXPORT_S3_*` là tên SDK, là hợp đồng
+của chart, không đổi. Fixture ở cả ba bề mặt (Compose, Kubernetes, `ci.yml`) là
+**Ceph RGW v19.2.3**, ghim theo digest index đa kiến trúc. Compose chạy BlueStore
+trên một file trong volume nên stack của founder sống qua restart/stop/down;
+Kubernetes và CI chạy memstore, dùng xong bỏ. Một job CI riêng chạy bài kiểm
+tương thích sáu ca **qua chính lớp lưu trữ của sản phẩm** — cũng là bài sẽ chỉ
+vào Ceph thật của khách khi triển khai.
+
+**Vì sao chính Ceph chứ không phải SeaweedFS/Versity:** tiêu chí chọn được chốt
+trước khi đo, Ceph là ứng viên đầu và đạt cả năm; kiểm với đúng loại server khách
+chạy đáng giá hơn một server "tương thích S3" khác. **Giá phải trả:** image Ceph
+nặng (khoảng 2 GB giải nén trên laptop, đo 26/09) và khởi động 8–25 s; một script bootstrap tự viết (`deploy/
+object-store/bootstrap.sh`) dựng mon+mgr+osd+rgw trong một container — thứ Ceph
+không hỗ trợ chính thức, nên nâng phiên bản Ceph phải chạy lại C6 và bài tương
+thích. **Còn mở cho phần triển khai:** chart chưa có tham số CA nội bộ cho endpoint
+HTTPS; câu hỏi gửi PTSC (endpoint, CA, path-style, zonegroup, ai tạo bucket và
+cấp key).
