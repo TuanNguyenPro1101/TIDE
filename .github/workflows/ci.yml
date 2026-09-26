@@ -377,6 +377,21 @@ jobs:
           # laptop with full history. Do not restore the default.
           fetch-depth: 0
 
+      # The object-store fixture is Ceph (~2 GB unpacked) and k3d pulls it onto
+      # both nodes. Run 36241021830 evicted 38 pods under DiskPressure, and
+      # Keycloak was among them; a laptop never sees it. The runner ships
+      # toolchains this job never uses, so remove them first. Print the disk
+      # before and after, so a future shortage reads as one in the log.
+      - name: Free runner disk
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+
       - name: Install pinned Helm
         shell: bash
         env:
