@@ -159,8 +159,9 @@ For a repeatable interactive demo, `pnpm demo:reset` composes those steps, loads
 March's opening balances through the controlled opening-statement path, then
 issues both periods through the API. Its end state is the same twenty
 submissions `demo-up.sh` produces, all in `DRAFT`, and one opening-balance fact
-per unit per period matching the seeded prior closing — the reconciliation row
-reads zero because those two agree. The temporary development API is stopped before the command exits. It
+per unit per period matching the prior month's closing — seeded for February, and
+written by the loader at load time for the derived period (DM1), never seeded
+ahead of it — so the reconciliation row reads zero because those two agree. The temporary development API is stopped before the command exits. It
 rolls back and reapplies the local database, so use it only against the demo
 database. The script refuses any non-local database URL.
 
