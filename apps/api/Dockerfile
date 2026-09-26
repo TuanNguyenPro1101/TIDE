@@ -38,6 +38,7 @@ RUN groupadd --system --gid 10001 tide \
 
 COPY --from=build /tmp/tide-api-runtime ./
 COPY tools/provision-pgboss.mjs ./tools/provision-pgboss.mjs
+COPY tools/provision-object-store-buckets.mjs ./tools/provision-object-store-buckets.mjs
 
 USER tide
 

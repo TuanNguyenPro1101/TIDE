@@ -70,11 +70,11 @@ function createProfiledDatabase() {
 
 function minioWorkbookStore() {
   return new MinioWorkbookFileStore({
-    endpoint: { host: 'minio', port: 9000, useSSL: false },
+    endpoint: { host: 'object-store', port: 9000, useSSL: false },
     bucket: 'tide-workbooks',
     region: 'us-east-1',
-    accessKey: process.env.MINIO_ROOT_USER ?? 'tide-minio',
-    secretKey: process.env.MINIO_ROOT_PASSWORD ?? 'tide_minio_password',
+    accessKey: process.env.OBJECT_STORE_ACCESS_KEY ?? 'tide-object-store',
+    secretKey: process.env.OBJECT_STORE_SECRET_KEY ?? 'tide_object_store_password',
   });
 }
 

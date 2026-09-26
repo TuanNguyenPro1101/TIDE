@@ -55,11 +55,11 @@ const COMPOSE_EXPECTED = Object.freeze({
   WORKBOOK_S3_BUCKET: 'tide-workbooks',
   EXPORT_STORAGE_DRIVER: 'minio',
   EXPORT_RETENTION_DAYS: '30',
-  EXPORT_S3_ENDPOINT: 'http://minio:9000',
+  EXPORT_S3_ENDPOINT: 'http://object-store:9000',
   EXPORT_S3_BUCKET: 'tide-exports',
   EXPORT_S3_REGION: 'us-east-1',
-  EXPORT_S3_ACCESS_KEY_ID: 'tide-minio',
-  EXPORT_S3_SECRET_ACCESS_KEY: 'tide_minio_password',
+  EXPORT_S3_ACCESS_KEY_ID: 'tide-object-store',
+  EXPORT_S3_SECRET_ACCESS_KEY: 'tide_object_store_password',
   // F54: the deployed admission ceiling. The schema default stays 2; this
   // pins what docker-compose.yml actually resolves to.
   SUBMIT_MAX_CONCURRENT_RECALCULATIONS: '4',
@@ -76,8 +76,8 @@ const COMPOSE_EXPECTED = Object.freeze({
 });
 
 const COMPOSE_EXCLUSIONS = Object.freeze({
-  WORKBOOK_DIRECTORY: 'filesystem workbook path is unused by the MinIO demo service',
-  EXPORT_DIRECTORY: 'filesystem export path is unused by the MinIO demo service',
+  WORKBOOK_DIRECTORY: 'filesystem workbook path is unused by the object-store demo service',
+  EXPORT_DIRECTORY: 'filesystem export path is unused by the object-store demo service',
 });
 
 function fail(message) {
@@ -307,8 +307,8 @@ function composeEnvironment(configuredComposePath) {
   for (const key of [
     'POSTGRES_PASSWORD',
     'TIDE_RUNTIME_PASSWORD',
-    'MINIO_ROOT_USER',
-    'MINIO_ROOT_PASSWORD',
+    'OBJECT_STORE_ACCESS_KEY',
+    'OBJECT_STORE_SECRET_KEY',
     'EXPORT_RETENTION_DAYS',
     'SUBMIT_TIMEOUT_MS',
     'SUBMIT_MAX_CONCURRENT_RECALCULATIONS',

@@ -27,14 +27,18 @@ EXPORT_STORAGE_DRIVER="${TIDE_EXPORT_STORAGE_DRIVER:-minio}"
 WORKBOOK_STORAGE_DRIVER="${TIDE_WORKBOOK_STORAGE_DRIVER:-minio}"
 DELIVERY_MIGRATIONS_DATABASE_URL="postgresql://tide:tide_dev_password@postgresql:5432/tide"
 DELIVERY_RUNTIME_DATABASE_URL="postgresql://tide_runtime:tide_runtime_password@postgresql:5432/tide"
-DELIVERY_S3_ENDPOINT="http://minio:9000"
+DELIVERY_S3_ENDPOINT="http://object-store:9000"
 DELIVERY_S3_BUCKET="tide-exports"
 DELIVERY_WORKBOOK_BUCKET="tide-workbooks"
 DELIVERY_S3_REGION="us-east-1"
-DELIVERY_S3_ACCESS_KEY_ID="tide-minio"
-DELIVERY_S3_SECRET_ACCESS_KEY="tide_minio_password"
-F74_MINIO_SERVER_REFERENCE='quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332'
-F74_MINIO_CLIENT_REFERENCE='quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112'
+DELIVERY_S3_ACCESS_KEY_ID="tide-object-store"
+DELIVERY_S3_SECRET_ACCESS_KEY="tide_object_store_password"
+# BRIEF-OS1: MinIO withdrew its public images; the Kubernetes fixture is now a
+# single Ceph RGW container (docker-compose.yml carries the same reference).
+# One reference, pinned by its multi-arch index digest (never a platform
+# child), on Compose, Kubernetes and ci.yml alike — the F74 guard enumerates
+# all three.
+F74_OBJECT_STORE_REFERENCE='quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee'
 BOOTSTRAP_JOB="${RELEASE_NAME}-bootstrap"
 APP_USER_CHECK_JOB="${RELEASE_NAME}-app-user-check"
 MANUAL_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000002002"
@@ -133,7 +137,7 @@ require_xlsx_module() {
 f74_preflight_dependency_images() {
   local reference=''
 
-  for reference in "$F74_MINIO_SERVER_REFERENCE" "$F74_MINIO_CLIENT_REFERENCE"; do
+  for reference in "$F74_OBJECT_STORE_REFERENCE"; do
     if ! docker manifest inspect "$reference" >/dev/null 2>&1; then
       echo "[delivery-test] dependency image unavailable: $reference" >&2
       return 1
@@ -3454,7 +3458,7 @@ diagnostics() {
     --previous --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" "job/$BOOTSTRAP_JOB" \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
-  kubectl logs --namespace "$NAMESPACE" "job/minio-bucket" \
+  kubectl logs --namespace "$NAMESPACE" "job/object-store-buckets" \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
   kubectl logs --namespace "$NAMESPACE" deployment/keycloak \
     --tail=200 --timestamps --request-timeout=15s >&2 || true
@@ -9082,7 +9086,7 @@ else
   docker push "$WEB_IMAGE"
 fi
 
-echo "[delivery-test] preparing disposable PostgreSQL, MinIO, and Keycloak endpoints"
+echo "[delivery-test] preparing disposable PostgreSQL, object-store, and Keycloak endpoints"
 kubectl delete namespace "$NAMESPACE" --wait=true --timeout=120s >/dev/null 2>&1 || true
 kubectl create namespace "$NAMESPACE"
 
@@ -9096,10 +9100,20 @@ kubectl create configmap "$KEYCLOAK_SCHEMA_CONFIGMAP" \
   --from-file="001-create-schema.sql=$SCRIPT_DIR/keycloak/001-create-schema.sql" \
   --dry-run=client \
   --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+kubectl create configmap tide-delivery-object-store-bootstrap \
+  --namespace "$NAMESPACE" \
+  --from-file="bootstrap.sh=$SCRIPT_DIR/object-store/bootstrap.sh" \
+  --dry-run=client \
+  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
+kubectl create configmap tide-delivery-object-store-create-bucket \
+  --namespace "$NAMESPACE" \
+  --from-file="create-bucket.sh=$SCRIPT_DIR/object-store/create-bucket.sh" \
+  --dry-run=client \
+  --output=yaml | kubectl apply --namespace "$NAMESPACE" --filename=-
 kubectl apply --namespace "$NAMESPACE" --filename "$SCRIPT_DIR/delivery-dependencies.yaml"
 kubectl rollout status deployment/postgresql --namespace "$NAMESPACE" --timeout=180s
-kubectl rollout status deployment/minio --namespace "$NAMESPACE" --timeout=180s
-kubectl wait --for=condition=complete job/minio-bucket --namespace "$NAMESPACE" --timeout=180s
+kubectl rollout status deployment/object-store --namespace "$NAMESPACE" --timeout=180s
+kubectl wait --for=condition=complete job/object-store-buckets --namespace "$NAMESPACE" --timeout=180s
 kubectl patch service keycloak --namespace "$NAMESPACE" --type=merge \
   --patch "{\"spec\":{\"ports\":[{\"name\":\"http\",\"port\":${INGRESS_PORT},\"targetPort\":\"http\"}]}}"
 kubectl set env deployment/keycloak --namespace "$NAMESPACE" \

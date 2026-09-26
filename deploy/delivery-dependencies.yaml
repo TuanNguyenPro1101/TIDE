@@ -1,16 +1,19 @@
 # Test-only dependencies for deploy/delivery-test.sh.
-# The Helm chart deliberately does not install PostgreSQL, MinIO, or Keycloak;
-# a local delivery proof needs disposable endpoints for the seeded export and
-# authenticated-request fixtures. The delivery script creates the two
-# file-backed ConfigMaps before applying this manifest.
+# The Helm chart deliberately does not install PostgreSQL, an object store, or
+# Keycloak; a local delivery proof needs disposable endpoints for the seeded
+# export and authenticated-request fixtures. The delivery script creates the
+# file-backed ConfigMaps (Keycloak schema/realm, and the object-store
+# bootstrap/bucket-creation scripts) before applying this manifest.
 apiVersion: v1
 kind: Secret
 metadata:
   name: tide-delivery-storage
+  labels:
+    app.kubernetes.io/part-of: tide-delivery-object-store
 type: Opaque
 stringData:
-  MINIO_ROOT_USER: tide-minio
-  MINIO_ROOT_PASSWORD: tide_minio_password
+  OBJECT_STORE_ACCESS_KEY: tide-object-store
+  OBJECT_STORE_SECRET_KEY: tide_object_store_password
 ---
 apiVersion: v1
 kind: Service
@@ -79,10 +82,12 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: minio
+  name: object-store
+  labels:
+    app.kubernetes.io/part-of: tide-delivery-object-store
 spec:
   selector:
-    app.kubernetes.io/name: tide-delivery-minio
+    app.kubernetes.io/name: tide-delivery-object-store
   ports:
     - name: api
       port: 9000
@@ -91,64 +96,100 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minio
+  name: object-store
   labels:
-    app.kubernetes.io/name: tide-delivery-minio
+    app.kubernetes.io/name: tide-delivery-object-store
+    app.kubernetes.io/part-of: tide-delivery-object-store
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: tide-delivery-minio
+      app.kubernetes.io/name: tide-delivery-object-store
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: tide-delivery-minio
+        app.kubernetes.io/name: tide-delivery-object-store
     spec:
+      volumes:
+        - name: bootstrap
+          configMap:
+            name: tide-delivery-object-store-bootstrap
+            defaultMode: 0755
       containers:
-        - name: minio
-          image: quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z@sha256:ac591851803a79aee64bc37f66d77c56b0a4b6e12d9e5356380f4105510f2332
+        # Ceph RGW — see docker-compose.yml and deploy/object-store/bootstrap.sh
+        # for why (MinIO withdrew its public images, BRIEF-OS1). One container,
+        # unprivileged, no host device, no host network (C2). C6 (round-trip 2)
+        # is Compose-only: this pod has no persistent volume and is created
+        # fresh every delivery-test run, so it stays on the ephemeral memstore
+        # backend rather than bootstrap.sh's Compose default of bluestore.
+        - name: object-store
+          image: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
           imagePullPolicy: IfNotPresent
-          args: ["server", "/data", "--console-address", ":9001"]
+          command: ["bash", "/object-store/bootstrap.sh"]
+          env:
+            - name: OBJECT_STORE_OSD_BACKEND
+              value: memstore
           envFrom:
             - secretRef:
                 name: tide-delivery-storage
           ports:
             - name: api
               containerPort: 9000
-            - name: console
-              containerPort: 9001
+          volumeMounts:
+            - name: bootstrap
+              mountPath: /object-store
+              readOnly: true
           readinessProbe:
-            httpGet:
-              path: /minio/health/ready
+            # Unauthenticated liveness only (C3) — object-store-buckets below
+            # waits on a signed S3 request before it treats the server as ready.
+            tcpSocket:
               port: api
             periodSeconds: 2
             timeoutSeconds: 3
             failureThreshold: 30
           resources:
             requests:
-              cpu: 50m
-              memory: 128Mi
+              cpu: 100m
+              memory: 256Mi
             limits:
-              cpu: 500m
-              memory: 512Mi
+              cpu: 1000m
+              memory: 768Mi
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: minio-bucket
+  name: object-store-buckets
+  labels:
+    app.kubernetes.io/part-of: tide-delivery-object-store
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 120
+  activeDeadlineSeconds: 180
   template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: tide-delivery-object-store
     spec:
       restartPolicy: Never
+      volumes:
+        - name: create-bucket
+          configMap:
+            name: tide-delivery-object-store-create-bucket
+            defaultMode: 0755
       containers:
-        - name: mc
-          image: quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z@sha256:993e8c454a7ec632923f7e3e61adf1d473261da6354cefd641aedd33a2cfe112
+        # No `mc`, and the API image is barred here (C5): a one-shot container
+        # of the same C1-pinned object-store image, using only its bundled
+        # `openssl`/`od` to sign a plain S3 PUT bucket (see create-bucket.sh —
+        # POSIX sh, not Python: AGENTS.md bans Python/Go/Java in this repo).
+        - name: create-bucket
+          image: quay.io/ceph/ceph:v19.2.3@sha256:af0c5903e901e329adabe219dfc8d0c3efc1f05102a753902f33ee16c26b6cee
           imagePullPolicy: IfNotPresent
           envFrom:
             - secretRef:
                 name: tide-delivery-storage
+          volumeMounts:
+            - name: create-bucket
+              mountPath: /object-store
+              readOnly: true
           command: ["/bin/sh", "-c"]
           # Same column for every line: a folded scalar keeps the newline on any
           # line indented further than the first, so a continuation starting
@@ -156,12 +197,11 @@ spec:
           args:
             - >-
               for attempt in $(seq 1 60); do
-              mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1 &&
-              mc mb --ignore-existing local/tide-exports &&
-              mc mb --ignore-existing local/tide-workbooks && exit 0;
+              sh /object-store/create-bucket.sh object-store 9000 tide-exports "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" us-east-1 &&
+              sh /object-store/create-bucket.sh object-store 9000 tide-workbooks "$OBJECT_STORE_ACCESS_KEY" "$OBJECT_STORE_SECRET_KEY" us-east-1 && exit 0;
               sleep 2;
               done;
-              echo 'timed out creating the delivery-test MinIO bucket' >&2;
+              echo 'timed out creating the delivery-test object-store buckets' >&2;
               exit 1
 ---
 apiVersion: v1

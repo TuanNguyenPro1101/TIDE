@@ -48,9 +48,9 @@ fi
 
 container_id() {
   # `-a`, because a one-shot job disappears from `ps -q` the moment it exits —
-  # and exiting is exactly what `minio-init` does on success. Without this the
-  # wait polls an empty id until it times out and reports a healthy bootstrap
-  # as a failure.
+  # and exiting is exactly what `object-store-buckets` does on success. Without
+  # this the wait polls an empty id until it times out and reports a healthy
+  # bootstrap as a failure.
   "${compose[@]}" ps -aq "$1" 2>/dev/null || true
 }
 
@@ -202,20 +202,22 @@ fi
 
 run_step \
   'Compose dependency startup' \
-  'docker compose up -d --build postgres keycloak minio minio-init' \
-  "${compose[@]}" up -d --build postgres keycloak minio minio-init
+  'docker compose up -d --build postgres keycloak object-store object-store-buckets' \
+  "${compose[@]}" up -d --build postgres keycloak object-store object-store-buckets
 
 wait_for_container postgres \
   'docker compose up -d --build postgres'
 wait_for_container keycloak \
   'docker compose up -d --build keycloak'
 wait_for_keycloak_oidc
-wait_for_container minio \
-  'docker compose up -d --build minio'
-wait_for_http minio 'http://127.0.0.1:9000/minio/health/live' \
-  'docker compose up -d --build minio'
-wait_for_completed_job minio-init \
-  'docker compose up -d --build minio minio-init'
+wait_for_container object-store \
+  'docker compose up -d --build object-store'
+# The Compose healthcheck above is an unauthenticated TCP liveness check only
+# (whatever the image has); object-store-buckets waits on a signed S3 request
+# of its own before it creates anything, so its own completion is the signed
+# wait this step needs.
+wait_for_completed_job object-store-buckets \
+  'docker compose up -d --build object-store object-store-buckets'
 
 run_step \
   'API image build' \
@@ -237,23 +239,48 @@ echo 'TIDE demo-up: local public schema reset'
 
 # The demo reset recreates the two fixed immutable workbook objects just as
 # tools/demo-reset.sh does for its filesystem store. This is limited to the
-# demo ids; author workbooks in the durable bucket are never touched.
-run_step \
-  'demo workbook object reset' \
-  'docker compose logs --tail=80 minio; ./tools/demo-up.sh' \
-  "${compose[@]}" run --rm --no-deps --entrypoint /bin/sh minio-init -c \
-  'set -eu
-   mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-   mc rm --force local/tide-workbooks/seed-workbook-cashflow-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-cashflow-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-workbook-cashflow-v2.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-cashflow-v2.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-workbook-debt-plan-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-debt-plan-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-workbook-objective-register-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-objective-register-v1.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-workbook-objective-register-v2.json >/dev/null 2>&1 || true
-   mc rm --force local/tide-workbooks/seed-authored-objective-register-v2.json >/dev/null 2>&1 || true'
+# demo ids; author workbooks in the durable bucket are never touched. No `mc`
+# for the new server (BRIEF-OS1) — the API image already carries the `minio`
+# SDK, so this uses it directly instead.
+if reset_object_output=$("${compose[@]}" run --rm --no-deps -T \
+  -e "OBJECT_STORE_ACCESS_KEY=${OBJECT_STORE_ACCESS_KEY:-tide-object-store}" \
+  -e "OBJECT_STORE_SECRET_KEY=${OBJECT_STORE_SECRET_KEY:-tide_object_store_password}" \
+  api node - 2>&1 <<'NODE'
+const { Client } = require('/app/node_modules/minio');
+const client = new Client({
+  endPoint: 'object-store',
+  port: 9000,
+  useSSL: false,
+  accessKey: process.env.OBJECT_STORE_ACCESS_KEY,
+  secretKey: process.env.OBJECT_STORE_SECRET_KEY,
+  region: 'us-east-1',
+});
+const seedIds = [
+  'seed-workbook-cashflow-v1.json',
+  'seed-authored-cashflow-v1.json',
+  'seed-workbook-cashflow-v2.json',
+  'seed-authored-cashflow-v2.json',
+  'seed-workbook-debt-plan-v1.json',
+  'seed-authored-debt-plan-v1.json',
+  'seed-workbook-objective-register-v1.json',
+  'seed-authored-objective-register-v1.json',
+  'seed-workbook-objective-register-v2.json',
+  'seed-authored-objective-register-v2.json',
+];
+void (async () => {
+  for (const objectName of seedIds) {
+    await client.removeObject('tide-workbooks', objectName).catch(() => undefined);
+  }
+})();
+NODE
+); then
+  :
+else
+  printf '%s\n' "$reset_object_output" >&2
+  fail_with_repair \
+    'demo workbook object reset thất bại' \
+    'docker compose logs --tail=80 object-store; ./tools/demo-up.sh'
+fi
 
 run_step \
   'database migrations' \

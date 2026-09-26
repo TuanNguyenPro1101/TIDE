@@ -32,7 +32,7 @@ judgement about the future. Actuals belong to the source systems.
 | DB | PostgreSQL, vanilla. **Kysely**, no ORM — never Prisma/TypeORM/Sequelize (D39) |
 | Migrations | Hand-written numbered `.sql` with `-- up`/`-- down`. Never generated |
 | Queue | `pg-boss` (Postgres-backed). **No Redis** |
-| Auth | Keycloak · **Files** `IFileStore` → MinIO/S3 |
+| Auth | Keycloak · **Files** `IFileStore` → S3 (the client runs Ceph RGW) |
 | Spreadsheet | **Univer OSS v0.25.1 (Apache-2.0), pinned exactly.** Never Univer Pro — that scope declares no licence and `dep-check` bans it |
 | xlsx / PDF | **SheetJS** from the fact store · **`pdf-lib` drawn directly** (D58 replaced LibreOffice: there was no layout to inherit) |
 | Monorepo | pnpm workspaces. No Turborepo, no Nx |

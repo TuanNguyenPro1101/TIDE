@@ -184,20 +184,21 @@ run_step() {
 
 run_step \
   'Compose dependency startup' \
-  "docker compose -p ${project_name} up -d --build postgres keycloak minio minio-init" \
-  "${compose[@]}" up -d --build postgres keycloak minio minio-init
+  "docker compose -p ${project_name} up -d --build postgres keycloak object-store object-store-buckets" \
+  "${compose[@]}" up -d --build postgres keycloak object-store object-store-buckets
 
 wait_for_container postgres \
   "docker compose -p ${project_name} up -d --build postgres"
 wait_for_container keycloak \
   "docker compose -p ${project_name} up -d --build keycloak"
 wait_for_keycloak_oidc
-wait_for_container minio \
-  "docker compose -p ${project_name} up -d --build minio"
-wait_for_http minio 'http://127.0.0.1:9000/minio/health/live' \
-  "docker compose -p ${project_name} up -d --build minio"
-wait_for_completed_job minio-init \
-  "docker compose -p ${project_name} up -d --build minio minio-init"
+wait_for_container object-store \
+  "docker compose -p ${project_name} up -d --build object-store"
+# The Compose healthcheck above is an unauthenticated TCP liveness check only;
+# object-store-buckets waits on a signed S3 request of its own before it
+# creates anything, so its own completion is the signed wait this step needs.
+wait_for_completed_job object-store-buckets \
+  "docker compose -p ${project_name} up -d --build object-store object-store-buckets"
 
 # --- step 1 (BRIEF-M7b.md): migrate + seed. Runs on the host, not inside the
 # container image: the migration CLIs (below) resolve their own repo root
@@ -232,11 +233,11 @@ run_step \
   "pnpm -F api plan:objective-migration ${workbook} ${source_map} ${out_dir}" \
   pnpm -F api plan:objective-migration "$workbook" "$source_map" "$out_dir"
 
-# --- step 3: the loader. Uses the stack's real (MinIO) workbook object
-# store — not the in-memory one the tests use — through the same env vars
-# the api container itself is given.
-minio_root_user=${MINIO_ROOT_USER:-tide-minio}
-minio_root_password=${MINIO_ROOT_PASSWORD:-tide_minio_password}
+# --- step 3: the loader. Uses the stack's real (object-store) workbook
+# object store — not the in-memory one the tests use — through the same env
+# vars the api container itself is given.
+object_store_access_key=${OBJECT_STORE_ACCESS_KEY:-tide-object-store}
+object_store_secret_key=${OBJECT_STORE_SECRET_KEY:-tide_object_store_password}
 loader_args=("$workbook" "$source_map" "$out_dir/dataset.json" "$out_dir")
 [[ -n "$status_overrides" ]] && loader_args+=("$status_overrides")
 run_step \
@@ -253,8 +254,8 @@ run_step \
     EXPORT_S3_BUCKET=tide-exports \
     EXPORT_S3_ENDPOINT='http://127.0.0.1:9000' \
     EXPORT_S3_REGION=us-east-1 \
-    EXPORT_S3_ACCESS_KEY_ID="$minio_root_user" \
-    EXPORT_S3_SECRET_ACCESS_KEY="$minio_root_password" \
+    EXPORT_S3_ACCESS_KEY_ID="$object_store_access_key" \
+    EXPORT_S3_SECRET_ACCESS_KEY="$object_store_secret_key" \
     pnpm -F api migrate:objective-data "${loader_args[@]}"
 
 echo "TIDE migration-up: load report at ${out_dir}/load-report.md and ${out_dir}/load-report.json"
