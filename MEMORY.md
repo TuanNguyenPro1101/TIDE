@@ -76,19 +76,14 @@ Kho record có từ `0004`. **Từ M4b (2026-09-13) nó có người ghi thật*
 `record`/`record_value`/`dim_tuple`. Đó có đủ để gọi bước 5 là xong hay không là
 câu hỏi hợp đồng, chưa ai trả lời.
 
-**Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), 2026-09-25:**
-M4→M6, di trú Q1/Q2 (`tools/migration-up.sh`), U2, U3 (hộp phát hành hai bước) và
-DL1/D75 (hạn kết quả quý = 23:59:59 giờ VN ngày cuối tháng sau quý) merge local tới
-`58a861f`; Codex UAT 25/09 đạt, DB di trú khôi phục về trước UAT. OS1/D76 (26/09): fixture
-S3 là Ceph RGW (MinIO rút image); workbook di trú đã chép sang, giống hệt theo sha256. CI
-xanh cả năm job tại `8785522` — image Ceph ~2 GB làm runner DiskPressure (38 pod bị evict)
-cho tới khi job delivery dọn đĩa trước (82% → 49%). Backup MinIO và dump đã xoá 26/09. Helm
-3.21.4 ở `~/.local/helm-3.21.4/`. CAL1/D77 (26/09): hạn SLA theo giờ Hà Nội, lịch tới
-31/01/2027 (Tết 2027 chưa có văn bản). §4 tài liệu phạm vi: pilot GĐ1 = Báo cáo Mục tiêu.
-Di trú nạp lại 26/09 với `Chưa đạt`→`Không đạt`; source map + overrides ở `~/.tide-migration/`
-(không trong repo). DM1 (demo ghi số dư cuối P−1 lúc load) đang chạy. sol (CTO thay 10–17/09)
-để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy trọn
-chuỗi một lần trước khi gọi round sau là xong.**
+**Chuỗi Báo cáo Mục tiêu (spec `SPEC-MUC-TIEU-ATCL-2026-09-09.md` §7), tới 26/09:** M4→M6,
+di trú Q1/Q2, U2, U3, DL1/D75, OS1/D76 (fixture S3 = Ceph RGW; image ~2 GB nên job delivery
+dọn đĩa runner trước), CAL1/D77 (hạn theo giờ Hà Nội; lịch tới 31/01/2027 vì Tết 2027 chưa
+có văn bản). §4 tài liệu phạm vi: pilot GĐ1 = Báo cáo Mục tiêu. Di trú nạp lại 26/09 với
+`Chưa đạt`→`Không đạt`; source map + overrides ở `~/.tide-migration/` (ngoài repo). Helm 3
+ở `~/.local/helm-3.21.4/`. DM1 (demo ghi số dư cuối P−1 lúc load) đang chạy. sol (CTO thay
+10–17/09) để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy
+trọn chuỗi một lần trước khi gọi round sau là xong.**
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
