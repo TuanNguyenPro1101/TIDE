@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-DM1.md`, **version 2**, from its planning commit.
+Implement `founder docs/BRIEF-DM1.md`, **version 3**, from its planning commit.
 
 Use model **Sonnet 5**, effort high. Work only in the worktree the orchestrator
 created for you with `tools/agent/worktree.sh new dm1-prior-closing`

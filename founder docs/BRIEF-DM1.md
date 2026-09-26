@@ -1,9 +1,12 @@
 # BRIEF-DM1 — the demo writes the prior month's closing when it prepares a period, and seeds none ahead of time
 
-**Version 2.** Implementation round. Target model: **Sonnet 5** (Claude
+**Version 3.** Implementation round. Target model: **Sonnet 5** (Claude
 subagent), effort high.
 
 ## Revision
+
+**v3.** Five second-review faults fixed inline (below); CAL1 is now merged
+(`f2f2113`, docs `8f3826d`), so your base contains it.
 
 **v2.** Nine review faults fixed (below). The rule is unchanged.
 
@@ -14,6 +17,19 @@ possibly `seed.test.ts`, and `debt-plan.integration.test.ts:108`, so line
 numbers there may have moved; the content cited has not. Record your base SHA.
 Nothing else is in flight. No fixture here depends on CAL1: neither the loader
 nor materialise reads `working_calendar`.
+
+## Changed from v2
+
+- The approved-submission guard checked the wrong months: an approval writes
+  closings for its own month **and the five after it**, so an approved October
+  already holds November. The guard is now on the harm itself — a cash closing
+  already present at P−1 — and D6b covers the October case.
+- The data-layer rule (`apps/api/AGENTS.md:81`, `packages/db/src/database.ts:8-11`)
+  is now named, with the precedents that permit this writer.
+- D4's decoy is now the one that actually goes wrong.
+- D6's setup follows the precedent's order, and its error must be
+  distinguishable from the D7-GAP message.
+- Two `apps/api/AGENTS.md` citations were off by one or two lines.
 
 ## Changed from v1
 
@@ -89,19 +105,32 @@ known.
   block's `SEEDED_AT`: a backdated prior-period closing is the attack shape the
   audit demonstrated (`opening-balance.repository.ts:50-54`). The D7-GAP check
   at `:62-88` guards the opening load only and **never sees these rows**, so
-  the writer carries its own guard: it **refuses** if any `APPROVED` submission
-  of the tenant is on P−1 or a later MONTH period.
+  the writer carries its own guard: it **refuses**, naming the entity and the
+  existing fact, if **any** live `cashClosing` fact already exists at P−1 for
+  any of the four entities — seeded, written by an approval, or written by an
+  earlier load. That is the harm itself: an approved cash submission writes
+  closings for its own month and the five after it
+  (`debt-plan.integration.test.ts` expects six), so an approved October already
+  holds November, and a guard keyed on approvals at P−1 or later would miss it.
 - The writer's rows are **not** added to the loader's `result.factIds`
   (`demo-opening.integration.test.ts:51` asserts exactly eight). No
   `audit_log` row is written — `audit_log` is Ask-first
-  (`apps/api/AGENTS.md:97`), and the rows carry `created_by` and a reason.
+  (`apps/api/AGENTS.md:99`), and the rows carry `created_by` and a reason.
 - **Where the writer lives:** a new exported function in
   `packages/db/src/seed.ts` next to the block it replaces, so demo fixture facts
   keep one author. The demo loader calls it. How it receives a connection
   is **not** a ruling: it takes a Kysely `TideDatabase` (the type from
-  `./database` inside `packages/db`), because `apps/api/AGENTS.md:82-85`
+  `./database` inside `packages/db`), because `apps/api/AGENTS.md:83-86`
   forbids importing `pg` or building a pool in the API, and the loader already
-  holds a `TideDatabase`. `fact_value` is INSERT-only (rule #1) — nothing here updates or
+  holds a `TideDatabase`.
+- **The data-layer rule, named so you do not stop on it.**
+  `apps/api/AGENTS.md:81` and `packages/db/src/database.ts:8-11` say
+  `apps/api/src/data/` owns every query and tenant filter. This writer is demo
+  fixture code, not a product path, and it follows two precedents that already
+  sit outside that layer: `seed.ts` writes `fact_value` rows directly, and the
+  demo loader already queries `period` itself (`opening-balances.ts:15-20`).
+  Every query it runs filters `tenant_id = SEED_IDS.tenant`. This is a ruling
+  already made; record it as such in the handback. `fact_value` is INSERT-only (rule #1) — nothing here updates or
   deletes.
 - **Refuse**, with an error naming the reason, when P−1's `start_date` is
   before **2026-09-01**. Earlier months either hold seeded or approved closings
@@ -156,9 +185,10 @@ reason. Publish `DEBT_PLAN` with `publishDebtPlanWorkbook` as
 | D1. P = `2026-10`. For each entity, the cash form at P: row 30 (opening) and row 3 (prior closing) both equal `demoOpeningBalances`, difference 0 | four zero differences | today's `main` (no September closing → row 3 empty) |
 | D2. Same database: `DEBT_PLAN` for the parent at P, row B4, offsets 0..5 | all six empty | today's seed (November closing fills offset 1); a writer that writes P's closing instead of P−1's |
 | D3. P = `2026-12` (the delivery default): D1's reconciliation holds, and `DEBT_PLAN` B4 offsets 0..5 empty | as D1/D2 | a regression guard for the delivery default, not a decoy fixture: D1 and D4 together reject a fixed month |
-| D4. P = `2027-01`: D1's reconciliation holds for every entity | four zeros | month arithmetic that fails across the year (`2027-00`); a lookup without `grain = 'MONTH'`, which picks `2026-Q4`; `fiscal_year` taken from P (refused by the FK) |
+| D4. P = `2027-01`: D1's reconciliation holds for every entity | four zeros | month arithmetic that fails across the year (`2027-00`); a row-number lookup whose window is not partitioned by grain — at P = 2027-01 it picks `2027-Q1`, which shares 2027-01-01 and has the smaller id; `fiscal_year` taken from P (refused by the FK) |
 | D5. P = `2026-04` and P = `2026-09` (P−1 = August, inside March's window), each in its own database | both throw, naming the reason | a refusal list of two months instead of a range |
-| D6. Approve a `CASHFLOW_DEMO` submission on P−1 = `2026-11` first (the approval precedent is `debt-plan.integration.test.ts:112-160`), then load P = `2026-12` | throws, naming the approved submission | a writer that would plant a closing beside an approved one |
+| D6. Load P = `2026-11`, issue, patch, submit and approve Unit A's `CASHFLOW_DEMO` for November in that order (`debt-plan.integration.test.ts:112-160`), then load P = `2026-12` | throws, naming the existing November closing — a message distinguishable from the D7-GAP refusal | a writer with no guard (the second load succeeds) |
+| D6b. Same, but approve **October** (P = `2026-10` first), then load P = `2026-12` | throws: October's approval already wrote a November closing | a guard that checks approvals at P−1 or later instead of the closing at P−1 |
 
 **Existing tests that must stay green unchanged:**
 `demo-opening.integration.test.ts` (P = 2026-12),
