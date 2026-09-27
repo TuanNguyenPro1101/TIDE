@@ -8,7 +8,7 @@
 
 **Tech Stack:** bash, Node 22.18.0 (fixture, `node:child_process`), Codex CLI 0.155.0-alpha.16.4.
 
-**Spec:** `founder docs/SPEC-CODEX-CLI-2026-09-27.md` (approved 2026-09-27).
+**Spec:** `founder docs/SPEC-AGENT-CLI-2026-09-27.md` (approved 2026-09-27).
 
 **Executor:** Claude, in this session. The wrapper is the pipeline the pilot measures, so it cannot be built by the pipeline; it is small enough that a round would cost more than it saves.
 
@@ -37,7 +37,7 @@
 **Files:**
 - Create: `founder docs/PROMPT-CODEX-PROBE.md`
 - Create (scratch, not committed): `$SCRATCH/probe/last.md`, `$SCRATCH/probe/run.jsonl`
-- Modify (at the end): `founder docs/SPEC-CODEX-CLI-2026-09-27.md` — append §3.1 with the measured table
+- Modify (at the end): `founder docs/SPEC-AGENT-CLI-2026-09-27.md` — append §3.1 with the measured table
 
 **Interfaces:**
 - Produces: the flag set Task 2 hardcodes — `SANDBOX_FLAGS` (network, `--add-dir`), `APPROVAL_FLAGS`, and the capability table.
