@@ -81,9 +81,12 @@ di trú Q1/Q2, U2, U3, DL1/D75, OS1/D76 (fixture S3 = Ceph RGW; image ~2 GB nên
 dọn đĩa runner trước), CAL1/D77 (hạn theo giờ Hà Nội; lịch tới 31/01/2027 vì Tết 2027 chưa
 có văn bản). §4 tài liệu phạm vi: pilot GĐ1 = Báo cáo Mục tiêu. Di trú nạp lại 26/09 với
 `Chưa đạt`→`Không đạt`; source map + overrides ở `~/.tide-migration/` (ngoài repo). Helm 3
-ở `~/.local/helm-3.21.4/`. DM1 (demo ghi số dư cuối P−1 lúc load) đang chạy. sol (CTO thay
-10–17/09) để lọt hai lỗi ở **mối nối giữa hai round** — với chuỗi round nối nhau, **chạy
-trọn chuỗi một lần trước khi gọi round sau là xong.**
+ở `~/.local/helm-3.21.4/`. DM1 (demo ghi số dư cuối P−1 lúc load) và chẩn đoán ingress-nginx
+đã merge, **CI xanh trên `608d6bf` (27/09)**. Còn mở: `CURRENT_DATE` theo múi giờ phiên ở
+`submission.repository.ts:1688`/`:2070` (D7); mục dòng tiền sót trong tài liệu phạm vi (§2.2,
+§3.4, §5, phụ lục A/B); ATCL có cần bước duyệt. **Phiên sau:** `SPEC-CODEX-CLI-2026-09-27.md`
+(đã duyệt) → writing-plans → probe §3. sol (CTO thay 10–17/09) để lọt hai lỗi ở **mối nối
+giữa hai round** — chuỗi round nối nhau thì **chạy trọn chuỗi một lần trước khi gọi xong.**
 
 ### The resolver line F38–F48 — only what the reports do not carry
 
@@ -141,9 +144,6 @@ provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
 implements the other two. F57 (2026-09-03) gave `supersedes_id` its writer, so an approved
 submission is corrected by opening a new version rather than by hand.
 
-**`MAX_UNANALYSED_SPREAD = 0.2` is unstable and only mitigated** — one bounded
-retry, threshold untouched; if it recurs it deserves its own round.
-
 ### PoC readiness
 
 PoC 2's story was walked on its exact frozen SHA
@@ -155,9 +155,8 @@ the demo database leaves `entity_edge` **unanalysed** — the fast side of the p
 flip. This does **not** clear pilot performance.
 
 **The demo has a shelf life.** `demo-up.sh` derives next month and
-`working_calendar` ends 2026-12-31, so it refuses from 2026-12-01. Extend it only
-with real 2027 holiday and Tết dates — inventing them is the kind of wrong seed
-data nobody finds.
+`working_calendar` ends 2027-01-31 (D77), so it refuses around the turn of the
+year. Extend it only once Tết 2027 has a legal text.
 
 The SPA was redesigned 2026-08-27 and accepted for the **desktop** PoC only. It
 is **not** enterprise-ready on mobile; that debt is in `UX-FINDINGS.md`.
