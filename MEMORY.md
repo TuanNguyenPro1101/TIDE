@@ -84,8 +84,9 @@ có văn bản). §4 tài liệu phạm vi: pilot GĐ1 = Báo cáo Mục tiêu. 
 ở `~/.local/helm-3.21.4/`. DM1 (demo ghi số dư cuối P−1 lúc load) và chẩn đoán ingress-nginx
 đã merge, **CI xanh trên `608d6bf` (27/09)**. Còn mở: `CURRENT_DATE` theo múi giờ phiên ở
 `submission.repository.ts:1688`/`:2070` (D7); mục dòng tiền sót trong tài liệu phạm vi (§2.2,
-§3.4, §5, phụ lục A/B); ATCL có cần bước duyệt. **Phiên sau:** `SPEC-AGENT-CLI-2026-09-27.md`
-(đã duyệt) → writing-plans → probe §3. sol (CTO thay 10–17/09) để lọt hai lỗi ở **mối nối
+§3.4, §5, phụ lục A/B); ATCL có cần bước duyệt. **Codex CLI (27/09):** luna/sol chạy
+qua `codex-run.sh`, luật ở `CLAUDE.md` › Who does what; thí điểm F45R đạt T1–T4.
+Docker VM 8 GB treo hẳn khi delivery test chạy cùng stack `tide-migration` (27/09). sol (CTO thay 10–17/09) để lọt hai lỗi ở **mối nối
 giữa hai round** — chuỗi round nối nhau thì **chạy trọn chuỗi một lần trước khi gọi xong.**
 
 ### The resolver line F38–F48 — only what the reports do not carry

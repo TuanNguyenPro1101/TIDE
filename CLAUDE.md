@@ -81,6 +81,34 @@ When you review work another agent produced, review it against `AGENTS.md`, not
 against how you would have written it. Style differences are not findings;
 boundary violations are.
 
+### Who does what, and through what (founder, 2026-09-27)
+
+Design and measurements: `founder docs/SPEC-AGENT-CLI-2026-09-27.md`. The pilot
+round F45R passed all four of its pre-committed criteria.
+
+- **Implementation: luna 6 max, 100%**, through
+  `tools/agent/codex-run.sh <slug> implement <prompt>` in `../TIDE-<slug>`; a
+  second trip is `resume`, which keeps the Codex session. A Claude subagent
+  implements only when Codex cannot run — say why in one line.
+- **Brief review: sol 6 medium** (`codex-run.sh <slug> review <prompt>`,
+  read-only), at most two rounds. Use an **Opus 5.5 medium subagent** instead
+  when the brief rests on facts that exist only in this chat, when Codex is
+  down, or when sol's first-round findings rest on a mechanism it did not open.
+  Say which and why in one line.
+- **Read only `.agent-runs/<slug>/<role>-<n>.last.md`.** The JSONL beside it is
+  for looking things up, not for reading by default.
+- **What luna's sandbox has** (measured): writes in its worktree and the repo's
+  `.git`, Node via `fnm`, `pnpm install`, Docker, its own PostgreSQL. With the
+  network on it can also authenticate to GitHub with the founder's keychain, so
+  the worktree gets a dead `pushurl` and no credential helper, and the wrapper
+  compares every remote ref and the container list before and after — a
+  difference is red. It still cannot see this chat, so a brief must carry every
+  fact the round needs.
+- **Use the ChatGPT.app build of `codex`.** Homebrew's has no code-mode host,
+  and its agent runs nothing at all while reporting success.
+- **Never resume the founder's own Codex app threads.** The app holds their
+  writer locks, and their working directory is the primary checkout.
+
 ## The round protocol
 
 One round = brief + prompt → agent works in its own worktree → session report →
@@ -579,6 +607,13 @@ a lesson this project has learned.
 Update `/MEMORY.md` at the end of a working session — before a compaction, not
 after one. Promote anything that has become a rule, and delete what stopped
 being true.
+
+**Start a new session per phase, and offer it.** A long session resends its
+whole context every turn, and a compaction still loses the reasoning; the state
+is in the repository, so a fresh session loses nothing if `/MEMORY.md` was
+updated first. Offer a new session when a round is merged and its CI read, when
+the work changes phase, or after the first compaction. Before closing, update
+`/MEMORY.md` with a "next session starts from" line. The founder decides.
 
 ## Before writing code
 
