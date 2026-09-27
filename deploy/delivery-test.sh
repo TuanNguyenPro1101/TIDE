@@ -3553,6 +3553,53 @@ f45_run_cleanup_command() {
   return "$command_status"
 }
 
+f45_docker_network_exists() {
+  local output_file=''
+  local exists_status=2
+  local awk_status=0
+
+  [ "$F45_DOCKER_UNRESPONSIVE" -eq 1 ] && return 2
+  output_file="$(mktemp "$TMP_DIR/f45-network-list.XXXXXX")" || return 2
+  if f45_run_bounded "$F45_DOCKER_NETWORK_RM_TIMEOUT_SECONDS" "$output_file" docker network ls --format '{{.Name}}'; then
+    if awk -v expected="k3d-${CLUSTER_NAME}" '$1 == expected { found = 1 } END { exit(found ? 0 : 1) }' "$output_file"; then
+      exists_status=0
+    else
+      awk_status=$?
+      if [ "$awk_status" -eq 1 ]; then exists_status=1; else exists_status=2; fi
+    fi
+  fi
+  rm -f "$output_file" "${output_file}.status"
+  return "$exists_status"
+}
+
+f45_docker_images_exist() {
+  local output_file=''
+  local exists_status=1
+  local grep_status=0
+  local image=''
+
+  [ "$F45_DOCKER_UNRESPONSIVE" -eq 1 ] && return 2
+  output_file="$(mktemp "$TMP_DIR/f45-image-list.XXXXXX")" || return 2
+  if f45_run_bounded "$F45_DOCKER_IMAGE_RM_TIMEOUT_SECONDS" "$output_file" docker image ls --format '{{.Repository}}:{{.Tag}}'; then
+    for image in "$@"; do
+      if grep -F -x -- "$image" "$output_file" >/dev/null; then
+        exists_status=0
+        break
+      else
+        grep_status=$?
+        if [ "$grep_status" -ne 1 ]; then
+          exists_status=2
+          break
+        fi
+      fi
+    done
+  else
+    exists_status=2
+  fi
+  rm -f "$output_file" "${output_file}.status"
+  return "$exists_status"
+}
+
 registry_exists() {
   local output_file=''
   local exists_status=2
@@ -3804,6 +3851,7 @@ f45_dispose_owned() {
 
 cleanup() {
   status=$?
+  local cleanup_check_status=2
   set +e
   trap - EXIT ERR
   F45_DOCKER_UNRESPONSIVE=0
@@ -3825,7 +3873,28 @@ cleanup() {
       # k3d can leave the labelled Docker network behind after deleting the
       # last node. Remove it after the registry, which may still be attached;
       # only the exact network we named is in scope here.
-      f45_run_cleanup_command "$F45_DOCKER_NETWORK_RM_TIMEOUT_SECONDS" docker network rm "k3d-${CLUSTER_NAME}" || true
+      if f45_run_cleanup_command "$F45_DOCKER_NETWORK_RM_TIMEOUT_SECONDS" docker network rm "k3d-${CLUSTER_NAME}"; then
+        :
+      else
+        if [ "$F45_DOCKER_UNRESPONSIVE" -eq 1 ]; then
+          cleanup_check_status=2
+        else
+          f45_docker_network_exists
+          cleanup_check_status=$?
+        fi
+        case "$cleanup_check_status" in
+          0)
+            echo "[delivery-test] F45_DOCKER_NETWORK_RM=FAILED name=k3d-${CLUSTER_NAME}" >&2
+            F45_CLEANUP_UNCONFIRMED=1
+            ;;
+          1)
+            ;;
+          *)
+            echo "[delivery-test] F45_DOCKER_NETWORK_RM=UNKNOWN name=k3d-${CLUSTER_NAME}" >&2
+            F45_CLEANUP_UNCONFIRMED=1
+            ;;
+        esac
+      fi
     fi
   fi
 
@@ -3841,6 +3910,28 @@ cleanup() {
       "$API_AMD64_IMAGE" "$WEB_AMD64_IMAGE" \
       "$API_ARM64_IMAGE" "$WEB_ARM64_IMAGE"; then
       echo "[delivery-test] removed the images tagged $IMAGE_TAG"
+    else
+      if [ "$F45_DOCKER_UNRESPONSIVE" -eq 1 ]; then
+        cleanup_check_status=2
+      else
+        f45_docker_images_exist \
+          "$API_IMAGE" "$WEB_IMAGE" \
+          "$API_AMD64_IMAGE" "$WEB_AMD64_IMAGE" \
+          "$API_ARM64_IMAGE" "$WEB_ARM64_IMAGE"
+        cleanup_check_status=$?
+      fi
+      case "$cleanup_check_status" in
+        0)
+          echo "[delivery-test] F45_DOCKER_IMAGE_RM=FAILED name=$IMAGE_TAG" >&2
+          F45_CLEANUP_UNCONFIRMED=1
+          ;;
+        1)
+          ;;
+        *)
+          echo "[delivery-test] F45_DOCKER_IMAGE_RM=UNKNOWN name=$IMAGE_TAG" >&2
+          F45_CLEANUP_UNCONFIRMED=1
+          ;;
+      esac
     fi
   fi
 
