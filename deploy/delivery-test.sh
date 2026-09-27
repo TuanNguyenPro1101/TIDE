@@ -3546,6 +3546,51 @@ on_error() {
   exit "$status"
 }
 
+f45_dispose_owned() {
+  local kind="$1"
+  local name="$2"
+  local was_present="$3"
+  local marker=''
+  local exists_function=''
+
+  case "$kind" in
+    cluster)
+      marker='F45_CLUSTER_DELETE'
+      exists_function=cluster_exists
+      ;;
+    registry)
+      marker='F45_REGISTRY_DELETE'
+      exists_function=registry_exists
+      ;;
+    *)
+      echo "[delivery-test] F45 unsupported cleanup kind: $kind" >&2
+      return 2
+      ;;
+  esac
+
+  if [ "$was_present" -eq 1 ]; then
+    echo "[delivery-test] $marker=SKIPPED_PREEXISTING name=$name"
+    return 0
+  fi
+
+  if ! "$exists_function"; then
+    echo "[delivery-test] $marker=NOT_CREATED name=$name"
+    return 0
+  fi
+
+  if [ "$kind" = "cluster" ]; then
+    k3d cluster delete "$name" >/dev/null 2>&1 || true
+  else
+    k3d registry delete "$name" >/dev/null 2>&1 || true
+  fi
+
+  if "$exists_function"; then
+    echo "[delivery-test] $marker=FAILED name=$name" >&2
+  else
+    echo "[delivery-test] $marker=DELETED name=$name"
+  fi
+}
+
 cleanup() {
   status=$?
   set +e
@@ -3559,24 +3604,8 @@ cleanup() {
   if [ "${TIDE_KEEP_CLUSTER:-0}" = "1" ]; then
     echo "[delivery-test] retaining cluster and registry because TIDE_KEEP_CLUSTER=1"
   else
-    if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
-      if k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1; then
-        echo "[delivery-test] F45_CLUSTER_DELETE=DELETED name=${CLUSTER_NAME}"
-      else
-        echo "[delivery-test] F45_CLUSTER_DELETE=FAILED name=${CLUSTER_NAME}" >&2
-      fi
-    else
-      echo "[delivery-test] F45_CLUSTER_DELETE=SKIPPED_PREEXISTING name=${CLUSTER_NAME}"
-    fi
-    if [ "$REGISTRY_WAS_PRESENT" -eq 0 ]; then
-      if k3d registry delete "$REGISTRY_NAME" >/dev/null 2>&1; then
-        echo "[delivery-test] F45_REGISTRY_DELETE=DELETED name=${REGISTRY_NAME}"
-      else
-        echo "[delivery-test] F45_REGISTRY_DELETE=FAILED name=${REGISTRY_NAME}" >&2
-      fi
-    else
-      echo "[delivery-test] F45_REGISTRY_DELETE=SKIPPED_PREEXISTING name=${REGISTRY_NAME}"
-    fi
+    f45_dispose_owned cluster "$CLUSTER_NAME" "$CLUSTER_WAS_PRESENT"
+    f45_dispose_owned registry "$REGISTRY_NAME" "$REGISTRY_WAS_PRESENT"
     if [ "$CLUSTER_WAS_PRESENT" -eq 0 ]; then
       # k3d can leave the labelled Docker network behind after deleting the
       # last node. Remove it after the registry, which may still be attached;
