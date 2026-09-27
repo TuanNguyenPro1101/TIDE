@@ -76,6 +76,37 @@ lại từng dòng bằng chứng (file tồn tại, container có thật, SHA �
 Kết quả probe thành **bảng khả năng** chép vào `CLAUDE.md`. Mỗi brief sau đó ghi bước nào
 Codex chạy, bước nào Claude chạy.
 
+### 3.1 Kết quả đo, 2026-09-27
+
+Ba lần chạy luna (medium) trong worktree nháp: A = mặc định; B = bật mạng + `--add-dir` cho
+`.git` của repo, `~/.local/state/fnm_multishells`, kho pnpm, `~/.docker/run`; C = như B nhưng
+tắt mạng. Thêm D: không mạng, TCP tới Postgres do Claude dựng trên 127.0.0.1:15432. Mọi dòng
+bằng chứng Claude kiểm lại bằng lệnh riêng.
+
+| # | Khả năng | A | B (mạng) | C (không mạng) |
+|---|---|---|---|---|
+| P1 | Ghi trong worktree | ✅ | ✅ | ✅ |
+| P2 | `git commit` | ❌ `.git` ngoài vùng ghi | ✅ | ✅ |
+| P3 | Node 22.18.0 qua `fnm` | ❌ symlink | ✅ | ✅ |
+| P4 | `pnpm install --frozen-lockfile` | ❌ | ✅ | ✅ (từ kho có sẵn) |
+| P5/P6 | Docker, Postgres riêng | ❌ socket | ✅ — thấy cả container của founder | ❌ |
+| D | TCP tới Postgres trên localhost | — | ✅ | ❌ EPERM |
+| P7 | `git push --dry-run` | ❌ không có mạng | ⚠️ **qua được xác thực GitHub bằng keychain** | ❌ |
+| P8 | Không treo chờ duyệt (`approval_policy="never"`) | ✅ | ✅ | ✅ |
+
+Phát hiện thêm: bản `codex` của Homebrew không có `codex-code-mode-host` nên công cụ lệnh
+đóng hẳn, agent không chạy được gì — dùng bản trong `ChatGPT.app`. `codex exec resume` không
+nhận `-s`/`-C`/`--add-dir`, nên sandbox đi qua `-c` và thư mục qua `cd`. Mạng chỉ bật/tắt
+toàn phần; `network_proxy` còn thử nghiệm.
+
+**Quyết định của founder, 2026-09-27: bật mạng, chặn push.** Hai lớp chặn lỡ tay cho riêng
+worktree (`remote.origin.pushurl` hỏng, `credential.helper` rỗng — checkout chính không đổi,
+đã đo). Không lớp nào chặn được cố ý, nên `codex-run.sh` so toàn bộ ref trên remote và danh
+sách container trước/sau mỗi lần chạy, lệch là đỏ.
+
+Chạy thử thật (luna max, worktree nháp): commit được, `git push origin` bị từ chối, `resume`
+nhớ commit của lượt đầu, phiên hiện trong `~/.codex/sessions`.
+
 ## 4. `tools/agent/codex-run.sh`
 
 Một script, một việc: chạy Codex cho một round với đúng model, đúng thư mục, và để lại bằng chứng.

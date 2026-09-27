@@ -136,6 +136,13 @@ jobs:
         timeout-minutes: 5
         run: pnpm stray-processes:test
 
+      # codex-run.sh is how Codex rounds run: it refuses the primary checkout and
+      # reports a moved main, a push, a removed container, a hang or an empty
+      # handback. A fake codex plays each of those.
+      - name: Check the Codex round wrapper
+        timeout-minutes: 5
+        run: pnpm codex-run:test
+
       - name: Check migration symmetry
         run: pnpm migration-check
 

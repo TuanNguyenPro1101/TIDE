@@ -40,3 +40,6 @@ output/
 # build output of a local demo, never source.
 var/workbooks/
 var/exports/
+
+# --- Codex round runs (tools/agent/codex-run.sh) -----------------------------
+.agent-runs/

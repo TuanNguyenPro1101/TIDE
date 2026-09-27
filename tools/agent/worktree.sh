@@ -136,6 +136,8 @@ done)
 
 	git worktree remove "$path"
 	echo "removed $path (branch feature/$slug kept)"
+	# codex-run.sh's handbacks and transcripts for this round.
+	rm -rf "$main_root/.agent-runs/$slug"
 	;;
 *)
 	usage
