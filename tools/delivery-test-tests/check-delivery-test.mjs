@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../apps/api/package.json', import.meta.url));
@@ -483,11 +483,13 @@ function runF45CleanupFixture(options) {
   const registryState = join(fixtureDirectory, 'registry.state');
   const clusterDeleteState = join(fixtureDirectory, 'cluster-delete.state');
   const registryDeleteState = join(fixtureDirectory, 'registry-delete.state');
+  const hangingPidFile = join(fixtureDirectory, 'hanging.pid');
   const logs = {
     k3d: join(fixtureDirectory, 'k3d.log'),
     helm: join(fixtureDirectory, 'helm.log'),
     kubectl: join(fixtureDirectory, 'kubectl.log'),
     docker: join(fixtureDirectory, 'docker.log'),
+    all: join(fixtureDirectory, 'docker-k3d.log'),
   };
   for (const logPath of Object.values(logs)) writeFileSync(logPath, '');
 
@@ -495,8 +497,8 @@ function runF45CleanupFixture(options) {
   const registryPresent = options.registryPresent ?? (options.kind === 'registry' && options.resourcePresent);
   writeFileSync(clusterState, clusterPresent ? 'present\n' : 'absent\n');
   writeFileSync(registryState, registryPresent ? 'present\n' : 'absent\n');
-  const clusterDeleteAction = options.kind === 'cluster' && options.deleteRemoves ? 'remove' : 'stay';
-  const registryDeleteAction = options.kind === 'registry' && options.deleteRemoves ? 'remove' : 'stay';
+  const clusterDeleteAction = options.clusterDeleteAction ?? (options.kind === 'cluster' && options.deleteRemoves ? 'remove' : 'stay');
+  const registryDeleteAction = options.registryDeleteAction ?? (options.kind === 'registry' && options.deleteRemoves ? 'remove' : 'stay');
   const clusterDeleteExit = options.clusterDeleteExit ?? (options.kind === 'cluster' ? (options.deleteExit ?? 0) : 0);
   const registryDeleteExit = options.registryDeleteExit ?? (options.kind === 'registry' ? (options.deleteExit ?? 0) : 0);
   writeFileSync(clusterDeleteState, clusterDeleteAction + ' ' + clusterDeleteExit + '\n');
@@ -519,8 +521,21 @@ function runF45CleanupFixture(options) {
     F45_REGISTRY_STATE: registryState,
     F45_CLUSTER_DELETE_STATE: clusterDeleteState,
     F45_REGISTRY_DELETE_STATE: registryDeleteState,
-    F45_CLUSTER_LIST_NAME: options.kind === 'cluster' ? (options.listName ?? 'tide-local') : 'tide-local',
-    F45_REGISTRY_LIST_NAME: options.kind === 'registry' ? (options.listName ?? 'tide-registry') : 'tide-registry',
+    F45_CLUSTER_LIST_ACTION: options.clusterListAction ?? '',
+    F45_REGISTRY_LIST_ACTION: options.registryListAction ?? '',
+    F45_CLUSTER_LIST_NAME: options.clusterListName ?? (options.kind === 'cluster' ? (options.listName ?? 'tide-local') : 'tide-local'),
+    F45_REGISTRY_LIST_NAME: options.registryListName ?? (options.kind === 'registry' ? (options.listName ?? 'tide-registry') : 'tide-registry'),
+    F45_DOCKER_NETWORK_ACTION: options.dockerNetworkAction ?? '',
+    F45_DOCKER_IMAGE_ACTION: options.dockerImageAction ?? '',
+    F45_HANGING_PID_FILE: hangingPidFile,
+    F45_ALL_LOG: logs.all,
+    F45_CLUSTER_LIST_TIMEOUT_SECONDS: '2',
+    F45_REGISTRY_LIST_TIMEOUT_SECONDS: '2',
+    F45_CLUSTER_DELETE_TIMEOUT_SECONDS: '2',
+    F45_REGISTRY_DELETE_TIMEOUT_SECONDS: '2',
+    F45_DOCKER_NETWORK_RM_TIMEOUT_SECONDS: '2',
+    F45_DOCKER_IMAGE_RM_TIMEOUT_SECONDS: '2',
+    F45_TEST_TIMEOUT_SECONDS: '2',
     F45_K3D_LOG: logs.k3d,
     F45_HELM_LOG: logs.helm,
     F45_KUBECTL_LOG: logs.kubectl,
@@ -531,19 +546,40 @@ function runF45CleanupFixture(options) {
   writeFileSync(k3dPath, `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> "$F45_K3D_LOG"
+printf 'k3d %s\\n' "$*" >> "$F45_ALL_LOG"
 case "$1:$2" in
   cluster:list)
+    if [ "$F45_CLUSTER_LIST_ACTION" = hang ]; then
+      /bin/sleep 30 &
+      hang_pid=$!
+      printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+      wait "$hang_pid"
+    fi
+    if [ "$F45_CLUSTER_LIST_ACTION" = fail ]; then exit 1; fi
     if [ "$(cat "$F45_CLUSTER_STATE")" = 'present' ]; then
       printf '%s\\n' "$F45_CLUSTER_LIST_NAME"
     fi
     ;;
   registry:list)
+    if [ "$F45_REGISTRY_LIST_ACTION" = hang ]; then
+      /bin/sleep 30 &
+      hang_pid=$!
+      printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+      wait "$hang_pid"
+    fi
+    if [ "$F45_REGISTRY_LIST_ACTION" = fail ]; then exit 1; fi
     if [ "$(cat "$F45_REGISTRY_STATE")" = 'present' ]; then
       printf '%s\\n' "$F45_REGISTRY_LIST_NAME"
     fi
     ;;
   cluster:delete)
     IFS=' ' read -r delete_action delete_exit < "$F45_CLUSTER_DELETE_STATE"
+    if [ "$delete_action" = 'hang' ]; then
+      /bin/sleep 30 &
+      hang_pid=$!
+      printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+      wait "$hang_pid"
+    fi
     if [ "$delete_action" = 'remove' ]; then
       printf '%s\\n' absent > "$F45_CLUSTER_STATE"
     fi
@@ -551,6 +587,12 @@ case "$1:$2" in
     ;;
   registry:delete)
     IFS=' ' read -r delete_action delete_exit < "$F45_REGISTRY_DELETE_STATE"
+    if [ "$delete_action" = 'hang' ]; then
+      /bin/sleep 30 &
+      hang_pid=$!
+      printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+      wait "$hang_pid"
+    fi
     if [ "$delete_action" = 'remove' ]; then
       printf '%s\\n' absent > "$F45_REGISTRY_STATE"
     fi
@@ -569,16 +611,57 @@ esac
     ['docker', 'F45_DOCKER_LOG'],
   ]) {
     const commandPath = join(commandDirectory, command);
-    writeFileSync(commandPath, '#!/bin/sh\nset -eu\nprintf "%s\\n" "$*" >> "$' + logVariable + '"\nexit 0\n');
+    const commandBody = command === 'docker' ? `#!/bin/sh
+set -eu
+printf '%s\\n' "$*" >> "$${logVariable}"
+printf 'docker %s\\n' "$*" >> "$F45_ALL_LOG"
+if [ "$1:$2" = 'network:rm' ] && [ "$F45_DOCKER_NETWORK_ACTION" = hang ]; then
+  /bin/sleep 30 &
+  hang_pid=$!
+  printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+  wait "$hang_pid"
+fi
+if [ "$1:$2" = 'image:rm' ] && [ "$F45_DOCKER_IMAGE_ACTION" = hang ]; then
+  /bin/sleep 30 &
+  hang_pid=$!
+  printf '%s\\n' "$hang_pid" > "$F45_HANGING_PID_FILE"
+  wait "$hang_pid"
+fi
+exit 0
+` : '#!/bin/sh\nset -eu\nprintf "%s\\n" "$*" >> "$' + logVariable + '"\nexit 0\n';
+    writeFileSync(commandPath, commandBody);
     chmodSync(commandPath, 0o755);
   }
 
+  const startedAt = process.hrtime.bigint();
   const result = spawnSync('bash', ['-c', `
     source "$DELIVERY_SCRIPT"
     set +e
     rm -rf "$TMP_DIR"
     TMP_DIR="$F45_TEMP_DIR"
     mkdir -p "$TMP_DIR"
+    if [ "$F45_RUN_HELPER" = '1' ]; then
+      case "$F45_HELPER_KIND" in
+        network) f45_run_bounded "$F45_TEST_TIMEOUT_SECONDS" "$TMP_DIR/bounded.stdout" docker network rm k3d-tide-local ;;
+        image) f45_run_bounded "$F45_TEST_TIMEOUT_SECONDS" "$TMP_DIR/bounded.stdout" docker image rm -f localhost:5111/tide-api:f45-fixture ;;
+      esac
+      helper_status=$?
+      printf 'bounded-status=%s\\n' "$helper_status"
+      exit 0
+    fi
+    if [ "$F45_RUN_STARTUP" = '1' ]; then
+      f45_check_resource_ownership
+      startup_status=$?
+      printf 'startup-status=%s\\n' "$startup_status"
+      printf 'ownership-flags=%s|%s\\n' "$CLUSTER_WAS_PRESENT" "$REGISTRY_WAS_PRESENT"
+      if [ "$F45_RUN_CLEANUP" = '1' ]; then
+        if [ "$startup_status" -ne 0 ]; then exit "$startup_status"; fi
+        DELIVERY_TEST_REACHED_THE_END=1
+        true
+        cleanup
+      fi
+      exit "$startup_status"
+    fi
     if [ "$F45_RUN_CLEANUP" = '1' ]; then
       CLUSTER_WAS_PRESENT=0
       REGISTRY_WAS_PRESENT=0
@@ -595,12 +678,37 @@ esac
     cwd: repositoryRoot,
     encoding: 'utf8',
     timeout: 10_000,
-    env: { ...environment, F45_RUN_CLEANUP: options.runCleanup ? '1' : '0' },
+    env: {
+      ...environment,
+      TIDE_IMAGE_TAG: 'f45-fixture',
+      F45_RUN_CLEANUP: options.runCleanup ? '1' : '0',
+      F45_RUN_STARTUP: options.runStartup ? '1' : '0',
+      F45_RUN_HELPER: options.runHelper ? '1' : '0',
+      F45_HELPER_KIND: options.helperKind ?? '',
+    },
   });
+  const elapsedMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+  let hangingPid = '';
+  if (existsSync(hangingPidFile)) hangingPid = readFileSync(hangingPidFile, 'utf8').trim();
+  let hangingPidDeadWhenReturned = false;
+  if (hangingPid !== '') {
+    try {
+      const state = execFileSync('ps', ['-o', 'stat=', '-p', hangingPid], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      hangingPidDeadWhenReturned = state === '' || state.startsWith('Z');
+    } catch {
+      hangingPidDeadWhenReturned = true;
+    }
+    if (!hangingPidDeadWhenReturned) {
+      try { process.kill(Number(hangingPid), 'SIGKILL'); } catch {}
+    }
+  }
 
   try {
     return {
       ...result,
+      elapsedMs,
+      hangingPidDeadWhenReturned,
+      hangingPid,
       logs: Object.fromEntries(Object.entries(logs).map(([name, path]) => [name, readFileSync(path, 'utf8')])),
     };
   } finally {
@@ -673,7 +781,8 @@ const f45Cleanup = runF45CleanupFixture({
   clusterDeleteExit: 0,
   registryDeleteExit: 1,
 });
-f45Check('K7 cleanup exits 0 with its success witness', () => assert.equal(f45Cleanup.status, 0, f45Cleanup.stderr));
+f45Check('K7 cleanup exits 0 with its success witness', () => assert.equal(f45Cleanup.status, 0,
+  f45Cleanup.stderr + '\nk3d:\n' + f45Cleanup.logs.k3d + '\ndocker:\n' + f45Cleanup.logs.docker));
 f45AssertMarker('K7 cluster', f45Cleanup, 'F45_CLUSTER_DELETE=NOT_CREATED name=tide-local', 'stdout');
 f45AssertMarker('K7 registry', f45Cleanup, 'F45_REGISTRY_DELETE=NOT_CREATED name=tide-registry', 'stdout');
 f45Check('K7 invokes no k3d delete', () => {
@@ -685,10 +794,220 @@ for (const command of ['k3d', 'helm', 'kubectl', 'docker']) {
   });
 }
 
+function f45AssertFixtureDidNotTimeOut(label, result) {
+  f45Check(label + ' completed before the fixture spawn timeout', () => {
+    assert.equal(result.error, undefined, result.error?.message ?? result.stderr);
+    assert.ok(result.elapsedMs < 10_000, 'elapsed=' + result.elapsedMs + 'ms');
+  });
+}
+
+function f45AssertHungMessageOnce(label, result) {
+  f45Check(label + ' emits the hung-Docker message once', () => {
+    const count = (result.stderr.match(/Docker did not answer within the limit and is probably hung/gu) ?? []).length;
+    assert.equal(count, 1, result.stderr);
+  });
+}
+
+function f45AssertNoDockerOrK3dAfter(label, result, invocation) {
+  f45Check(label + ' makes no Docker or k3d call after the timeout', () => {
+    const lines = result.logs.all.trim().split('\n').filter(Boolean);
+    const timeoutIndex = lines.indexOf(invocation);
+    assert.notEqual(timeoutIndex, -1, 'missing timed-out invocation ' + invocation + '\n' + result.logs.all);
+    assert.deepEqual(lines.slice(timeoutIndex + 1), [], result.logs.all);
+  });
+}
+
+// T1 — the wrong implementation has an unbounded k3d cluster list in a pipe.
+const f45T1 = runF45CleanupFixture({ kind: 'cluster', name: 'tide-local', resourcePresent: true, clusterListAction: 'hang' });
+f45AssertFixtureDidNotTimeOut('T1 bounded cluster list', f45T1);
+f45AssertMarker('T1 cluster list timeout', f45T1, 'F45_CLUSTER_DELETE=UNKNOWN name=tide-local', 'stderr');
+f45Check('T1 skips delete when the list times out', () => assert.equal(f45DeleteInvocationCount(f45T1, 'cluster', 'tide-local'), 0, f45T1.logs.k3d));
+f45Check('T1 kills the hanging k3d child', () => assert.equal(f45T1.hangingPidDeadWhenReturned, true, 'pid=' + f45T1.hangingPid));
+
+// T2 — a failed list is unknown, never the absent result used by old code.
+for (const kindFixture of f45Kinds) {
+  const listActionKey = kindFixture.kind === 'cluster' ? 'clusterListAction' : 'registryListAction';
+  const result = runF45CleanupFixture({
+    kind: kindFixture.kind,
+    name: kindFixture.name,
+    resourcePresent: true,
+    [listActionKey]: 'fail',
+    listName: kindFixture.listName,
+  });
+  f45AssertMarker('T2 failed ' + kindFixture.kind + ' list', result,
+    'F45_' + kindFixture.kind.toUpperCase() + '_DELETE=UNKNOWN name=' + kindFixture.name, 'stderr');
+  f45Check('T2 skips ' + kindFixture.kind + ' delete after list failure', () => {
+    assert.equal(f45DeleteInvocationCount(result, kindFixture.kind, kindFixture.name), 0, result.logs.k3d);
+  });
+}
+
+// T3 — the first timed-out delete stops every later k3d and Docker command.
+const f45T3 = runF45CleanupFixture({ runCleanup: true, clusterPresent: true, registryPresent: false, clusterDeleteAction: 'hang' });
+f45AssertFixtureDidNotTimeOut('T3 bounded cluster delete', f45T3);
+f45AssertHungMessageOnce('T3 cluster delete timeout', f45T3);
+f45AssertMarker('T3 cluster delete timeout', f45T3, 'F45_CLUSTER_DELETE=UNKNOWN name=tide-local', 'stderr');
+f45AssertNoDockerOrK3dAfter('T3', f45T3, 'k3d cluster delete tide-local');
+f45Check('T3 kills the hanging k3d child', () => assert.equal(f45T3.hangingPidDeadWhenReturned, true, 'pid=' + f45T3.hangingPid));
+
+// T4 — full cleanup reports one actionable message and skips later Docker calls.
+const f45T4 = runF45CleanupFixture({ runCleanup: true, clusterPresent: false, registryPresent: false, clusterListAction: 'hang' });
+f45AssertFixtureDidNotTimeOut('T4 cleanup after cluster list timeout', f45T4);
+f45AssertHungMessageOnce('T4 cluster list timeout', f45T4);
+f45Check('T4 manual cleanup names both resources and every image tag', () => {
+  const manual = f45T4.stderr;
+  for (const expected of [
+    'k3d cluster delete tide-local',
+    'k3d registry delete tide-registry',
+    'docker network rm k3d-tide-local',
+    'localhost:5111/tide-api:f45-fixture',
+    'localhost:5111/tide-web:f45-fixture',
+    'localhost:5111/tide-api:f45-fixture-amd64',
+    'localhost:5111/tide-web:f45-fixture-amd64',
+    'localhost:5111/tide-api:f45-fixture-arm64',
+    'localhost:5111/tide-web:f45-fixture-arm64',
+  ]) assert.ok(manual.includes(expected), expected + ' missing from manual commands:\n' + manual);
+});
+f45Check('T4 skips network and image removal after the first timeout', () => {
+  assert.doesNotMatch(f45T4.logs.docker, /network rm|image rm/u, f45T4.logs.docker);
+});
+f45Check('T4 kills the hanging k3d child', () => assert.equal(f45T4.hangingPidDeadWhenReturned, true, 'pid=' + f45T4.hangingPid));
+
+// T5/T5b — startup refuses unknown ownership before any create/delete.
+for (const fixture of [
+  { id: 'T5', kind: 'registry', registryPresent: true, registryListAction: 'fail', text: 'registry list' },
+  { id: 'T5b', kind: 'cluster', clusterPresent: true, clusterListAction: 'fail', text: 'cluster list' },
+]) {
+  const result = runF45CleanupFixture({ runStartup: true, ...fixture });
+  f45Check(fixture.id + ' startup refuses unknown ownership', () => assert.notEqual(result.status, 0, result.stdout + result.stderr));
+  f45Check(fixture.id + ' names the failed list', () => assert.match(result.stderr, new RegExp(fixture.text, 'u'), result.stderr));
+  f45Check(fixture.id + ' invokes no k3d create or delete', () => {
+    assert.doesNotMatch(result.logs.k3d, /\b(?:cluster|registry)\s+(?:create|delete)\b/u, result.logs.k3d);
+  });
+}
+
+// T6/T6b/T6c — startup ownership flags reflect both resources and the alias.
+const f45T6 = runF45CleanupFixture({ runStartup: true, clusterPresent: false, registryPresent: false });
+f45Check('T6 accepts both resources absent and marks both unowned', () => {
+  assert.equal(f45T6.status, 0, f45T6.stderr);
+  assert.match(f45T6.stdout, /ownership-flags=0\|0/u, f45T6.stdout);
+});
+
+// T7a/T7b — the helper bounds each direct Docker removal and kills its child.
+for (const fixture of [
+  { id: 'T7a', helperKind: 'network', dockerNetworkAction: 'hang' },
+  { id: 'T7b', helperKind: 'image', dockerImageAction: 'hang' },
+]) {
+  const result = runF45CleanupFixture({ runHelper: true, ...fixture });
+  f45AssertFixtureDidNotTimeOut(fixture.id + ' bounded Docker command', result);
+  f45Check(fixture.id + ' returns timeout status 124', () => assert.match(result.stdout, /bounded-status=124/u, result.stdout + result.stderr));
+  f45Check(fixture.id + ' kills the hanging Docker child', () => assert.equal(result.hangingPidDeadWhenReturned, true, 'pid=' + result.hangingPid));
+}
+
+// T8 — cleanup failure is reflected in the run's final verdict.
+const f45T8 = runF45CleanupFixture({ runCleanup: true, clusterPresent: false, registryPresent: false, clusterListAction: 'hang' });
+f45AssertFixtureDidNotTimeOut('T8 cleanup verdict after list timeout', f45T8);
+f45Check('T8 changes a passed run to exit 1', () => assert.equal(f45T8.status, 1, f45T8.stdout + f45T8.stderr));
+f45Check('T8 emits the cleanup-unconfirmed verdict', () => assert.match(f45T8.stderr,
+  /\[delivery-test\] the run passed, but cleanup could not confirm it removed what it created — see the F45 markers above/u, f45T8.stderr));
+f45Check('T8 does not print the cleanup success line', () => assert.doesNotMatch(f45T8.stdout, /completed and cleaned up/u, f45T8.stdout));
+
+// T8b — a delete that leaves its resource present is also unconfirmed cleanup.
+const f45T8b = runF45CleanupFixture({
+  runCleanup: true,
+  clusterPresent: true,
+  registryPresent: false,
+  clusterDeleteAction: 'stay',
+  clusterDeleteExit: 0,
+});
+f45Check('T8b marks a still-present cluster FAILED', () => {
+  assert.match(f45T8b.stderr, /F45_CLUSTER_DELETE=FAILED name=tide-local/u, f45T8b.stderr);
+});
+f45Check('T8b changes a passed run to exit 1', () => assert.equal(f45T8b.status, 1, f45T8b.stdout + f45T8b.stderr));
+f45Check('T8b emits the cleanup-unconfirmed verdict without success', () => {
+  assert.match(f45T8b.stderr, /the run passed, but cleanup could not confirm it removed what it created/u, f45T8b.stderr);
+  assert.doesNotMatch(f45T8b.stdout, /completed and cleaned up/u, f45T8b.stdout);
+});
+
+// T7c/T7d — the call sites in cleanup() itself are bounded.
+for (const fixture of [
+  { id: 'T7c', dockerNetworkAction: 'hang', invocation: 'docker network rm k3d-tide-local' },
+  { id: 'T7d', dockerImageAction: 'hang', invocation: 'docker image rm -f localhost:5111/tide-api:f45-fixture localhost:5111/tide-web:f45-fixture localhost:5111/tide-api:f45-fixture-amd64 localhost:5111/tide-web:f45-fixture-amd64 localhost:5111/tide-api:f45-fixture-arm64 localhost:5111/tide-web:f45-fixture-arm64' },
+]) {
+  const result = runF45CleanupFixture({ runCleanup: true, clusterPresent: false, registryPresent: false, ...fixture });
+  f45AssertFixtureDidNotTimeOut(fixture.id + ' cleanup Docker command', result);
+  f45AssertHungMessageOnce(fixture.id + ' cleanup Docker timeout', result);
+  f45Check(fixture.id + ' cleanup exits 1', () => assert.equal(result.status, 1, result.stdout + result.stderr));
+  f45Check(fixture.id + ' kills the hanging Docker child', () => assert.equal(result.hangingPidDeadWhenReturned, true, 'pid=' + result.hangingPid));
+  f45AssertNoDockerOrK3dAfter(fixture.id, result, fixture.invocation);
+  f45Check(fixture.id + ' reports cleanup unconfirmed', () => assert.match(result.stderr,
+    /the run passed, but cleanup could not confirm it removed what it created/u, result.stderr));
+}
+
+const f45T6b = runF45CleanupFixture({
+  runStartup: true,
+  clusterPresent: true,
+  registryPresent: true,
+  registryListName: 'k3d-tide-registry',
+});
+f45Check('T6b accepts both present resources including the k3d registry alias', () => {
+  assert.equal(f45T6b.status, 0, f45T6b.stderr);
+  assert.match(f45T6b.stdout, /ownership-flags=1\|1/u, f45T6b.stdout);
+});
+
+const f45T6c = runF45CleanupFixture({ runStartup: true, clusterPresent: false, registryPresent: true });
+f45Check('T6c accepts absent cluster and present registry', () => {
+  assert.equal(f45T6c.status, 0, f45T6c.stderr);
+  assert.match(f45T6c.stdout, /ownership-flags=0\|1/u, f45T6c.stdout);
+  assert.doesNotMatch(f45T6c.stderr, /refusing an existing cluster without/u, f45T6c.stderr);
+});
+
+// T9 proves the same-shell connection from startup ownership to cleanup.
+const f45T9 = runF45CleanupFixture({
+  runStartup: true,
+  runCleanup: true,
+  clusterPresent: true,
+  registryPresent: true,
+  registryListName: 'k3d-tide-registry',
+});
+f45Check('T9 preserves startup ownership through cleanup and exits 0', () => assert.equal(f45T9.status, 0, f45T9.stdout + f45T9.stderr));
+f45AssertMarker('T9 cluster', f45T9, 'F45_CLUSTER_DELETE=SKIPPED_PREEXISTING name=tide-local', 'stdout');
+f45AssertMarker('T9 registry', f45T9, 'F45_REGISTRY_DELETE=SKIPPED_PREEXISTING name=tide-registry', 'stdout');
+f45Check('T9 does not delete either preexisting resource', () => {
+  assert.doesNotMatch(f45T9.logs.k3d, /\b(?:cluster|registry) delete\b/u, f45T9.logs.k3d);
+});
+
+// T10 checks source placement and ownership of the startup assignments.
+f45Check('T10 startup check runs after library-only and before cleanup trap', () => {
+  const contents = readFileSync(deliveryScript, 'utf8');
+  const startupName = 'f45_check_resource_ownership';
+  const startupFunction = contents.match(/^f45_check_resource_ownership\(\) \{\n[\s\S]*?^\}/mu);
+  assert.ok(startupFunction, 'missing ' + startupName + ' function');
+  const startupFunctionStart = startupFunction.index;
+  const startupFunctionEnd = startupFunctionStart + startupFunction[0].length;
+  const libraryOnlyStart = contents.indexOf("if [[ \"${TIDE_DELIVERY_TEST_LIBRARY_ONLY:-0}\" == '1'");
+  assert.notEqual(libraryOnlyStart, -1, 'missing library-only guard');
+  const libraryOnlyReturn = contents.indexOf('  return 0\nfi', libraryOnlyStart);
+  assert.notEqual(libraryOnlyReturn, -1, 'missing library-only return');
+  const libraryOnlyEnd = libraryOnlyReturn + '  return 0\nfi'.length;
+  const topLevelCalls = [...contents.matchAll(/^\s*f45_check_resource_ownership\s*$/gmu)];
+  assert.equal(topLevelCalls.length, 1, 'expected one top-level startup call');
+  const startupCall = topLevelCalls[0].index;
+  const cleanupTrap = contents.search(/^trap cleanup EXIT$/mu);
+  assert.ok(startupCall > libraryOnlyEnd, 'startup call must follow the library-only return');
+  assert.ok(cleanupTrap > startupCall, 'startup call must precede trap cleanup EXIT');
+  for (const name of ['CLUSTER_WAS_PRESENT', 'REGISTRY_WAS_PRESENT']) {
+    const assignment = new RegExp('^[\\t ]*' + name + '[\\t ]*=[\\t ]*1\\b.*$', 'gm');
+    const matches = [...contents.matchAll(assignment)];
+    assert.equal(matches.length, 1, name + ' must be assigned present exactly once');
+    assert.ok(matches[0].index >= startupFunctionStart && matches[0].index < startupFunctionEnd,
+      name + ' present assignment must live in the startup function');
+  }
+});
+
 if (f45FixtureFailures.length > 0) {
   assert.fail('F45 cleanup fixture failures:\n' + f45FixtureFailures.map((failure) => '- ' + failure).join('\n'));
 }
-console.log('F45 cleanup fixtures K1-K7 passed for both resource kinds where required.');
+console.log('F45 cleanup fixtures T1-T10 (including T5b, T6b/c, T7a-d, T8b) passed; K1-K7 remain green.');
 
 // F65 — four separate 401s in this script have been diagnosed by hand, each
 // time by decoding a token and subtracting. The reporter that makes the
