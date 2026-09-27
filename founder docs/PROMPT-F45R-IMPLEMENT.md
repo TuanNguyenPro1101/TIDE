@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-F45R.md`, **version 1**, from its planning commit.
+Implement `founder docs/BRIEF-F45R.md`, **version 2**, from its planning commit.
 
 Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
 through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
@@ -13,7 +13,7 @@ Read `AGENTS.md`, then the brief in full, then every line of source it cites.
 Verify each citation against your worktree; if one is stale in a way that
 changes the work, stop and say so rather than translating it silently.
 
-Follow test-first: write the fixtures K1–K5 (both kinds), run them red against
+Follow test-first: write the fixtures K1–K6 (both kinds), run them red against
 the unchanged script, then change the script. Afterwards, for each break the
 brief lists, break the source on purpose, watch the named fixture go red,
 restore, rerun green. Keep a list.
@@ -24,7 +24,10 @@ the brief's **Ask first**, or a contradiction with `AGENTS.md`.
 
 Never push, never merge, never commit to `main`, never touch another branch.
 Do not run `deploy/delivery-test.sh`. Do not start, stop or remove any Docker
-container, k3d cluster or registry. Do not edit files outside the brief's scope.
+container, k3d cluster or registry yourself — the one exception is
+`tools/agent/dispose.sh` below, whose Docker effects are limited to your own
+worktree's compose project and untagged images, and which `AGENTS.md` requires.
+Do not edit files outside the brief's scope.
 
 Before you finish: the brief's Acceptance commands all green; commit your work
 on `feature/f45r` (one or more commits; message ends with
@@ -36,7 +39,7 @@ in it, in this order:
 
 1. Base SHA and the commit SHAs you made.
 2. What changed, file by file, one or two lines each.
-3. Each fixture (K1–K5 × kind) with the wrong implementation it rejects.
+3. Each fixture (K1–K6 × kind) with the wrong implementation it rejects.
 4. Each deliberate break, the fixture that went red, and that it went green
    again after restoring.
 5. Every ruling.

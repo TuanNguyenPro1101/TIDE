@@ -1,4 +1,4 @@
-Review `founder docs/BRIEF-F45R.md` (version 1) and
+Review `founder docs/BRIEF-F45R.md` (version 2) and
 `founder docs/PROMPT-F45R-IMPLEMENT.md` before they go to the implementer.
 
 Model: **sol** (`gpt-6-sol`), effort medium. You are read-only and
@@ -13,7 +13,7 @@ Look specifically for:
 1. A citation (file, line, function, marker) that does not say what the brief
    says it says.
 2. A fixture that would still pass against a wrong implementation — ask of
-   each: what wrong answer does this still accept? In particular, can K1–K5 as
+   each: what wrong answer does this still accept? In particular, can K1–K6 as
    specified tell "decide by exit code" from "decide by absence afterwards"?
 3. An acceptance step the implementer's machine cannot run (the machine state
    section says what it has), or one that could touch real k3d clusters,

@@ -1,14 +1,27 @@
 # BRIEF-F45R — the delivery test's cleanup says "not created" instead of "FAILED" or "DELETED" for a cluster or registry it never made
 
-**Version 1.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
+**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
 run through `tools/agent/codex-run.sh`. This is also the pilot round of
 `founder docs/SPEC-AGENT-CLI-2026-09-27.md` §6.
 
 ## Revision
 
+**v2.** Four review faults fixed (below). The rule is unchanged.
+
 **v1.** Citations measured at `6723715` on `main`. Your base is the later
 planning commit that adds this brief; nothing else is in flight. Record your
 base SHA.
+
+## Changed from v1
+
+- **K6 added.** K2–K4 never tested a delete that *exits 1 yet removes* the
+  resource, so an implementation that still trusted a failing exit code passed
+  them all. K4 catches one direction of the exit-code lie; K6 the other.
+- Acceptance adds `pnpm typecheck` (`AGENTS.md` › Task contract).
+- The `git grep` claim now names every file it finds.
+- The prompt now permits `dispose.sh` and its documented Docker effects on
+  your own compose project, which the "never touch a container" line had
+  forbidden.
 
 ## Why
 
@@ -42,9 +55,10 @@ The mechanism, `deploy/delivery-test.sh`:
   which is what creates the registry and cluster. Anything that fails between
   `:9040-9041` (the traps) and `:9083` reaches cleanup with nothing created.
 
-No tool or workflow parses these markers (`git grep` finds them only in this
-script and in old `REPORT-*.md` files), so changing the set of values breaks no
-consumer.
+No tool or workflow parses these markers: `git grep` finds them in this script,
+in old `REPORT-*.md` files, and as prose in `PLAN-CODEX-CLI-2026-09-27.md` and
+`SPEC-AGENT-CLI-2026-09-27.md`. None is a parser, so changing the set of values
+breaks no consumer.
 
 ## The rule, exactly
 
@@ -92,8 +106,9 @@ invoked:
 | K3 | was_present=0, present; delete exits 1 and it stays | `FAILED` on stderr |
 | K4 | was_present=0, present; delete **exits 0** and it stays | `FAILED` on stderr — the exit-code lie, from the other side |
 | K5 | was_present=1 | `SKIPPED_PREEXISTING`; no `delete` invoked |
+| K6 | was_present=0, present; delete **exits 1** but it is gone afterwards | `DELETED` on stdout — the exit-code lie, from the first side |
 
-Run K1–K4 for **both** kinds; the defect had two faces (cluster `DELETED`,
+Run K1–K4 and K6 for **both** kinds; the defect had two faces (cluster `DELETED`,
 registry `FAILED`) and one kind alone cannot show both. K5 once per kind.
 
 Registry names: `registry_exists()` matches both `tide-registry` and
@@ -102,7 +117,7 @@ one fixture so the helper is proven through the same matcher the script uses.
 
 For every fixture, write down the wrong implementation it rejects, break the
 source on purpose, watch it go red, restore it. Minimum breaks to show:
-decide `DELETED` from the exit code again (K4 red); drop the existence check
+decide `DELETED` from the exit code again (K4 and K6 red); drop the existence check
 before delete (K1 red); print `FAILED` on stdout (K3 red).
 
 ## Out of scope — do not touch
@@ -119,6 +134,7 @@ eval "$(fnm env --shell bash)" && fnm use 22.18.0
 bash -n deploy/delivery-test.sh
 node tools/delivery-test-tests/check-delivery-test.mjs
 pnpm lint
+pnpm typecheck
 ```
 
 All green. **Do not run `deploy/delivery-test.sh` itself** — the orchestrator
