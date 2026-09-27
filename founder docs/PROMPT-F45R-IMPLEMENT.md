@@ -1,0 +1,44 @@
+Implement `founder docs/BRIEF-F45R.md`, **version 1**, from its planning commit.
+
+Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
+through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
+never wait for one.
+
+Work only in this worktree, `../TIDE-f45r` on `feature/f45r`. Record the
+planning SHA (`git rev-parse HEAD`) before the first edit. Use Node `v22.18.0`
+in every shell: `eval "$(fnm env --shell bash)" && fnm use 22.18.0`. Run
+`pnpm install --frozen-lockfile` once if `node_modules` is missing.
+
+Read `AGENTS.md`, then the brief in full, then every line of source it cites.
+Verify each citation against your worktree; if one is stale in a way that
+changes the work, stop and say so rather than translating it silently.
+
+Follow test-first: write the fixtures K1–K5 (both kinds), run them red against
+the unchanged script, then change the script. Afterwards, for each break the
+brief lists, break the source on purpose, watch the named fixture go red,
+restore, rerun green. Keep a list.
+
+Ordinary ambiguity gets a ruling, recorded in your final message:
+`Ruling: <decision> — <reason> — <cost if wrong>`. Stop only for an item under
+the brief's **Ask first**, or a contradiction with `AGENTS.md`.
+
+Never push, never merge, never commit to `main`, never touch another branch.
+Do not run `deploy/delivery-test.sh`. Do not start, stop or remove any Docker
+container, k3d cluster or registry. Do not edit files outside the brief's scope.
+
+Before you finish: the brief's Acceptance commands all green; commit your work
+on `feature/f45r` (one or more commits; message ends with
+`Co-Authored-By: luna (gpt-6-luna) <noreply@openai.com>`); `git status` clean;
+then `tools/agent/dispose.sh` from the worktree, and report what it printed.
+
+Your final message is the handback — the orchestrator reads nothing else. Put
+in it, in this order:
+
+1. Base SHA and the commit SHAs you made.
+2. What changed, file by file, one or two lines each.
+3. Each fixture (K1–K5 × kind) with the wrong implementation it rejects.
+4. Each deliberate break, the fixture that went red, and that it went green
+   again after restoring.
+5. Every ruling.
+6. The Acceptance commands and their final result lines.
+7. What you could not do.
