@@ -42,7 +42,9 @@ diagnose_ingress_nginx_failure() {
   local events
   events="$(kubectl describe pods --namespace ingress-nginx 2>/dev/null | sed -n '/^Events:/,$p')" || true
   echo "$events" >&2
-  if printf '%s\n' "$events" | grep -wq Pulling \
+  if printf '%s\n' "$events" | grep -Eq 'ErrImagePull|ImagePullBackOff'; then
+    echo "[cluster-setup] hint: the controller image pull failed outright — check registry reachability from the node, not the chart" >&2
+  elif printf '%s\n' "$events" | grep -wq Pulling \
     && ! printf '%s\n' "$events" | grep -wq Pulled; then
     echo "[cluster-setup] hint: the controller image pull had not finished within the timeout — this looks like network/pull speed, not the chart" >&2
   fi
