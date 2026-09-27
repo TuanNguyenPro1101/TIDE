@@ -24,8 +24,22 @@ usage() {
 [[ -s $prompt ]] || { echo "prompt file missing or empty: $prompt" >&2; exit 1; }
 
 # The Homebrew build has no code-mode host, so its command tool fails closed and
-# the agent runs nothing (probe, 2026-09-27). The app's bundled build carries it.
-codex_bin=${TIDE_CODEX_BIN:-/Applications/ChatGPT.app/Contents/Resources/codex}
+# the agent runs nothing while exiting 0 (probe, 2026-09-27). The app's bundled
+# build carries the host beside it — and an app update moved it the same day,
+# from Resources/codex to Resources/codex-cli/bin/codex. So find it, and refuse
+# a binary with no host beside it rather than run an agent that can do nothing.
+codex_bin=${TIDE_CODEX_BIN:-}
+if [[ -z $codex_bin ]]; then
+	for candidate in /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex \
+		/Applications/ChatGPT.app/Contents/Resources/codex; do
+		[[ -x $candidate ]] && { codex_bin=$candidate; break; }
+	done
+fi
+[[ -n $codex_bin && -x $codex_bin ]] || { echo "no codex binary found — set TIDE_CODEX_BIN" >&2; exit 1; }
+if [[ ! -x "$(dirname "$codex_bin")/codex-code-mode-host" ]]; then
+	echo "no codex-code-mode-host beside $codex_bin — its agent would run nothing; use the ChatGPT.app build" >&2
+	exit 1
+fi
 
 main_root=$(cd "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" && pwd -P)
 runs="$main_root/.agent-runs/$slug"

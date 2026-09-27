@@ -80,6 +80,8 @@ function world() {
   mkdirSync(bin);
   writeFileSync(join(bin, 'codex'), FAKE_CODEX);
   writeFileSync(join(bin, 'docker'), FAKE_DOCKER);
+  writeFileSync(join(bin, 'codex-code-mode-host'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(bin, 'codex-code-mode-host'), 0o755);
   chmodSync(join(bin, 'codex'), 0o755);
   chmodSync(join(bin, 'docker'), 0o755);
   const dockerState = join(base, 'docker-state');
@@ -239,6 +241,15 @@ function expectRefusal(name, result, text) {
   expectRefusal('container-gone', run(w, 'x', 'implement', 'remove-container'), 'founder-postgres');
 }
 
+// no-host: a codex with no code-mode host beside it (the Homebrew build) is
+// refused, because its agent runs nothing and still exits 0.
+{
+  const w = world();
+  rmSync(join(w.bin, 'codex-code-mode-host'));
+  expectRefusal('no-host', run(w, 'x', 'implement', 'happy'), 'no codex-code-mode-host beside');
+  check('no-host', !existsSync(w.argv), 'codex was invoked');
+}
+
 for (const directory of directories) rmSync(directory, { recursive: true, force: true });
 
 if (failures.length > 0) {
@@ -246,4 +257,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
-console.log('codex-run fixture passed: 11 cases');
+console.log('codex-run fixture passed: 12 cases');
