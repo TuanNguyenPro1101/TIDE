@@ -106,6 +106,10 @@ round F45R passed all four of its pre-committed criteria.
   fact the round needs.
 - **Use the ChatGPT.app build of `codex`.** Homebrew's has no code-mode host,
   and its agent runs nothing at all while reporting success.
+- **Size the round after review, not before.** F45T's brief went from six
+  fixtures to seventeen across two sol rounds and luna took 83 minutes at max
+  effort, against 31 for F45R. When review grows a brief by half or more, split
+  the round or say in the prompt why it stays one.
 - **Never resume the founder's own Codex app threads.** The app holds their
   writer locks, and their working directory is the primary checkout.
 
