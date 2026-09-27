@@ -1,4 +1,4 @@
-Review `founder docs/BRIEF-F45T.md` (version 1) and
+Review `founder docs/BRIEF-F45T.md` (version 2) and
 `founder docs/PROMPT-F45T-IMPLEMENT.md` before they go to the implementer.
 
 Model: **sol** (`gpt-6-sol`), effort medium. You are read-only and

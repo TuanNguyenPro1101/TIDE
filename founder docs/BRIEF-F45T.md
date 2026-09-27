@@ -1,13 +1,28 @@
 # BRIEF-F45T — the delivery test's cleanup finishes in bounded time when Docker hangs, and never reads "could not list" as "not there"
 
-**Version 1.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
+**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
 run through `tools/agent/codex-run.sh`.
 
 ## Revision
 
+**v2.** Four review faults fixed (below). One of them changes the verdict rule:
+§6 is new and is the orchestrator's decision, not yours to revisit.
+
 **v1.** Citations measured at `518bb17` on `main`, which contains F45R
 (`6dcbcce`). Your base is the later planning commit that adds this brief;
 nothing else is in flight. Record your base SHA.
+
+## Changed from v1
+
+- **§6 added — the verdict.** v1 forbade changing `cleanup()`'s exit, so a run
+  that passed but could not confirm its cleanup still printed `completed and
+  cleaned up` and exited 0. That is a success line without a positive witness.
+  It now exits 1 with its own line. The Ask-first item is narrowed accordingly.
+- **T7 added:** `docker network rm` and `docker image rm` each hang in their own
+  fixture, so leaving either unbounded is red. T4 only proved they are skipped.
+- **T5b added:** start-up with a failing **cluster** list, not only registry.
+- **T3 tightened:** after the first timeout the fake log holds **no** further
+  `k3d` or `docker` invocation of any kind, not merely no `registry list`.
 
 ## Why
 
@@ -110,9 +125,20 @@ A fully hung Docker must therefore cost one limit, not the sum of all of them.
 A delete that timed out is judged by the post-check like any other; with the
 flag from §4 set, that post-check is skipped and the marker is `UNKNOWN`.
 
+### 6. A run whose cleanup is unconfirmed does not report success
+
+If any F45 marker in this cleanup is `FAILED` or `UNKNOWN`, or §4's flag is set,
+then a run that would otherwise exit 0 exits **1**, and instead of
+`completed and cleaned up` it prints, on stderr:
+
+`[delivery-test] the run passed, but cleanup could not confirm it removed what it created — see the F45 markers above`
+
+A run that already failed keeps its own non-zero status and its existing
+`cleanup completed after failure (exit N)` line. The `STOPPED BEFORE THE END`
+check (`:3640-3644`) is unchanged and still comes first.
+
 **Pre-committed, do not loosen:** every F45R fixture K1–K7 stays green
-unchanged. `cleanup()`'s exit status and the `completed and cleaned up` /
-`STOPPED BEFORE THE END` lines do not change (**Ask first**).
+unchanged — in particular K7, whose cleanup is clean, still exits 0.
 
 ## Fixtures — in `tools/delivery-test-tests/check-delivery-test.mjs`
 
@@ -125,16 +151,22 @@ mode (exit 1, nothing on stdout).
 |---|---|---|
 | T1 | `cluster list` hangs, limits 1–2 s | helper for the cluster returns within 10 s; `F45_CLUSTER_DELETE=UNKNOWN` on stderr; no delete invoked; the hanging fake's pid is dead afterwards |
 | T2 | `cluster list` exits 1 | `UNKNOWN` on stderr, not `NOT_CREATED`; no delete invoked — run for **registry** too |
-| T3 | cluster present, `cluster delete` hangs | the hung-Docker message on stderr; cluster marker `UNKNOWN`; the registry's list is **not** invoked afterwards (fake log) |
+| T3 | cluster present, `cluster delete` hangs | the hung-Docker message on stderr; cluster marker `UNKNOWN`; **no** `k3d` or `docker` invocation of any kind after the hanging delete (fake log, in order) |
 | T4 | `cleanup()` itself (F45R's K7 shape, all commands faked), `cluster list` hangs | completes within 10 s; hung-Docker message **exactly once**; manual commands name `tide-local`, `tide-registry` and this run's image tags; **no** `docker network rm` or `docker image rm` invoked (fake log) |
 | T5 | start-up check, `registry list` exits 1 | non-zero; a line naming the registry list; no `k3d … create`/`delete` invoked |
+| T5b | start-up check, `cluster list` exits 1 | non-zero; a line naming the cluster list; no `k3d … create`/`delete` invoked |
 | T6 | start-up check, both lists answer, both absent | zero; both `*_WAS_PRESENT=0` — the green side of T5 |
+| T7a | the bounded helper around `docker network rm`, fake `docker` hangs | returns within 10 s with the timeout status; the hanging pid is dead |
+| T7b | the same for `docker image rm -f` | same |
+| T8 | `cleanup()` with `status=0`, `DELIVERY_TEST_REACHED_THE_END=1`, `cluster list` hangs | exits **1**; §6's line on stderr; **no** `completed and cleaned up` |
 
 For every fixture, write down the wrong implementation it rejects, break the
 source on purpose, watch it go red, restore it. Minimum breaks: remove the bound
-(T1 red — the fixture's own 10 s spawn timeout is the witness); read a failed
-list as absent again (T2 red); drop the skip after the first timeout (T3 or T4
-red); start-up treating unknown as absent (T5 red).
+(T1 red — the fixture's own 10 s spawn timeout is the witness); unbound
+`docker network rm` (T7a red) and `docker image rm` (T7b red) in turn; read a
+failed list as absent again (T2 red); drop the skip after the first timeout (T3
+or T4 red); start-up treating unknown as absent (T5 and T5b red); keep the old
+verdict (T8 red).
 
 ## Out of scope — do not touch
 
@@ -159,7 +191,7 @@ runs the delivery path.
 
 ## Ask first — stop, do not decide
 
-- Any change to `cleanup()`'s exit status or its verdict lines.
+- Any change to `cleanup()`'s exit status or verdict lines **beyond §6**.
 - Any path by which cleanup could delete a resource whose `*_WAS_PRESENT` is `1`
   or unknown.
 
