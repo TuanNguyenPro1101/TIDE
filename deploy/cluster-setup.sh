@@ -32,6 +32,22 @@ cluster_exists() {
     '$1 == expected { found = 1 } END { exit(found ? 0 : 1) }'
 }
 
+# The ingress-nginx install/rollout steps below have failed locally on a
+# plain "context deadline exceeded" with no indication of why. Every
+# diagnostic here is best-effort (`|| true`): it must never mask the
+# original failure, only explain it.
+diagnose_ingress_nginx_failure() {
+  echo "[cluster-setup] ingress-nginx step failed; collecting diagnostics" >&2
+  kubectl get pods --namespace ingress-nginx -o wide >&2 || true
+  local events
+  events="$(kubectl describe pods --namespace ingress-nginx 2>/dev/null | sed -n '/^Events:/,$p')" || true
+  echo "$events" >&2
+  if printf '%s\n' "$events" | grep -wq Pulling \
+    && ! printf '%s\n' "$events" | grep -wq Pulled; then
+    echo "[cluster-setup] hint: the controller image pull had not finished within the timeout — this looks like network/pull speed, not the chart" >&2
+  fi
+}
+
 require_command docker
 require_command k3d
 require_command kubectl
@@ -68,7 +84,7 @@ kubectl cluster-info --request-timeout=30s
 echo "[cluster-setup] installing ingress-nginx chart $INGRESS_NGINX_CHART_VERSION"
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx --force-update >/dev/null
 helm repo update >/dev/null
-helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+if ! helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
   --namespace ingress-nginx \
   --create-namespace \
   --version "$INGRESS_NGINX_CHART_VERSION" \
@@ -78,11 +94,17 @@ helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
   --set controller.service.nodePorts.https=30443 \
   --set controller.admissionWebhooks.enabled=false \
   --wait \
-  --timeout 180s
+  --timeout 180s; then
+  diagnose_ingress_nginx_failure
+  exit 1
+fi
 
-kubectl rollout status deployment/ingress-nginx-controller \
+if ! kubectl rollout status deployment/ingress-nginx-controller \
   --namespace ingress-nginx \
-  --timeout=180s
+  --timeout=180s; then
+  diagnose_ingress_nginx_failure
+  exit 1
+fi
 
 kubectl get nodes -o wide
 kubectl get pods --namespace ingress-nginx -o wide
