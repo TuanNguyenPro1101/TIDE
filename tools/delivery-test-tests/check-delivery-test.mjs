@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -473,6 +473,222 @@ const presentModule = spawnSync('bash', ['-c', `set -eu; source "$DELIVERY_SCRIP
 assert.equal(presentModule.status, 0, `the preflight must accept an installed checkout: ${presentModule.stderr}`);
 rmSync(emptyRoot, { recursive: true, force: true });
 console.log('M6 XLSX module preflight refuses a bare checkout and accepts an installed one.');
+
+function runF45CleanupFixture(options) {
+  const fixtureDirectory = mkdtempSync(join(tmpdir(), 'tide-f45-cleanup-'));
+  const commandDirectory = join(fixtureDirectory, 'bin');
+  mkdirSync(commandDirectory);
+
+  const clusterState = join(fixtureDirectory, 'cluster.state');
+  const registryState = join(fixtureDirectory, 'registry.state');
+  const clusterDeleteState = join(fixtureDirectory, 'cluster-delete.state');
+  const registryDeleteState = join(fixtureDirectory, 'registry-delete.state');
+  const logs = {
+    k3d: join(fixtureDirectory, 'k3d.log'),
+    helm: join(fixtureDirectory, 'helm.log'),
+    kubectl: join(fixtureDirectory, 'kubectl.log'),
+    docker: join(fixtureDirectory, 'docker.log'),
+  };
+  for (const logPath of Object.values(logs)) writeFileSync(logPath, '');
+
+  const clusterPresent = options.clusterPresent ?? (options.kind === 'cluster' && options.resourcePresent);
+  const registryPresent = options.registryPresent ?? (options.kind === 'registry' && options.resourcePresent);
+  writeFileSync(clusterState, clusterPresent ? 'present\n' : 'absent\n');
+  writeFileSync(registryState, registryPresent ? 'present\n' : 'absent\n');
+  const clusterDeleteAction = options.kind === 'cluster' && options.deleteRemoves ? 'remove' : 'stay';
+  const registryDeleteAction = options.kind === 'registry' && options.deleteRemoves ? 'remove' : 'stay';
+  const clusterDeleteExit = options.clusterDeleteExit ?? (options.kind === 'cluster' ? (options.deleteExit ?? 0) : 0);
+  const registryDeleteExit = options.registryDeleteExit ?? (options.kind === 'registry' ? (options.deleteExit ?? 0) : 0);
+  writeFileSync(clusterDeleteState, clusterDeleteAction + ' ' + clusterDeleteExit + '\n');
+  writeFileSync(registryDeleteState, registryDeleteAction + ' ' + registryDeleteExit + '\n');
+
+  const environment = {
+    ...process.env,
+    PATH: commandDirectory + ':' + (process.env.PATH ?? ''),
+    TIDE_DELIVERY_TEST_LIBRARY_ONLY: '1',
+    TIDE_CLUSTER_NAME: 'tide-local',
+    TIDE_REGISTRY_NAME: 'tide-registry',
+    TIDE_KEEP_CLUSTER: '0',
+    TIDE_KEEP_IMAGES: '0',
+    DELIVERY_SCRIPT: deliveryScript,
+    F45_TEMP_DIR: join(fixtureDirectory, 'tmp'),
+    F45_KIND: options.kind ?? '',
+    F45_NAME: options.name ?? '',
+    F45_WAS_PRESENT: options.wasPresent ? '1' : '0',
+    F45_CLUSTER_STATE: clusterState,
+    F45_REGISTRY_STATE: registryState,
+    F45_CLUSTER_DELETE_STATE: clusterDeleteState,
+    F45_REGISTRY_DELETE_STATE: registryDeleteState,
+    F45_CLUSTER_LIST_NAME: options.kind === 'cluster' ? (options.listName ?? 'tide-local') : 'tide-local',
+    F45_REGISTRY_LIST_NAME: options.kind === 'registry' ? (options.listName ?? 'tide-registry') : 'tide-registry',
+    F45_K3D_LOG: logs.k3d,
+    F45_HELM_LOG: logs.helm,
+    F45_KUBECTL_LOG: logs.kubectl,
+    F45_DOCKER_LOG: logs.docker,
+  };
+
+  const k3dPath = join(commandDirectory, 'k3d');
+  writeFileSync(k3dPath, `#!/bin/sh
+set -eu
+printf '%s\\n' "$*" >> "$F45_K3D_LOG"
+case "$1:$2" in
+  cluster:list)
+    if [ "$(cat "$F45_CLUSTER_STATE")" = 'present' ]; then
+      printf '%s\\n' "$F45_CLUSTER_LIST_NAME"
+    fi
+    ;;
+  registry:list)
+    if [ "$(cat "$F45_REGISTRY_STATE")" = 'present' ]; then
+      printf '%s\\n' "$F45_REGISTRY_LIST_NAME"
+    fi
+    ;;
+  cluster:delete)
+    IFS=' ' read -r delete_action delete_exit < "$F45_CLUSTER_DELETE_STATE"
+    if [ "$delete_action" = 'remove' ]; then
+      printf '%s\\n' absent > "$F45_CLUSTER_STATE"
+    fi
+    exit "$delete_exit"
+    ;;
+  registry:delete)
+    IFS=' ' read -r delete_action delete_exit < "$F45_REGISTRY_DELETE_STATE"
+    if [ "$delete_action" = 'remove' ]; then
+      printf '%s\\n' absent > "$F45_REGISTRY_STATE"
+    fi
+    exit "$delete_exit"
+    ;;
+  *)
+    exit 64
+    ;;
+esac
+`);
+  chmodSync(k3dPath, 0o755);
+
+  for (const [command, logVariable] of [
+    ['helm', 'F45_HELM_LOG'],
+    ['kubectl', 'F45_KUBECTL_LOG'],
+    ['docker', 'F45_DOCKER_LOG'],
+  ]) {
+    const commandPath = join(commandDirectory, command);
+    writeFileSync(commandPath, '#!/bin/sh\nset -eu\nprintf "%s\\n" "$*" >> "$' + logVariable + '"\nexit 0\n');
+    chmodSync(commandPath, 0o755);
+  }
+
+  const result = spawnSync('bash', ['-c', `
+    source "$DELIVERY_SCRIPT"
+    set +e
+    rm -rf "$TMP_DIR"
+    TMP_DIR="$F45_TEMP_DIR"
+    mkdir -p "$TMP_DIR"
+    if [ "$F45_RUN_CLEANUP" = '1' ]; then
+      CLUSTER_WAS_PRESENT=0
+      REGISTRY_WAS_PRESENT=0
+      DELIVERY_TEST_REACHED_THE_END=1
+      true
+      cleanup
+    else
+      f45_dispose_owned "$F45_KIND" "$F45_NAME" "$F45_WAS_PRESENT"
+      fixture_status=$?
+      printf 'fixture-status=%s\\n' "$fixture_status"
+      exit "$fixture_status"
+    fi
+  `], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    timeout: 10_000,
+    env: { ...environment, F45_RUN_CLEANUP: options.runCleanup ? '1' : '0' },
+  });
+
+  try {
+    return {
+      ...result,
+      logs: Object.fromEntries(Object.entries(logs).map(([name, path]) => [name, readFileSync(path, 'utf8')])),
+    };
+  } finally {
+    rmSync(fixtureDirectory, { recursive: true, force: true });
+  }
+}
+
+const f45FixtureFailures = [];
+function f45Check(label, assertion) {
+  try {
+    assertion();
+  } catch (error) {
+    f45FixtureFailures.push(label + ': ' + error.message);
+  }
+}
+
+function f45AssertMarker(label, result, marker, expectedStream) {
+  const otherStream = expectedStream === 'stdout' ? 'stderr' : 'stdout';
+  f45Check(label + ' marker on ' + expectedStream, () => {
+    assert.ok(result[expectedStream].includes(marker), marker + ' missing from ' + expectedStream + '\nstdout:\n' + result.stdout + '\nstderr:\n' + result.stderr);
+  });
+  f45Check(label + ' marker absent from ' + otherStream, () => {
+    assert.ok(!result[otherStream].includes(marker), marker + ' unexpectedly appeared on ' + otherStream + '\n' + result[otherStream]);
+  });
+}
+
+function f45DeleteInvocationCount(result, kind, name) {
+  const expected = kind + ' delete ' + name;
+  return result.logs.k3d.split('\n').filter((invocation) => invocation === expected).length;
+}
+
+const f45Kinds = [
+  { kind: 'cluster', name: 'tide-local' },
+  { kind: 'registry', name: 'tide-registry', listName: 'k3d-tide-registry' },
+];
+const f45DirectCases = [
+  { id: 'K1', wasPresent: false, resourcePresent: false, deleteExit: 0, deleteRemoves: false, marker: 'NOT_CREATED', stream: 'stdout', deleteCalls: 0 },
+  { id: 'K2', wasPresent: false, resourcePresent: true, deleteExit: 0, deleteRemoves: true, marker: 'DELETED', stream: 'stdout', deleteCalls: 1 },
+  { id: 'K3', wasPresent: false, resourcePresent: true, deleteExit: 1, deleteRemoves: false, marker: 'FAILED', stream: 'stderr', deleteCalls: 1 },
+  { id: 'K4', wasPresent: false, resourcePresent: true, deleteExit: 0, deleteRemoves: false, marker: 'FAILED', stream: 'stderr', deleteCalls: 1 },
+  { id: 'K5', wasPresent: true, resourcePresent: true, deleteExit: 1, deleteRemoves: false, marker: 'SKIPPED_PREEXISTING', stream: 'stdout', deleteCalls: 0 },
+  { id: 'K6', wasPresent: false, resourcePresent: true, deleteExit: 1, deleteRemoves: true, marker: 'DELETED', stream: 'stdout', deleteCalls: 1 },
+];
+
+for (const kindFixture of f45Kinds) {
+  for (const fixture of f45DirectCases) {
+    const label = fixture.id + ' ' + kindFixture.kind;
+    const result = runF45CleanupFixture({
+      ...fixture,
+      kind: kindFixture.kind,
+      name: kindFixture.name,
+      listName: kindFixture.listName,
+    });
+    const marker = 'F45_' + kindFixture.kind.toUpperCase() + '_DELETE=' + fixture.marker + ' name=' + kindFixture.name;
+    f45Check(label + ' exits 0', () => assert.equal(result.status, 0, result.stderr));
+    f45AssertMarker(label, result, marker, fixture.stream);
+    f45Check(label + ' delete invocation count', () => {
+      assert.equal(f45DeleteInvocationCount(result, kindFixture.kind, kindFixture.name), fixture.deleteCalls, result.logs.k3d);
+    });
+    if (fixture.id === 'K1') {
+      f45Check(label + ' has no FAILED text on stderr', () => assert.doesNotMatch(result.stderr, /FAILED/u));
+    }
+  }
+}
+
+const f45Cleanup = runF45CleanupFixture({
+  runCleanup: true,
+  clusterPresent: false,
+  registryPresent: false,
+  clusterDeleteExit: 0,
+  registryDeleteExit: 1,
+});
+f45Check('K7 cleanup exits 0 with its success witness', () => assert.equal(f45Cleanup.status, 0, f45Cleanup.stderr));
+f45AssertMarker('K7 cluster', f45Cleanup, 'F45_CLUSTER_DELETE=NOT_CREATED name=tide-local', 'stdout');
+f45AssertMarker('K7 registry', f45Cleanup, 'F45_REGISTRY_DELETE=NOT_CREATED name=tide-registry', 'stdout');
+f45Check('K7 invokes no k3d delete', () => {
+  assert.ok(f45Cleanup.logs.k3d.split('\n').every((invocation) => !invocation.includes(' delete ')), f45Cleanup.logs.k3d);
+});
+for (const command of ['k3d', 'helm', 'kubectl', 'docker']) {
+  f45Check('K7 uses the fake ' + command + ' command', () => {
+    assert.notEqual(f45Cleanup.logs[command].trim(), '', command + ' fake was not called');
+  });
+}
+
+if (f45FixtureFailures.length > 0) {
+  assert.fail('F45 cleanup fixture failures:\n' + f45FixtureFailures.map((failure) => '- ' + failure).join('\n'));
+}
+console.log('F45 cleanup fixtures K1-K7 passed for both resource kinds where required.');
 
 // F65 — four separate 401s in this script have been diagnosed by hand, each
 // time by decoding a token and subtracting. The reporter that makes the
