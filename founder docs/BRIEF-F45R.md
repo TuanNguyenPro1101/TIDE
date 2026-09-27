@@ -1,16 +1,28 @@
 # BRIEF-F45R — the delivery test's cleanup says "not created" instead of "FAILED" or "DELETED" for a cluster or registry it never made
 
-**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
+**Version 3.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
 run through `tools/agent/codex-run.sh`. This is also the pilot round of
 `founder docs/SPEC-AGENT-CLI-2026-09-27.md` §6.
 
 ## Revision
+
+**v3.** Two second-review faults fixed inline (below). The rule is unchanged.
 
 **v2.** Four review faults fixed (below). The rule is unchanged.
 
 **v1.** Citations measured at `6723715` on `main`. Your base is the later
 planning commit that adds this brief; nothing else is in flight. Record your
 base SHA.
+
+## Changed from v2
+
+- **K7 added — the seam.** K1–K6 call the helper directly, so a correct helper
+  that `cleanup()` never calls would pass them all while the delivery path kept
+  printing the false markers. K7 runs `cleanup()` itself, with every command it
+  reaches faked.
+- The first red run is a **missing-function** red, not a behaviour red — the
+  helper does not exist yet. That is expected; the behaviour proof is the break
+  list after implementation.
 
 ## Changed from v1
 
@@ -96,6 +108,15 @@ commands first on `PATH` (`createFakeCommands`, `:191`). Follow it. Add a fake
 from state files, and which logs every invocation. Call the helper directly —
 **not** `cleanup()`, which would reach `helm` and `kubectl`.
 
+K7 is the one exception to "call the helper directly": it runs `cleanup()`
+itself, in a subshell (it ends with `exit`), with fake `helm`, `kubectl`,
+`docker` and `k3d` first on `PATH`, `status` 0, `DELIVERY_TEST_REACHED_THE_END=1`
+and a scratch `TMP_DIR`; both resources absent. It asserts both `NOT_CREATED`
+lines, no `k3d … delete` invocation, and that no real `helm`/`kubectl` could have
+run (the fakes log every call; assert they were called). Check that
+`f63_release_holder` is harmless in library mode before relying on it; if it is
+not, that is a ruling, not a stop.
+
 Each fixture asserts the marker **and** the stream **and** whether a delete was
 invoked:
 
@@ -107,6 +128,7 @@ invoked:
 | K4 | was_present=0, present; delete **exits 0** and it stays | `FAILED` on stderr — the exit-code lie, from the other side |
 | K5 | was_present=1 | `SKIPPED_PREEXISTING`; no `delete` invoked |
 | K6 | was_present=0, present; delete **exits 1** but it is gone afterwards | `DELETED` on stdout — the exit-code lie, from the first side |
+| K7 | `cleanup()` itself, both absent, both was_present=0 | `F45_CLUSTER_DELETE=NOT_CREATED` and `F45_REGISTRY_DELETE=NOT_CREATED`; no delete invoked |
 
 Run K1–K4 and K6 for **both** kinds; the defect had two faces (cluster `DELETED`,
 registry `FAILED`) and one kind alone cannot show both. K5 once per kind.
@@ -118,7 +140,8 @@ one fixture so the helper is proven through the same matcher the script uses.
 For every fixture, write down the wrong implementation it rejects, break the
 source on purpose, watch it go red, restore it. Minimum breaks to show:
 decide `DELETED` from the exit code again (K4 and K6 red); drop the existence check
-before delete (K1 red); print `FAILED` on stdout (K3 red).
+before delete (K1 red); print `FAILED` on stdout (K3 red); restore the old inline block in `cleanup()`
+while keeping the helper (K7 red).
 
 ## Out of scope — do not touch
 
