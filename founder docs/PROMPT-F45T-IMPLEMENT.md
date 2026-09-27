@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-F45T.md`, **version 2**, from its planning commit.
+Implement `founder docs/BRIEF-F45T.md`, **version 3**, from its planning commit.
 
 Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
 through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
@@ -13,7 +13,7 @@ Read `AGENTS.md`, then the brief in full, then every line of source it cites.
 Verify each citation against your worktree; if one is stale in a way that
 changes the work, stop and say so rather than translating it silently.
 
-Follow test-first: write the fixtures T1–T8 (with T5b, T7a, T7b) and run them against the unchanged
+Follow test-first: write the fixtures T1–T10 (with T5b, T6b, T6c, T7a–T7d, T8b) and run them against the unchanged
 script; record which go red and why (a missing function is an expected red that
 proves nothing about behaviour). Then change the script. Keep F45R's K1–K7
 green throughout. Afterwards, for each break the brief lists, break the source
@@ -40,7 +40,7 @@ in it, in this order:
 
 1. Base SHA and the commit SHAs you made.
 2. What changed, file by file, one or two lines each.
-3. Each fixture (T1–T8) with the wrong implementation it rejects.
+3. Each fixture (T1–T10 and their lettered siblings) with the wrong implementation it rejects.
 4. Each deliberate break, the fixture that went red, and that it went green
    again after restoring.
 5. Every ruling.

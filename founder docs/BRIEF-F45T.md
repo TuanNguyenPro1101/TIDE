@@ -1,9 +1,12 @@
 # BRIEF-F45T — the delivery test's cleanup finishes in bounded time when Docker hangs, and never reads "could not list" as "not there"
 
-**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
+**Version 3.** Implementation round. Target model: **luna** (`gpt-6-luna`, effort max),
 run through `tools/agent/codex-run.sh`.
 
 ## Revision
+
+**v3.** Five second-review faults fixed inline (below). Four were one shape: a
+fixture proved the helper, not the call site.
 
 **v2.** Four review faults fixed (below). One of them changes the verdict rule:
 §6 is new and is the orchestrator's decision, not yours to revisit.
@@ -11,6 +14,20 @@ run through `tools/agent/codex-run.sh`.
 **v1.** Citations measured at `518bb17` on `main`, which contains F45R
 (`6dcbcce`). Your base is the later planning commit that adds this brief;
 nothing else is in flight. Record your base SHA.
+
+## Changed from v2
+
+- **Call sites, not only helpers.** T7c/T7d hang `docker network rm` and
+  `docker image rm` inside `cleanup()` itself with every earlier call
+  answering. T9 runs the start-up check and then `cleanup()` in one shell with
+  both resources present, so the flags the check sets are the flags cleanup
+  reads. T10 asserts statically that the script's top level calls the start-up
+  function before `trap cleanup EXIT` and assigns `*_WAS_PRESENT` nowhere else.
+- **T6b/T6c:** start-up with both present (registry listed as `k3d-tide-registry`)
+  and mixed — the green sides that T6 alone left open.
+- **T8b:** a full `cleanup()` whose delete leaves the cluster present — the
+  `FAILED` half of §6.
+- **Scope:** the verdict block in `cleanup()` is in scope for §6.
 
 ## Changed from v1
 
@@ -159,6 +176,13 @@ mode (exit 1, nothing on stdout).
 | T7a | the bounded helper around `docker network rm`, fake `docker` hangs | returns within 10 s with the timeout status; the hanging pid is dead |
 | T7b | the same for `docker image rm -f` | same |
 | T8 | `cleanup()` with `status=0`, `DELIVERY_TEST_REACHED_THE_END=1`, `cluster list` hangs | exits **1**; §6's line on stderr; **no** `completed and cleaned up` |
+| T8b | `cleanup()`, `status=0`, reached the end, cluster present (was_present=0), `cluster delete` exits 0 and it stays | `FAILED` marker; exits **1**; §6's line; no success line |
+| T7c | `cleanup()`, k3d answers (both absent), `docker network rm` hangs | completes within 10 s; the hung-Docker message; the hanging pid dead; exits 1 (§6) |
+| T7d | `cleanup()`, k3d and `docker network rm` answer, `docker image rm` hangs | same |
+| T6b | start-up check, both present, registry listed as `k3d-tide-registry` | zero; both `*_WAS_PRESENT=1` |
+| T6c | start-up check, cluster absent, registry present | zero; `CLUSTER_WAS_PRESENT=0`, `REGISTRY_WAS_PRESENT=1` — then the existing "cluster without registry" refusal (`:9061-9064`) does **not** fire, since that refusal is for the opposite mix |
+| T9 | start-up check, then `cleanup()` in the **same** shell, both present, `status=0`, reached the end | both `SKIPPED_PREEXISTING`; no `k3d … delete` in the fake log; exits 0 |
+| T10 | static, over `deploy/delivery-test.sh` text | the top level calls the start-up function after the `LIBRARY_ONLY` return and before `trap cleanup EXIT`; no top-level line assigns `CLUSTER_WAS_PRESENT=1` or `REGISTRY_WAS_PRESENT=1` outside it (precedent for a static check over the script: `assertM6DeliveryLegs`, `check-delivery-test.mjs:89`) |
 
 For every fixture, write down the wrong implementation it rejects, break the
 source on purpose, watch it go red, restore it. Minimum breaks: remove the bound
@@ -174,7 +198,8 @@ verdict (T8 red).
 `deploy/cluster-setup.sh`; `.github/workflows/`; every fixture outside the F45
 cleanup group; any other part of `deploy/delivery-test.sh` beyond the existence
 functions, the start-up check, `f45_dispose_owned`, the Docker calls in
-`cleanup()`, the new helper and its limit globals. No danger zone is involved.
+`cleanup()`, the verdict block at the end of `cleanup()` (for §6 only), the new
+helper and its limit globals. No danger zone is involved.
 
 ## Acceptance
 
