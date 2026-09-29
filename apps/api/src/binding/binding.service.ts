@@ -741,10 +741,10 @@ export class BindingService {
           tenantId: version.tenantId,
         });
       } else {
-        if (!transaction.copyNearestPredecessorWorkflowRoute) {
-          throw new Error('The binding repository cannot copy a predecessor workflow route.');
+        if (!transaction.ensureWorkflowRoute) {
+          throw new Error('The binding repository cannot ensure a workflow route.');
         }
-        await transaction.copyNearestPredecessorWorkflowRoute({
+        await transaction.ensureWorkflowRoute({
           targetTvId: input.tvId,
           tenantId: version.tenantId,
         });

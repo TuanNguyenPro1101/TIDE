@@ -3,15 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SEED_IDS } from '@tide/db';
+import { createCalcEngine } from '@tide/calc-engine';
+import { publishTemplateRequestSchema } from '@tide/shared';
 
 import { InMemoryWorkbookFileStore } from '../src/binding/file-store';
 import { PostgresBindingRepository } from '../src/data/binding.repository';
 import { PostgresIssuanceRepository } from '../src/data/issuance.repository';
+import { PostgresSubmissionRepository } from '../src/data/submission.repository';
 import { PostgresTemplateAuthoringRepository } from '../src/data/template-authoring.repository';
 import { publishDemoWorkbook } from '../src/demo/publish';
 import { RequestContextProvider } from '../src/http/request-context';
 import { IssuanceApplicationService } from '../src/issuance/application.service';
 import { IssuanceError } from '../src/issuance/issuance.errors';
+import { SubmissionCommitService } from '../src/submission/commit.service';
 import { TemplateAuthoringApplicationService } from '../src/template-publish/authoring.service';
 import { TemplatePublishApplicationService } from '../src/template-publish/application.service';
 import type { TestDatabase } from './support/test-database';
@@ -54,6 +58,7 @@ type RouteStep = {
 
 type StoredRouteStep = {
   readonly route_id: string;
+  readonly tenant_id: string;
   readonly step_no: number;
   readonly role_code: string;
   readonly sla_hours: number;
@@ -65,13 +70,23 @@ async function readRoute(
   tvId: string,
 ): Promise<readonly StoredRouteStep[]> {
   const result = await sql<StoredRouteStep>`
-    SELECT route_id::text AS route_id, step_no, role_code, sla_hours, is_final
+    SELECT route_id::text AS route_id, tenant_id::text AS tenant_id,
+           step_no, role_code, sla_hours, is_final
       FROM workflow_route
      WHERE tenant_id = ${SEED_IDS.tenant}::uuid
        AND tv_id = ${tvId}::uuid
      ORDER BY step_no
   `.execute(database);
   return result.rows;
+}
+
+async function readTenantRouteIds(database: TestDatabase['database']): Promise<readonly string[]> {
+  const result = await sql<{ readonly route_id: string }>`
+    SELECT route_id::text AS route_id
+      FROM workflow_route
+     WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+  `.execute(database);
+  return result.rows.map((row) => row.route_id);
 }
 
 async function replaceRoute(
@@ -110,6 +125,71 @@ function routeShape(rows: readonly StoredRouteStep[]) {
     sla_hours,
     is_final,
   }));
+}
+
+const DR1_TEMPLATE_CODE = 'DR1_BRAND_NEW';
+const DR1_UNIT_PREPARER = { userId: 'dr1-unit-a-preparer', entityId: SEED_IDS.unitA } as const;
+const DR1_UNIT_APPROVER = { userId: 'dr1-unit-a-approver', entityId: SEED_IDS.unitA } as const;
+const DR1_UNIT_AUTHORIZATION = { roleCode: 'UNIT_APPROVER' } as const;
+
+function dr1TemplateDocument() {
+  return publishTemplateRequestSchema.parse({
+    sheets: [{
+      name: DR1_TEMPLATE_CODE,
+      cells: [{ addr: { sheet: DR1_TEMPLATE_CODE, row: 0, col: 0 }, value: null }],
+    }],
+    bindings: [{
+      sheetName: DR1_TEMPLATE_CODE,
+      cellRef: 'A1',
+      direction: 'WRITE',
+      indicatorId: SEED_IDS.indicators.cashReceipts,
+      dimTupleId: SEED_IDS.emptyTuple,
+      periodOffset: 0,
+      entityScope: 'SELF',
+      inputMode: 'INPUT_ONLY',
+      sourceType: 'INPUT',
+      componentKey: 'receipts',
+      currencyCode: 'VND',
+    }],
+    bands: [],
+  });
+}
+
+async function createAndIssueBrandNewTemplate(
+  testDatabase: TestDatabase,
+  fileStore: InMemoryWorkbookFileStore,
+  publisher: TemplatePublishApplicationService,
+) {
+  const authoring = new TemplateAuthoringApplicationService(
+    parentContext(),
+    new PostgresTemplateAuthoringRepository(testDatabase.database),
+    fileStore,
+  );
+  const created = await authoring.createTemplate({
+    code: DR1_TEMPLATE_CODE,
+    name: 'DR1 brand-new template',
+  });
+  expect(await readRoute(testDatabase.database, created.tvId)).toEqual([]);
+
+  const published = await publisher.publish(created.tvId, dr1TemplateDocument());
+  expect(published.status).toBe('PUBLISHED');
+
+  let issued: Awaited<ReturnType<IssuanceApplicationService['issue']>>;
+  try {
+    issued = await issuanceService(testDatabase.database).issue({
+      tvId: created.tvId,
+      periodId: SEED_IDS.months[0]!,
+      scenarioId: SEED_IDS.scenarioPlan,
+      hvId: SEED_IDS.hierarchy,
+      entityId: SEED_IDS.unitA,
+    });
+  } catch (error) {
+    if (error instanceof IssuanceError) {
+      throw new Error(`DR1 expected successful issuance; got ${error.code}`);
+    }
+    throw error;
+  }
+  return { created, issued };
 }
 
 describe('workflow route copying when publishing a template version', () => {
@@ -155,7 +235,7 @@ describe('workflow route copying when publishing a template version', () => {
     ]);
   });
 
-  it('R1: copies every step from the nearest route-bearing version', async () => {
+  it('D4 (R1): copies every step from the nearest route-bearing version, not the default', async () => {
     const sourceRoute = await replaceRoute(testDatabase.database, SEED_IDS.templateVersion, [
       { stepNo: 1, roleCode: 'UNIT_APPROVER', slaHours: 72, isFinal: false },
       { stepNo: 2, roleCode: 'PARENT_APPROVER', slaHours: 24, isFinal: true },
@@ -262,50 +342,82 @@ describe('workflow route copying when publishing a template version', () => {
     expect(targetRoute[0]?.route_id).not.toBe(sourceRoute[0]?.route_id);
   });
 
-  it('R4: publishes without inventing a route when no predecessor has one', async () => {
+  it('R4: publishes with the default route when no predecessor has one', async () => {
     await replaceRoute(testDatabase.database, SEED_IDS.templateVersion, []);
+    const existingRouteIds = await readTenantRouteIds(testDatabase.database);
     const created = await publisher.createVersion(SEED_IDS.template, {
       sourceVersionId: SEED_IDS.templateVersion,
     });
 
     const published = await publisher.publish(created.tvId, created.document);
     expect(published.status).toBe('PUBLISHED');
-    expect(await readRoute(testDatabase.database, created.tvId)).toEqual([]);
+    const targetRoute = await readRoute(testDatabase.database, created.tvId);
+    expect(routeShape(targetRoute)).toEqual([
+      { step_no: 1, role_code: 'UNIT_APPROVER', sla_hours: 48, is_final: true },
+    ]);
+    expect(targetRoute).toHaveLength(1);
+    expect(targetRoute[0]?.tenant_id).toBe(SEED_IDS.tenant);
+    expect(existingRouteIds).not.toContain(targetRoute[0]?.route_id);
   });
 
-  it('rejects a route-copy request whose tenant differs from the repository tenant', async () => {
+  it('rejects a workflow-route ensure request whose tenant differs from the repository tenant', async () => {
     const repository = PostgresBindingRepository.fromDatabase(testDatabase.database, SEED_IDS.tenant);
     await expect(repository.withTransaction(async (transaction) => {
-      if (!transaction.copyNearestPredecessorWorkflowRoute) {
-        throw new Error('The binding repository cannot copy a predecessor workflow route.');
+      if (!transaction.ensureWorkflowRoute) {
+        throw new Error('The binding repository cannot ensure a workflow route.');
       }
-      await transaction.copyNearestPredecessorWorkflowRoute({
+      await transaction.ensureWorkflowRoute({
         targetTvId: SEED_IDS.templateVersion,
         tenantId: '00000000-0000-4000-8000-00000000e901',
       });
-    })).rejects.toThrow('Predecessor workflow route copy must use the repository tenant.');
+    })).rejects.toThrow('Workflow route ensure must use the repository tenant.');
   });
 
-  it('confirms a brand-new catalogue template publishes without a route and cannot be issued', async () => {
-    const authoring = new TemplateAuthoringApplicationService(
-      parentContext(),
-      new PostgresTemplateAuthoringRepository(testDatabase.database),
-      fileStore,
-    );
-    const created = await authoring.createTemplate({
-      code: 'SR1_BRAND_NEW',
-      name: 'SR1 brand-new template',
-    });
-    const published = await publisher.publish(created.tvId, created.document);
+  it('D1: a brand-new catalogue template issues with a 48-working-hour deadline', async () => {
+    const { issued } = await createAndIssueBrandNewTemplate(testDatabase, fileStore, publisher);
 
-    expect(published.status).toBe('PUBLISHED');
-    expect(await readRoute(testDatabase.database, created.tvId)).toEqual([]);
-    await expect(issuanceService(testDatabase.database).issue({
-      tvId: created.tvId,
-      periodId: SEED_IDS.months[0]!,
-      scenarioId: SEED_IDS.scenarioPlan,
-      hvId: SEED_IDS.hierarchy,
+    expect(issued.issued).toHaveLength(1);
+    expect(issued.issued[0]).toMatchObject({
+      kind: 'UNIT',
       entityId: SEED_IDS.unitA,
-    })).rejects.toMatchObject({ code: 'ISSUANCE_NOT_FOUND' });
+      state: 'DRAFT',
+      dueAt: '2026-01-09T04:00:00.000Z',
+    });
   });
+
+  it('D2: the brand-new template reaches APPROVED under the default final route', async () => {
+    const { issued } = await createAndIssueBrandNewTemplate(testDatabase, fileStore, publisher);
+    expect(issued.issued).toHaveLength(1);
+    const submissionId = issued.issued[0]!.submissionId;
+    const submissionRepository = new PostgresSubmissionRepository(testDatabase.database, SEED_IDS.tenant);
+    const commitService = new SubmissionCommitService(submissionRepository, fileStore, createCalcEngine);
+
+    await submissionRepository.withTransaction((transaction) => transaction.patchDraftCells({
+      submissionId,
+      actor: DR1_UNIT_PREPARER,
+      cells: [{
+        sheetName: DR1_TEMPLATE_CODE,
+        cellRef: 'A1',
+        rawValue: '250',
+        valueType: 'NUMBER',
+        reason: null,
+      }],
+    }));
+    await commitService.submit(submissionId, DR1_UNIT_PREPARER);
+    await commitService.transition(
+      submissionId,
+      DR1_UNIT_APPROVER,
+      'UNDER_REVIEW',
+      DR1_UNIT_AUTHORIZATION,
+    );
+    await commitService.approve(submissionId, DR1_UNIT_APPROVER, DR1_UNIT_AUTHORIZATION);
+
+    const submission = await testDatabase.database.selectFrom('submission')
+      .select('state')
+      .where('tenant_id', '=', SEED_IDS.tenant)
+      .where('submission_id', '=', submissionId)
+      .executeTakeFirstOrThrow();
+    expect(submission.state).toBe('APPROVED');
+  });
+
 });

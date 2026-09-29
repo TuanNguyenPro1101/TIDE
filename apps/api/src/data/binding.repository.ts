@@ -1229,12 +1229,12 @@ export class PostgresBindingRepository implements BindingRepository {
     `.execute(this.db);
   }
 
-  async copyNearestPredecessorWorkflowRoute(input: {
+  async ensureWorkflowRoute(input: {
     readonly targetTvId: string;
     readonly tenantId: string;
   }): Promise<void> {
     if (this.tenantId !== input.tenantId) {
-      throw new Error('Predecessor workflow route copy must use the repository tenant.');
+      throw new Error('Workflow route ensure must use the repository tenant.');
     }
     const target = await this.db
       .selectFrom('template_version')
@@ -1273,7 +1273,28 @@ export class PostgresBindingRepository implements BindingRepository {
        LIMIT 1
     `.execute(this.db);
     const predecessorTvId = predecessor.rows[0]?.tv_id;
-    if (!predecessorTvId) return;
+    if (!predecessorTvId) {
+      const DEFAULT_WORKFLOW_ROUTE = {
+        stepNo: 1,
+        roleCode: 'UNIT_APPROVER',
+        slaHours: 48,
+        isFinal: true,
+      } as const;
+      await sql`
+        INSERT INTO workflow_route (
+          route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final
+        ) VALUES (
+          ${randomUUID()}::uuid,
+          ${input.tenantId}::uuid,
+          ${input.targetTvId}::uuid,
+          ${DEFAULT_WORKFLOW_ROUTE.stepNo},
+          ${DEFAULT_WORKFLOW_ROUTE.roleCode},
+          ${DEFAULT_WORKFLOW_ROUTE.slaHours},
+          ${DEFAULT_WORKFLOW_ROUTE.isFinal}
+        )
+      `.execute(this.db);
+      return;
+    }
 
     const predecessorRoutes = await sql<{
       readonly step_no: number;
