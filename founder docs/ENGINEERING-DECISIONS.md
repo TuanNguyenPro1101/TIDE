@@ -1368,3 +1368,41 @@ ngày nghỉ đều đã biết — hiện là **31/01/2027**, vì Tết Đinh M
 (`submission.repository.ts:1688`) và `valid_from` ở `:2070` vẫn theo múi giờ
 phiên — cùng loại lỗi, nằm trong vùng nguy hiểm D7, chưa sửa. Khi PTSC trả lời
 phần B, lịch 2026–2027 có thể phải chỉnh theo thông báo nội bộ của họ.
+
+### D78 — hạn nộp đăng ký mục tiêu: cuối quý đang chạy, không sớm hơn 31/3, không muộn hơn 31/12
+
+**Bối cảnh (UAT 29/09/2026, G1):** mọi phiếu đăng ký mục tiêu 2026 trong demo có
+hạn **09/01/2026 11:00** — đường "ngày đầu kỳ + SLA 48 giờ làm việc" áp cho kỳ
+YEAR. Ban ATCL cần: bản đăng ký đầu năm hạn **31/3**; bản đăng ký bổ sung hạn
+**cuối quý đang chạy** (founder, 29/09/2026).
+
+**Quyết định:** với phiên bản thuộc template mã `OBJECTIVE_REGISTER` (cùng cách
+nhận diện đã dùng ở `objective-result.repository.ts` và `binding.repository.ts`),
+hạn là **23:59:59 Asia/Ho_Chi_Minh** của
+
+`LEAST(GREATEST(ngày cuối quý chứa hôm nay, 31/3/Y), 31/12/Y)`
+
+trong đó *hôm nay* là ngày Hà Nội của thời điểm phát hành và *Y* là năm của
+`start_date` kỳ đăng ký. Hai quy tắc của founder là **một** công thức: mọi ngày
+trong quý 1 có cuối quý là 31/3, nên "đầu năm hạn 31/3" và "bổ sung hạn cuối
+quý" trùng nhau từ 1/1 đến 31/3. Không lùi theo cuối tuần hay ngày nghỉ, giống
+D75. Lịch làm việc phải phủ từ `start_date` đến ngày hạn, nếu không
+`CALENDAR_UNAVAILABLE`. Nhánh D75 (phiên bản có phạm vi phát hành) đứng trước;
+mọi phiên bản khác giữ "đầu kỳ + SLA". Phiếu đã phát hành và phiếu nạp từ dữ liệu
+cũ giữ nguyên `due_at`.
+
+**Vì sao chặn 31/12/Y:** không có trần, đăng ký 2026 phát hành trong 2027 sẽ
+đòi hạn 31/3/2027, vượt lịch (D77) và làm demo, CI cùng mọi fixture phát hành
+đăng ký 2026 đỏ từ ngày 01/01/2027 — một quả mìn hẹn giờ theo đồng hồ. Có trần,
+phiếu đó phát hành với hạn 31/12/Y, tức **đã quá hạn** ngay khi phát hành — nói
+đúng sự thật là nộp trễ.
+
+**Vì sao nhận diện bằng mã template:** cột `due_rule` là dạng tổng quát (xem
+phần "vì sao không thêm cột" của D75), nhưng cần migration cho một biểu mẫu. Mã
+`OBJECTIVE_REGISTER` đã là khoá nghiệp vụ ở hai repository.
+
+**Giá phải trả:** phát hành cuối quý cho hạn rất ngắn — phát hành 30/9 lúc 23:00
+thì còn 59 phút; người phát hành phải biết. Đăng ký 2027 không phát hành được
+cho tới khi lịch phủ 31/3/2027 (chờ Tết Đinh Mùi chính thức, D77). Nhánh thứ ba
+cùng dạng "nhận diện theo loại biểu mẫu" — khi có loại thứ ba cần hạn riêng, cả
+hai nhánh chuyển thành cột.
