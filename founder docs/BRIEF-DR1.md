@@ -16,6 +16,11 @@ unchanged.
 planning commit that adds this brief and D79; nothing else is in flight.
 Record your base SHA.
 
+## Changed from v1
+
+- The out-of-scope list now permits the D3 break's temporary edit to
+  `template-authoring.repository.ts`, restored before committing.
+
 ## Why
 
 A template created in the catalogue (`TemplateAuthoringApplicationService.createTemplate`,
