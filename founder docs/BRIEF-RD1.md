@@ -1,17 +1,30 @@
 # BRIEF-RD1 — an objective register is due at the end of the running quarter, never before 31 March nor after 31 December of its year
 
-**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`,
+**Version 3.** Implementation round. Target model: **luna** (`gpt-6-luna`,
 effort max), run through `tools/agent/codex-run.sh`. Danger zone:
 `apps/api/src/data/` (`AGENTS.md` › Danger zones) — the orchestrator reviews
 every line.
 
 ## Revision
 
+**v3.** Two second-review faults fixed inline (below). The rule is unchanged.
+
 **v2.** Six review faults fixed (below). The rule is unchanged.
 
 **v1.** Citations measured at `21c41ae` on `main`. Your base is the later
 planning commit that adds this brief and D78; nothing else is in flight.
 Record your base SHA.
+
+## Changed from v2
+
+- **R11 added** — an interior calendar gap under the register branch. R7 only
+  tests a due date past the calendar's end, so a check of the due date alone
+  would have passed.
+- **Direct register callers named**: `objective-register-projection.integration.test.ts:90`,
+  `objective-register-submit.integration.test.ts:52`,
+  `objective-register-review.integration.test.ts:55` call
+  `PostgresIssuanceRepository.issue` directly on the 2026 register. Add
+  `now: new Date()` there too.
 
 ## Changed from v1
 
@@ -130,6 +143,7 @@ ends 2027-01-31 (D77). 23:59:59 Hanoi is 16:59:59Z on the same date.
 | R7 | register | 2027 | `2026-12-15T03:00:00Z` | 15 Dec | `CALENDAR_UNAVAILABLE`, and zero `submission` rows for that version afterwards |
 | R8 | **not** a register (another code), unscoped, SLA 48 | 2026 | `2026-08-15T03:00:00Z` | — | `2026-01-09T04:00:00.000Z` (period start + 48 h; the same literal as `working-calendar.zone.integration.test.ts:69-76`) |
 | R9 | scoped result report (precedent file's Q1 shape) | Q1 2026 | `2026-08-15T03:00:00Z` | — | `2026-04-30T16:59:59.000Z` (D75, unchanged by `now`) |
+| R11 | register, unscoped | 2026 | `2026-08-15T03:00:00Z` | 15 Aug | with **2026-05-14** (a Thursday — confirm it is a seeded working day) removed from `working_calendar` — outside the SLA window (ends 2026-01-09) and outside `today..due` (2026-08-15..2026-09-30), so only a `start_date..due` check sees it (the precedent's gap fixture, `issuance.result-deadline.integration.test.ts:178` onward, then restored): `CALENDAR_UNAVAILABLE`, zero submissions inserted |
 | R10 | **scoped** version under the `OBJECTIVE_REGISTER` template (scope row attached before publish, as the precedent's helper does) | Q1 2026, `entityId` = the scope's entity | `2026-08-15T03:00:00Z` | — | `2026-04-30T16:59:59.000Z` — D75 wins over the register code |
 
 What each rejects — keep this list in your handback, with the break you ran:
@@ -139,7 +153,8 @@ What each rejects — keep this list in your handback, with the break you ran:
 - R3/R4: wrong quarter arithmetic (e.g. `+ 2 months`) → red.
 - R5/R6: *Y* taken from `now` instead of the period → red; removing the
   `LEAST(…, Y-12-31)` cap → R6 red (and it would need 2027-03-31 coverage).
-- R7: dropping the coverage check → red; and it proves nothing half-written
+- R7: dropping the coverage check → red; R11: checking only the due date's
+  own row → red; and it proves nothing half-written
   survives the refusal.
 - R8: keying the branch on "unscoped" instead of on the register code → red.
 - R9: letting `now` leak into D75 → red.
