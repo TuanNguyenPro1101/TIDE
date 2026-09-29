@@ -484,6 +484,12 @@ server vẫn phải đi qua delivery witness của F58.
     gán.
 40. Bấm **`Phát hành`**. Trạng thái phải chuyển **`Đã phát hành · chỉ xem`**.
 
+**Đã biết, chưa sửa (SR1, 29/09/2026):** một mẫu biểu **tạo mới hoàn toàn** ở
+bước này **chưa có quy trình duyệt**, nên **`Phát hành kỳ`** sẽ báo lỗi
+`ISSUANCE_NOT_FOUND`. Đang chờ founder quyết quy trình mặc định. Phiên bản thứ
+hai trở đi của một mẫu biểu đã có quy trình thì phát hành kỳ được — nó kế thừa
+quy trình của phiên bản trước.
+
 **Đây là câu trả lời cho “hệ thống này có phải hai biểu mẫu đóng cứng không”.**
 Chỉ tiêu thì không tạo được trên màn hình, và đó là chủ ý: chỉ tiêu là hệ thống
 tài khoản của tập đoàn, có quản trị — một *biểu mẫu* mới mất vài phút và không
@@ -766,6 +772,11 @@ projection, and revision refusal still require one uninterrupted browser walk
 after R2 is accepted; do not mark them PASS from service tests.
 
 1. Sign in as `unit-a-preparer-demo` and open **Đăng ký mục tiêu** for `2026`.
+   **Deadline (D78, RD1, 2026-09-29):** the register's *hạn* is 23:59:59 on the
+   last day of the quarter that was running, in Hanoi time, when the demo
+   issued it: never before **31/03/2026** and never after **31/12/2026**.
+   Issued by `demo-up.sh` on 29/09/2026 it reads **`30/09/2026`**; from 01/10 it
+   reads **`31/12/2026`**. The old **`09/01/2026`** is a regression.
    Row 1 has exactly these **nine** read-only headings: B *Mã mục tiêu*; C *Ban
    đầu mối*; D *Mục tiêu cấp 1*; E *Mục tiêu cấp 2*; F *Mục tiêu cấp 3*; G
    *Liên kết mục tiêu cấp trên*; H *Chỉ số đo lường*; I *Chi tiết*; J *Chỉ
@@ -813,12 +824,41 @@ after R2 is accepted; do not mark them PASS from service tests.
    Expect exactly the filled rows, with their exact `(code, measure)` business
    keys and exact owner/detail/target text. No blank row may appear.
 8. As `parent-demo`, ask to create a revision of that approved register. The
-   operation is refused and renders exactly **`Chưa hỗ trợ mở phiên bản mới cho
-   hồ sơ đăng ký mục tiêu.`** The approved submission stays current and no
+   operation is refused and renders exactly **`Hồ sơ đăng ký mục tiêu đã duyệt
+   không mở lại được. Để bổ sung mục tiêu, phát hành phiên bản mới của biểu mẫu
+   đăng ký cho riêng đơn vị này (Mẫu biểu → Tạo phiên bản mới → Phát hành →
+   Phát hành kỳ → chọn đơn vị).`** (SR1, 2026-09-29; the old text was *Chưa hỗ
+   trợ mở phiên bản mới…*). The approved submission stays current and no
    successor appears. Cash-flow revision remains supported; this refusal is
    register-specific.
 9. **Dòng tiền** and **Kế hoạch nợ** are unchanged and show no objective-register
    **Lưu ý biểu mẫu** item.
+
+#### Supplementary register — the D71 path (SR1, 2026-09-29)
+
+Continue from step 7: `UNIT_A`'s 2026 register is approved with `L1-UNIT-01`.
+
+10. As `parent-demo`, open **Mẫu biểu**, find `OBJECTIVE_REGISTER`, press
+    **Tạo phiên bản mới**, then **Phát hành** without changing anything. The
+    new version reads **Đã phát hành**, and the old version **Đã ngừng phát hành**.
+11. On that new version press **Phát hành kỳ**, choose **Năm 2026** and, under
+    **Đơn vị**, **UNIT_A only** — not *Tất cả đơn vị*. Exactly **one** new
+    register appears, for `UNIT_A`, in *Bản nháp*; no other unit gets one. Its
+    deadline follows step 1's rule. Before SR1 this step failed: a version
+    made with *Tạo phiên bản mới* had no approval route and could not be issued.
+12. As `unit-a-preparer-demo`, open the new register. It is **empty** — the
+    first register's rows are not copied in, by design. Enter one new row with
+    code `L1-UNIT-02`, and a second row repeating `L1-UNIT-01` with the **same**
+    measure as the approved one. Submit; as `unit-a-demo` receive and approve.
+    Approval is refused: **Các cặp mã mục tiêu và chỉ số đã tồn tại:
+    L1-UNIT-01:…** — nothing is written and the form stays *Đang xử lý*.
+13. As `unit-a-demo`, **Trả lại** with a comment; as the preparer delete the
+    repeated row, submit again; as `unit-a-demo` receive and approve. Rerun the
+    step 7 query: `UNIT_A` now has **both** `L1-UNIT-01` and `L1-UNIT-02` — the
+    supplement **appends**, it does not replace.
+
+A quarterly result report generated **before** step 13 keeps its rows; one
+generated **after** carries both objectives.
 
 ## 4. Đã biết / không được tự ý sửa
 
