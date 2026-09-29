@@ -332,7 +332,8 @@ export interface BindingRepository {
     readonly targetTvId: string;
     readonly tenantId: string;
   }): Promise<void>;
-  copyNearestPredecessorWorkflowRoute?(input: {
+  /** Ensures the target keeps its own route, inherits its nearest predecessor, or gets the default. */
+  ensureWorkflowRoute?(input: {
     readonly targetTvId: string;
     readonly tenantId: string;
   }): Promise<void>;

@@ -53,6 +53,7 @@ DEBT_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000804"
 DEMO_APPROVED_SUBMISSION_ID="00000000-0000-4000-8000-000000000903"
 PERIOD_CYCLE_PERIOD_ID="00000000-0000-4000-8000-00000000210a"
 DEMO_PERIOD_ID="00000000-0000-4000-8000-000000000323"
+DR1_SEEDED_MONTH_PERIOD_ID="00000000-0000-4000-8000-000000000321"
 OBJECTIVE_REGISTER_TEMPLATE_ID="00000000-0000-4000-8000-000000000805"
 OBJECTIVE_REGISTER_TEMPLATE_VERSION_ID="00000000-0000-4000-8000-000000000806"
 OBJECTIVE_REGISTER_YEAR_PERIOD_ID="00000000-0000-4000-8000-000000000301"
@@ -6769,6 +6770,79 @@ prove_template_creation() {
       || response.error?.params?.code !== 'SCREEN_CREATED_TEMPLATE') process.exit(1);
   "
   echo "[delivery-test] template creation through ingress: HTTP 201 with empty DRAFT, duplicate HTTP 409 TEMPLATE_CODE_EXISTS"
+
+  local publish_document="$TMP_DIR/template-create-publish.json"
+  node -e "
+    const fs = require('node:fs');
+    const response = JSON.parse(fs.readFileSync('$create_response', 'utf8'));
+    if (response.tvId !== '$created_tv_id' || response.status !== 'DRAFT' || !response.document) process.exit(1);
+    fs.writeFileSync('$publish_document', JSON.stringify(response.document));
+  "
+
+  local publish_response="$TMP_DIR/template-create-publish.body"
+  local publish_error="$TMP_DIR/template-create-publish.error"
+  local publish_status=""
+  if ! publish_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data-binary "@${publish_document}" \
+    --output "$publish_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/template-versions/${created_tv_id}/publish" 2>"$publish_error")"; then
+    echo '[delivery-test] new template publish request could not reach the API' >&2
+    sed -n '1,4p' "$publish_error" >&2 || true
+    return 1
+  fi
+  if [ "$publish_status" != '200' ]; then
+    echo "[delivery-test] new template publish returned HTTP $publish_status" >&2
+    cat "$publish_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$publish_response', 'utf8'));
+    if (response.tvId !== '$created_tv_id' || response.status !== 'PUBLISHED' || !response.workbookFileId) process.exit(1);
+  "
+
+  local issue_response="$TMP_DIR/template-create-issue.body"
+  local issue_error="$TMP_DIR/template-create-issue.error"
+  local issue_status=""
+  if ! issue_status="$(curl --silent --show-error \
+    --connect-timeout 2 \
+    --max-time 20 \
+    --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST \
+    --header 'content-type: application/json' \
+    --header "Authorization: Bearer ${token}" \
+    --data "{\"tvId\":\"${created_tv_id}\",\"periodId\":\"${DR1_SEEDED_MONTH_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\",\"entityId\":\"00000000-0000-4000-8000-000000000102\"}" \
+    --output "$issue_response" \
+    --write-out '%{http_code}' \
+    "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$issue_error")"; then
+    echo '[delivery-test] new template issuance request could not reach the API' >&2
+    sed -n '1,4p' "$issue_error" >&2 || true
+    return 1
+  fi
+  if [ "$issue_status" != '201' ]; then
+    echo "[delivery-test] new template issuance returned HTTP $issue_status" >&2
+    cat "$issue_response" >&2
+    return 1
+  fi
+  node -e "
+    const response = JSON.parse(require('node:fs').readFileSync('$issue_response', 'utf8'));
+    const issued = response.issued ?? [];
+    const unit = issued.find((row) => row.kind === 'UNIT'
+      && row.entityId === '00000000-0000-4000-8000-000000000102');
+    if (issued.length !== 1 || (response.skipped ?? []).length !== 0
+      || !unit?.submissionId || unit.dueAt !== '2026-01-09T04:00:00.000Z') {
+      console.error('[delivery-test] new template issue did not return the seeded UNIT and 48h deadline: '
+        + JSON.stringify({ issued, skipped: response.skipped }));
+      process.exit(1);
+    }
+  "
+  echo 'DR1_DELIVERY_NEW_TEMPLATE_ISSUE=PASS'
 }
 
 build_six_month_input_payload() {

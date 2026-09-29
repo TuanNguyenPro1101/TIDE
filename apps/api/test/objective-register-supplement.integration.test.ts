@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
 import { createCalcEngine } from '@tide/calc-engine';
 import { SEED_IDS } from '@tide/db';
 
@@ -254,6 +255,31 @@ describe('D71: supplement an objective register through the product path', () =>
       'L1-UNIT-02:MEASURE_BETA',
     ]);
 
+    // D3: a generated result must copy the register's 72h route. A default
+    // inserted by createTemplate would conflict with this source route at publish.
+    await sql`
+      UPDATE workflow_route
+         SET sla_hours = 72
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND tv_id = ${SEED_IDS.objectiveRegisterTemplateVersion}::uuid
+         AND step_no = 1
+    `.execute(testDatabase.database);
+    const registerRoute = await sql<{
+      readonly step_no: number;
+      readonly role_code: string;
+      readonly sla_hours: number;
+      readonly is_final: boolean;
+    }>`
+      SELECT step_no, role_code, sla_hours, is_final
+        FROM workflow_route
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND tv_id = ${SEED_IDS.objectiveRegisterTemplateVersion}::uuid
+       ORDER BY step_no
+    `.execute(testDatabase.database);
+    expect(registerRoute.rows).toEqual([
+      { step_no: 1, role_code: 'UNIT_APPROVER', sla_hours: 72, is_final: true },
+    ]);
+
     // Step 2: generate Q2 before the supplement and retain its exact stored artifacts.
     const resultTemplate = await authoring.createTemplate({
       code: 'SR1_RESULT_TEMPLATE',
@@ -264,6 +290,21 @@ describe('D71: supplement an objective register through the product path', () =>
       quarterPeriodId: SEED_IDS.quarters[1]!,
     });
     expect(q2Result).toMatchObject({ objectiveCount: 2, status: 'PUBLISHED' });
+    const generatedRoute = await sql<{
+      readonly step_no: number;
+      readonly role_code: string;
+      readonly sla_hours: number;
+      readonly is_final: boolean;
+    }>`
+      SELECT step_no, role_code, sla_hours, is_final
+        FROM workflow_route
+       WHERE tenant_id = ${SEED_IDS.tenant}::uuid
+         AND tv_id = ${q2Result.tvId}::uuid
+       ORDER BY step_no
+    `.execute(testDatabase.database);
+    expect(generatedRoute.rows).toEqual([
+      { step_no: 1, role_code: 'UNIT_APPROVER', sla_hours: 72, is_final: true },
+    ]);
     const q2VersionBefore = await testDatabase.database.selectFrom('template_version')
       .selectAll()
       .where('tenant_id', '=', SEED_IDS.tenant)

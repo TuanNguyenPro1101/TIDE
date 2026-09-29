@@ -198,7 +198,7 @@ class CountingRepository implements BindingRepository {
   publishedCalls: readonly PlatformCallRecord[] = [];
   publishedBindings: readonly BindingRecord[] = [];
   platformResults: readonly PlatformResolution[] = [];
-  predecessorRouteCopies: Array<{ readonly targetTvId: string; readonly tenantId: string }> = [];
+  workflowRouteEnsures: Array<{ readonly targetTvId: string; readonly tenantId: string }> = [];
   multiCurrency = false;
   unsupportedAggMethod: string | null = null;
   correctionAt = new Date('2026-01-15T00:00:00.000Z');
@@ -338,11 +338,11 @@ class CountingRepository implements BindingRepository {
     this.issues = issues;
   }
 
-  async copyNearestPredecessorWorkflowRoute(input: {
+  async ensureWorkflowRoute(input: {
     readonly targetTvId: string;
     readonly tenantId: string;
   }): Promise<void> {
-    this.predecessorRouteCopies.push(input);
+    this.workflowRouteEnsures.push(input);
   }
 
   async publishTemplateVersion(input: {
@@ -399,7 +399,7 @@ describe('BindingService', () => {
       }),
     ]);
     expect(repository.issues).toHaveLength(0);
-    expect(repository.predecessorRouteCopies).toEqual([{
+    expect(repository.workflowRouteEnsures).toEqual([{
       targetTvId: IDS.tv,
       tenantId: IDS.tenant,
     }]);
