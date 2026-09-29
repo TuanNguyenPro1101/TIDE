@@ -1,4 +1,4 @@
-Review `founder docs/BRIEF-RD1.md` (version 1) and
+Review `founder docs/BRIEF-RD1.md` (version 2) and
 `founder docs/PROMPT-RD1-IMPLEMENT.md` before they go to the implementer.
 
 Model: **sol** (`gpt-6-sol`), effort medium. You are read-only and
@@ -14,7 +14,7 @@ Look specifically for:
    says it says.
 2. A fixture that would still pass against a wrong implementation — ask of
    each: what wrong answer does this still accept? In particular: are the
-   R1–R9 literals right when you derive them yourself from the formula in the
+   R1–R10 literals right when you derive them yourself from the formula in the
    brief and D78, and does each break the brief lists really turn its named
    fixture red?
 3. An acceptance step the implementer's machine cannot run (the machine state

@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-RD1.md`, **version 1**, from its planning commit.
+Implement `founder docs/BRIEF-RD1.md`, **version 2**, from its planning commit.
 
 Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
 through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
@@ -16,9 +16,9 @@ stale in a way that changes the work, stop and say so rather than translating
 it silently. `apps/api/src/data/` is a danger zone: change only what the brief
 names there.
 
-Follow test-first: write R1–R9, run them against the unchanged source and
+Follow test-first: write R1–R10, run them against the unchanged source and
 record which go red and why (R1–R7 red on the SLA instant or on the missing
-`now` parameter; R8 and R9 should already be green — say so if not). Then
+`now` parameter; R8, R9 and R10 should already be green — say so if not). Then
 implement. Afterwards, for each break the brief lists, break the source on
 purpose, watch the named fixture go red, restore, rerun green. Keep a list.
 
@@ -41,7 +41,7 @@ in it, in this order:
 
 1. Base SHA and the commit SHAs you made.
 2. What changed, file by file, one or two lines each.
-3. Each fixture R1–R9 with the wrong implementation it rejects, and its red
+3. Each fixture R1–R10 with the wrong implementation it rejects, and its red
    state before implementation.
 4. Each deliberate break, the fixture that went red, and that it went green
    again after restoring.
