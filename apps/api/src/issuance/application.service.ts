@@ -22,7 +22,7 @@ export class IssuanceApplicationService {
     private readonly repository: IssuanceRepository,
   ) {}
 
-  async issue(input: IssueSubmissionsRequest) {
+  async issue(input: IssueSubmissionsRequest, now = new Date()) {
     const context = this.requestContext.get();
     assertParentApprover(context.roleCode);
     try {
@@ -30,6 +30,7 @@ export class IssuanceApplicationService {
         ...input,
         tenantId: context.tenantId,
         actor: context.actor.userId,
+        now,
       }));
     } catch (error) {
       if (error instanceof IssuanceError) throw error;

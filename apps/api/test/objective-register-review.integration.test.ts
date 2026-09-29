@@ -59,6 +59,7 @@ it.each(REVIEW_LEVEL_CASES.flatMap((level) => [
       hvId: SEED_IDS.hierarchy,
       tenantId: SEED_IDS.tenant,
       actor: 'm4b-review-issuer',
+      now: new Date(),
     });
     const target = issued.issued.find((row) => row.kind === 'UNIT' && row.entityId === SEED_IDS.unitA);
     if (!target) throw new Error('Missing review register');

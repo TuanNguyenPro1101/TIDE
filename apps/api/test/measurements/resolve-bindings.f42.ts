@@ -739,6 +739,7 @@ async function issueF42Submissions(
     hvId: SEED_IDS.hierarchy,
     tenantId: SEED_IDS.tenant,
     actor: 'f42-issuer',
+    now: new Date(),
   });
   const issued = result.issued.map((row) => ({
     submissionId: row.submissionId,

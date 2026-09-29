@@ -94,6 +94,7 @@ async function createRegisterFixture(): Promise<{
     hvId: SEED_IDS.hierarchy,
     tenantId: SEED_IDS.tenant,
     actor: 'm4b-projection-issuer',
+    now: new Date(),
   });
   const submission = issued.issued.find((row) => row.kind === 'UNIT' && row.entityId === SEED_IDS.unitA);
   if (!submission) throw new Error('Projection fixture did not issue the Unit A register.');

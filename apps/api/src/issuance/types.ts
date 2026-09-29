@@ -7,7 +7,11 @@ import type {
 } from '@tide/shared';
 
 export interface IssuanceRepository {
-  issue(input: IssueSubmissionsRequest & { readonly tenantId: string; readonly actor: string }):
+  issue(input: IssueSubmissionsRequest & {
+    readonly tenantId: string;
+    readonly actor: string;
+    readonly now: Date;
+  }):
     Promise<IssueSubmissionsResponse>;
   getProgress(input: IssuanceProgressRequest & {
     readonly tenantId: string;

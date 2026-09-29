@@ -254,6 +254,7 @@ async function issue(database: TideDatabase, templateVersionId: string): Promise
     hvId: SEED_IDS.hierarchy,
     tenantId: SEED_IDS.tenant,
     actor: 'f43-issuer',
+    now: new Date(),
   });
   return issued.issued.map((row) => ({
     submissionId: row.submissionId,

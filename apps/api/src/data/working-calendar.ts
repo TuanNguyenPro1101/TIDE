@@ -26,6 +26,11 @@ interface ResultReportDeadlineRow {
   missing_calendar_days: string;
 }
 
+interface ObjectiveRegisterDeadlineRow {
+  due_at: Date;
+  missing_calendar_days: string;
+}
+
 export class WorkingCalendarUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -165,6 +170,58 @@ export async function calculateResultReportDeadline(
   if (!row || Number(row.missing_calendar_days) > 0) {
     throw new WorkingCalendarUnavailableError(
       `The working calendar does not cover the result-report window from ${input.startDate}.`,
+    );
+  }
+  return new Date(row.due_at);
+}
+
+/**
+ * Calculate the objective-register deadline (D78): 23:59:59 Asia/Ho_Chi_Minh
+ * on the running quarter's last day, floored at 31 March and capped at
+ * 31 December of the issued period's year. Missing calendar rows anywhere
+ * from `startDate` through the due date are an error.
+ */
+export async function calculateObjectiveRegisterDeadline(
+  database: CalendarExecutor,
+  input: { readonly tenantId: string; readonly startDate: string; readonly now: Date },
+): Promise<Date> {
+  const result = await sql<ObjectiveRegisterDeadlineRow>`
+    WITH issuing AS (
+      SELECT (${input.now.toISOString()}::timestamptz AT TIME ZONE ${CALENDAR_TIME_ZONE})::date AS today,
+             EXTRACT(YEAR FROM ${input.startDate}::date)::integer AS period_year
+    ),
+    bounds AS (
+      SELECT LEAST(
+        GREATEST(
+          (date_trunc('quarter', issuing.today::timestamp)
+            + INTERVAL '3 months' - INTERVAL '1 day')::date,
+          make_date(issuing.period_year, 3, 31)
+        ),
+        make_date(issuing.period_year, 12, 31)
+      ) AS due_date
+        FROM issuing
+    ),
+    coverage AS (
+      SELECT COUNT(*) FILTER (WHERE calendar.cal_date IS NULL) AS missing_calendar_days
+        FROM bounds
+        CROSS JOIN LATERAL generate_series(
+          ${input.startDate}::date,
+          bounds.due_date,
+          INTERVAL '1 day'
+        ) AS days(cal_date)
+        LEFT JOIN working_calendar calendar
+          ON calendar.tenant_id = ${input.tenantId}::uuid
+         AND calendar.cal_date = days.cal_date
+    )
+    SELECT (bounds.due_date + TIME '23:59:59') AT TIME ZONE ${CALENDAR_TIME_ZONE} AS due_at,
+           coverage.missing_calendar_days::text
+      FROM bounds CROSS JOIN coverage
+  `.execute(database);
+
+  const row = result.rows[0];
+  if (!row || Number(row.missing_calendar_days) > 0) {
+    throw new WorkingCalendarUnavailableError(
+      `The working calendar does not cover the objective-register window from ${input.startDate}.`,
     );
   }
   return new Date(row.due_at);

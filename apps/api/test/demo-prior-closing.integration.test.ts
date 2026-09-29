@@ -79,6 +79,7 @@ async function approveUnitACashflow(
     hvId: SEED_IDS.hierarchy,
     tenantId: SEED_IDS.tenant,
     actor: 'dm1-prior-closing-issuer',
+    now: new Date(),
   });
   const cashUnit = issued.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
   if (!cashUnit) throw new Error('Expected an issued Unit A CASHFLOW_DEMO submission.');
