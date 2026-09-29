@@ -126,10 +126,6 @@ the envelope, measure it and hand PTSC the requirement — B1.5, done 2026-09-01
 
 ### Since the line closed
 
-**Any asset added to the web image needs a `container-licences.json` entry**
-with a notice file beside it, or the `images` job goes red. Brand PNGs live in
-`apps/web/public/brand/`.
-
 **B2.3 and B2.4 are closed** (F47, F53, F54) — details in
 `PLAN-PoC-Pilot.md` §B2. The one thing not written there: the heartbeat
 **reports and does not gate**, deliberately, because with one replica a second
@@ -144,6 +140,14 @@ founder, 2026-09-01), so the resolver's unweighted `SUM` is correct, not
 provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
 implements the other two. F57 (2026-09-03) gave `supersedes_id` its writer, so an approved
 submission is corrected by opening a new version rather than by hand.
+
+**Objective register, 2026-09-29 (RD1, SR1):** due at the end of the running
+Hanoi quarter, floored 31/3 and capped 31/12 (D78). Publishing a version with
+no route now copies its predecessor's — before SR1 **no** second version of any
+template could be issued. **Open, founder ruling pending:** a brand-new
+catalogue template still has no route and answers `ISSUANCE_NOT_FOUND`.
+`codex-run.sh`'s `main moved` also fires on my own commits to `main` during a
+run — read the range before blaming the agent.
 
 ### PoC readiness
 
