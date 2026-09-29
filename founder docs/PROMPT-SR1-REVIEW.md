@@ -1,4 +1,4 @@
-Review `founder docs/BRIEF-SR1.md` (version 2) and
+Review `founder docs/BRIEF-SR1.md` (version 3) and
 `founder docs/PROMPT-SR1-IMPLEMENT.md` before they go to the implementer.
 
 Model: **sol** (`gpt-6-sol`), effort medium. You are read-only and

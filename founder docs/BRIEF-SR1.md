@@ -1,12 +1,14 @@
 # BRIEF-SR1 — a template's second version can be issued, and a supplementary objective register appends through the product path
 
-**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`,
+**Version 3.** Implementation round. Target model: **luna** (`gpt-6-luna`,
 effort max), run through `tools/agent/codex-run.sh`. Danger zone:
 `apps/api/src/data/` — the orchestrator reviews every line. The route-copy rule
 touches the template/binding layer, which is **Ask first**; the founder ruled
 it on 2026-09-29 (below), so it is decided, not yours to redesign.
 
 ## Revision
+
+**v3.** Three second-review faults fixed inline (below). The rule is unchanged.
 
 **v2.** Two review faults fixed (below). The rule is unchanged. The base is now
 `131b7db` or later — RD1's brief v3 landed after v1 was written.
@@ -19,6 +21,15 @@ planning commit that adds this brief. **BRIEF-RD1 is in flight in parallel**
 issuance through `IssuanceApplicationService.issue(input)` — never the
 repository directly — so the merge after RD1 needs no edit. Record your base
 SHA.
+
+## Changed from v2
+
+- **Step 6 adds `SUBMITTED → UNDER_REVIEW`** before the final approval —
+  approval is legal only from `UNDER_REVIEW` (`submission.ts:78`).
+- **R3 is rebuilt** so a missing template filter picks the decoy: v1's shape put
+  T2's route on a version number the rule excludes anyway.
+- **R0 asserts success** from the start; its pre-fix `ISSUANCE_NOT_FOUND` is the
+  recorded red, not the expectation.
 
 ## Changed from v1
 
@@ -93,10 +104,10 @@ new `describe` — your ruling.
 
 | # | Setup | Expected | Rejects |
 |---|---|---|---|
-| R0 | **Before any source change:** create v2 of the seeded cash-flow template, publish, issue it through `IssuanceApplicationService` | `ISSUANCE_NOT_FOUND` — record it as the watched red; after the change the same steps issue | — (proves the defect) |
+| R0 | Create v2 of the seeded cash-flow template, publish, issue it through `IssuanceApplicationService` | the issue **succeeds**. Run it on unchanged source first: it must fail with `ISSUANCE_NOT_FOUND` — that is the watched red | proves the defect, then the fix |
 | R1 | Template whose v1 route is **two steps**: `(1, UNIT_APPROVER, 72, false)`, `(2, PARENT_APPROVER, 24, true)`; create v2, publish | v2's route is exactly those two rows | a hard-coded default route (the seed's single 48 h step); copying step 1 only |
 | R2 | v1 route X; v2 given its **own** route Y before publish; publish v2; create v3, publish | v2 keeps Y; v3 gets **Y**, not X | copying from the lowest or the first version; overwriting a target's own route |
-| R3 | Two templates; template T2 has a later version with route Z; T1 v1 has route X; create and publish T1 v2 | T1 v2 gets X | selecting the predecessor across templates |
+| R3 | T1: v1 with route X, and v2 inserted directly (SQL, as the precedent files insert versions) as `RETIRED` with **no** route. T2: a v2 with route Z. Then create T1 v3 from v1 and publish | T1 v3 gets **X**. Without the template filter, the highest route-bearing `version_no` below 3 is T2's v2, so the wrong query answers Z | selecting the predecessor across templates |
 | R4 | A template whose v1 has **no** route; create and publish v2 | publish succeeds; v2 has no route | refusing the publish, or inventing a route |
 
 Tenants: the existing `copyWorkflowRoute` checks the repository's tenant;
@@ -127,7 +138,8 @@ use the precedent file's row codes.
    after** the failed approval, and the `record` set for unit A is unchanged.
 6. The approver moves it `UNDER_REVIEW → RETURNED` with a comment; unit A
    removes the repeated row while `RETURNED` and resubmits (`RETURNED →
-   SUBMITTED`); approval succeeds. If a `RETURNED` register cannot be edited,
+   SUBMITTED`); the approver moves it `SUBMITTED → UNDER_REVIEW`; approval
+   succeeds. If a `RETURNED` register cannot be edited,
    that is a finding — stop at this step and report it; do not change the state
    machine.
 7. Unit A's objective `business_key`s are exactly A, B, C — a committed literal

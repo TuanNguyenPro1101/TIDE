@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-SR1.md`, **version 2**, from its planning commit.
+Implement `founder docs/BRIEF-SR1.md`, **version 3**, from its planning commit.
 
 Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
 through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
@@ -16,7 +16,7 @@ stale in a way that changes the work, stop and say so rather than translating
 it silently. `apps/api/src/data/` is a danger zone: change only what the brief
 names there.
 
-Follow test-first: run R0 first and record its red. Write R1–R4 and the D71
+Follow test-first: run R0 first on unchanged source and record its red (`ISSUANCE_NOT_FOUND`). Write R1–R4 and the D71
 steps, run them against the unchanged source and record which go red and why
 (R4 should already be green; the D71 test should stop at step 4 on
 `ISSUANCE_NOT_FOUND` — say so if it stops anywhere else). Then implement. Afterwards, for each break the brief lists, break the source on
