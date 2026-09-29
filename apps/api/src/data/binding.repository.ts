@@ -1229,6 +1229,82 @@ export class PostgresBindingRepository implements BindingRepository {
     `.execute(this.db);
   }
 
+  async copyNearestPredecessorWorkflowRoute(input: {
+    readonly targetTvId: string;
+    readonly tenantId: string;
+  }): Promise<void> {
+    if (this.tenantId !== input.tenantId) {
+      throw new Error('Predecessor workflow route copy must use the repository tenant.');
+    }
+    const target = await this.db
+      .selectFrom('template_version')
+      .select(['template_id', 'version_no', 'status'])
+      .where('tv_id', '=', input.targetTvId)
+      .where('tenant_id', '=', input.tenantId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!target || target.status !== 'DRAFT') {
+      throw new Error('Only one DRAFT template version may be published.');
+    }
+
+    const targetRoute = await sql<{ readonly route_id: string }>`
+      SELECT route_id::text AS route_id
+        FROM workflow_route
+       WHERE tenant_id = ${input.tenantId}::uuid
+         AND tv_id = ${input.targetTvId}::uuid
+       LIMIT 1
+    `.execute(this.db);
+    if (targetRoute.rows.length > 0) return;
+
+    const predecessor = await sql<{ readonly tv_id: string }>`
+      SELECT version.tv_id
+       FROM template_version version
+       WHERE version.tenant_id = ${input.tenantId}::uuid
+         AND version.template_id = ${target.template_id}::uuid
+         AND version.version_no < ${target.version_no}
+         AND EXISTS (
+           SELECT 1
+             FROM workflow_route previous_route
+            WHERE previous_route.tenant_id = ${input.tenantId}::uuid
+              AND previous_route.tenant_id = version.tenant_id
+              AND previous_route.tv_id = version.tv_id
+         )
+       ORDER BY version.version_no DESC
+       LIMIT 1
+    `.execute(this.db);
+    const predecessorTvId = predecessor.rows[0]?.tv_id;
+    if (!predecessorTvId) return;
+
+    const predecessorRoutes = await sql<{
+      readonly step_no: number;
+      readonly role_code: string;
+      readonly sla_hours: number;
+      readonly is_final: boolean;
+    }>`
+      SELECT step_no, role_code, sla_hours, is_final
+        FROM workflow_route
+       WHERE tenant_id = ${input.tenantId}::uuid
+         AND tv_id = ${predecessorTvId}::uuid
+       ORDER BY step_no
+    `.execute(this.db);
+    if (predecessorRoutes.rows.length === 0) return;
+
+    const copiedRoutes = sql.join(predecessorRoutes.rows.map((route) => sql`(
+      ${randomUUID()}::uuid,
+      ${input.tenantId}::uuid,
+      ${input.targetTvId}::uuid,
+      ${route.step_no},
+      ${route.role_code},
+      ${route.sla_hours},
+      ${route.is_final}
+    )`), sql`, `);
+    await sql`
+      INSERT INTO workflow_route (
+        route_id, tenant_id, tv_id, step_no, role_code, sla_hours, is_final
+      ) VALUES ${copiedRoutes}
+    `.execute(this.db);
+  }
+
   async publishTemplateVersion(input: {
     readonly tvId: string;
     readonly tenantId: string;

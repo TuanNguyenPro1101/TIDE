@@ -7558,6 +7558,20 @@ NODE
   node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.status !== 'PUBLISHED' || r.bindingCount !== 900) process.exit(1);"
   echo 'M6_DELIVERY_REGISTER_PUBLISH=PASS'
 
+  response_file="$TMP_DIR/m6-register-supplement-issue.body"
+  error_file="$TMP_DIR/m6-register-supplement-issue.error"
+  if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
+    --request POST --header 'content-type: application/json' --header "Authorization: Bearer ${parent_token}" \
+    --data "{\"tvId\":\"${M6_REGISTER_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_YEAR_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\",\"entityId\":\"00000000-0000-4000-8000-000000000102\"}" \
+    --output "$response_file" --write-out '%{http_code}' "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$error_file")"; then
+    echo '[delivery-test] M6 objective-register supplement issuance could not reach the API' >&2
+    sed -n '1,4p' "$error_file" >&2 || true
+    return 1
+  fi
+  [ "$status" = '201' ] || { echo "[delivery-test] M6 objective-register supplement issuance returned HTTP $status" >&2; cat "$response_file" >&2; return 1; }
+  node -e "const r=JSON.parse(require('node:fs').readFileSync('$response_file','utf8')); if (r.issued?.length !== 1 || r.issued[0]?.kind !== 'UNIT' || r.issued[0]?.entityId !== '00000000-0000-4000-8000-000000000102') process.exit(1);"
+  echo 'M6_DELIVERY_REGISTER_SUPPLEMENT_ISSUE=PASS'
+
   response_file="$TMP_DIR/m6-result-template.body"
   error_file="$TMP_DIR/m6-result-template.error"
   if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
