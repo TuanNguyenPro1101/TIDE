@@ -1,12 +1,15 @@
 # BRIEF-SR1 — a template's second version can be issued, and a supplementary objective register appends through the product path
 
-**Version 1.** Implementation round. Target model: **luna** (`gpt-6-luna`,
+**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`,
 effort max), run through `tools/agent/codex-run.sh`. Danger zone:
 `apps/api/src/data/` — the orchestrator reviews every line. The route-copy rule
 touches the template/binding layer, which is **Ask first**; the founder ruled
 it on 2026-09-29 (below), so it is decided, not yours to redesign.
 
 ## Revision
+
+**v2.** Two review faults fixed (below). The rule is unchanged. The base is now
+`131b7db` or later — RD1's brief v3 landed after v1 was written.
 
 **v1.** Citations measured at `6cb0fb6` on `main`. Your base is the later
 planning commit that adds this brief. **BRIEF-RD1 is in flight in parallel**
@@ -16,6 +19,15 @@ planning commit that adds this brief. **BRIEF-RD1 is in flight in parallel**
 issuance through `IssuanceApplicationService.issue(input)` — never the
 repository directly — so the merge after RD1 needs no edit. Record your base
 SHA.
+
+## Changed from v1
+
+- **Step 6 uses `RETURNED`, not `DRAFT`.** The shared transition map
+  (`packages/shared/src/submission.ts:79-83`) has `UNDER_REVIEW → RETURNED`
+  with a required comment and `RETURNED → SUBMITTED`; there is no
+  `UNDER_REVIEW → DRAFT`.
+- **Step 8 compares content, not only id and count.** A rewrite that kept the
+  version id and the number of bindings would have passed.
 
 ## Why
 
@@ -113,14 +125,17 @@ use the precedent file's row codes.
    measure)`; submits; the approval fails `OBJECTIVE_REGISTER_KEY_CONFLICT`
    naming A's key. Assert: the submission's state is **the same before and
    after** the failed approval, and the `record` set for unit A is unchanged.
-6. The approver returns it to the unit — the service method behind
-   `POST :submissionId/transition` (`submission.controller.ts:383`) to `DRAFT`;
-   find a test that already calls it and copy its shape. Unit A
-   removes the repeated row, resubmits; approval succeeds.
+6. The approver moves it `UNDER_REVIEW → RETURNED` with a comment; unit A
+   removes the repeated row while `RETURNED` and resubmits (`RETURNED →
+   SUBMITTED`); approval succeeds. If a `RETURNED` register cannot be edited,
+   that is a finding — stop at this step and report it; do not change the state
+   machine.
 7. Unit A's objective `business_key`s are exactly A, B, C — a committed literal
    list. Unit B's are unchanged.
-8. The Q2 result version from step 2 is unchanged (same id, same binding
-   count). Generating **Q3** for unit A carries 3 objectives.
+8. The Q2 result version from step 2 is unchanged: capture, in step 2, its
+   `template_version` row, its full `cell_binding` rows (every column, ordered
+   by id) and its authored document and workbook JSON from the file store;
+   after step 7 all of them are deep-equal. Generating **Q3** for unit A carries 3 objectives.
 
 What each rejects: step 4 catches a v2 issued to every unit; step 5 catches a
 partial write on conflict and a state that moves on failure; step 7 catches

@@ -1,4 +1,4 @@
-Implement `founder docs/BRIEF-SR1.md`, **version 1**, from its planning commit.
+Implement `founder docs/BRIEF-SR1.md`, **version 2**, from its planning commit.
 
 Model: **luna** (`gpt-6-luna`), effort max. You are running non-interactively
 through `tools/agent/codex-run.sh`; nobody can answer a question mid-run, so
