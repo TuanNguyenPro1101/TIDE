@@ -141,9 +141,9 @@ provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
 implements the other two. F57 (2026-09-03) gave `supersedes_id` its writer, so an approved
 submission is corrected by opening a new version rather than by hand.
 
-**2026-09-29:** register deadline is D78 (RD1); SR1 copies a predecessor's route
-on publish. **Open, founder ruling:** a brand-new template has no route, so
-`ISSUANCE_NOT_FOUND`. `codex-run` `main moved` also fires on my own commits.
+**2026-09-29:** register deadline is D78 (RD1); publish copies a predecessor's
+route (SR1), else writes the default one-step 48 h route (D79, DR1).
+`codex-run` `main moved` also fires on my own commits to `main`.
 
 ### PoC readiness
 

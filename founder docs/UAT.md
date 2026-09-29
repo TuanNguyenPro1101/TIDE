@@ -484,11 +484,11 @@ server vẫn phải đi qua delivery witness của F58.
     gán.
 40. Bấm **`Phát hành`**. Trạng thái phải chuyển **`Đã phát hành · chỉ xem`**.
 
-**Đã biết, chưa sửa (SR1, 29/09/2026):** một mẫu biểu **tạo mới hoàn toàn** ở
-bước này **chưa có quy trình duyệt**, nên **`Phát hành kỳ`** sẽ báo lỗi
-`ISSUANCE_NOT_FOUND`. Đang chờ founder quyết quy trình mặc định. Phiên bản thứ
-hai trở đi của một mẫu biểu đã có quy trình thì phát hành kỳ được — nó kế thừa
-quy trình của phiên bản trước.
+41. Trên phiên bản vừa phát hành, bấm **`Phát hành kỳ`**, chọn một kỳ tháng
+    và **một** đơn vị. Phải ra đúng **một** hồ sơ *Bản nháp* cho đơn vị đó, hạn
+    = **đầu kỳ + 48 giờ làm việc** (kỳ 01/2026 → **`09/01/2026 11:00`**). Mẫu
+    biểu mới nhận quy trình mặc định *một bước, đơn vị duyệt, 48 giờ* lúc phát
+    hành (D79, DR1). Trước DR1 bước này báo `ISSUANCE_NOT_FOUND`.
 
 **Đây là câu trả lời cho “hệ thống này có phải hai biểu mẫu đóng cứng không”.**
 Chỉ tiêu thì không tạo được trên màn hình, và đó là chủ ý: chỉ tiêu là hệ thống
