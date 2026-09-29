@@ -497,7 +497,7 @@ async function issuePeriods(database: TideDatabase, tvId: string, periods: reado
   const issuance = new PostgresIssuanceRepository(database);
   const rows: F37IssuedSubmission[] = [];
   for (const periodId of periods) {
-    const result = await issuance.issue({ tvId, periodId, scenarioId: SEED_IDS.scenarioPlan, hvId: SEED_IDS.hierarchy, tenantId: SEED_IDS.tenant, actor: 'f37-r2-measurement-issuer' });
+    const result = await issuance.issue({ tvId, periodId, scenarioId: SEED_IDS.scenarioPlan, hvId: SEED_IDS.hierarchy, tenantId: SEED_IDS.tenant, actor: 'f37-r2-measurement-issuer', now: new Date() });
     rows.push(...result.issued.map((row) => ({ submissionId: row.submissionId, entityId: row.entityId, periodId, kind: row.kind, templateVersionId: tvId, versionNo: 1, isCurrent: true })));
   }
   return rows;

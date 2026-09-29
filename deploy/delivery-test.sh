@@ -7415,9 +7415,12 @@ prove_m6_objective_delivery() {
   local response_file=""
   local error_file=""
   local status=""
+  local hanoi_today_before=""
+  local hanoi_today_after=""
 
   response_file="$TMP_DIR/m6-register-issue.body"
   error_file="$TMP_DIR/m6-register-issue.error"
+  hanoi_today_before="$(node -e 'process.stdout.write(new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10))')"
   if ! status="$(curl --silent --show-error --connect-timeout 2 --max-time 20 \
     --resolve "${INGRESS_HOST}:${INGRESS_PORT}:127.0.0.1" \
     --request POST --header 'content-type: application/json' \
@@ -7425,21 +7428,48 @@ prove_m6_objective_delivery() {
     --data "{\"tvId\":\"${OBJECTIVE_REGISTER_TEMPLATE_VERSION_ID}\",\"periodId\":\"${OBJECTIVE_REGISTER_YEAR_PERIOD_ID}\",\"scenarioId\":\"00000000-0000-4000-8000-000000000601\",\"hvId\":\"00000000-0000-4000-8000-000000000201\"}" \
     --output "$response_file" --write-out '%{http_code}' \
     "http://${INGRESS_HOST}:${INGRESS_PORT}/api/issuances" 2>"$error_file")"; then
+    hanoi_today_after="$(node -e 'process.stdout.write(new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10))')"
     echo '[delivery-test] M6 objective-register issuance could not reach the API' >&2
     sed -n '1,4p' "$error_file" >&2 || true
     return 1
   fi
+  hanoi_today_after="$(node -e 'process.stdout.write(new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10))')"
   if [ "$status" != '201' ]; then
     echo "[delivery-test] M6 objective-register issuance returned HTTP $status" >&2
     cat "$response_file" >&2
     return 1
   fi
-  M6_REGISTER_SUBMISSION_ID="$(node -e "
-    const response = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+  M6_REGISTER_SUBMISSION_ID="$(node - "$hanoi_today_before" "$hanoi_today_after" "$response_file" <<'NODE'
+    const fs = require('node:fs');
+    const hanoiDates = process.argv.slice(2, 4);
+    const response = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
+    const issued = response.issued ?? [];
     const unit = response.issued?.find((row) => row.entityId === '00000000-0000-4000-8000-000000000102' && row.kind === 'UNIT');
-    if (!unit?.submissionId || response.issued?.length !== 5 || response.skipped?.length !== 0) process.exit(1);
+    function expectedDueAt(hanoiDate) {
+      const year = Number(hanoiDate.slice(0, 4));
+      const month = Number(hanoiDate.slice(5, 7));
+      const quarterEnd = new Date(Date.UTC(year, Math.ceil(month / 3) * 3, 0)).toISOString().slice(0, 10);
+      const flooredDate = quarterEnd > '2026-03-31' ? quarterEnd : '2026-03-31';
+      const dueDate = flooredDate < '2026-12-31' ? flooredDate : '2026-12-31';
+      return `${dueDate}T16:59:59.000Z`;
+    }
+    const expectedBefore = expectedDueAt(hanoiDates[0]);
+    const expectedAfter = expectedDueAt(hanoiDates[1]);
+    const receivedDueDates = issued.map((row) => row.dueAt);
+    const matchesBefore = issued.length === 5 && issued.every((row) => row.dueAt === expectedBefore);
+    const matchesAfter = issued.length === 5 && issued.every((row) => row.dueAt === expectedAfter);
+    if (
+      !unit?.submissionId
+      || issued.length !== 5
+      || (response.skipped ?? []).length !== 0
+      || (!matchesBefore && !matchesAfter)
+    ) {
+      console.error(`[delivery-test] M6 register dueAt expected ${expectedBefore} or ${expectedAfter}; received ${JSON.stringify(receivedDueDates)}`);
+      process.exit(1);
+    }
     process.stdout.write(unit.submissionId);
-  " < "$response_file")"
+NODE
+  )"
 
   local register_cells="$TMP_DIR/m6-register-cells.json"
   node - "$M6_REGISTER_SUBMISSION_ID" > "$register_cells" <<'NODE'

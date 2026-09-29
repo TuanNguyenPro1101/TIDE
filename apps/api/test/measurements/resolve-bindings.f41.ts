@@ -897,6 +897,7 @@ async function createF41CoarseFixture(): Promise<F41CoarseFixture> {
       hvId: SEED_IDS.hierarchy,
       tenantId: SEED_IDS.tenant,
       actor: 'f41-coarse-issuer',
+      now: new Date(),
     });
     const submission = issuance.issued.find((row) => row.entityId === SEED_IDS.unitC && row.kind === 'UNIT');
     if (!submission) throw new Error('F41 coarse fixture unit submission was not issued.');

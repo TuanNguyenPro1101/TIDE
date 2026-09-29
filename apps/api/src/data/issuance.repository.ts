@@ -2,7 +2,6 @@ import { sql, type Transaction } from 'kysely';
 import type { Database, TideDatabase } from '@tide/db';
 import type {
   IssuancePeriodsResponse,
-  IssueSubmissionsRequest,
   IssueSubmissionsResponse,
   SubmissionKind,
 } from '@tide/shared';
@@ -11,6 +10,7 @@ import { IssuanceError } from '../issuance/issuance.errors';
 import type { IssuanceRepository } from '../issuance/types';
 import { PostgresProgressRepository } from './progress.repository';
 import {
+  calculateObjectiveRegisterDeadline,
   calculateResultReportDeadline,
   calculateWorkingDeadline,
   WorkingCalendarUnavailableError,
@@ -18,6 +18,7 @@ import {
 
 interface TemplateStatusRow {
   status: string;
+  code: string;
 }
 
 interface IssueContextRow {
@@ -196,14 +197,17 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
     };
   }
 
-  async issue(input: IssueSubmissionsRequest & { readonly tenantId: string; readonly actor: string }):
+  async issue(input: Parameters<IssuanceRepository['issue']>[0]):
     Promise<IssueSubmissionsResponse> {
     return this.database.transaction().execute(async (transaction) => {
       const template = await sql<TemplateStatusRow>`
-        SELECT status
-          FROM template_version
-         WHERE tv_id = ${input.tvId}::uuid
-           AND tenant_id = ${input.tenantId}::uuid
+        SELECT version.status, template.code
+          FROM template_version version
+          JOIN template
+            ON template.template_id = version.template_id
+           AND template.tenant_id = version.tenant_id
+         WHERE version.tv_id = ${input.tvId}::uuid
+           AND version.tenant_id = ${input.tenantId}::uuid
       `.execute(transaction);
       const templateRow = template.rows[0];
       if (!templateRow) {
@@ -274,25 +278,30 @@ export class PostgresIssuanceRepository implements IssuanceRepository {
         );
       }
 
-      // A version carrying an issuance scope (D73) generates a quarterly
-      // result report, due on a period that has already ended: period
-      // start + SLA (below) is wrong for it. D75 keys the branch on the
-      // scope, not on the period's grain, so every unscoped version — the
-      // cash-flow form, the debt plan, the objective register — keeps its
-      // period-start + SLA deadline unchanged.
+      // A version carrying an issuance scope (D73) keeps D75 first. The
+      // unscoped objective register then uses D78; every other version keeps
+      // its period-start + SLA deadline.
       let dueAt: Date;
       try {
-        dueAt = issuanceScope !== undefined
-          ? await calculateResultReportDeadline(transaction, {
+        if (issuanceScope !== undefined) {
+          dueAt = await calculateResultReportDeadline(transaction, {
             tenantId: input.tenantId,
             startDate: contextRow.start_date,
             endDate: contextRow.end_date,
-          })
-          : await calculateWorkingDeadline(transaction, {
+          });
+        } else if (templateRow.code === 'OBJECTIVE_REGISTER') {
+          dueAt = await calculateObjectiveRegisterDeadline(transaction, {
+            tenantId: input.tenantId,
+            startDate: contextRow.start_date,
+            now: input.now,
+          });
+        } else {
+          dueAt = await calculateWorkingDeadline(transaction, {
             tenantId: input.tenantId,
             startDate: contextRow.start_date,
             slaHours: contextRow.sla_hours,
           });
+        }
       } catch (error) {
         if (error instanceof WorkingCalendarUnavailableError) {
           throw new IssuanceError(

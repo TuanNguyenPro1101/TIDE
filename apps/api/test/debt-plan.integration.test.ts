@@ -120,6 +120,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       hvId: SEED_IDS.hierarchy,
       tenantId: SEED_IDS.tenant,
       actor: 'future-period-fixture-issuer',
+      now: new Date(),
     });
     const cashUnit = issued.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
     expect(cashUnit).toBeDefined();
@@ -169,6 +170,7 @@ describe('J2 debt plan reads approved cash-flow facts', () => {
       periodId: PERIOD_ID,
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
+      now: new Date(),
     } as const;
     const cash = await issuance.issue({
       tvId: SEED_IDS.templateVersion,

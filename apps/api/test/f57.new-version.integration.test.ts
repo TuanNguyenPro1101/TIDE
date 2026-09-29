@@ -260,6 +260,7 @@ describe('F57 approved submission revision', () => {
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
       actor: 'f57-real-issuer',
+      now: new Date(),
     });
     const issuedUnit = issued.issued.find((row) => (
       row.entityId === SEED_IDS.unitC && row.kind === 'UNIT'
@@ -579,6 +580,7 @@ describe('F57 approved submission revision', () => {
       scenarioId: SEED_IDS.scenarioPlan,
       hvId: SEED_IDS.hierarchy,
       actor: 'f57-period-reissuer',
+      now: new Date(),
     });
     expect(result.skipped).toEqual(expect.arrayContaining([
       { entityId: SEED_IDS.unitC, kind: 'UNIT', reason: 'ALREADY_ISSUED' },

@@ -56,6 +56,7 @@ async function createFixture(): Promise<Fixture> {
     hvId: SEED_IDS.hierarchy,
     tenantId: SEED_IDS.tenant,
     actor: 'm4-register-issuer',
+    now: new Date(),
   });
   const submission = issued.issued.find((row) => row.kind === 'UNIT' && row.entityId === SEED_IDS.unitA);
   if (!submission) throw new Error('The register fixture did not issue a Unit A submission.');

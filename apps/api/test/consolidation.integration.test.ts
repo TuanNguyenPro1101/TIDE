@@ -293,6 +293,7 @@ describe('partial input consolidation', () => {
       hvId: SEED_IDS.hierarchy,
       tenantId: SEED_IDS.tenant,
       actor: 'partial-consolidation-issuer',
+      now: new Date(),
     });
     const child = issuance.issued.find((row) => row.entityId === SEED_IDS.unitA && row.kind === 'UNIT');
     const consolidated = issuance.issued.find((row) => row.entityId === SEED_IDS.parent && row.kind === 'CONSOLIDATED');
