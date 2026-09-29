@@ -1406,3 +1406,32 @@ thì còn 59 phút; người phát hành phải biết. Đăng ký 2027 không p
 cho tới khi lịch phủ 31/3/2027 (chờ Tết Đinh Mùi chính thức, D77). Nhánh thứ ba
 cùng dạng "nhận diện theo loại biểu mẫu" — khi có loại thứ ba cần hạn riêng, cả
 hai nhánh chuyển thành cột.
+
+### D79 — phiên bản không có quy trình duyệt nhận quy trình mặc định khi phát hành
+
+**Bối cảnh (SR1, 29/09/2026):** mẫu biểu tạo mới trên màn hình không có dòng
+`workflow_route`, nên "Phát hành kỳ" trả `ISSUANCE_NOT_FOUND`. SR1 đã cho phiên
+bản sau kế thừa route của phiên bản trước; phiên bản đầu tiên thì không có gì để
+kế thừa.
+
+**Quyết định (founder chọn phương án A, 29/09/2026):** khi phát hành một phiên
+bản **không** kèm nguồn route (`workflowRouteSourceTvId`), không có route riêng
+và không có phiên bản trước nào có route, hệ thống ghi **một** dòng
+`(1, UNIT_APPROVER, 48, TRUE)` — đúng dòng mà mọi mẫu biểu seed đang dùng.
+
+**Vì sao ở lúc phát hành chứ không lúc tạo mẫu biểu:** mẫu biểu kết quả quý cũng
+được tạo bằng `createTemplate`, rồi lúc phát hành chép route từ phiếu đăng ký
+(`copyWorkflowRoute`), và hàm đó báo `TARGET_ROUTE_CONFLICT` nếu đích đã có route
+khác nguồn. Gán mặc định lúc tạo sẽ làm hỏng việc sinh báo cáo kết quả mỗi khi
+SLA của phiếu đăng ký khác 48. Lúc phát hành, nhánh có nguồn route đi trước nên
+không bao giờ chạm tới mặc định.
+
+**Route hôm nay mang gì:** chỉ bước 1 được đọc; `role_code` không được kiểm
+(quyền duyệt theo đơn vị sở hữu, F58); `is_final` phải `TRUE`, nếu không hồ sơ
+không bao giờ sang *Đã phê duyệt*; `sla_hours` là hạn nộp cho biểu mẫu không
+thuộc D75/D78. Nên mặc định thực chất là **hạn 48 giờ làm việc từ đầu kỳ**.
+
+**Giá phải trả:** đổi hạn của một biểu mẫu cụ thể phải sửa SQL, cho tới khi có ô
+nhập SLA trên màn hình (phương án B, chưa làm). Route không biểu diễn duyệt nhiều
+cấp — đừng hứa cấu hình nhiều cấp trên màn hình; đó là việc của máy trạng thái
+`submission` (Ask first).
