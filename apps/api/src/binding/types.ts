@@ -332,6 +332,10 @@ export interface BindingRepository {
     readonly targetTvId: string;
     readonly tenantId: string;
   }): Promise<void>;
+  copyNearestPredecessorWorkflowRoute?(input: {
+    readonly targetTvId: string;
+    readonly tenantId: string;
+  }): Promise<void>;
   /** Optional narrow issuance scope write used by objective-result generation. */
   insertIssuanceScope?(input: {
     readonly tvId: string;

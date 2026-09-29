@@ -740,6 +740,14 @@ export class BindingService {
           targetTvId: input.tvId,
           tenantId: version.tenantId,
         });
+      } else {
+        if (!transaction.copyNearestPredecessorWorkflowRoute) {
+          throw new Error('The binding repository cannot copy a predecessor workflow route.');
+        }
+        await transaction.copyNearestPredecessorWorkflowRoute({
+          targetTvId: input.tvId,
+          tenantId: version.tenantId,
+        });
       }
       if (input.issuanceScope !== undefined) {
         if (!transaction.insertIssuanceScope) {
