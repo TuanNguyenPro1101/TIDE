@@ -1,12 +1,16 @@
 # BRIEF-DR1 — a version published with no route and no predecessor route gets the default one-step route
 
-**Version 1.** Implementation round. Target model: **luna** (`gpt-6-luna`,
+**Version 2.** Implementation round. Target model: **luna** (`gpt-6-luna`,
 effort max), run through `tools/agent/codex-run.sh`. Danger zone:
 `apps/api/src/data/binding.repository.ts` — the orchestrator reviews every
 line. The template/binding layer is **Ask first**; the founder ruled this on
 2026-09-29 (D79), so the rule is decided, not yours to redesign.
 
 ## Revision
+
+**v2.** One review fault fixed: the D3 break needs a temporary edit to a file
+the out-of-scope list forbade. It is now permitted as a break only. The rule is
+unchanged.
 
 **v1.** Citations measured at `3c2aa14` on `main`. Your base is the later
 planning commit that adds this brief and D79; nothing else is in flight.
@@ -94,7 +98,9 @@ them; if it does, pick a period nothing later reads and say which. **Do not run
 ## Out of scope — do not touch
 
 `packages/db/` (no migration, no seed change); `template-authoring.repository.ts`
-(the default is **not** inserted at creation); `copyWorkflowRoute`; the result
+(the default is **not** inserted at creation — the one exception is the D3
+break, a temporary edit you restore before committing; the final diff must not
+touch this file); `copyWorkflowRoute`; the result
 generator; `commit.service.ts` and the approval logic; the web app;
 `issuance.repository.ts` and `working-calendar.ts`.
 
