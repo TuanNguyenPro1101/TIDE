@@ -141,13 +141,9 @@ provisional. F55 refuses `method <> 'FULL'` at issuance because nothing
 implements the other two. F57 (2026-09-03) gave `supersedes_id` its writer, so an approved
 submission is corrected by opening a new version rather than by hand.
 
-**Objective register, 2026-09-29 (RD1, SR1):** due at the end of the running
-Hanoi quarter, floored 31/3 and capped 31/12 (D78). Publishing a version with
-no route now copies its predecessor's — before SR1 **no** second version of any
-template could be issued. **Open, founder ruling pending:** a brand-new
-catalogue template still has no route and answers `ISSUANCE_NOT_FOUND`.
-`codex-run.sh`'s `main moved` also fires on my own commits to `main` during a
-run — read the range before blaming the agent.
+**2026-09-29:** register deadline is D78 (RD1); SR1 copies a predecessor's route
+on publish. **Open, founder ruling:** a brand-new template has no route, so
+`ISSUANCE_NOT_FOUND`. `codex-run` `main moved` also fires on my own commits.
 
 ### PoC readiness
 
