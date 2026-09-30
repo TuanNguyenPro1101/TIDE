@@ -172,13 +172,13 @@ function expectRefusal(name, result, text) {
   check('resume-happy', existsSync(join(runs, 'resume-1.last.md')), 'resume did not get its own numbered file');
 }
 
-// review: sol, medium, read-only, in the primary checkout.
+// review: sol 6.1, high, read-only, in the primary checkout.
 {
   const w = world();
   const result = run(w, 'x', 'review', 'happy');
   check('review', result.status === 0, `exit ${result.status}: ${result.stderr.trim()}`);
   const argv = readFileSync(w.argv, 'utf8');
-  for (const needle of ['-m gpt-6-sol', 'model_reasoning_effort="medium"', 'sandbox_mode="read-only"']) {
+  for (const needle of ['-m gpt-6.1-sol', 'model_reasoning_effort="high"', 'sandbox_mode="read-only"']) {
     check('review', argv.includes(needle), `argv lacks ${needle}`);
   }
   check('review', !argv.includes('network_access'), 'review must not get network');
