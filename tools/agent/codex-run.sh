@@ -2,7 +2,7 @@
 # Run Codex for one round, with the model, directory and guards the round
 # protocol needs (founder docs/SPEC-AGENT-CLI-2026-09-27.md §4).
 #
-#   codex-run.sh <slug> review    <prompt-file>  gpt-6-sol, medium, read-only, primary checkout
+#   codex-run.sh <slug> review    <prompt-file>  gpt-6.1-sol, high, read-only, primary checkout
 #   codex-run.sh <slug> implement <prompt-file>  gpt-6-luna, max, in ../TIDE-<slug>
 #   codex-run.sh <slug> resume    <prompt-file>  second trip, same Codex session as implement
 #
@@ -47,8 +47,8 @@ runs="$main_root/.agent-runs/$slug"
 case $role in
 review)
 	target=$main_root
-	model=gpt-6-sol
-	effort=medium
+	model=gpt-6.1-sol
+	effort=high
 	timeout_s=${TIDE_CODEX_TIMEOUT_S:-1800}
 	config=(-c 'sandbox_mode="read-only"')
 	;;

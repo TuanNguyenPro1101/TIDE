@@ -90,7 +90,7 @@ round F45R passed all four of its pre-committed criteria.
   `tools/agent/codex-run.sh <slug> implement <prompt>` in `../TIDE-<slug>`; a
   second trip is `resume`, which keeps the Codex session. A Claude subagent
   implements only when Codex cannot run — say why in one line.
-- **Brief review: sol 6 medium** (`codex-run.sh <slug> review <prompt>`,
+- **Brief review: sol 6.1 high** (founder, 2026-09-30; was sol 6 medium) (`codex-run.sh <slug> review <prompt>`,
   read-only), at most two rounds. Use an **Opus 5.5 medium subagent** instead
   when the brief rests on facts that exist only in this chat, when Codex is
   down, or when sol's first-round findings rest on a mechanism it did not open.
